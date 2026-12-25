@@ -23,6 +23,12 @@ describe("a search for up to N basic lands", () => {
     expect(u.counted).toEqual(want);
     expect(u.read).toMatchObject({ complete: false, unread: expect.arrayContaining([why]) });
   });
+  test("as many as the greatest power among our creatures (Traverse the Outlands)", () => {
+    const u = units("Traverse the Outlands").find((x) => x.clause === 1)!;
+    expect(u.counted).toEqual({ steps: [{ op: "search", upTo: true, amount: { count: "greatest-power" }, object: BASIC }, { op: "put", state: { tapped: true } }, { op: "shuffle" }] });
+    expect(u.read).toMatchObject({ complete: false, unread: ["later: counted amount"] });
+    for (const t of ["Search your library for up to X basic land cards, where X is the number of lands you control. Put those cards onto the battlefield tapped, then shuffle.", "Search your library for up to X basic land cards, where X is the greatest power among creatures you control. Reveal those cards, put them into your hand, then shuffle."]) expect(landSearchOf(t, "spell")).toBeUndefined();
+  });
   test("Myriad Landscape's cost is the unit's own: two mana, its tap and the land itself", () => {
     expect(units("Myriad Landscape").find((x) => x.clause === 3)!.cost).toEqual({ mana: "{2}", tap: true, sacrifice: [{ amount: "1", subject: { self: true } }] });
   });

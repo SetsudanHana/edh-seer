@@ -75,7 +75,7 @@ describe("a counted number of cards", () => {
     expect(u.counted).toEqual({ steps, each: true });
     expect(u.read.unread).toEqual(expect.arrayContaining(["who: another player performs", "later: counted amount"]));
   });
-  test.each([["Refurbished Familiar", 3], ["Voice of Many", 1], ["Celes, Rune Knight", 1], ["Forgotten Creation", 2], ["Imposing Grandeur", 1]])("%s #%i counts what is on no list, and says what it said", (name, clause) => {
+  test.each([["Refurbished Familiar", 3], ["Voice of Many", 1], ["Celes, Rune Knight", 1], ["Forgotten Creation", 2], ["Golden Ratio", 1], ["Thought Sponge", 3], ["Curie, Emergent Intelligence", 1]])("%s #%i counts what is on no list, and says what it said", (name, clause) => {
     const u = units(name).find((x) => x.clause === clause)!;
     expect(u.counted).toBeUndefined();
     expect(u.read.unread).toContain("later: counted amount");
@@ -107,6 +107,44 @@ describe("a counted number of cards", () => {
   test("a fixed number beside it is read too", () => {
     expect(read("Draw a card for each opponent you have, then you lose 2 life.")).toEqual([counted("draw", "opponents"), lose(2)]);
     expect(read("At the beginning of each player's upkeep, draw a card for each opponent you have.", "triggered")).toBeUndefined();
+  });
+});
+
+describe("a number read off our board", () => {
+  test.each<[string, number, unknown]>([
+    ["Rishkar's Expertise", 1, { steps: [counted("draw", "greatest-power")] }],
+    // The mode that draws is the one chosen (owner 2026-12-25), and it is the unit's reading.
+    ["Return of the Wildspeaker", 1, { steps: [counted("draw", "greatest-power-nonhuman")], mode: 0 }],
+    ["One with the Machine", 1, { steps: [counted("draw", "greatest-mana-value-artifact")] }],
+    ["Rush of Knowledge", 1, { steps: [counted("draw", "greatest-mana-value")] }],
+    ["Traverse Eternity", 1, { steps: [counted("draw", "greatest-mana-value-historic")] }],
+    ["Soul's Majesty", 1, { steps: [counted("draw", "target-power")] }],
+    ["Flow of Knowledge", 1, { steps: [counted("draw", "islands"), discard(2)] }],
+    ["Champion of Wits", 1, { steps: [{ ...counted("draw", "own-power"), may: true }, { ...discard(2), may: true }] }],
+    ["Prime Speaker Zegana", 2, { steps: [counted("draw", "own-power")], header: { events: ["enters"], self: true } }],
+    // "Where X is ...": the same phrases.
+    ["Ugin's Insight", 1, { steps: [counted("scry", "greatest-mana-value"), draw(3)] }],
+    ["Stinging Study", 1, { steps: [counted("draw", "commander-mana-value"), counted("lose-life", "commander-mana-value")] }],
+    ["Lifestream's Blessing", 1, { steps: [counted("draw", "greatest-power")] }],
+    ["Imposing Grandeur", 1, { steps: [{ ...counted("discard", "hand"), may: true }, { ...counted("draw", "commander-mana-value"), may: true }], each: true }],
+  ])("%s #%i", (name, clause, want) => {
+    const u = units(name).find((x) => x.clause === clause)!;
+    expect(u.counted).toEqual(want);
+    expect(u.read.unread).toContain("later: counted amount");
+  });
+  test("a choice of modes the header does not say plainly is not read (Will of the Temur)", () => expect(units("Will of the Temur").filter((u) => u.counted !== undefined)).toEqual([]));
+  const read = (text: string, kind: "spell" | "triggered" = "spell"): unknown => ourShareOf(text, kind, ["Some Card"])?.steps;
+  test.each([
+    "Draw cards equal to the greatest power among creatures you control plus one.", "Draw cards equal to the greatest power among Elves you control.", "Draw cards equal to the greatest power among creatures.", "Draw cards equal to the greatest toughness among creatures you control.",
+    "Draw cards equal to the power of target creature.", "Draw cards equal to its power.", "Draw a card for each land you control.", "Draw a card for each creature you control.", "Draw cards equal to the greatest mana value among creatures you control.",
+    "Target player draws cards equal to the greatest power among creatures you control.", "Each player draws cards equal to the greatest power among creatures you control.", "Each player draws a card for each Island you control.",
+    "You draw X cards and you lose X life.", "Draw X cards, where X is the number of creatures you control.", "Draw two cards. If this spell was cast from exile, draw three cards instead.", "Draw twice X cards, where X is the greatest power among creatures you control.",
+    "Scry X, where X is the greatest mana value among permanents you control.", "You lose X life, where X is the greatest power among creatures you control.",
+  ])("not read: %s", (text) => expect(read(text)).toBeUndefined());
+  test("its own power is read as the creature enters and at no other time, and what is offered is its own", () => {
+    expect(read("When this creature enters, draw cards equal to its power.", "triggered")).toEqual([counted("draw", "own-power")]);
+    expect(read("When Some Card enters, draw cards equal to its power.", "triggered")).toEqual([counted("draw", "own-power")]);
+    for (const t of ["When this creature dies, draw cards equal to its power.", "Whenever a creature you control enters, draw cards equal to its power.", "Whenever this creature enters or attacks, draw cards equal to its power.", "When this creature enters, you may draw cards equal to its power. If you don't, discard two cards.", "When this creature enters, draw cards equal to its power. If you do, discard two cards.", "When this creature enters, you may draw two cards. If you do, discard two cards."]) expect(read(t, "triggered"), t).toBeUndefined();
   });
 });
 

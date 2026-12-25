@@ -154,7 +154,7 @@ const atStep = (ev: Trace[], kind: number, name: string): { turn: number; out: n
 describe("the evaluator", () => {
   test("a number that would be negative is none, and a count it does not know throws", () => {
     expect(numberOf({ count: "opponents", plus: -4 }, TYPICAL)).toBe(0);
-    expect(tell([{ op: "draw", amount: { count: "opponents", plus: 1 } }, { op: "discard", amount: { fixed: 2 } }, { op: "lose-life", amount: { count: "opponents" } }])).toEqual({ draws: 4, discards: 2, loses: 3, hand: 6 });
+    expect(tell([{ op: "draw", amount: { count: "opponents", plus: 1 } }, { op: "discard", amount: { fixed: 2 } }, { op: "lose-life", amount: { count: "opponents" } }])).toEqual({ draws: 4, discards: 2, loses: 3, hand: 6, finds: 0 });
     for (const a of [undefined, { x: true as const }, { count: { type: "creature" } as never }]) expect(() => numberOf(a, TYPICAL)).toThrow("is no number a step can move");
   });
 });

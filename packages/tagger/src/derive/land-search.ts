@@ -2,25 +2,33 @@
  *   - "that share a land type" (Myriad Landscape), written on the search as `Step.share`;
  *   - "basic land cards and/or Gate cards" (Circuitous Route), read as the basic lands alone;
  *   - "you may sacrifice a land. If you do, ..." (Springbloom Druid): a payment made as the ability resolves (CR 118.12), written as the reading's `cost`.
+ *   - "up to X basic land cards, where X is the greatest power among creatures you control. Put those cards onto the battlefield tapped" (Traverse the Outlands): the phrases of `our-share.ts` (`BOARD`), in the same words.
  *  The whole effect is one sentence of this file, onto the battlefield tapped and then a shuffle, or it is not read: "with different names", a number counted from the board, a card for the hand and any sentence more leave the clause as it was. The steps carry the class themselves (`object`), so no stored record is asked for it. */
-import type { CountedReading, Step } from "../schema.js";
+import { BOARD } from "./our-share.js";
+import type { Amount, CountedReading, Step } from "../schema.js";
 
 const N: Readonly<Record<string, number>> = { two: 2, three: 3, four: 4 };
 // CEILING: of "basic land cards and/or Gate cards" the basics are found and never a Gate, which "up to" allows and a player with none of the basics would not do: an under-claim. Measured 2026-12-25 over the corpus: 3 cards (Circuitous Route, Explore the Underdark, Map the Frontier), 3 slots of the 277 decks.
 const SEARCH = /^(you may sacrifice a land\. If you do, )?search your library for up to (two|three|four) basic land cards( that share a land type| and\/or (?:Gate|Desert) cards)?, put them onto the battlefield tapped, then shuffle\.$/i;
+/** The same for a number of our board. */
+const BOARD_SEARCH = BOARD.map(([phrase, count]) => ({ re: new RegExp(`^search your library for up to X basic land cards, where X is ${phrase}\\. Put those cards onto the battlefield tapped, then shuffle\\.$`, "i"), count }));
+const basics = (amount: Amount, share = false): Step[] => [{ op: "search", upTo: true, amount, object: { control: "you", token: null, type: "land", basic: true }, ...(share ? { share: "land-type" as const } : {}) }, { op: "put", state: { tapped: true } }, { op: "shuffle" }];
+const plainly = (head: string, n: string): string => `${head}Search your library for up to ${n} basic land cards, put them onto the battlefield tapped, then shuffle.`;
 const HEADER = /^(?:when|whenever|at) [^,]*, /i;
 
 /** The reading of the clause `text` (no reminder text, no limit sentence), or undefined: a plain search for basics is the residue check's own to read. `plain`: the clause in words the residue check reads, under the header it printed. */
 export function landSearchOf(text: string, kind: "spell" | "activated" | "triggered"): (Omit<CountedReading, "header"> & { plain: string }) | undefined {
   const t = text.trim(), head = kind === "triggered" ? HEADER.exec(t)?.[0] : "";
   if (head === undefined) return undefined;
-  const m = SEARCH.exec(t.slice(head.length));
+  const said = t.slice(head.length), board = BOARD_SEARCH.find((x) => x.re.test(said));
+  if (board !== undefined) return { steps: basics({ count: board.count }), plain: plainly(head, "three") };
+  const m = SEARCH.exec(said);
   // A payment as it resolves is a trigger's here: a spell or an ability that asks for one has no reader.
   if (m === null || (m[1] ?? m[3]) === undefined || (m[1] !== undefined && kind !== "triggered")) return undefined;
-  const search: Step = { op: "search", upTo: true, amount: { fixed: N[m[2]!.toLowerCase()]! }, object: { control: "you", token: null, type: "land", basic: true }, ...(/share/i.test(m[3] ?? "") ? { share: "land-type" as const } : {}) };
+  const n = m[2]!.toLowerCase();
   return {
-    steps: [search, { op: "put", state: { tapped: true } }, { op: "shuffle" }],
+    steps: basics({ fixed: N[n]! }, /share/i.test(m[3] ?? "")),
     ...(m[1] === undefined ? {} : { cost: { sacrifice: [{ amount: "1", subject: { control: "you", token: null, type: "land" } }] } }),
-    plain: `${head}Search your library for up to ${m[2]!.toLowerCase()} basic land cards, put them onto the battlefield tapped, then shuffle.`,
+    plain: plainly(head, n),
   };
 }

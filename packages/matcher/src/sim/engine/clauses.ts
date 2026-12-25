@@ -25,7 +25,7 @@ import { E5B_TRIGGER_VERBS, asksOf, type SharedUnit, type TriggerAsks, chooseOne
 import { MODE_OPS, chooseMode, landsPutBy, unrunnable } from "./clause-exec.js";
 import { boardGateOf, type BoardGate } from "../../gate.js";
 import { filterGaps } from "./object.js";
-import { ASSUMES_HANDS, COUNTS, countable, tell } from "./counts.js";
+import { ASSUMES_HANDS, COUNTS, countable, ofBoard, tell } from "./counts.js";
 import { throwsHand } from "./wheels.js";
 
 /** The actions a ClauseDef step may be (the ops of the brief's list, plus `shuffle`). */
@@ -110,8 +110,10 @@ export interface ClauseDef {
   asks?: TriggerAsks;
   /** #1993: some step moves a counted number (`counts.ts`). */
   counted?: true;
-  /** What it draws depends on the hand of the moment, so it is told only then. */
+  /** What it draws depends on the hand or the board of the moment, so it is told only then. */
   moves?: true;
+  /** It draws, or finds lands, by a number of our board: held until that is `LEAST` where it costs mana (`counts.ts`). */
+  least?: true;
   /** It throws our hand away (`wheels.ts`); `each`: and so does every other player theirs, and draws. */
   wheel?: true;
   each?: true;
@@ -282,7 +284,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     // E5b-F7 T13 (CR 700.2): a plain "choose one" (a trigger's header, or a modal spell's) is carried; every other modal shape stays `kind: modal`.
     // CEILING: a modal unit is READ as a whole (derive's residue is per unit, not per mode), so one unread mode refuses the card even when another mode could run (The Mightstone and Weakstone: the -5/-5 mode is `op: modify-pt`, its draw mode runs). Measured 2026-12-20 over the 277 decks: 1 card / 3 slots.
     const oneOf = u.modes !== undefined && chooseOne(u.modes);
-    if (seg.kind !== "ability" && !(seg.kind === "modal" && oneOf)) { skip(`kind: ${seg.kind}`); continue; }
+    if (seg.kind !== "ability" && !(seg.kind === "modal" && (oneOf || (u as SharedUnit).mode !== undefined))) { skip(`kind: ${seg.kind}`); continue; }
     if (u.kind === "static" || u.kind === "replacement") { skip(`kind: ${u.kind}`); continue; }
     if (u.modes !== undefined && !oneOf) { skip("kind: modal"); continue; }
     if ((u.mana === true || (verbs.length > 0 && verbs.every((v) => v === "add-mana")))) { skip("mana: mana line", "mana"); continue; }
@@ -360,6 +362,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
       if (x.amount === undefined || !("count" in x.amount) || typeof x.amount.count !== "string") continue;
       def.counted = true;
       if (x.op === "draw" && x.amount.count !== "opponents") def.moves = true;
+      if ((x.op === "draw" || x.op === "search") && ofBoard(x.amount.count) && !def.steps.some(throwsHand)) def.least = true;
       if (COUNTS[x.amount.count] === "assumed") def.assumes = ASSUMES_HANDS;
       if (throwsHand(x)) { def.wheel = true; if ((u as SharedUnit).each === true) def.each = true; }
     }

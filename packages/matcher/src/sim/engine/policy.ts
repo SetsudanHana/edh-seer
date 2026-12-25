@@ -174,7 +174,9 @@ export interface SlotFx<S> { fixer: boolean; ritual: AddManaEffect | undefined; 
   /** EXTRA COSTS (`extra-cost.ts`): the additional cost paid as the card is cast, asked before its mana; null: the card is never cast (`SpellCost.waits`). Such a card is never `plain`. */
   extra?: ExtraCost | null;
   /** #1993: cast after the turn's other plays and by no other step (`castAfter`, `legacy.ts`): `wheel` throws our hand away (`wheels.ts`), `loot` draws as many cards as the hand holds and discards as many. */
-  after?: "wheel" | "loot" }
+  after?: "wheel" | "loot";
+  /** #1993: a spell that draws, or finds lands, by a number of our board, cast in its own step but only once that number is three (`LEAST`, `counts.ts`). */
+  least?: true }
 export const PLAIN_FX: SlotFx<never> = { fixer: false, ritual: undefined, tutor: undefined, draw: undefined, plain: true, accel: null, held: undefined };
 
 /** The record of every card of the compiled deck: its def's effects and its marks (`marks` is read per slot, a slot absent from it has none). */
@@ -202,6 +204,8 @@ export interface ChoiceEnv<S extends ChoiceSlot> {
   extraReady?(c: S, extra: ExtraCost | null): boolean;
   /** ...and is what a held answer needs still payable once it is (a permanent given up may feed a source that counts it)? Asked of a card whose mana the turn can pay. */
   staysPayable?(c: S, extra: ExtraCost): boolean;
+  /** Would `c`, a card with `SlotFx.least`, draw or find enough now? */
+  enough?(c: S): boolean;
   /** The commanders (priced and cast from the command zone): what a tutor wants to reach. */
   commanders: readonly S[];
   /** Does the deck hold a card of each kind (a library card or, for `accel`, a commander)? A deck with none asks no card (the loops are hot). */
@@ -263,9 +267,9 @@ export function makeChoicePolicy<S extends ChoiceSlot>(env: ChoiceEnv<S>): Choic
   // The turn's payability is asked of the policy by argument; the `ok` of each step is built once, not per call.
   let afford: CanAfford = () => false;
   const payable = (c: S, f: SlotFx<S>): boolean => (f.extra === undefined || env.extraReady!(c, f.extra)) && afford(c.manaValue, c.cost) && (f.extra == null || env.staysPayable === undefined || env.staysPayable(c, f.extra));
-  const okAccel = (c: S): boolean => { const f = fxOf(c); return f.accel !== null && f.held === undefined && payable(c, f); };
+  const okAccel = (c: S): boolean => { const f = fxOf(c); return f.accel !== null && f.held === undefined && (f.least === undefined || env.enough!(c)) && payable(c, f); };
   const okFixer = (c: S): boolean => { const f = fxOf(c); return f.accel === null && !c.isLand && f.held === undefined && f.fixer && payable(c, f); };
-  const okDraw = (c: S): boolean => { const f = fxOf(c); if (f.held !== undefined) return false; return (f.draw !== undefined || (!c.isLand && f.tutor !== undefined)) && payable(c, f); };
+  const okDraw = (c: S): boolean => { const f = fxOf(c); if (f.held !== undefined) return false; return (f.draw !== undefined || (!c.isLand && f.tutor !== undefined)) && (f.least === undefined || env.enough!(c)) && payable(c, f); };
   /** The first of the cheapest by `key`, the tie by the policy stream (the library's order is the shuffle, so "the first" of equals would be a game-stream pick). */
   const minTies = (xs: S[], key: (s: S) => number): S | undefined => {
     let ties: S[] = [];

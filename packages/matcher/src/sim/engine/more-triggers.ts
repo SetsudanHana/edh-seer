@@ -7,7 +7,7 @@
  *  THE STEPS, COUNTS, BATCHES, CONDITIONS AND LIMITS (T4, T5): a header derive reads whole but `Unit.trigger` cannot hold (`Unit.header`) is made the unit's trigger, and what it asks beside its event is on the unit as `asks` (`TriggerAsks`), answered as it triggers and as it resolves (`legacy.ts`). */
 import type { SubjectFilter } from "@edh-seer/tagger";
 import { HEADER_READ } from "@edh-seer/tagger/census-shared";
-import type { HeaderIf, Unit } from "@edh-seer/tagger/schema";
+import type { BoardCount, HeaderIf, Step, Unit } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
 import { countsAsLand } from "../../typeline.js";
 import { CREATURE_SUBTYPES } from "@edh-seer/tagger/subtypes";
@@ -107,6 +107,32 @@ function askingUnit(u: Unit): { unit: AskingUnit; subject?: SubjectFilter } | un
 /** The names derive lists a refused trigger of these events under (`CardTags.unknownTriggers`). */
 const refusedAs = (events: readonly string[]): string[] => events.flatMap((e) => (e === "first-main" || e === "second-main" ? ["main-phase"] : [e])).flatMap((e) => [e, `if:${e}`, `narrowing:${e}`]);
 
+/** ITS OWN POWER, FOR THE CREATURE THAT ENTERS, is a number of the card: the printed one. Undefined where that is not what it enters with: a star, counters it enters with (Prime Speaker Zegana), a creature its own text makes smaller. */
+const ownPower = (dc: DeckCard): number | undefined => (growsItself(dc.card) ? undefined : (permanentFacts(dc) ?? cardFacts(dc)).power);
+/** The steps with that number in place of its name, or as they are. "You may draw cards equal to its power. If you do, discard two cards" is an offer we take where it does not cost a card (Champion of Wits, two for two), and then it is no choice any more; any other stays one, which nothing runs. */
+function withOwnPower(dc: DeckCard, steps: readonly Step[]): Step[] {
+  const own = (s: Step): boolean => s.amount !== undefined && "count" in s.amount && s.amount.count === "own-power", power = steps.some(own) ? ownPower(dc) : undefined;
+  if (power === undefined) return [...steps];
+  const out = steps.map((s): Step => (own(s) ? { ...s, amount: { fixed: power } } : s)), of = (op: string): number => out.reduce((n, s) => n + (s.op === op ? (s.amount as { fixed: number }).fixed : 0), 0);
+  return of("draw") < of("discard") ? out : out.map(({ may: _m, ...s }) => s);
+}
+/** A NUMBER OF OUR BOARD (`BoardCount`): which permanents it looks at, and what it takes of each: the most of a power or a mana value, or one for each. The power of the creature itself and a commander's mana value are numbers of a card, not of the board. */
+const LOOKS_AT: Readonly<Partial<Record<BoardCount, { of: Partial<EngineFilter>; by: "power" | "mana-value" | "one" }>>> = {
+  "greatest-power": { of: { type: "creature" }, by: "power" }, "greatest-power-nonhuman": { of: { type: "creature", notSubtype: ["human"] }, by: "power" }, "target-power": { of: { type: "creature" }, by: "power" },
+  "greatest-mana-value": { of: {}, by: "mana-value" }, "greatest-mana-value-artifact": { of: { type: "artifact" }, by: "mana-value" }, "greatest-mana-value-historic": { of: { among: HISTORIC }, by: "mana-value" },
+  islands: { of: { type: "land", subtype: "island" }, by: "one" },
+};
+/** How the number is made of what each permanent is worth to it. */
+export const countsBy = (n: BoardCount): "power" | "mana-value" | "one" | undefined => LOOKS_AT[n]?.by;
+/** What the card is worth to the count as a permanent of ours; undefined: it is not looked at. A creature nobody may target is no target of ours either (CR 702.18a; a protection is taken for one, whatever it is from). */
+export function worthOf(n: BoardCount, dc: DeckCard): number | undefined {
+  const at = LOOKS_AT[n], f = permanentFacts(dc) ?? cardFacts(dc);
+  if (at === undefined || !objectSatisfies(at.of as SubjectFilter, f)) return undefined;
+  if (n === "target-power" && (dc.card.keywords ?? []).some((k) => /^(?:shroud|protection)\b/i.test(k))) return undefined;
+  return at.by === "one" ? 1 : at.by === "power" ? f.power ?? 0 : f.manaValue;
+}
+
+const ALTERNATIVE = "later: alternative-cost", FREE_SPELL = /^You may cast an? [^.]*\bfrom your hand without paying its mana cost\.$/;
 const countedMemo = new WeakMap<DeckCard, { tags: DeckCard["tags"]; card: DeckCard["card"]; out: DeckCard }>();
 /** THE CARD AS `countedAmounts` READS IT (#1993): each clause derive read for one seat (`Unit.counted`: "each player draws two cards", "target player draws two cards and loses 2 life"; CR 121.2c: each player performs their own draws) and each search for up to N basic lands in words of its own ("that share a land type"), with that reading in place of its steps and of its reasons, made once per card. Without the option nobody asks this, the unit keeps the reasons it had and the card is refused in the same words. The result still has to go through `trustedCard`: a header is its to read. */
 export function countedCard(dc: DeckCard): DeckCard {
@@ -116,10 +142,13 @@ export function countedCard(dc: DeckCard): DeckCard {
   if (units === undefined || !units.some(ours)) return dc;
   const kept = countedMemo.get(dc);
   if (kept !== undefined && kept.tags === dc.tags && kept.card === dc.card) return kept.out;
+  // The cost nobody pays is another spell's, not this one's: such a sibling is no additional or alternative cost of the card, and stays unread for what it does (Rishkar's Expertise: the draw runs, the free spell is left out).
+  const free = !units.some((u) => u.read.unread.includes(ALTERNATIVE)) ? undefined : new Set(segment(dc.card.oracleText ?? "", [...(dc.card.keywords ?? [])], dc.card.typeLine ?? "").filter((g) => FREE_SPELL.test(g.text.trim())).map((g) => g.id));
   const next = units.map((u): Unit => {
-    if (!ours(u)) return u;
-    const { counted, header: _was, ...rest } = u, { steps, header, cost, each } = counted!, unread = u.read.unread.filter((r) => r === HEADER_READ);
-    return { ...rest, ...(header === undefined ? {} : { header }), ...(cost === undefined ? {} : { cost }), ...(each === undefined ? {} : { each }), steps, read: { complete: unread.length === 0, unread } } as Unit;
+    if (!ours(u)) return free?.has(u.clause) !== true ? u : { ...u, read: { ...u.read, unread: u.read.unread.filter((r) => r !== ALTERNATIVE) } };
+    const { counted, header: _was, ...kept } = u, { steps, header, cost, each, mode } = counted!, unread = u.read.unread.filter((r) => r === HEADER_READ);
+    const { modes: _modes, ...one } = kept, rest = mode === undefined ? kept : one;
+    return { ...rest, ...(header === undefined ? {} : { header }), ...(cost === undefined ? {} : { cost }), ...(each === undefined ? {} : { each }), ...(mode === undefined ? {} : { mode }), steps: withOwnPower(dc, steps), read: { complete: unread.length === 0, unread } } as Unit;
   });
   const out = { ...dc, tags: { ...dc.tags!, units: next } };
   countedMemo.set(dc, { tags: dc.tags, card: dc.card, out });

@@ -36,7 +36,7 @@ export const E5B_COVERAGE_CLAUSES: ReadonlySet<string> = new Set([...E5B_COVERAG
 export interface TriggerAsks { nth?: number; batch?: true; counter?: string; if?: HeaderIf; oncePerTurn?: true; doOnce?: true }
 export type AskingUnit = Unit & { asks?: TriggerAsks };
 /** `CountedReading.each`, carried by the unit it was read into (`countedCard`). */
-export type SharedUnit = Unit & { each?: true };
+export type SharedUnit = Unit & { each?: true; /** The place of the mode taken of a "choose one" whose steps these are (`CountedReading.mode`). */ mode?: number };
 export const asksOf = (u: Unit): TriggerAsks | undefined => (u as AskingUnit).asks;
 /** E5b's trigger verbs (section 4 row E5b). */
 export const E5B_TRIGGER_VERBS: ReadonlySet<string> = new Set(["enters", "dies", "leaves", "cast", "land-play", "draw", "discard", "upkeep", "end-step", "taps", "create-token", "sacrifice", "counter-added", "gain-life", "lose-life"]);
