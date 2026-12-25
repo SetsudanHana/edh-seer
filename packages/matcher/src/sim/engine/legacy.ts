@@ -2533,7 +2533,6 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         boardMemo = stableBoard(buildBoard());
         return boardMemo;
       };
-      /** THE HOLD BOARD OF `b`, kept per board (`holdMemo`): `holdOf` of the board, its ritual mana taken off first when `dropTemps`. Under the trace it is computed afresh every time, as it was (the trace's maps are keyed on the arrays). */
       /** THE GATES IN PLAY THAT ARE NOT MET (SPEED, #1993): of the sources on the battlefield, those whose amount or colours wait for more permanents than are out. Read once per real board (`boardVer`, which moves with every source and, in a deck with a gate, with every permanent). */
       let shut: BoardGate[] = [], shutVer = -1;
       const shutGates = (): readonly BoardGate[] => {
@@ -2553,6 +2552,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (boardCheck.on) sameAs(buildBoard(), boardMemo);
         return true;
       };
+      /** THE HOLD BOARD OF `b`, kept per board (`holdMemo`): `holdOf` of the board, its ritual mana taken off first when `dropTemps`. Under the trace it is computed afresh every time, as it was (the trace's maps are keyed on the arrays). */
       const heldBoard = (b: readonly PaySource[], dropTemps: boolean): readonly PaySource[] => {
         if (rec) return holdOf(dropTemps ? b.filter((x) => !temps.includes(x)) : b, holdUp);
         const np = retainers.size === 0 ? 0 : perms.length;
