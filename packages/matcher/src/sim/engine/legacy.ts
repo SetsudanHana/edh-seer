@@ -4736,9 +4736,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         }
         return burstRituals;
       };
-      /** SPEED (#1993): WOULD A PASS OF `settle` PLAY NOTHING? Yes when every card a step of it could cast costs more than the most one payment can be now (`roomNow`): whatever set or order is tried, its first payment is one of those. Not said where something but a spell could be played or bring mana first: a land to play, a ritual in hand, an ability on the board, a trigger that asks for a payment. `memoCheck` makes the pass all the same and throws if it played. */
+      /** SPEED (#1993): WOULD A PASS OF `settle` PLAY NOTHING? Yes when every card a step of it could cast costs more than the most one payment can be now (`roomNow`): whatever set or order is tried, its first payment is one of those. Not said where something but a spell could be played or bring mana first: a land to play, a ritual in hand, an ability on the board. A trigger that asks for a payment is set off by a play, so a pass with none asks for none. `memoCheck` makes the pass all the same and throws if it played. */
       const nothingLeft = (): boolean => {
-        if (!counts || payOn || acts.length !== 0) return false;
+        if (!counts || acts.length !== 0) return false;
         // The price `canAfford` asks (`costOf`): a card with no mana cost (Evermind) is priced at its mana value, and what costs nothing needs no room.
         const most = Math.max(0, roomNow()), land = game.landsPlayed < game.landsAllowed, couldPay = (c: DeckSlot): boolean => costOf(c.manaValue, c.cost).total <= most;
         for (const c of game.hand) {
@@ -4766,6 +4766,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           was = plays;
           const idle = nothingLeft();
           if (idle && !opts.memoCheck) { idlePass(); return; }
+          // The pass would leave the plan of the turn after its last spell (`planNow`), which is where it stands already.
+          if (idle && payOn && payAt !== PAY_AFTER) throw new Error(`legacy: the last pass of T${turn} is left out with spells of the turn still planned`);
           if (payOn) payAt = PAY_EARLY;
           castAccelerants();
           if (acts.length !== 0) windowOne();

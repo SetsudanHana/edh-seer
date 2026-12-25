@@ -57,4 +57,13 @@ describe("a game is the same whether the last pass is made or left out", () => {
   test("a card that costs {0}", () => {
     same([...times(10, () => windfall()), ...times(10, blank(0)), ...times(8, () => real("Counsel of the Soratami", { manaCost: "{0}", manaValue: 0 })), ...times(24, () => land("Island")), ...times(8, blank(9))]);
   });
+  test("a trigger that asks for a payment as the X spell after the pass is cast (synthetic: Sporocyst, an instant, for Lunar Mystic to see)", () => {
+    // With the turn's spells cast nothing is planned any more, and the payment is made. A pass left out that left the plan earlier in the turn, with cards that cost more than mana still to come, would leave it unmade: a land search on the stack then says the turn's mana is not known.
+    let made = 0;
+    // Few basic lands and many others: X is no more than the basics left, so mana is over for the payment.
+    const grove = (i: number): DeckCard => { const d = land("Forest"); d.card = { ...d.card, name: `Grove ${i}`, typeLine: "Land — Forest" } as never; return d; };
+    const ev = same([...times(10, () => real("Sporocyst", { typeLine: "Instant", manaCost: "{X}{G}", manaValue: 1 })), ...times(10, () => cheap("Lunar Mystic")), ...times(12, () => real("Mardu Outrider", { manaCost: "{20}", manaValue: 20 })), ...times(5, () => land("Forest")), ...times(23, grove)], { turns: 11, trials: 300, moreTriggers: true, extraCosts: true } as Partial<LegacyOptions>);
+    for (const e of ev) if (e.kind === "pay" && e.event === 1) made++;
+    expect(made).toBeGreaterThan(100);
+  });
 });
