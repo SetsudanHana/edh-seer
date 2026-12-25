@@ -274,6 +274,17 @@ describe("after an ability or a wheel the turn casts what it can (review of T4)"
     const union = play([...times(10, () => cheap("Windfall")), ...dreams, ...times(24, () => land("Plains")), ...times(20, () => cheap("Union of the Third Path"))]);
     expect(union.uses.filter((u, i) => i > 0 && union.uses[i - 1]!.trial === u.trial && union.uses[i - 1]!.turn === u.turn).length).toBeGreaterThan(10);
   });
+  test("an ability the turn can pay for only after a wheel is used in the same turn (Castle Locthwain, by a land the wheel draws or by the smaller count of its hand)", () => {
+    const { ev } = play([...times(12, () => cheap("Windfall")), ...times(6, () => real("Castle Locthwain")), ...times(20, () => land("Swamp")), ...times(22, dear)], { turns: 12, trials: 300 });
+    const used = after(ev, "Windfall#1").filter((es) => es.some((e) => e.kind === "step" && e.clause === "Castle Locthwain#3"));
+    expect(used.length).toBeGreaterThan(3);
+  });
+  test("Ancient Excavation is not cast with no other card in the hand", () => {
+    const { ev } = play([...times(12, () => cheap("Ancient Excavation")), ...times(24, () => land("Island")), ...times(24, blank(1, "One"))], { turns: 12, trials: 200 });
+    const r = runs(ev, "Ancient Excavation#1");
+    expect(r.length).toBeGreaterThan(20);
+    expect(r.filter((x) => x.at.hand === 0)).toEqual([]);
+  });
   test("a wheel in the hand is used before one of a permanent, which stays", () => {
     const { uses } = play([...times(8, () => cheap("Windfall")), ...times(8, () => cheap("Jace's Archivist")), ...dreams, ...times(28, () => land("Island")), ...times(10, dear)]);
     expect(uses.some((u) => u.card === "Windfall") && uses.some((u) => u.card === "Jace's Archivist")).toBe(true);
@@ -357,20 +368,46 @@ describe("what a punisher asks", () => {
   test("Smuggler's Share counts what they drew at the end step", () => expect(punished(play(deckOf(() => cheap("Windfall"), six, "Island", times(6, () => cheap("Smuggler's Share"))))).length).toBeGreaterThan(20));
 });
 
-test("a wheel that waits is no card we had nothing to do with (`doNothingOther`)", () => {
-  for (const name of ["Windfall", "Jace's Archivist"]) {
-    const ev: Trace[] = [];
-    const r = simulateLegacy(deckOf(() => cheap(name), blank(6, "Six")), { clauseTrace: (e) => ev.push(e), answers: new Set<string>(), protection: new Set<string>(), trials: 60, turns: 8, seed: 5, holdUp: 0, mulligan: false, countedAmounts: true, doNothing: "perGame" }) as unknown as { doNothingOther: { cards: string[] }[]; doNothingGames: number[][]; doNothingPayable: number[][] };
-    expect(r.doNothingOther.filter((x) => x.cards.some((c) => c.startsWith(name))), name).toEqual([]);
-    // Some turn played nothing and could have paid for the wheel: it is in none of the three series.
-    expect(r.doNothingGames.flatMap((g, i) => g.filter((code, t) => code === 1 && r.doNothingPayable[i]![t] === 1)), name).toEqual([]);
-    // Nor is a turn with the ability out and paid for one in which nothing could be: it stood there with an Island since the turn before.
-    if (name === "Windfall") continue;
-    const before = (t: number, turn: number, card: string): boolean => ev.some((e) => e.trial === t && e.turn < turn && e.kind === "emit" && e.event === EV_ENTERS && e.card === card);
-    let stood = 0;
-    r.doNothingGames.forEach((turn, i) => turn.forEach((code, t) => { if (before(t, i + 1, name) && before(t, i + 1, "Island")) { stood++; expect(code, `game ${t} turn ${i + 1}`).not.toBe(1); } }));
-    expect(stood).toBeGreaterThan(50);
-  }
+describe("a turn that keeps its wheel, in the do-nothing series", () => {
+  interface Series { doNothing: { nothingPayable: number[]; onlyHeldPayable: number[]; residual: number[]; residualCommander: number[] }; doNothingOther: { cards: string[] }[]; doNothingGames: number[][]; doNothingPayable: number[][]; landsInHandGames: { castable: number[][]; activations: number[][] } }
+  const six = blank(6, "Six"), murder = times(6, () => real("Murder", { manaCost: "{2}", manaValue: 2 }));
+  /** The series of a deck, and per turn and game whether anything was cast or used, read off the trace and the wheels used. */
+  const series = (deck: DeckCard[], holdUp: 0 | "held"): Series & { ev: Trace[]; played: boolean[][] } => {
+    const ev: Trace[] = [], played = times(8, () => times(60, () => false as never) as never) as unknown as boolean[][];
+    countCheck.seen = (w) => { played[w.turn - 1]![w.trial] = true; };
+    const r = simulateLegacy(deck, { clauseTrace: (e) => ev.push(e), answers: new Set(["Murder"]), protection: new Set<string>(), trials: 60, turns: 8, seed: 5, holdUp, mulligan: false, memoCheck: true, countedAmounts: true, doNothing: "perGame", landsInHand: "perGame" } as LegacyOptions) as unknown as Series;
+    countCheck.seen = null;
+    for (const e of ev) if (e.kind === "emit" && e.card !== "" && COLOUR[e.card] === undefined && e.event !== EV_DRAW && e.event !== EV_DISCARD) played[e.turn - 1]![e.trial] = true;
+    return { ...r, ev, played };
+  };
+  const arms = (["Windfall", "Jace's Archivist"] as const).flatMap((name) => ([0, "held"] as const).flatMap((holdUp) => [false, true].map((answers) => ({ name, holdUp, answers }))));
+  test.each(arms)("a turn that casts and uses nothing is in exactly one series ($name, hold-up $holdUp, held answers $answers)", ({ name, holdUp, answers }) => {
+    const r = series(deckOf(() => cheap(name), six, "Island", answers ? murder : []), holdUp), dn = r.doNothing;
+    let kept = 0;
+    for (let k = 0; k < 8; k++) {
+      const idle = r.played[k]!.filter((p) => !p).length;
+      expect(dn.nothingPayable[k]! + dn.onlyHeldPayable[k]! + dn.residual[k]!, `turn ${k + 1}`).toBe(idle);
+      r.doNothingGames[k]!.forEach((code, t) => {
+        const could = r.doNothingPayable[k]![t] === 1, n = r.landsInHandGames.castable[k]![t]! + r.landsInHandGames.activations[k]![t]!;
+        expect(code === 0, `game ${t} turn ${k + 1}`).toBe(r.played[k]![t]);
+        expect(could).toBe(n > 0);
+        if (code !== 0) expect(code === 1).toBe(!could);
+        if (code === 3) kept++;
+      });
+    }
+    if (!answers) expect(kept).toBeGreaterThan(name === "Windfall" ? 4 : 20);
+    // No gap of the policy, and no commander.
+    expect(dn.residualCommander).toEqual(Array(8).fill(0));
+    expect(r.doNothingOther).toEqual([]);
+  });
+  test("with a held answer payable beside the wheel the turn is one of held cards alone", () => {
+    for (const name of ["Windfall", "Jace's Archivist"]) {
+      const r = series(deckOf(() => cheap(name), six, "Island", murder), 0);
+      let both = 0;
+      r.doNothingGames.forEach((row, k) => row.forEach((code, t) => { if (code === 2 && r.landsInHandGames.castable[k]![t]! + r.landsInHandGames.activations[k]![t]! >= 2) both++; }));
+      expect(both, name).toBeGreaterThan(5);
+    }
+  });
 });
 /** The lands on the battlefield as the wheel of `u` is used. */
 function landsOut(ev: Trace[], u: Use): number { return ev.filter((e) => e.trial === u.trial && e.turn <= u.turn && e.kind === "emit" && e.event === EV_ENTERS && COLOUR[e.card] !== undefined).length; }

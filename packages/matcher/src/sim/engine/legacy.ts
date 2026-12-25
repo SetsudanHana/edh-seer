@@ -2926,12 +2926,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // EVERYTHING THE TURN COULD PAY FOR, each read ALONE on the board as it stands (`doNothing`, spec D1 3.4). A card whose cost is null is not payable; a non-held thing is paid from what the hold-up leaves, a held card per `HELD_PAYS_FROM_RESERVE`.
       // The commander counts while it is in the command zone (a mana-making one is a hand card until it is cast), and every activation the sim reads: an engine's, and an investment's.
       // `waits` (`ActSpec.waits`): ramp the main phase will leave for the end step is payable ABOVE the reserve. With nothing played it is cracked there, which is a play of this turn; ramp only the reserve could pay is not (owner 2026-11-29).
-      const payableAtOpen = (): { any: boolean; held: boolean; heldBits: number; standingHeld: DeckSlot[]; other: string[]; commander: boolean; ritual: boolean; cards: number; activations: number; waits: boolean } => {
+      const payableAtOpen = (): { any: boolean; held: boolean; heldBits: number; standingHeld: DeckSlot[]; other: string[]; commander: boolean; ritual: boolean; cards: number; activations: number; waits: boolean; /** A wheel is payable, kept on purpose for the end of the turn's plays (`castAfter`). */ wheel: boolean } => {
         const board = ledgerBoard();
         if (aloneNow.size !== 0) aloneNow.clear();
         if (aloneHeld.size !== 0) aloneHeld.clear();
         saveOff = true;
-        let waits = false, wheelWaits = false;
+        let waits = false, wheel = false;
         const waiting = spendOn && holdsNow();
         const HR = reserveNow();
         paoBoard = board; if (paoWithPerm.size !== 0) paoWithPerm.clear(); if (paoWithBoards.length !== 0) paoWithBoards.length = 0; paoAloneWith = undefined;
@@ -2950,8 +2950,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           // ONE LOOKUP A CARD (a deck with no fixer, ritual, tutor or draw looks none up): the card's ritual, tutor, fixer and draw.
           const fx = fxOf(c);
           if (fx.extra !== undefined && !(extraReady(c, fx.extra) && staysPayable(c, fx.extra!))) continue;
-          // Kept for the end of the turn's plays on purpose (`castAfter`): it waits, and is not a card we had nothing to do with.
-          if (fx.after !== undefined) { if (alone(c.cost, HR)) { wheelWaits = true; nCards++; } continue; }
+          // Kept for the end of the turn's plays on purpose (`castAfter`): payable, a card of C(T) like any other, but no policy gap, so `other` does not name it.
+          if (fx.after !== undefined) { if (alone(c.cost, HR)) { wheel = true; nCards++; } continue; }
           const special = !!(fx.accel || fx.draw);
           if (RITUAL_NOT_PAYABLE_ALONE && fx.held === undefined && fx.ritual !== undefined) { handRitual = true; if (alone(c.cost, HR)) ritualPayable = true; continue; }
           if (fx.held !== undefined) { if (alone(c.cost, heldReserve)) { held = true; nCards++; heldBits |= fx.held === "answer" ? 1 : 2; if (alone(c.cost, heldReserve, undefined, standing)) { heldBits |= fx.held === "answer" ? 4 : 8; standingHeld.push(c); } } }
@@ -2961,7 +2961,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         for (const x of liveActivations()) {
           if (x.act !== undefined ? canUse(x.act, true) : alone(x.cost, HR)) { other.push(x.label); nActs++; if (waiting && x.act?.spec.waits === true) waits = true; }
         }
-        if (afterOn) { wheeling = "any"; wheelWaits ||= acts.some((a) => a.spec.def.wheel === true && canUse(a)); wheeling = false; }
+        // An ability that wheels is on no list of `liveActivations` before the turn's end (`countedReady`); payable, it is counted as every activation is, and not named either.
+        if (afterOn) { wheeling = "any"; for (const a of acts) if (a.spec.def.wheel === true && canUse(a)) { wheel = true; nActs++; } wheeling = false; }
         let commander = false;
         const cmds = liveCommanders();
         let nCmd = 0;
@@ -3047,8 +3048,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           }
         }
         saveOff = false;
-        const nothingElse = !held && other.length === 0 && !commander;
-        return { waits: waits || (wheelWaits && nothingElse), any: !nothingElse || wheelWaits, held, heldBits, standingHeld, other, commander, ritual: ritualPayable, cards: nCards + nCmd + nRitSpells, activations: nActs };
+        return { waits, wheel, any: held || other.length > 0 || commander || wheel, held, heldBits, standingHeld, other, commander, ritual: ritualPayable, cards: nCards + nCmd + nRitSpells, activations: nActs };
       };
       // A LAND MAY BE PLAYED ANY TIME IN YOUR MAIN PHASE (CR 305.1, 505.6b), so under `castPlainSpells` a turn whose land drop was unused (nothing to play when it opened) plays a land that reaches the hand later in the turn -- a land-to-hand spell's, a draw's --
       // as soon as the cards that can put one there have been cast, with the same chooser as the opening drop. It follows the opening drop and the count point of `landsInHand` / `doNothing` (the hand as the turn opened, after the opening drop): a land dropped here is on the board
@@ -4766,15 +4766,16 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (dnSnap) {
           // A ritual that was cast made the turn a play and was payable alone, so the payable flag counts it then (and only then). So did what a trigger of the land drop was paid (`payFor`).
           const anyPayable = dnSnap.any || paidOpen || (plays > 0 && dnSnap.ritual);
-          // A turn that played nothing is in exactly one series: (a) nothing was payable, (b) something was and all of it held, (c) the rest.
-          const code = plays > 0 || dnSnap.waits ? 0 : !dnSnap.any ? 1 : dnSnap.other.length === 0 && !dnSnap.commander ? 2 : 3;
+          // A turn that played nothing is in exactly one series: (a) nothing was payable, (b) something was and all of it held, a wheel that waits beside it or not, (c) the rest: a policy gap, or a wheel alone, which was held on purpose.
+          const code = plays > 0 || dnSnap.waits ? 0 : !dnSnap.any ? 1 : dnSnap.other.length === 0 && !dnSnap.commander && (dnSnap.held || !dnSnap.wheel) ? 2 : 3;
+          const onlyCommander = code === 3 && dnSnap.other.length === 0 && !dnSnap.wheel;
           if (code === 1) dnRows.a[turn - 1]!++; else if (code === 2) dnRows.b[turn - 1]!++;
           else if (code === 3) {
             dnRows.c[turn - 1]!++;
-            if (dnSnap.other.length === 0) dnRows.cmd[turn - 1]!++;
-            else if (opts.doNothing === "perGame") dnOther.push({ trial: t, turn, cards: dnSnap.other });
+            if (onlyCommander) dnRows.cmd[turn - 1]!++;
+            else if (dnSnap.other.length > 0 && opts.doNothing === "perGame") dnOther.push({ trial: t, turn, cards: dnSnap.other });
           }
-          if (noting) note(code === 3 && dnSnap.other.length === 0 ? 4 : code);
+          if (noting) note(onlyCommander ? 4 : code);
           if (opts.doNothing === "perGame") { dnGames[turn - 1]!.push(code); dnPay[turn - 1]!.push(anyPayable ? 1 : 0); dnHeld[turn - 1]!.push(dnSnap.heldBits); }
         }
         if (countCheck.on) {
