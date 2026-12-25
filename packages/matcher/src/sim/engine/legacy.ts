@@ -45,7 +45,7 @@ import type { ClauseDef } from "./clauses.js";
 import { planCard, WHOLE_CARD, type ClausePlan } from "./clause-plan.js";
 import { deathsOf, TOKENS_ONLY, type Deaths } from "./half-card.js";
 import { asksOf, type TriggerAsks } from "./unit-gaps.js";
-import { leavesByItself, lowersOurs, type Lowered } from "./own-text.js";
+import { ownText, type Lowered } from "./own-text.js";
 import { askedOf, growsItself, hearing, raisesOthers, trustedCard, type Asked } from "./more-triggers.js";
 import { createDispatcher, factsOfCard, type Dispatcher, type Sub } from "./dispatch.js";
 import { PROLIFERATE_KINDS, landsPutBy, runClause, type ExecEnv } from "./clause-exec.js";
@@ -61,6 +61,10 @@ export type { LegacyTurnView, LegacyResult } from "./legacy-types.js";
 const COST_INFO = Symbol("cost.info");
 interface CostInfo { id: number; pips: readonly (number | "any")[]; of: Map<string, number> }
 type TaggedCost = Cost & { [COST_INFO]?: CostInfo };
+/** What the turn's loops ask of a card, kept ON its slot (SPEED, #1993: a read of the slot where a Map was asked millions of times a run): its permanent and its mana ability, as compiled; its record (`slotFx`); is it an instant the arm holds up (`heldInstants`)? The slots are the run's own, made with it, so what is kept is never another run's. */
+const SLOT_READ = Symbol("slot.read");
+interface SlotRead { perm: Perm | null; mana: ManaAbility; fx: SlotFx<DeckSlot>; inst: boolean; /** What its clauses draw after the first main phase (`laterDraws`); undefined for almost every card. */ later: { def: ClauseDef; n: number }[] | undefined; /** The counting slot of its name among the priced cards (`countIdx`); -1: none. */ cell: number }
+const readOf = (s: DeckSlot): SlotRead => (s as DeckSlot & { [SLOT_READ]: SlotRead })[SLOT_READ];
 /** What the run keeps ON a board array (#2004), under symbols: its content's number and the epoch of the table that gave it, and its hold boards. A board is never changed once built. */
 const BOARD_ID = Symbol("board.id"), BOARD_EPOCH = Symbol("board.epoch"), BOARD_HOLD = Symbol("board.hold"), BOARD_FLOAT = Symbol("board.float");
 type Tagged = readonly PaySource[] & { [BOARD_ID]?: number; [BOARD_EPOCH]?: number; [BOARD_HOLD]?: { perms: number; noTemps?: readonly PaySource[]; whole?: readonly PaySource[] }; /** Set where the board is built: does it hold a source whose mana floats (`isFloating`)? */ [BOARD_FLOAT]?: boolean };
@@ -716,14 +720,16 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // THE COMPILED DECK (E4a, E4b; compile.ts), once per deck: the mana ability of every card and commander, the enters-tapped replacement of every land, the activation of every fetchland, the pool of every fetch spell and the effects a spell has as it resolves (E4c: a ritual's mana, a tutor's search, the lands a fetch spell puts into the hand).
   // E5b T4: A CARD'S DRAW, SEARCH AND PUT HAPPEN ONLY THROUGH THE CLAUSE ENGINE: `compileDefs` reads no draw, tutor or land-to-hand extractor of the frozen goldfish, so no def carries a draw, a tutor or a land-to-hand effect. What stays on its own path (E5b does not replace it): mana, E4a, the fetchland's activation.
   const deckDefs = compileDefs(deck, slots, opts.landsUntapped === true, { gateDeck, cheapest, vanillaUnread, landColours: opts.landColours }, { cards: alsoPrice ?? [], slots: extras });
-  const manaOf = (s: DeckSlot): ManaAbility => deckDefs.of.get(s)!.manaAbilities[0]!;
+  // `fx` is written when the records are done (`slotFx`, below); nothing asks for it before.
+  for (const [s, def] of deckDefs.of) { const read: SlotRead = { perm: def.perm, mana: def.manaAbilities[0]!, fx: PLAIN_FX, inst: heldInstants.has(s), later: undefined, cell: -1 }; Object.defineProperty(s, SLOT_READ, { value: read }); }
+  const manaOf = (s: DeckSlot): ManaAbility => readOf(s).mana;
   // The facts of EVERY permanent a count may meet (devotion and colours read the other cards' mana costs), only when a card of the deck is read.
   if (scaleDefs.size > 0) {
     deck.forEach((dc, i) => { const p = deckDefs.of.get(slots[i]!)!.perm; if (p !== null) permFacts.set(p, factsOf(dc)); });
     (alsoPrice ?? []).forEach((dc, i) => { const p = deckDefs.of.get(extras[i]!)!.perm; if (p !== null) permFacts.set(p, factsOf(dc)); });
   }
   /** THE PERMANENT A CARD IS ONCE IT ENTERS (E4e, the def's `perm`: CR 110.1), for a site that has no def of the card in hand already. */
-  const permAt = (s: DeckSlot): Perm | null => deckDefs.of.get(s)!.perm;
+  const permAt = (s: DeckSlot): Perm | null => readOf(s).perm;
   /** DOES THE CARD START IN THE COMMAND ZONE (E4e, the def's `startsInCommand`: CR 408.3, 903.6)? The commanders are few (one, or two partners), so a card is asked by identity, with no lookup; a deck with no commander asks nothing. */
   const commanders: DeckSlot[] = [];
   for (const [s, def] of deckDefs.of) if (def.startsInCommand) commanders.push(s);
@@ -894,8 +900,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const bigOnly = new Map<ClauseDef, Lowered>(triggers.flatMap((d) => { const least = (m: string): number => Math.max(-Infinity, ...(d.filter?.stats ?? []).filter((p) => p.metric === m && p.op !== "lte" && p.op !== "lt").map((p) => (p.value ?? Infinity) + (p.op === "gt" ? 1 : 0))), x = { power: least("power"), toughness: least("toughness") }; return x.power > -Infinity || x.toughness > -Infinity ? [[d, x] as const] : []; }));
   const leavers = new Set<DeckSlot>(), lowerers = new Map<DeckSlot, Lowered>();
   if (bigOnly.size > 0 || triggers.some((d) => d.asks?.if !== undefined && d.asks.if.kind !== "cast")) for (const [cards, of] of [[readIn, slots], [pricedIn ?? [], extras]] as const) cards.forEach((dc, i) => {
-    const slot = of[i]!, ran = ranOf.get(slot) ?? new Set<number>(), low = lowersOurs(dc.card, ran);
-    if (leavesByItself(dc.card, ran)) leavers.add(slot);
+    const slot = of[i]!, { leaves, low } = ownText(dc, ranOf.get(slot) ?? new Set<number>());
+    if (leaves) leavers.add(slot);
     if (low.power < Infinity || low.toughness < Infinity) lowerers.set(slot, low);
   });
   /** Does the deck hold an activation the pilot may use? A deck with none asks nothing more. */
@@ -927,8 +933,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   /** THE CARD WAITS: it is never cast, so no choice counts it as something we can cast (the keep, the land and the fetch, the tutor, the commander). It is still a card of the hand: a discard may take it, by the rule it takes any card.
    *  CEILING: what the result says of mana alone still counts it: `byCardCastable` and `neverCastable` ask whether its mana can be paid, `payableShareAt` counts it among the nonlands, the cards seen are split by its mana value, and mana that is good only from value N up is judged against the deck's cheapest nonland, this one included (measured 2026-12-23 over the 277 decks: 87 hold a card that waits, and in none is it the cheapest nonland). */
   // SPEED (#1993): most decks with a cost that is paid hold no card that waits, and then nothing is looked up (the land choice asks it of every hand card). `slotFx` is not changed after this line.
+  for (const [s, fx] of slotFx) readOf(s).fx = fx;
   const anyWaiting = anyExtra && [...slots, ...extras].some((c) => slotFx.get(c)!.extra === null);
-  const waiting: (c: DeckSlot) => boolean = anyWaiting ? (c) => slotFx.get(c)!.extra === null : () => false;
+  const waiting: (c: DeckSlot) => boolean = anyWaiting ? (c) => readOf(c).fx.extra === null : () => false;
   /** A card with an additional cost that no earlier step casts: neither ramp, draw, tutor nor fixer. */
   const costedOther = (f: SlotFx<DeckSlot>): boolean => f.extra != null && f.accel === null && f.draw === undefined && f.tutor === undefined && !f.fixer;
   const anyCostedOther = anyExtra && slots.some((c) => costedOther(slotFx.get(c)!));
@@ -961,7 +968,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const firstMainOn = listensAt("first-main"), drawStepOn = listensAt("draw-step"), combatOn = listensAt("begin-combat"), secondMainOn = listensAt("second-main");
   /** The clauses that may draw after our first main phase and are not in `endDrawN`: at combat, at the second main phase, and at the end step under a condition. */
   const laterDraw = (d: ClauseDef): boolean => d.pay === undefined && (d.listen.includes("begin-combat") || d.listen.includes("second-main") || (d.listen.includes("end-step") && d.asks !== undefined)) && d.steps.some((x) => x.op === "draw");
-  const laterDrawOn = opts.moreTriggers === true && [...trigDefs.values()].some((ds) => ds.some(laterDraw));
+  let laterDrawOn = false;
+  if (opts.moreTriggers === true) for (const [s, ds] of trigDefs) {
+    const later = ds.filter(laterDraw).map((def) => ({ def, n: def.steps.reduce((n, x) => n + (x.op === "draw" ? (x.amount as { fixed: number }).fixed : 0), 0) }));
+    if (later.length > 0) { readOf(s).later = later; laterDrawOn = true; }
+  }
   const disp: Dispatcher<DeckSlot> = createDispatcher<DeckSlot>({
     facts: (c, isSelf) => { const f = slotFacts.get(c)!; f.isSelf = isSelf; return f; },
     heard: heardBy === undefined ? undefined : (d) => heardBy.get(d),
@@ -1007,16 +1018,16 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   /** E4f: the marks. A commander may be an accelerant (it is cast from the hand it starts in then, `extras`); none is ever held. */
   const anyAccel = marks.library.some((m) => m.accel !== null) || marks.commanders.some((m) => m.accel !== null);
   const anyHeld = marks.library.some((m) => m.held !== undefined);
-  const fxRaw = (s: DeckSlot): SlotFx<DeckSlot> => slotFx.get(s)!;
+  const fxRaw = (s: DeckSlot): SlotFx<DeckSlot> => readOf(s).fx;
   /** A deck with no fixer, ritual, tutor, draw, accelerant or held card never looks a card up. */
   const fxOf: (s: DeckSlot) => SlotFx<DeckSlot> = anyRitual || anyTutor || anyFixer || anyDraw || anyAccel || anyHeld || anyExtra ? fxRaw : () => PLAIN_FX;
   /** Is the card held (E4f, `policy.ts`: an answer or a protection spell, never cast)? A deck with none never looks a card up. */
-  const heldOf: (s: DeckSlot) => HeldKind | undefined = anyHeld ? (s) => slotFx.get(s)!.held : () => undefined;
+  const heldOf: (s: DeckSlot) => HeldKind | undefined = anyHeld ? (s) => readOf(s).fx.held : () => undefined;
   /** The commanders that are accelerants (they start in the hand, not the command zone): few, so a commander is asked by identity, with no lookup. */
   const accelExtras = extras.filter((e) => marksOf.get(e)!.accel !== null);
   const isExtraAccel: (s: DeckSlot) => boolean = accelExtras.length === 0 ? () => false : accelExtras.length === 1 ? ((a0) => (s) => s === a0)(accelExtras[0]!) : (s) => accelExtras.includes(s);
-  const ritualAt: (s: DeckSlot) => AddManaEffect | undefined = anyRitual ? (s) => slotFx.get(s)!.ritual : () => undefined;
-  const tutorAt: (s: DeckSlot) => ReadonlySet<DeckSlot> | undefined = anyTutor ? (s) => slotFx.get(s)!.tutor : () => undefined;
+  const ritualAt: (s: DeckSlot) => AddManaEffect | undefined = anyRitual ? (s) => readOf(s).fx.ritual : () => undefined;
+  const tutorAt: (s: DeckSlot) => ReadonlySet<DeckSlot> | undefined = anyTutor ? (s) => readOf(s).fx.tutor : () => undefined;
   /** The colour mask of each mana a ritual adds on turn `turn`: its printed units, or one of the colour per card in an opponent's assumed hand. */
   const addsOfRitual = (r: AddManaEffect, turn: number): number[] => r.units ?? Array<number>(opponentHandSize(turn)).fill(r.perOppCard!);
   // THE DECK'S COLOUR WEIGHT (owner 2026-12-06; used by a fetch's choice, under `castPlainSpells` only): per colour, the number of coloured pips across every nonland card's cost and the commander's (a hybrid pip counts for each of its colours), computed once per deck. A land's weight is the sum over its colours,
@@ -1137,7 +1148,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const liGames = { lands: [] as number[][], castable: [] as number[][], activations: [] as number[][], seen: [] as number[][], played: [] as number[][], discarded: [] as number[][] };
   for (const k of Object.keys(liGames) as (keyof typeof liGames)[]) for (let i = 0; i < turns; i++) liGames[k].push([]);
   // CARDS NEVER CASTABLE (`SimulateResult.neverCastable`): per priced card name, the games that saw it and the games it was never payable in.
-  const ncSeen = new Map<string, number>(), ncNever = new Map<string, number>();
+  /** Games by counting slot, and the slots in the order they were first seen. */
+  const ncSeen: number[] = Array(priced.length).fill(0), ncNever: number[] = Array(priced.length).fill(0), ncOrder: number[] = [];
   const ncPerDeck: number[] = [];
   const ncGames: number[] = [];
   // No combat in the fork (`combatTo` is not an option), so no turn is played past `turns` and the result's `killTurns` is empty, as `simulate` returns it without `combatTo`.
@@ -1273,6 +1285,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // The counting slot of each priced name (`countsForByCard`), for the cards a game has seen; and the non-extra priced costs, for `affordable`.
   const countIdx = new Map<string, number>();
   priced.forEach((x, i) => { if (countsForByCard[i]) countIdx.set(x.name, i); });
+  for (const s of [...slots, ...extras]) readOf(s).cell = countIdx.get(s.name) ?? -1;
+  // The names a game has seen, for the two that read them: the observer and the forced mode.
+  const namesSeen = opts.observe !== undefined || opts.forceName !== undefined;
   const shareCosts = nonlands.map((x) => x.cost?.total ?? x.manaValue).sort((a, b) => a - b);
   const isHeld = new Uint8Array(priced.length);
   // The counting slots `byCardCastable`'s cell has been a hit for in this game (`neverCastable`).
@@ -1294,16 +1309,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     // in an opening seven actually is. A zero-mana rock read 0 and would have printed 0%.
     let drawn = new Set<string>();
     let heldIdx: number[] = [];
-    const holdName = (name: string): void => {
-      const i = countIdx.get(name);
-      if (i === undefined || isHeld[i] === 1) return;
+    const holdCell = (i: number): void => {
+      if (i < 0 || isHeld[i] === 1) return;
       isHeld[i] = 1;
       let at = heldIdx.length;
       heldIdx.push(i);
       for (; at > 0 && heldIdx[at - 1]! > i; at--) heldIdx[at] = heldIdx[at - 1]!;
       heldIdx[at] = i;
     };
-    const sawName = (name: string): void => { if (!drawn.has(name)) { drawn.add(name); holdName(name); } };
+    const saw = (c: DeckSlot): void => { if (namesSeen) drawn.add(c.name); holdCell(readOf(c).cell); };
     // Counted per COPY, not per name: forty Mountains share a name.
     let seenNow: Record<SeenKind, number> = { land: 0, cheap: 0, dear: 0 };
     /** THE GAME IS BEING WRITTEN DOWN for the other arm (`SharedGames`): the greedy arm of a pair, until a held instant reaches the hand. `note` appends one number. */
@@ -1322,7 +1336,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     let cmdCast = new Set<DeckSlot>();
     /** A commander cast leaves the command zone (`game.command`). */
     const leaveCommand = (c: DeckSlot): void => { const k = game.command.indexOf(c); if (k >= 0) game.command.splice(k, 1); };
-    const take = (c: DeckSlot): void => { if (noting && heldInstants.has(c)) noting = false; if (rec && offNames.has(c.name)) e2.offPhase = true; game.hand.push(c); sawName(c.name); seenNow[kindOf(c)]++; avail++; if (c.isLand) landsSeen++; };
+    const take = (c: DeckSlot): void => { if (noting && readOf(c).inst) noting = false; if (rec && offNames.has(c.name)) e2.offPhase = true; game.hand.push(c); saw(c); seenNow[kindOf(c)]++; avail++; if (c.isLand) landsSeen++; };
     // A FRACTIONAL DRAW (a gated draw at its weight, `drawOf`) is carried across the game and paid out as the whole cards it adds up to. The carry STARTS at a stratified offset, (t + 0.5) / trials, so a lone
     // 0.5 draw pays in exactly the half of the games whose offset reaches it and the expectation over the trials is exact (owner ruling 2026-10-27). No random number is spent, and a whole draw leaves the carry at its
     // offset (floor(offset + n) = n for an offset below 1), so a deck with no gated draw plays byte for byte as before.
@@ -1390,7 +1404,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
      *  CEILING: the conditions are read as the board stands then, and a draw that only another trigger of the later steps sets off (a +1/+1 counter put at combat, on Exemplar of Light or on the creature an end step asks a power of) is not seen, so `cardsAvailable` and `heldManaUp` of that turn may miss it; the game itself draws it. Measured 2026-12-24 over the same 62 decks and games, with `heldUpCheck` on: the hand counted was the hand of the cleanup every time; in random decks of odd cards it was not in 6 of 390. */
     const laterDraws = (): number => {
       let n = 0;
-      for (const p of game.battlefield) for (const d of (p.card === null ? undefined : trigDefs.get(p.card)) ?? []) if (laterDraw(d) && (d.asks?.if === undefined || condHolds(d))) for (const x of d.steps) if (x.op === "draw") n += (x.amount as { fixed: number }).fixed;
+      for (const p of game.battlefield) {
+        const later = p.card === null ? undefined : readOf(p.card).later;
+        if (later !== undefined) for (const { def, n: k } of later) if (def.asks?.if === undefined || condHolds(def)) n += k;
+      }
       return n;
     };
     /** A DRAW: one `draw` event per card drawn (CR 121.2: cards are drawn one at a time), emitted as each is taken so a trigger it sets off is queued at that moment (CR 603.2). */
@@ -2035,8 +2052,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       for (const i of heldIdx) {
         const s = priced[i]!;
         if ((opts.forceName !== undefined && s.name !== opts.forceName) || s.cost === null) continue;
-        ncSeen.set(s.name, (ncSeen.get(s.name) ?? 0) + 1);
-        if (everPaid[i] === 0) { ncNever.set(s.name, (ncNever.get(s.name) ?? 0) + 1); never++; }
+        if (ncSeen[i]!++ === 0) ncOrder.push(i);
+        if (everPaid[i] === 0) { ncNever[i]!++; never++; }
       }
       ncPerDeck[never] = (ncPerDeck[never] ?? 0) + 1;
       if (opts.neverCastable === "perGame") ncGames.push(never);
@@ -2516,6 +2533,25 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         boardMemo = stableBoard(buildBoard());
         return boardMemo;
       };
+      /** THE GATES IN PLAY THAT ARE NOT MET (SPEED, #1993): of the sources on the battlefield, those whose amount or colours wait for more permanents than are out. Read once per real board (`boardVer`, which moves with every source and, in a deck with a gate, with every permanent). */
+      let shut: BoardGate[] = [], shutVer = -1;
+      const shutGates = (): readonly BoardGate[] => {
+        ledgerBoard();
+        if (shutVer === boardVer) return shut;
+        shutVer = boardVer; shut = [];
+        const see = (g: BoardGate | undefined): void => { if (g !== undefined && !shut.includes(g) && !holds(g, perms)) shut.push(g); };
+        for (const l of lands) { see(l.output.gated?.gate); see(l.colourGate); }
+        for (const r of rocks) { see(r.out?.gated?.gate); see(r.colourGate); }
+        for (const d of dorks) { see(d.out?.gated?.gate); see(d.colourGate); }
+        return shut;
+      };
+      /** Do the permanents pushed onto `perms` after the real ones leave the board as it stands? Yes when they open none of the gates in play: a gate asks for so many permanents or more, so one that is met stays met, and nothing else a board is built from reads `perms` but a scaling tap (then: not said). The gates are read before the push (`shutGates`). */
+      const opensNone = (gates: readonly BoardGate[]): boolean => {
+        if (scaleLive > 0) return false;
+        for (let k = 0; k < gates.length; k++) if (holds(gates[k]!, perms)) return false;
+        if (boardCheck.on) sameAs(buildBoard(), boardMemo);
+        return true;
+      };
       /** THE HOLD BOARD OF `b`, kept per board (`holdMemo`): `holdOf` of the board, its ritual mana taken off first when `dropTemps`. Under the trace it is computed afresh every time, as it was (the trace's maps are keyed on the arrays). */
       const heldBoard = (b: readonly PaySource[], dropTemps: boolean): readonly PaySource[] => {
         if (rec) return holdOf(dropTemps ? b.filter((x) => !temps.includes(x)) : b, holdUp);
@@ -2534,20 +2570,32 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       let resMemo = new Map<string, HeldReserve>();
       /** What was payable as the turn opened is asked of the reserve alone, the saving left out (`payableAtOpen`): the saving is a choice of what to spend on, not mana the arm lacks. */
       let saveOff = false;
-      const holdsNow = (): boolean => { for (const c of game.hand) if (heldInstants.has(c)) { if (heldSeen === 0) heldSeen = turn; return true; } return false; };
+      /** The last reading of `reserveNow` with no saving in it, and what it was read of; `resBoard` null: none is kept. */
+      const resIds: number[] = [];
+      let resN = 0, resBoard: readonly PaySource[] | null = null, resSteps: readonly PayStep[] = [], resAt = 0, resLast: PayStep | undefined, resKept: HeldReserve = NO_RESERVE;
+      const holdsNow = (): boolean => { for (const c of game.hand) if (readOf(c).inst) { if (heldSeen === 0) heldSeen = turn; return true; } return false; };
       const reserveNow = (): Reserve => {
         if (!heldMode) return holdUp;
         // At the end step before our turn nothing is kept back: every untapped source may be spent (owner 2026-12-07), and our untap follows.
         if (stubOn) return NO_RESERVE;
-        let key = "";
-        // One pass over the hand says both what R is made of and whether a held instant is there at all (`holdsNow`'s question).
-        let holds = false;
-        for (const c of game.hand) if (heldInstants.has(c)) { holds = true; if (!isExtra(c) && c.cost !== null) key += `${infoOf(c.cost).id},`; }
+        // One pass over the hand says both what R is made of and whether a held instant is there at all (`holdsNow`'s question): the costs of the held instants (`resIds`), and whether they are those of the last reading.
+        let holds = false, nIds = 0, asLast = true;
+        for (const c of game.hand) if (readOf(c).inst) { holds = true; if (!isExtra(c) && c.cost !== null) { const id = infoOf(c.cost).id; if (resIds[nIds] !== id) { asLast = false; resIds[nIds] = id; } nIds++; } }
+        if (nIds !== resN) { asLast = false; resN = nIds; }
         let saves: Act[] | undefined;
         if (spendOn && acts.length !== 0 && !saveOff && holds) { if (heldSeen === 0) heldSeen = turn; for (const a of acts) if (a.spec.saves && a.spec.cost !== null && ready(a)) (saves ??= []).push(a); }
-        if (key === "" && saves === undefined) return NO_RESERVE;
+        if (nIds === 0 && saves === undefined) { resBoard = null; return NO_RESERVE; }
         if (heldSeen === 0) heldSeen = turn;
-        const board = ledgerBoard();
+        const board = ledgerBoard(), at = ledgerSteps.length;
+        // `again`: what it says, compared below under the checks.
+        let again: HeldReserve | undefined;
+        // SPEED (#1993): THE LAST READING AGAIN, when nothing it reads has moved: the same costs in the hand, no saving then or now, the same board (a board is one object while it stands), and the same steps (the list, its length and its last step: a list only grows).
+        if (asLast && saves === undefined && board === resBoard && ledgerSteps === resSteps && at === resAt && (at === 0 || ledgerSteps[at - 1] === resLast)) {
+          if (!opts.memoCheck && !boardCheck.on) { if (resKept.under) underTurn = true; return resKept; }
+          again = resKept;
+        }
+        let key = "";
+        for (let i = 0; i < nIds; i++) key += `${resIds[i]},`;
         let k = `${boardVer}|${ledgerSteps.length}|${key}`;
         if (saves !== undefined) for (const a of saves) k += `+${infoOf(a.spec.cost!).id}`;
         let r = resMemo.get(k);
@@ -2593,6 +2641,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (opts.memoCheck) { const bad = replayStamped(ledgerSteps); if (bad !== -1) throw new Error(`legacy: step ${bad} of the committed steps does not replay under the reserve it was decided under, at T${turn}`); }
         if (opts.memoCheck && !committedProbe(ledgerSteps, { board: heldBoard(board, true), costs: r.costs })) throw new Error(`legacy: the committed steps do not replay under the reserve at T${turn} (under ${r.under}, costs ${JSON.stringify(r.costs)}, ${ledgerSteps.length} steps)`);
         if (r.under) underTurn = true;
+        if (again !== undefined && again !== r) throw new Error(`legacy: the last reserve read is not the one there is at T${turn}`);
+        if (saves !== undefined) resBoard = null; else { resBoard = board; resSteps = ledgerSteps; resAt = at; resLast = ledgerSteps[at - 1]; resKept = r; }
         return r;
       };
       // The same question is asked again after every cast that left the board and the steps as they were (a card too dear stays too dear), so the answer is kept for the board, the steps and the cost it was asked of.
@@ -2601,8 +2651,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
        *  The board's version and the number of steps name the state, as they do for `asked`. Only under committed taps, which the proof is about. */
       let roomVer = -1, roomSteps = -1, room = 0;
       const counts = committedTaps && !rec && !ccOn;
-      const roomNow = (): number => {
-        const board = ledgerBoard();
+      const roomNow = (): number => roomOf(ledgerBoard());
+      /** The same, for a caller that has just read the board as it stands. */
+      const roomOf = (board: PaySource[]): number => {
         if (roomVer !== boardVer || roomSteps !== ledgerSteps.length) { room = committedHeadroom(ledgerSteps, board); roomVer = boardVer; roomSteps = ledgerSteps.length; }
         return room;
       };
@@ -2625,7 +2676,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // SPEED (#1993): one place a cost, holding the last state it was asked in and the answer: the turn's phase (`askEra`), the board's version, the steps and the reserve. A state that does not fit goes by the map below.
         const at = ledgerSteps.length;
         if (counts && direct && retainers.size === 0 && ci.id < ASK_COSTS && at < 256 && boardVer < 256 && (typeof R === "number" || R.id < 1024)) {
-          if (ci.pips.length > roomNow()) return false;
+          if (ci.pips.length > roomOf(board)) return false;
           const state = ((askEra * 256 + boardVer) * 256 + at) * 1024 + (typeof R === "number" ? 0 : R.id);
           const hit = askAt[ci.id] === state;
           if (hit && !boardCheck.on) return askYes[ci.id] === 1;
@@ -2786,10 +2837,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         let out = paoWithPerm.get(perm);
         if (out !== undefined) return out;
         // Built beside the real board's memo, which is left as it was (the board, the permanents and the hold-up are the same for every question of this snapshot).
-        const n = perms.length;
+        const n = perms.length, gates = direct ? shutGates() : undefined;
         perms.push(perm);
-        out = buildBoard();
+        const asIs = gates !== undefined && opensNone(gates);
+        if (!asIs) out = buildBoard();
         perms.length = n;
+        if (asIs) { paoWithPerm.set(perm, paoBoard); return paoBoard; }
+        out = out!;
         // The permanent turned no gate: the board is the board as it stands (the same sources), and is asked as that one.
         if (direct && sameBoard(out, paoBoard)) out = sameAs(out, paoBoard);
         else {
@@ -2817,7 +2871,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const onBoard = on ?? paoBoard;
         const ci = infoOf(c);
         // The snapshot opens before any payment but those of the land drop's triggers, which `roomNow` counts, so on its own board the count is the one of the state (`roomNow`), whatever the hold board.
-        if (direct && onBoard === paoBoard && over(ci.pips.length)) return false;
+        if (direct && counts && onBoard === paoBoard && ci.pips.length > roomOf(paoBoard)) return false;
         const holdBoard = enters ? boardWith(enters) : onBoard;
         // THE BOARD AS IT STANDS, WITH THE ARM'S OWN HOLD: the question `canAfford` asks a moment later (no ritual mana is out as the turn opens, so the hold board is the same).
         const asOne = onBoard === paoBoard && holdBoard === onBoard && (typeof reserve !== "number" || reserve === holdUp);
@@ -3214,7 +3268,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (!can) return -1;
         // The choice's state, as the plain step sets it.
         if (addsOf.size !== 0) addsOf.clear();
-        helpsAt = []; helpsBf = -1; helpsSteps = -1;
+        helpsBf = -1; helpsSteps = -1;
         if (hypo.size !== 0) hypo.clear(); hypoBoards = []; hypoVer = -1;
         PR = reserveNow();
         if (payMemo.size !== 0) payMemo.clear();
@@ -3273,7 +3327,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // The answers kept for the main phase's steps are not these steps', and a read scaling source is tapped here if the list says so.
         if (asked.size !== 0) asked.clear();
         askEra++;
-        roomVer = -1;
+        roomVer = -1; shutVer = -1;
         if (scaleOn) scaleTapped = new Set(gone);
         casts = 0;
         for (const e of castTrigs) e.nTurn = -1;
@@ -3301,12 +3355,16 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const addsOf = new Map<number, number[]>();
       // A permanent changes a later step's board only if some board gate in the deck counts it (`permCounts`, as `isProxy`): nothing else reads `perms`.
       // Kept per candidate index while the battlefield and the turn's steps stand (#2027: the choice asks it of every spell of every set, and with a read scaling source out each ask reads the live sources): the hand is as it is until the picked set is cast, a mark reads the permanents out and the sources the turn's payments tapped, and a cast changes one of the two counts.
-      let helpsAt: (boolean | undefined)[] = [];
+      /** Per index, the era it was read in and the answer (twice the era, and one for a yes): a new era forgets them all (SPEED, #1993: emptying the list and growing it again cost more than the answers). */
+      const helpsAt: number[] = [];
+      let helpsEra = 0;
       let helpsBf = -1, helpsSteps = -1;
       const helpsOf = (i: number): boolean => {
-        if (helpsBf !== game.battlefield.length || helpsSteps !== ledgerSteps.length) { helpsAt.length = 0; helpsBf = game.battlefield.length; helpsSteps = ledgerSteps.length; }
-        let h = helpsAt[i];
-        if (h === undefined) { const q = permAt(slotAt(i)); h = q != null && helpsPerm(q); helpsAt[i] = h; }
+        if (helpsBf !== game.battlefield.length || helpsSteps !== ledgerSteps.length) { helpsEra++; helpsBf = game.battlefield.length; helpsSteps = ledgerSteps.length; }
+        const at = helpsAt[i];
+        if (at !== undefined && at >> 1 === helpsEra) return (at & 1) === 1;
+        const q = permAt(slotAt(i)), h = q != null && helpsPerm(q);
+        helpsAt[i] = helpsEra * 2 + (h ? 1 : 0);
         return h;
       };
       /** The board with the permanents of `cast` (hand indices, in order) added to the real one, which the real `ledgerBoard` reads from `perms`; the real `perms` is left as it was. */
@@ -3327,10 +3385,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const known = hypo.get(key);
         if (known) return known;
         // Built beside the real board's memo, which is left as it was.
-        const n = perms.length;
+        const n = perms.length, gates = direct ? shutGates() : undefined;
         for (const i of idx) perms.push(permAt(slotAt(i))!);
-        let board = buildBoard();
+        const asIs = gates !== undefined && opensNone(gates);
+        let board = asIs ? real : buildBoard();
         perms.length = n;
+        if (asIs) { hypo.set(key, real); return real; }
         if (direct) {
           let known: PaySource[] | undefined = sameBoard(board, real) ? real : undefined;
           for (let k = 0; known === undefined && k < hypoBoards.length; k++) if (sameBoard(board, hypoBoards[k]!)) known = hypoBoards[k];
@@ -3447,16 +3507,17 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       let noGateMemo = new Map<number, boolean>();
       const turnsNoGate = (sp: readonly number[]): boolean => {
         let bits = 0, h = 0;
-        for (const i of sp) if (helpsOf(i)) { if (i >= 30) return false; bits |= 1 << i; h++; }
+        for (let k = 0; k < sp.length; k++) { const i = sp[k]!; if (helpsOf(i)) { if (i >= 30) return false; bits |= 1 << i; h++; } }
         if (h === 0) return true;
         if (h > 4) return false;
         let v = noGateMemo.get(bits);
         if (v === undefined) {
           const idx = sp.filter(helpsOf);
           const real = ledgerBoard();
-          v = true;
-          const parts = 1 << h;
-          for (let m = 1; m < parts && v; m++) if (boardAfter(idx.filter((_, k) => ((m >> k) & 1) === 1)) !== real) v = false;
+          // With no scaling tap in play the whole set answers for its parts: a part opens no gate the whole does not, and a source its gate leaves as it was in the whole is so in the part.
+          v = scaleLive > 0 || !direct || boardAfter(idx) === real;
+          const parts = 1 << h, byWhole = scaleLive === 0 && direct;
+          if (!byWhole || boardCheck.on) for (let m = 1; m < parts && v; m++) if (boardAfter(idx.filter((_, k) => ((m >> k) & 1) === 1)) !== real) { if (byWhole) throw new Error(`legacy: a part of a set changes the board at T${turn} and the set does not`); v = false; }
           noGateMemo.set(bits, v);
         }
         return v;
@@ -3872,13 +3933,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           // NO RITUAL AND NO PERMANENT THAT CHANGES A BOARD (none a gate counts, or every part of those that one counts leaves the board the same sources, `turnsNoGate`): every step of every order is paid against the board as it stands, so every order has the canonical order's answer (hand index), which is the set's; `orderedPayable` would find that order or none.
           // SPEED (#1993): the set mostly comes in ascending order already, and then it is only copied.
           const canon = sp.slice();
-          for (let k = 1; k < canon.length; k++) if (canon[k - 1]! > canon[k]!) { canon.sort((a, b) => a - b); break; }
+          for (let k = 1; k < canon.length; k++) { const i = canon[k]!; let j = k; for (; j > 0 && canon[j - 1]! > i; j--) canon[j] = canon[j - 1]!; canon[j] = i; }
           let ok: boolean;
           if (canon.length === 1) ok = askOne(infoOf(slotAt(canon[0]!).cost!), PR);
           else {
             const board = ledgerBoard();
             const steps = ledgerSteps.slice();
-            if (jointOn && !canon.some(helpsOf)) steps.push({ board, pips: runPips(canon.map((i) => ({ i }))) });
+            if (jointOn && !canon.some(helpsOf)) { const pips: (number | "any")[] = []; for (const i of canon) for (const p of infoOf(slotAt(i).cost!).pips) pips.push(p); steps.push({ board, pips }); }
             else for (const i of canon) steps.push({ board, pips: infoOf(slotAt(i).cost!).pips });
             ok = payCheck(steps, holdArg(heldBoard(board, true), PR));
           }
@@ -3964,7 +4025,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (resMemo.size !== 0) resMemo.clear();
         if (asked.size !== 0) asked.clear();
         askEra++;
-        roomVer = -1;
+        roomVer = -1; shutVer = -1;
         if (shTapped.size !== 0) shTapped.clear();
         shPool = [];
       };
@@ -3996,7 +4057,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const freshPlain = (): void => {
         if (addsOf.size !== 0) addsOf.clear();
         for (const r of ritualsIn) addsOf.set(r.i, r.adds);
-        helpsAt = [];
+        helpsEra++;
         helpsBf = -1; helpsSteps = -1;
         if (hypo.size !== 0) hypo.clear();
         hypoBoards = [];
@@ -4516,13 +4577,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (noting) note(code === 3 && dnSnap.other.length === 0 ? 4 : code);
           if (opts.doNothing === "perGame") { dnGames[turn - 1]!.push(code); dnPay[turn - 1]!.push(anyPayable ? 1 : 0); dnHeld[turn - 1]!.push(dnSnap.heldBits); }
         }
+        // Asked once for both counters below: neither changes the game.
+        const laterN = laterDrawOn && (hmOn || opts.cardsAvailable !== undefined) ? laterDraws() : 0;
         if (hmOn) {
           // THE END OF YOUR OWN TURN: after every cast of the turn, with the END-STEP DRAW in the hand (CR 513) and then the CLEANUP DISCARD (CR 514.1, below): peeked, never drawn or discarded, so the game is untouched.
           // Counted after the cleanup because what you hold up through the opponents' turns is the hand it leaves, with the untapped permanents still untapped; the speed-blind question is asked of that hand.
           let pending = 0;
           let carry = drawCarry;
           carry += endDrawN;
-          if (laterDrawOn) carry += laterDraws();
+          carry += laterN;
           pending = Math.min(Math.floor(carry + 1e-9), game.library.length);
           // NO HELD CARD IN THE HAND OR IN THE END-STEP DRAW: the cleanup only removes cards, so the hand the turn ends with holds none either and every count below is zero, whatever the board.
           // The counts are written and nothing else is built. A per-game run, a traced run (`rec`: the whole path counts `keeperDropped`) and the test hooks take the whole path; under `boardCheck` the whole path also proves the zero (below).
@@ -4619,7 +4682,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           let pending = 0;
           let carry = drawCarry;
           carry += endDrawN;
-          if (laterDrawOn) carry += laterDraws();
+          carry += laterN;
           pending = Math.min(Math.floor(carry + 1e-9), game.library.length);
           const v = avail + pending;
           const row = availRows[turn - 1]!;
@@ -4803,8 +4866,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // THE PRICED CELLS THIS GAME HOLDS (#2004): the counting slot of every priced name it has seen, and of every commander, ascending (the order the cells were always walked in).
       isHeld.fill(0);
       heldIdx = [];
-      for (let i = 0; i < priced.length; i++) if (countsForByCard[i] && i >= nonlands.length) holdName(priced[i]!.name);
-      for (const c of game.hand) sawName(c.name);
+      for (let i = 0; i < priced.length; i++) if (countsForByCard[i] && i >= nonlands.length) holdCell(i);
+      for (const c of game.hand) saw(c);
       seenNow = { land: 0, cheap: 0, dear: 0 };
       for (const c of game.hand) seenNow[kindOf(c)]++;
       avail = game.hand.length;
@@ -4887,7 +4950,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     ...(opts.heldManaUp === "perGame" ? { heldManaUpGames: hmGames } : {}),
     ...(liOn ? { landsInHand: { lands: liLands.map((r) => Array.from(r, (n) => n ?? 0)), castable: liCast.map((r) => Array.from(r, (n) => n ?? 0)), joint: liJoint.map((rows) => Array.from(rows, (r) => Array.from(r ?? [], (n) => n ?? 0))) } } : {}),
     ...(opts.landsInHand === "perGame" ? { landsInHandGames: liGames } : {}),
-    ...(ncOn ? { neverCastable: { names: [...ncSeen.keys()], seen: [...ncSeen.values()], never: [...ncSeen.keys()].map((n) => ncNever.get(n) ?? 0), perDeck: Array.from(ncPerDeck, (n) => n ?? 0), unpriced: priced.filter((s, i) => countsForByCard[i] && s.cost === null && (opts.forceName === undefined || s.name === opts.forceName)).map((s) => s.name) } } : {}),
+    ...(ncOn ? { neverCastable: { names: ncOrder.map((i) => priced[i]!.name), seen: ncOrder.map((i) => ncSeen[i]!), never: ncOrder.map((i) => ncNever[i]!), perDeck: Array.from(ncPerDeck, (n) => n ?? 0), unpriced: priced.filter((s, i) => countsForByCard[i] && s.cost === null && (opts.forceName === undefined || s.name === opts.forceName)).map((s) => s.name) } } : {}),
     ...(opts.neverCastable === "perGame" ? { neverCastableGames: ncGames } : {}),
     plainCast: plainRows.map((row) => Array.from(row, (n) => n ?? 0)),
     ...(heldMode ? { underReserved: urRows } : {}),

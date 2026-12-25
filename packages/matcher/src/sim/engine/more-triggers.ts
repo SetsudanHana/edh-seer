@@ -17,6 +17,7 @@ import { UPKEEP_KEYWORDS } from "./clause-plan.js";
 import { TOKENS_ONLY } from "./half-card.js";
 import type { ClauseDef } from "./clauses.js";
 import { factsOfCard, namesType, type Heard } from "./dispatch.js";
+import { perCard } from "./per-card.js";
 import { EVENT_OF_VERB, EV_CAST, EV_DIES, EV_DISCARD } from "./events.js";
 import { filterGaps, objectSatisfies, type EngineFilter, type ObjectFacts } from "./object.js";
 import { PAYABLE_SYMBOL, dropParens, type AskingUnit, type TriggerAsks } from "./unit-gaps.js";
@@ -197,6 +198,8 @@ export function spellFacts(dc: DeckCard, onStack = true): ObjectFacts[] {
 }
 /** The objects a card may be on the battlefield; what is asked must hold for each. */
 const standsAs = (dc: DeckCard): ObjectFacts[] => (dc.card.layout === "split" ? spellFacts(dc, false) : [permanentFacts(dc) ?? cardFacts(dc)]);
+/** The three readings a clause's filter is asked of, each made once per card: the spell, the card, the permanent. */
+const asSpell = perCard((dc) => spellFacts(dc)), asCard = perCard((dc) => [cardFacts(dc)]), asPermanent = perCard(standsAs);
 /** WHAT A CLAUSE'S COUNT AND CONDITION ASK OF EACH CARD, worked out once per run like `hearing`.
  *  `unsure`: the spells that may or may not be of the kind a clause counts ("your first instant spell": a split card of an instant and a sorcery half). With one of them cast the count of that turn is not known, and the clause triggers no more in it.
  *  `cond`: for "you control ...", the permanents that count (none of `leavers`: they may be gone by their own text, `own-text.ts`) and the power each prints (`Infinity` where no power is asked); for "you've cast ... this turn", the spells that surely are of the kind. */
@@ -205,12 +208,12 @@ export function askedOf<S>(d: ClauseDef, cards: readonly (readonly [S, DeckCard]
   const out: Asked<S> = {}, on = d.asks?.if;
   if (d.asks?.nth !== undefined && d.filter !== undefined && d.listen[0] === "cast") {
     const f = d.filter;
-    out.unsure = new Set(cards.filter(([, dc]) => { const is = spellFacts(dc).map((x) => objectSatisfies(f, x)); return is.includes(true) && is.includes(false); }).map(([s]) => s));
+    out.unsure = new Set(cards.filter(([, dc]) => { const is = asSpell(dc).map((x) => objectSatisfies(f, x)); return is.includes(true) && is.includes(false); }).map(([s]) => s));
   }
-  if (on?.kind === "cast") out.cond = new Map(cards.filter(([, dc]) => spellFacts(dc).every((f) => objectSatisfies(on.subject, f))).map(([s]) => [s, Infinity]));
+  if (on?.kind === "cast") out.cond = new Map(cards.filter(([, dc]) => asSpell(dc).every((f) => objectSatisfies(on.subject, f))).map(([s]) => [s, Infinity]));
   if (on?.kind === "control") {
     const is = (f: ObjectFacts): boolean => on.nouns.some((n) => n === "permanent" || f.types.includes(n) || f.subtypes.includes(n)) && (on.minPower === undefined || f.power !== undefined);
-    out.cond = new Map(cards.filter(([s]) => !leavers.has(s)).flatMap(([s, dc]) => { const fs = standsAs(dc); return fs.every(is) ? [[s, on.minPower === undefined ? Infinity : Math.min(...fs.map((f) => f.power!))] as const] : []; }));
+    out.cond = new Map(cards.filter(([s]) => !leavers.has(s)).flatMap(([s, dc]) => { const fs = asPermanent(dc); return fs.every(is) ? [[s, on.minPower === undefined ? Infinity : Math.min(...fs.map((f) => f.power!))] as const] : []; }));
   }
   return out;
 }
@@ -218,7 +221,7 @@ export function askedOf<S>(d: ClauseDef, cards: readonly (readonly [S, DeckCard]
 export function hearing<S>(defs: Iterable<ClauseDef>, cards: readonly (readonly [S, DeckCard])[]): Map<ClauseDef, Heard<S>> {
   const out = new Map<ClauseDef, Heard<S>>();
   const kept: (ObjectFacts[][] | undefined)[] = [];
-  const factsAt = (kind: number): ObjectFacts[][] => (kept[kind === EV_CAST ? 0 : kind === EV_DISCARD ? 1 : 2] ??= cards.map(([, dc]) => (kind === EV_CAST ? spellFacts(dc) : kind === EV_DISCARD ? [cardFacts(dc)] : standsAs(dc))));
+  const factsAt = (kind: number): ObjectFacts[][] => (kept[kind === EV_CAST ? 0 : kind === EV_DISCARD ? 1 : 2] ??= cards.map(([, dc]) => (kind === EV_CAST ? asSpell(dc) : kind === EV_DISCARD ? asCard(dc) : asPermanent(dc))));
   for (const d of defs) {
     const sets: (ReadonlySet<S> | undefined)[] = [];
     for (const verb of d.listen) {

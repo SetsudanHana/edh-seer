@@ -4,6 +4,7 @@ import { BIT, MANAS, maskOf, randomTurn, rng, toPool } from "../pay-fuzz-gen.js"
 import { variantsOf } from "../pay-ledger.js";
 import { referencePayable, type RefPermanent, type RefTurn } from "../pay-reference.js";
 import { canPayNow, commitTaps, pipsCheck, type PayPip } from "./pay.js";
+import { stableBoard, stableCheck } from "../pay-pool-fast.js";
 
 /** COMMITTED TAPS (`pay.ts`, E4b; not wired into legacy.ts yet) against the reference model (`pay-reference.ts`, an exhaustive naive simulator): the same random one-payment turns the pool fuzz draws (`pay-fuzz-gen.ts`), one payment, no hold-up, with and without mana already in the pool. */
 const W = BIT.W, U = BIT.U, B = BIT.B, R = BIT.R, G = BIT.G, C = BIT.C;
@@ -33,6 +34,21 @@ describe("the pips memo (speed, #1993): a cost's sorted pips are kept per array"
       cost[0] = B;
       expect(() => canPayNow(cost, board)).toThrow(/stale pips memo/);
     } finally { pipsCheck.on = was.on; }
+  });
+});
+
+describe("what is read of a cost is kept on its array", () => {
+  test("nothing that lists, copies or prints the cost shows it, a copy is read for itself, and a frozen cost is answered the same", () => {
+    const board = [src("plains", 1, W)], cost: PayPip[] = [W], plain: PayPip[] = [W];
+    expect(canPayNow(cost, board)).toBe(true);
+    expect(cost).toEqual(plain);
+    expect(Object.keys(cost)).toEqual(["0"]);
+    expect(JSON.stringify(cost)).toBe(JSON.stringify(plain));
+    const other = cost.slice();
+    other[0] = B;
+    expect(canPayNow(other, board)).toBe(false);
+    const frozen = Object.freeze([B] as PayPip[]);
+    for (let k = 0; k < 2; k++) expect(canPayNow(frozen, board)).toBe(false);
   });
 });
 
@@ -166,4 +182,37 @@ describe("committed taps against the reference model", () => {
       expect(yes).toBeLessThan(N * 0.97);
     }, 120_000);
   }
+});
+
+describe("what a registered board makes is read once (`keptSupply`)", () => {
+  test("a registered board, asked many costs, answers as the same board unregistered and as the taps do", () => {
+    let seed = 20260;
+    const r = (n: number): number => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor((seed / 2147483648) * n); };
+    let yes = 0, no = 0;
+    for (let k = 0; k < 400; k++) {
+      const make = (): PaySource[] => [];
+      const board = make();
+      for (let i = 0, n = r(7); i < n; i++) board.push({ key: `k${i}`, mana: r(4), colors: 1 + r(63), ...(r(6) === 0 ? { bonus: [{ colors: 1 + r(63), ifColourless: r(2) === 0 }] } : {}) });
+      const kept = stableBoard(board.map((x) => ({ ...x })));
+      stableCheck.on = k % 2 === 0;
+      try {
+        for (let q = 0; q < 6; q++) {
+          const pips = Array.from({ length: 1 + r(5) }, (): PayPip => (r(3) === 0 ? "any" : 1 << r(6))), pool = Array.from({ length: r(3) }, () => r(64));
+          const got = canPayNow(pips, kept, pool);
+          expect(got).toBe(canPayNow(pips, board, pool));
+          expect(got).toBe(commitTaps(pips, board, pool) !== null);
+          if (got) yes++; else no++;
+        }
+      } finally { stableCheck.on = false; }
+    }
+    expect(yes).toBeGreaterThan(400);
+    expect(no).toBeGreaterThan(400);
+  });
+  test("a board changed after it was registered is caught by the check", () => {
+    const board: PaySource[] = stableBoard([{ key: "a", mana: 1, colors: 1 }, { key: "b", mana: 1, colors: 2 }]);
+    expect(canPayNow([1, 2], board)).toBe(true);
+    board[1] = { key: "b", mana: 1, colors: 4 };
+    stableCheck.on = true;
+    try { expect(() => canPayNow([1, 2], board)).toThrow(/registered board changed/); } finally { stableCheck.on = false; }
+  });
 });

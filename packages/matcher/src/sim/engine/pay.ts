@@ -6,6 +6,7 @@
  *  THE ORDER, and why it is least-flexible-first: sources are tried for removal from the tap set most flexible first (colour count; among equals the one making fewer units, then the later one on the board, so ties tap the earlier source and the one making more); a source stays only if the cost cannot be paid without it, given every narrower source still on offer. So no tapped source has an untapped, strictly narrower one that could take its place (swapping it in would leave a cost unpayable at the moment the wider one was tested, and the set only shrinks after).
  *  SPEED: the search keeps its state in module variables (one thread, no re-entry), allocates nothing per node, dedupes identical sources and identical units at a node, and is cut by a count bound. The per-call allocations are the result and one small copy of the pips and the pool. */
 import { variantsOf, type PaySource } from "../pay-ledger.js";
+import { keptSupply, type BoardSupply } from "../pay-pool-fast.js";
 
 export type PayPip = number | "any";
 export interface Committed { /** Indices into `board` of the sources to tap. */ taps: number[]; /** The pool after the payment: the units the taps added and the pool had, less the ones that paid. */ pool: number[] }
@@ -73,9 +74,11 @@ let gAvail: number[] = [];
 let gMore = 0;
 // The unions of the pips' colour sets (see `coverable`).
 let gUnions: number[] = [];
+// Per union, how many coloured pips lie inside it.
+let gNeeds: number[] = [];
 
 /** Drop the references the search keeps between calls, so a finished call retains neither the board nor the pool. */
-function release(): void { gBoard = NO_BOARD; gOn = NO_BYTES; gTapped = NO_BYTES; gAvail = NO_NUMS; gPips = NO_NUMS; gMore = 0; gUnions = NO_NUMS; }
+function release(): void { gBoard = NO_BOARD; gOn = NO_BYTES; gTapped = NO_BYTES; gAvail = NO_NUMS; gPips = NO_NUMS; gMore = 0; gUnions = NO_NUMS; gNeeds = NO_NUMS; }
 const NO_NUMS: number[] = [];
 const NO_BOARD: readonly PaySource[] = [];
 const NO_BYTES = new Uint8Array(0);
@@ -136,11 +139,13 @@ function rec(k: number): boolean {
 }
 
 /** Sort the pips narrowest first (the fewest colours are the hardest to place), generic last.
- *  SPEED (#1993): the sorted pips and their unions are a function of the cost alone, and a cost is one array for a run (a card's, a reserve's), asked many thousands of times: they are kept per array (`pipsMemo`), and the search only reads them.
+ *  SPEED (#1993): the sorted pips and their unions are a function of the cost alone, and a cost is one array for a run (a card's, a reserve's), asked many thousands of times: they are kept on the array (`READ_PIPS`), and the search only reads them.
  *  The memo is by IDENTITY, so it rests on a cost array never being written to after it is first asked; `pipsCheck` (on under `memoCheck`) makes them again on every hit and throws on a difference. */
-function setPips(pips: readonly PayPip[]): void {
-  const e = pipsMemo.get(pips);
-  if (e !== undefined && !pipsCheck.on) { gPips = e.g; gUnions = e.u; return; }
+function setPips(pips: readonly PayPip[]): void { const e = readPips(pips); gPips = e.g; gUnions = e.u; gNeeds = e.need; }
+interface ReadPips { /** The pips, narrowest first, generic last. */ g: number[]; /** The unions of their colour sets. */ u: number[]; /** Per union, the coloured pips inside it. */ need: number[]; /** This cost and another as one (`bothOf`). */ both?: Map<readonly PayPip[], readonly PayPip[]> }
+function readPips(pips: readonly PayPip[]): ReadPips {
+  const e = (pips as KeptPips)[READ_PIPS];
+  if (e !== undefined && !pipsCheck.on) return e;
   // Narrowest first (insertion sort: a cost has a handful of pips), generic last.
   const g: number[] = [];
   for (let i = 0; i < pips.length; i++) {
@@ -161,10 +166,16 @@ function setPips(pips: readonly PayPip[]): void {
   if (e !== undefined) {
     pipsCheck.checked++;
     if (e.g.length !== g.length || e.u.length !== u.length || e.g.some((x, i) => x !== g[i]) || e.u.some((x, i) => x !== u[i])) throw new Error(`pay: stale pips memo: a cost array was written to after it was asked (kept ${e.g.join(",")}, now ${g.join(",")})`);
-  } else pipsMemo.set(pips, { g, u });
-  gPips = g; gUnions = u;
+    return e;
+  }
+  const need = u.map((S) => { let n = 0; for (const p of g) if (p !== ANY && (p & ~S) === 0) n++; return n; });
+  const made: ReadPips = { g, u, need };
+  // On the array itself: a WeakMap did the same at several times the cost per ask. An array that takes no more properties is read each time.
+  if (Object.isExtensible(pips)) Object.defineProperty(pips, READ_PIPS, { value: made });
+  return made;
 }
-const pipsMemo = new WeakMap<readonly PayPip[], { g: number[]; u: number[] }>();
+const READ_PIPS = Symbol("pay.pips");
+type KeptPips = readonly PayPip[] & { [READ_PIPS]?: ReadPips };
 /** TESTS AND `memoCheck`: every hit of the pips memo is made again and compared (`setPips`). */
 export const pipsCheck = { on: false, checked: 0 };
 const rankOf = (p: number): number => (p === ANY ? 1 << 20 : bitsOf(p));
@@ -191,9 +202,7 @@ function coverable(board: readonly PaySource[], on: Uint8Array, pool: readonly n
   if (units < n) return false;
   if (gUnions.length === 0) return true;
   for (let si = 0; si < gUnions.length; si++) {
-    const S = gUnions[si]!;
-    let need = 0;
-    for (let i = 0; i < n; i++) { const p = gPips[i]!; if (p !== ANY && (p & ~S) === 0) need++; }
+    const S = gUnions[si]!, need = gNeeds[si]!;
     let have = 0;
     for (let i = 0; i < pool.length; i++) if ((pool[i]! & S) !== 0) have++;
     for (let i = 0; i < m && have < need; i++) if ((sC[i]! & S) !== 0) have += sU[i]!;
@@ -226,18 +235,76 @@ let TAPPED = new Uint8Array(64);
 const AVAIL: number[] = [];
 let ON = new Uint8Array(64);
 
-/** Can the sources of `board` (all untapped), tapped now, plus `pool` (one colour set per unit) pay `pips`? */
+/** What `board` makes, tapped whole, into `out`: one entry a source. */
+function readSupply(board: readonly PaySource[], out: BoardSupply): BoardSupply {
+  let units = 0, n = 0, bonus = false, ones = true;
+  const cols = out.cols, cnts = out.cnts;
+  for (let s = 0; s < board.length; s++) {
+    const src = board[s]!, u = unitsMax(src);
+    units += u;
+    if (u > 1) ones = false;
+    let colours = src.colors;
+    if (src.bonus !== undefined) { bonus = true; ones = false; for (const b of src.bonus) colours |= b.colors; }
+    cols[n] = colours; cnts[n] = u; n++;
+  }
+  out.units = units; out.bonus = bonus; out.ones = ones; out.n = n;
+  return out;
+}
+/** The same for a board that is kept, sources of the same colours as one entry. */
+function makeSupply(board: readonly PaySource[]): BoardSupply {
+  const all = readSupply(board, SUPPLY), cols: number[] = [], cnts: number[] = [];
+  for (let i = 0; i < all.n; i++) { const at = cols.indexOf(all.cols[i]!); if (at < 0) { cols.push(all.cols[i]!); cnts.push(all.cnts[i]!); } else cnts[at]! += all.cnts[i]!; }
+  return { units: all.units, bonus: all.bonus, ones: all.ones, n: cols.length, cols, cnts };
+}
+// Scratch for a board nobody keeps (one thread, no re-entry: it is read before the next one is made).
+const SUPPLY: BoardSupply = { units: 0, bonus: false, ones: true, n: 0, cols: [], cnts: [] };
+const supplyOf = (board: readonly PaySource[]): BoardSupply => keptSupply(board, makeSupply) ?? readSupply(board, SUPPLY);
+
+/** Can the sources of `board` (all untapped), tapped now, plus `pool` (one colour set per unit) pay `pips`?
+ *  SPEED (#1993): the two counts of `coverable` are asked of what the board makes, which is read once of a registered board (`stableBoard`) however many costs are asked of it; only a board with a tap bonus that passes them is searched. */
 export function canPayNow(pips: readonly PayPip[], board: readonly PaySource[], pool: readonly number[] = NO_POOL): boolean {
-  if (pips.length === 0) return true;
+  const n = pips.length;
+  if (n === 0) return true;
+  return pays(pips, board, pool, supplyOf(board));
+}
+function pays(pips: readonly PayPip[], board: readonly PaySource[], pool: readonly number[], have: BoardSupply): boolean {
+  const n = pips.length;
+  if (have.units + pool.length < n) return false;
+  const e = readPips(pips), u = e.u;
+  // Only generic pips: every unit pays one, so the first count is the answer.
+  if (u.length === 0) return true;
+  const cols = have.cols, cnts = have.cnts, m = have.n;
+  for (let si = 0; si < u.length; si++) {
+    const S = u[si]!;
+    let left = e.need[si]!;
+    for (let i = 0; i < pool.length; i++) if ((pool[i]! & S) !== 0) left--;
+    for (let i = 0; i < m && left > 0; i++) if ((cols[i]! & S) !== 0) left -= cnts[i]!;
+    if (left > 0) return false;
+  }
+  if (!have.bonus) return true;
   setPips(pips);
   if (ON.length < board.length) ON = new Uint8Array(board.length * 2);
-  // A loop, not `fill`: a board is a dozen sources, and the call into the builtin cost more than the writes.
   const on = ON;
   for (let i = 0; i < board.length; i++) on[i] = 1;
-  // Only generic pips: every unit pays one, so the cost is payable exactly when the units, the pool and every tap's largest output, number the pips (`coverable`'s first test; the search would find the taps).
-  const ok = gUnions.length === 0 ? coverable(board, on, pool) : search(board, on, pool);
+  const ok = search(board, on, pool);
   release();
   return ok;
+}
+/** CAN `pips` BE PAID AND ONE OF `costs` KEPT, the sources kept being whole ones of the same `board` that the payment leaves (`reserveSearch`'s question, `commit.ts`), as far as one count of both together says (SPEED, #1993)?
+ *  False: not both, for no cost: the board and the pool cannot pay the two as one cost, which gives up the rule that a source is wholly the payment's or wholly the reserve's (and lets the pool pay the reserve). True: both, when that rule gives up nothing: every source makes one unit at most, so the units that pay the reserve are whole sources, and the pool is empty. Undefined: this does not say. A cost with an `also` is two costs over one set of sources, which is not asked here. */
+export function paysAndKeeps(pips: readonly PayPip[], board: readonly PaySource[], pool: readonly number[], costs: readonly (readonly PayPip[] & { also?: readonly PayPip[] })[]): boolean | undefined {
+  for (const r of costs) if (r.also !== undefined) return undefined;
+  const have = supplyOf(board);
+  for (const r of costs) if (have.units + pool.length >= pips.length + r.length && pays(bothOf(pips, r), board, pool, have)) return have.ones && pool.length === 0 ? true : undefined;
+  return false;
+}
+/** The two costs as one, made once for the pair of arrays (kept beside what is read of the first, on the rule `readPips` rests on). */
+function bothOf(a: readonly PayPip[], b: readonly PayPip[]): readonly PayPip[] {
+  if (pipsCheck.on) return [...a, ...b];
+  const e = readPips(a);
+  let v = (e.both ??= new Map<readonly PayPip[], readonly PayPip[]>()).get(b);
+  if (v === undefined) { v = [...a, ...b]; e.both.set(b, v); }
+  return v;
 }
 const NO_POOL: readonly number[] = [];
 
@@ -250,6 +317,8 @@ function planWith(taps: readonly number[], i: number, base: number[], board: rea
 
 let ON_TAPS = new Uint8Array(64);
 const SORT_BITS: number[] = [], SORT_UNITS: number[] = [];
+// Per union, the units inside it beyond the pips it must pay (`commitTaps`).
+const HAVE: number[] = [];
 
 /** The taps that pay `pips`, least flexible first, and the pool left; `null` when `canPayNow` is false. */
 export function commitTaps(pips: readonly PayPip[], board: readonly PaySource[], pool: readonly number[] = NO_POOL): Committed | null {
@@ -280,10 +349,28 @@ export function commitTaps(pips: readonly PayPip[], board: readonly PaySource[],
   }
   // THE WITNESS: the sources the last successful search tapped. A source outside it is never needed (the same plan pays without it, and the search is exact), so it is dropped without a search; only the sources of the witness are tried, and a success gives a new, smaller witness. The kept set is the one the plain loop (one search per source) keeps.
   let witness = gTapped;
-  for (const s of order) {
+  if (counting) {
+    // Every source is tried, by the counts `coverable` has just passed: what the sources still on offer make, in all and inside each union of the pips' colours. Dropping a source takes its output from each, so each try is one look at the counts and not a new sum over the board (SPEED, #1993).
+    let units = pool.length + gSum;
+    const have = HAVE, k = gUnions.length, np = pips.length;
+    for (let si = 0; si < k; si++) {
+      const S = gUnions[si]!;
+      let h = 0;
+      for (let i = 0; i < pool.length; i++) if ((pool[i]! & S) !== 0) h++;
+      for (let s = 0; s < n; s++) if ((sC[s]! & S) !== 0) h += cu[s]!;
+      have[si] = h - gNeeds[si]!;
+    }
+    for (let j = 0; j < n; j++) {
+      const s = order[j]!, u = cu[s]!, c = sC[s]!;
+      let ok = units - u >= np;
+      for (let si = 0; ok && si < k; si++) if ((c & gUnions[si]!) !== 0 && have[si]! < u) ok = false;
+      if (!ok) continue;
+      on[s] = 0;
+      units -= u;
+      for (let si = 0; si < k; si++) if ((c & gUnions[si]!) !== 0) have[si]! -= u;
+    }
+  } else for (const s of order) {
     on[s] = 0;
-    // Every source is tried, and no witness is kept: a witness is only a way to skip the tries the search would answer yes.
-    if (counting) { if (!coverable(board, on, pool)) on[s] = 1; continue; }
     if (witness[s] === 0) continue;
     if (search(board, on, pool, true)) witness = gTapped; else on[s] = 1;
   }

@@ -91,7 +91,7 @@ describe("registered boards: the compiled form the checker keeps is the board, o
 // MAINTAINED == RECOMPUTED, ROUND 2 (#2004). Three more things are kept beside a board, and each is recomputed here at every use: the board itself, made in one pass (`boardCheck`: the reference builder makes it again and the two are compared; a board's floating flag against its sources);
 // the counting check of the pool checker (`hallCheck`: every answer it gives is asked of the matching too); and the compiled boards (`stableCheck`, as above). The decks include one with board gates; both hold-ups; the result must be the plain run's.
 describe("what the fork keeps beside a board is what a recomputation gives, at every use", () => {
-  for (const [name, deck] of DECKS) for (const holdUp of [0, 2]) {
+  for (const [name, deck] of DECKS) for (const holdUp of [0, 2, "held"] as const) {
     test(`${name}; hold-up ${holdUp}`, () => {
       const o = { ...answerNames(deck), answers: new Set(["Counter"]), trials: 300, turns: 8, seed: 7, mulligan: false, holdUp, ...PER_GAME } as LegacyOptions;
       const plain = json(simulateLegacy(deck, o));
@@ -145,4 +145,19 @@ describe("under the trace a turn that ends with no held card still counts what t
     expect(whole.perGameDropped.reduce((a, b) => a + b, 0)).toBeGreaterThan(100);
     expect(hist.perGameDropped).toEqual(whole.perGameDropped);
   }, 120_000);
+});
+
+/** #1993: a drawn card finds its counting slot on its own record, and only a run that has a reader for them keeps the names a game has seen. */
+describe("the names a game has seen and the cells it counts in are the same facts", () => {
+  test("every game's names, as an observer is given them, are the held counts of every card at every turn; the observer changes no result; and a second deck in between leaves no slot of the first behind", () => {
+    const deck = DECKS[0]![1], o = { ...answerNames(deck), trials: 60, turns: 6, seed: 3, mulligan: false, ...PER_GAME } as LegacyOptions;
+    const plain = simulateLegacy(deck, o);
+    simulateLegacy(DECKS[1]![1], o);
+    const seen = new Map<string, number[]>();
+    const watched = simulateLegacy(deck, { ...o, observe: (x: { turn: number; drawn: Iterable<string> }) => { for (const n of new Set(x.drawn)) { const row = seen.get(n) ?? Array<number>(6).fill(0); if (!seen.has(n)) seen.set(n, row); if (x.turn <= 6) row[x.turn - 1]!++; } } } as LegacyOptions);
+    expect(json(watched)).toBe(json(plain));
+    let cells = 0;
+    for (const [name, row] of plain.byCardHeld) { expect(row, name).toEqual(seen.get(name) ?? Array(6).fill(0)); cells += row.reduce((a, b) => a + b, 0); }
+    expect(cells).toBeGreaterThan(1000);
+  }, 60_000);
 });

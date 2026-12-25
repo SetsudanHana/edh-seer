@@ -65,7 +65,13 @@ export function choosePlainFast(spells: readonly ChoiceSpell[], mana: number, pa
   sums();
   most(0, 0);
   if (top === 0) return { rituals: [], spells: [], total: 0 };
-  fit.sort(rank === undefined ? (a, b) => a.i - b.i : (a, b) => rank(a.i) - rank(b.i));
+  // By index or by rank, equal ranks in the order they stand (an insertion sort is stable, as `sort` is): a handful of spells, sorted at every choice.
+  for (let k = 1; k < n; k++) {
+    const s = fit[k]!, r = rank === undefined ? s.i : rank(s.i);
+    let j = k;
+    for (; j > 0 && (rank === undefined ? fit[j - 1]!.i : rank(fit[j - 1]!.i)) > r; j--) fit[j] = fit[j - 1]!;
+    fit[j] = s;
+  }
   sums();
   let cmdFit = 0;
   for (const s of fit) if (s.cmd) cmdFit++;
