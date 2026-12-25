@@ -1,0 +1,94 @@
+/** THE HOOKS OF THE COUNTED-AMOUNTS COMPARISON (`readTrace`, `rawTrace`, `runTrace`, `afterTrace`, `actTrace`, `policyTrace`, `tutorTrace`, `spendTrace`; #1993): they tell what a game did and change nothing of it. Real rows (`__fixtures__`), no model call. */
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { describe, expect, test, vi } from "vitest";
+import type { DeckCard } from "../../types.js";
+import { legacyCallOf, pairArmOptions, simResultJson } from "../entry.js";
+import { countCheck } from "./counts.js";
+import { EV_CAST, EV_DRAW } from "./events.js";
+import { simulateLegacy, type AfterPlay, type CardReading, type LegacyOptions, type RawGame } from "./legacy.js";
+
+vi.setConfig({ testTimeout: 60_000 });
+const file = (n: string): Record<string, DeckCard> => JSON.parse(readFileSync(new URL(`./__fixtures__/${n}-cards.json`, import.meta.url), "utf8")) as Record<string, DeckCard>;
+const at = (d: DeckCard, manaCost = "{1}", manaValue = 1): DeckCard => ({ ...d, card: { ...d.card, manaCost, manaValue } }) as DeckCard;
+const basic = (name: string, c: string): DeckCard => ({ card: { name, typeLine: `Basic Land — ${name}`, oracleText: `({T}: Add {${c}}.)`, keywords: [], colors: [], colorIdentity: [c], producedMana: [c], manaValue: 0, manaCost: "", layout: "normal" }, tags: null }) as unknown as DeckCard;
+const chief = { card: { name: "Chief", typeLine: "Legendary Creature — Bear", oracleText: "", keywords: [], colors: [], colorIdentity: ["U", "B", "G"], manaValue: 4, manaCost: "{4}", power: "4", toughness: "4", layout: "normal" }, tags: null } as unknown as DeckCard;
+const counted = file("counted"), wheel = file("wheel"), board = file("board-count"), x = file("x-paid"), land = file("land-search"), extra = file("extra-cost"), acts = file("activation"), top = file("clause-library-top");
+const own = [at(counted["Temple Bell"]!), counted["Faerie Mastermind"]!, at(counted["Sign in Blood"]!), at(counted["Syphon Mind"]!), at(wheel["Windfall"]!, "{2}", 2), at(wheel["Jace's Archivist"]!), at(wheel["Ancient Excavation"]!, "{2}", 2), at(board["Rishkar's Expertise"]!, "{2}", 2), board["Colossal Dreadmaw"]!, at(x["Stroke of Genius"]!, "{X}{1}", 1), at(x["Pull from Tomorrow"]!, "{X}{1}", 1), land["Myriad Landscape"]!, at(top["Mystical Tutor"]!), at(extra["Diabolic Intent"]!, "{2}", 2), acts["Wayfarer's Bauble"]!, at(wheel["Murder"]!, "{2}", 2)];
+const library = [...own, ...own, ...Array.from({ length: 30 }, (_, i) => [basic("Forest", "G"), basic("Swamp", "B"), basic("Island", "U")][i % 3]!)];
+const TRIALS = 80, TURNS = 9;
+const run = (on: boolean, holdUp: 0 | "held", hooks: Partial<LegacyOptions> = {}): string => {
+  const c = legacyCallOf([chief], library, pairArmOptions({ trials: TRIALS, turns: TURNS, answers: new Set(["Murder"]), protection: new Set<string>(), cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame", countedAmounts: on }, holdUp));
+  return createHash("sha256").update(JSON.stringify(simResultJson(simulateLegacy(c.library, { ...c.options, ...hooks })))).digest("hex");
+};
+type Trace = Parameters<NonNullable<LegacyOptions["clauseTrace"]>>[0];
+
+describe("the hooks of the comparison", () => {
+  for (const on of [false, true]) for (const holdUp of [0, "held"] as const) test(`change nothing of the full result: option ${on ? "on" : "off"}, ${holdUp === 0 ? "greedy" : "hold-up"}`, () => {
+    const told = new Set<string>(), tell = (k: string) => (): void => { told.add(k); };
+    let read: (() => RawGame) | undefined;
+    const sha = run(on, holdUp, { readTrace: tell("read"), rawTrace: (r) => { read = r; }, runTrace: () => { told.add("run"); read!(); }, afterTrace: tell("after"), actTrace: tell("act"), policyTrace: tell("policy"), tutorTrace: tell("tutor"), spendTrace: tell("spend") });
+    expect([...told].sort()).toEqual(["act", "after", "policy", "read", "run", "spend", "tutor"]);
+    expect(sha).toBe(run(on, holdUp));
+  });
+  test("the reading says what the option turns on, and which cards wait", () => {
+    const read = (on: boolean): Map<string, CardReading> => { let m = new Map<string, CardReading>(), n = 0; run(on, 0, { readTrace: (r) => { n++; m = new Map(r.map((c) => [c.name, c])); } }); expect(n).toBe(1); return m; };
+    const off = read(false), on = read(true), of = (m: Map<string, CardReading>, n: string) => m.get(n)!.clauses;
+    expect([of(off, "Sign in Blood"), of(on, "Sign in Blood").map((c) => c.steps.map((s) => s.op))]).toEqual([[], [["draw", "lose-life"]]]);
+    expect(of(on, "Windfall")[0]).toMatchObject({ kind: "spell", wheel: true, each: true, counts: ["hand", "most-discarded"] });
+    expect(of(on, "Rishkar's Expertise")[0]).toMatchObject({ least: true, counts: ["greatest-power"] });
+    expect(of(on, "Jace's Archivist")[0]).toMatchObject({ kind: "activated", use: "draw", wheel: true });
+    expect(of(on, "Pull from Tomorrow")[0]).toMatchObject({ x: 1 });
+    expect(["Windfall", "Ancient Excavation", "Pull from Tomorrow", "Sign in Blood"].map((n) => on.get(n)!.after)).toEqual(["wheel", "loot", "x", undefined]);
+    expect(on.get("Rishkar's Expertise")!.least).toBe(true);
+    expect([...off.values()].every((r) => r.after === undefined && r.least === undefined)).toBe(true);
+    expect([on.get("Chief")!.commander, on.get("Murder")!.held, on.get("Myriad Landscape")!.land]).toEqual([true, true, true]);
+    // A clause both arms run the same reads the same.
+    expect(of(on, "Diabolic Intent")).toEqual(of(off, "Diabolic Intent"));
+  });
+  test("a clause is told as it begins and ends, with its steps between, and the zones are the game's", () => {
+    let read: (() => RawGame) | undefined, open: string[] = [], runs = 0, last: Trace | undefined;
+    run(true, 0, {
+      rawTrace: (r) => { read = r; },
+      runTrace: (e) => { if (e.when === "begin") open.push(e.clause); else expect(open.pop()).toBe(e.clause); runs++; },
+      clauseTrace: (e) => { last = e; if (e.kind === "step") { expect(open.at(-1)).toBe(e.clause); const g = read!(); expect([g.library.length, g.life]).toEqual([e.lib, e.life]); } },
+    });
+    expect([open, runs > 400, last !== undefined]).toEqual([[], true, true]);
+  });
+  test("what waited for the turn's other plays is told before it is paid: nothing the turn would cast is payable then", () => {
+    const told: AfterPlay[] = [];
+    countCheck.on = true;
+    try { run(true, 0, { afterTrace: (e) => told.push(e) }); } finally { countCheck.on = false; }
+    expect(new Set(told.map((e) => e.how))).toEqual(new Set(["x", "wheel", "loot", "act"]));
+    expect(told.some((e) => e.clause !== undefined)).toBe(true);
+    for (const e of told) {
+      if (e.how !== "act") expect(e.hand.filter((c) => c.kept === undefined && c.now)).toEqual([]);
+      expect([e.why !== undefined, e.next.length > 0]).toEqual([e.how === "wheel", e.how === "wheel"]);
+    }
+    expect(told.flatMap((e) => e.hand).some((c) => c.kept === "held")).toBe(true);
+  });
+  test("a tutor's choice is told with its pool and what it finds, and the draws between are the policy stream's", () => {
+    type Tutor = Parameters<NonNullable<LegacyOptions["tutorTrace"]>>[0];
+    const told: (Tutor & { at: number })[] = [];
+    let draws = 0;
+    run(true, 0, { policyTrace: () => { draws++; }, tutorTrace: (e) => told.push({ ...e, at: draws }) });
+    expect(told.length).toBeGreaterThan(20);
+    for (let i = 0; i < told.length; i += 2) {
+      const asked = told[i]!, found = told[i + 1]!;
+      if (asked.when !== "asked" || found.when !== "found") throw new Error("out of order");
+      if (asked.pool.length > 0) expect(asked.pool).toContain(found.card); else expect(found.card).toBeUndefined();
+      expect(found.at - asked.at).toBeLessThanOrEqual(1);
+    }
+    expect(draws).toBeGreaterThan(0);
+  });
+  test("the mana told is the mana of the steps the turn's ledger holds, and an X spell's payment comes right before its cast", () => {
+    const spent = new Map<string, number>();
+    let last = 0, x = 0;
+    run(true, 0, {
+      spendTrace: (e) => { const k = `${e.trial} ${e.turn}`; spent.set(k, (spent.get(k) ?? 0) + e.mana); last = e.mana; },
+      clauseTrace: (e) => { if (e.kind === "emit" && e.event === EV_CAST && e.card === "Stroke of Genius") { x++; expect(last).toBeGreaterThanOrEqual(4); } if (e.kind === "emit" && e.event === EV_DRAW) last = 0; },
+      holdTrace: (h) => { expect(spent.get(`${h.trial} ${h.turn}`) ?? 0).toBe(h.steps.reduce((k, s) => k + s.pips.length, 0)); },
+    });
+    expect(x).toBeGreaterThan(5);
+  });
+});
