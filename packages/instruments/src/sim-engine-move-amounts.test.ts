@@ -147,6 +147,17 @@ describe("R3, each fault planted in a real game", () => {
     expect(of(["Flow of Knowledge"], { raw: (g) => ({ ...g, field: g.field.filter((p, i) => p.card !== "Island" || g.field.findIndex((q) => q.card === "Island") !== i) }) })).toContain(none("number"));
     expect(of(["Stinging Study"], {})).toEqual([]);
   });
+  test("a number: a permanent that is no creature until our devotion is met has no power before and its whole power from then on, and a printed -1/-1 counter is taken off", () => {
+    // Made-up rows with the words of Purphoros, God of the Forge and of Wickerbough Elder.
+    const worded = (d: DeckCard, over: object): DeckCard => ({ ...d, card: { ...d.card, ...over } }) as DeckCard, six = (d: DeckCard): DeckCard[] => Array.from({ length: 6 }, () => d);
+    const god = six(worded(blank(3, "God", "Legendary Enchantment Creature — God", 9), { manaCost: "{2}{B}", oracleText: "As long as your devotion to black is less than five, God isn't a creature." }));
+    const elder = six(worded(blank(3, "Elder", "Creature — Treefolk", 8), { oracleText: "This creature enters with a -1/-1 counter on it." }));
+    const field = (raw: RawGame, ...cards: string[]): RawGame => ({ ...raw, field: cards.map((card) => ({ card, land: false, counters: {} })) });
+    const said = (more: DeckCard[], ...on: string[]): string => { const r = runOf(deck("worded", ["Rishkar's Expertise"], more), { raw: (g) => field(g, ...on) }); return r.faults.number.first.find((x) => x.includes("greatest-power")) ?? ""; };
+    expect(said(god, "God", "Vanilla 1")).toContain("(greatest-power of Vanilla 1) is 1");
+    expect(said(god, "God", "God", "God", "God", "God", "Vanilla 1")).toContain("(greatest-power of God) is 9");
+    expect(said(elder, "Elder")).toContain("(greatest-power of Elder) is 7");
+  });
   test("X: one mana more or less than was paid is not the X that moves", () => {
     for (const by of [1, -1]) expect(of(["Stroke of Genius"], { spend: (e) => [{ ...e, mana: e.mana + by }] })).toContain(none("x"));
     expect(of(["Sporocyst"], {})).toEqual([]);

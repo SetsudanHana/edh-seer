@@ -25,7 +25,7 @@ export interface Planted { blind?: Kind; unseen?: boolean; still?: boolean; deaf
 const LAND_TYPES = ["plains", "island", "swamp", "mountain", "forest"] as const;
 const WORDS: Readonly<Record<string, number>> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7 };
 /** The front face of a card, and of a card with a land on its back what that is on the battlefield as one. `mv` is added up from the printed cost (CR 202.3: X is 0, a hybrid symbol its largest part), `x` its number of {X}, `rest` what is paid beside them. */
-export interface Print { types: ReadonlySet<string>; power: number; mv: number; x: number; rest: number; keywords: readonly string[]; text: string; colours: readonly string[]; clauses: ReadonlyMap<number, string>; /** Of the face behind, where that is a land. */ behind?: ReadonlySet<string> }
+export interface Print { types: ReadonlySet<string>; power: number; mv: number; x: number; rest: number; keywords: readonly string[]; text: string; colours: readonly string[]; /** The mana symbols of its cost. */ symbols: readonly string[]; clauses: ReadonlyMap<number, string>; /** Of the face behind, where that is a land. */ behind?: ReadonlySet<string> }
 const typesOf = (line: string): Set<string> => new Set(line.toLowerCase().split(/[^a-z0-9'-]+/).filter((w) => w !== ""));
 export function printOf({ card }: DeckCard): Print {
   const face = (card as { faces?: { power?: string | null; colors?: string[] }[] }).faces?.[0], lines = (card.typeLine ?? "").split(" // "), costs = (card.manaCost ?? "").split(" // "), power = Number.parseInt(/^\d+$/.test(face?.power ?? card.power ?? "") ? (face?.power ?? card.power)! : "0", 10);
@@ -33,10 +33,21 @@ export function printOf({ card }: DeckCard): Print {
   const symbols = [...(card.layout === "split" ? costs.join("") : costs[0]!).matchAll(/\{([^}]+)\}/g)].map((m) => m[1]!), worth = (s: string): number => (s === "X" ? 0 : Math.max(...s.split("/").map((p) => (/^\d+$/.test(p) ? Number(p) : 1))));
   const mv = symbols.reduce((n, s) => n + worth(s), 0), behind = lines[1] === undefined ? undefined : typesOf(lines[1]);
   return {
-    types: typesOf(lines[0]!), power, mv, x: symbols.filter((s) => s === "X").length, rest: mv, keywords: (card.keywords ?? []).map((k) => k.toLowerCase()), text: (card.oracleText ?? "").split("\n//\n")[0]!, colours: face?.colors ?? card.colors ?? [],
+    types: typesOf(lines[0]!), power, mv, x: symbols.filter((s) => s === "X").length, rest: mv, keywords: (card.keywords ?? []).map((k) => k.toLowerCase()), text: (card.oracleText ?? "").split("\n//\n")[0]!, colours: face?.colors ?? card.colors ?? [], symbols,
     clauses: new Map(segment(card.oracleText ?? "", [...(card.keywords ?? [])], card.typeLine ?? "").map((g) => [g.id, g.text] as const)), ...(behind?.has("land") === true ? { behind } : {}),
   };
 }
+const COLOUR: Readonly<Record<string, string>> = { white: "W", blue: "U", black: "B", red: "R", green: "G" };
+/** IS IT A CREATURE NOW: printed as one, and, where it says so, only with that much devotion (CR 700.5: the mana symbols of those colours among the costs of our permanents, one of two colours once). */
+export function isCreature(p: Print, field: readonly Print[]): boolean {
+  if (!p.types.has("creature")) return false;
+  const m = /\bas long as your devotion to (\w+)(?: and (\w+))? is less than (\w+), [^.]*\bisn't a creature\b/i.exec(p.text);
+  if (m === null) return true;
+  const of = [m[1]!, m[2] ?? m[1]!].map((c) => COLOUR[c.toLowerCase()]!);
+  return field.reduce((n, q) => n + q.symbols.filter((x) => x.split("/").some((h) => of.includes(h))).length, 0) >= WORDS[m[3]!.toLowerCase()]!;
+}
+/** The -1/-1 counters it says it enters with. */
+const shrunk = (p: Print): number => WORDS[/\benters(?: the battlefield)? with (\w+) -1\/-1 counters? on it\b/i.exec(p.text)?.[1]?.toLowerCase() ?? ""] ?? 0;
 /** An opponent's hand this turn, by the owner's table: seven on turns 1 and 2, then nine less the turn, never under three. */
 const theirHand = (turn: number): number => (turn < 3 ? 7 : turn > 6 ? 3 : 9 - turn);
 const SEATS = 3, LEAST = 3;
@@ -84,9 +95,9 @@ export function makeWatch(readings: readonly CardReading[], print: ReadonlyMap<s
   const at = (e: { trial: number; turn: number }): void => { if (e.trial !== game) { game = e.trial; hand = 0; sevens = 0; fetched = 0; paid = 0; since = []; open = []; xs = new Map(); wheels = new Map(); } turn = e.turn; where = `game ${game} T${turn}`; };
   const bad = (k: Parameters<typeof broke>[1], id: string, what: string): void => broke(faults, k, `${where} ${id}: ${what}`);
   /** The permanents as they are printed; a card on its land side is that land. */
-  const field = (): { p: Print; name: string; minus: number }[] => raw().field.flatMap((q) => { const p = print.get(q.card); return p === undefined ? [] : [{ name: q.card, minus: q.counters["-1/-1"] ?? 0, p: q.land && !p.types.has("land") && p.behind !== undefined ? { ...p, types: p.behind, power: 0, mv: 0, text: "" } : p }]; });
+  const field = (): { p: Print; name: string; minus: number }[] => raw().field.flatMap((q) => { const p = print.get(q.card); return p === undefined ? [] : [{ name: q.card, minus: q.counters["-1/-1"] ?? 0, p: q.land && !p.types.has("land") && p.behind !== undefined ? { ...p, types: p.behind, power: 0, mv: 0, text: "", symbols: [] } : p }]; });
   const most = (of: (p: Print) => boolean, n: (q: { p: Print; minus: number }) => number): { n: number; card: string } => field().filter((q) => of(q.p)).reduce((m, q) => (n(q) > m.n ? { n: n(q), card: q.name } : m), { n: 0, card: "nothing" });
-  const creature = (p: Print): boolean => p.types.has("creature"), power = (q: { p: Print; minus: number }): number => q.p.power - q.minus, mv = (q: { p: Print }): number => q.p.mv;
+  const creature = (p: Print): boolean => isCreature(p, field().map((q) => q.p)), power = (q: { p: Print; minus: number }): number => q.p.power - q.minus - shrunk(q.p), mv = (q: { p: Print }): number => q.p.mv;
   /** The number, counted here. `f`: what the clause threw away and drew before. */
   const count = (n: Count, f: { drawn: number; out: number }, id: string): { n: number; card?: string } => {
     switch (n) {
