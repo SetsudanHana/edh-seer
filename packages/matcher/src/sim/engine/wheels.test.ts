@@ -10,7 +10,7 @@ import { NOTHING_DIES } from "./half-card.js";
 import { boardCheck, extraCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { heldUpCheck } from "./legacy-support.js";
 import { cardReader } from "./more-triggers.js";
-import { profitsFromDraws } from "./wheels.js";
+import { profitsFromDraws, type Punisher } from "./wheels.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/wheel-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
@@ -51,7 +51,8 @@ const deckOf = (dc: () => DeckCard, filler: (i: number) => DeckCard = dear, basi
 
 beforeAll(() => { for (const c of [countCheck, extraCheck, boardCheck, zoneCheck, heldUpCheck]) c.on = true; });
 afterAll(() => { for (const c of [countCheck, extraCheck, boardCheck, zoneCheck, heldUpCheck]) c.on = false; });
-afterEach(() => { countCheck.seen = null; });
+// NO WHEEL THROWS AWAY A CARD WE COULD CAST NOW, in any deck of this file (`castable`: `why` names what the turn never casts by itself).
+afterEach(() => { countCheck.seen = null; const left = countCheck.castable.splice(0); expect(left.filter((c) => c.why === undefined)).toEqual([]); });
 
 describe("which clauses run", () => {
   const hand = { count: "hand" }, all = { op: "discard", amount: hand };
@@ -231,21 +232,169 @@ describe("when we wheel (owner 2026-12-25)", () => {
     expect(heldUpCheck.cleanups).toBeGreaterThan(n + 1000);
   });
 });
+
+describe("after an ability or a wheel the turn casts what it can (review of T4)", () => {
+  const dreams = times(6, () => cheap("Underworld Dreams"));
+  const isPlayed = (e: Trace): boolean => e.kind === "emit" && e.event !== EV_DRAW && e.event !== EV_DISCARD;
+  /** The events of the turn after each wheel, up to the next one. */
+  const after = (ev: Trace[], id: string): Trace[][] => { const at = runs(ev, id).map((x) => ev.indexOf(x.at)); return at.map((i, n) => ev.slice(i, at[n + 1]).filter((e) => e.trial === ev[i]!.trial && e.turn === ev[i]!.turn)); };
+  test("a card a wheel draws is cast from the mana that is left, before the next wheel", () => {
+    const { ev, uses } = play([...times(12, () => cheap("Windfall")), ...dreams, ...times(24, () => land("Island")), ...times(18, blank(1, "One"))]);
+    expect(after(ev, "Windfall#1").filter((es) => es.some((e) => isPlayed(e) && e.card.startsWith("One"))).length).toBeGreaterThan(40);
+    const second = uses.filter((u, i) => i > 0 && uses[i - 1]!.trial === u.trial && uses[i - 1]!.turn === u.turn);
+    expect(second.length).toBeGreaterThan(20);
+    // One {1} spell is payable whenever the wheel itself is.
+    for (const u of second) expect(u.thrown.filter((c) => c.startsWith("One"))).toEqual([]);
+  });
+  test("a land it draws is played if the turn has had none, after a wheel spell and after an ability", () => {
+    for (const name of ["Windfall", "Jace's Archivist"]) {
+      const { ev } = play([...times(12, () => cheap(name)), ...times(18, () => land("Island")), ...times(30, dear)]);
+      expect(after(ev, `${name}#1`).filter((es) => es.some((e) => e.kind === "emit" && e.event === EV_ENTERS && e.card === "Island")).length, name).toBeGreaterThan(10);
+    }
+  });
+  test("the turn's other abilities come first (Castle Locthwain)", () => {
+    const { ev } = play([...times(10, () => cheap("Windfall")), ...times(6, () => real("Castle Locthwain")), ...times(24, () => land("Swamp")), ...times(20, dear)]);
+    let both = 0;
+    for (const x of runs(ev, "Windfall#1")) {
+      const i = ev.indexOf(x.at), same = (e: Trace): boolean => e.trial === x.at.trial && e.turn === x.at.turn;
+      const later = ev.findIndex((e, k) => k > i && same(e) && e.kind === "step" && e.clause === "Castle Locthwain#3");
+      // A land that enters after the wheel pays for one more.
+      const entered = ev.some((e, k) => k > i && k < later && e.kind === "emit" && e.event === EV_ENTERS && (e.card === "Castle Locthwain" || e.card === "Swamp"));
+      // So may a smaller hand, whose count of life is asked before each use.
+      if (later >= 0 && x.at.life - (x.at.hand + 2) >= 10) expect(entered).toBe(true);
+      if (ev.some((e, k) => k < i && same(e) && e.kind === "step" && e.clause === "Castle Locthwain#3")) both++;
+    }
+    expect(both).toBeGreaterThan(10);
+  });
+  test("so are a spell an ability draws before the first wheel, and a draw spell a wheel draws", () => {
+    // `castable` (after each test) says that none of them is thrown away.
+    const one = play([...times(6, () => cheap("Windfall")), ...times(8, () => real("Castle Locthwain")), ...dreams, ...times(24, () => land("Swamp")), ...times(16, blank(1, "One"))], { turns: 12, trials: 200 });
+    const drew = runs(one.ev, "Castle Locthwain#3").map((x) => ({ trial: x.at.trial, turn: x.at.turn }));
+    expect(one.uses.filter((u) => u.why === "punisher" && drew.some((d) => d.trial === u.trial && d.turn === u.turn)).length).toBeGreaterThan(5);
+    const union = play([...times(10, () => cheap("Windfall")), ...dreams, ...times(24, () => land("Plains")), ...times(20, () => cheap("Union of the Third Path"))]);
+    expect(union.uses.filter((u, i) => i > 0 && union.uses[i - 1]!.trial === u.trial && union.uses[i - 1]!.turn === u.turn).length).toBeGreaterThan(10);
+  });
+  test("a wheel in the hand is used before one of a permanent, which stays", () => {
+    const { uses } = play([...times(8, () => cheap("Windfall")), ...times(8, () => cheap("Jace's Archivist")), ...dreams, ...times(28, () => land("Island")), ...times(10, dear)]);
+    expect(uses.some((u) => u.card === "Windfall") && uses.some((u) => u.card === "Jace's Archivist")).toBe(true);
+    expect(countCheck.castable.filter((c) => c.why === "wheel" && c.by !== "Windfall")).toEqual([]);
+  });
+  test("an instant that wheels is not cast at the end step before our turn (synthetic: Windfall, an instant)", () => {
+    const { ev, uses } = play([...times(8, () => cheap("Windfall", { typeLine: "Instant" })), ...times(8, () => real("Murder", { manaCost: "{15}", manaValue: 15 })), ...times(28, () => land("Island")), ...times(16, blank(6, "Six"))], { answers: new Set(["Murder"]), holdUp: "held" } as Partial<LegacyOptions>);
+    // `uses` are those of the main phase.
+    expect(uses.length).toBeGreaterThan(10);
+    expect(runs(ev, "Windfall#1")).toHaveLength(uses.length);
+  });
+});
+
+describe("what makes a hand good", () => {
+  const out = (ev: Trace[], u: Use, names: readonly string[]): number => ev.filter((e) => e.trial === u.trial && e.turn <= u.turn && e.kind === "emit" && e.event === EV_ENTERS && names.includes(e.card)).length;
+  /** Those of them that entered after the turn's wheel. */
+  const later = (ev: Trace[], u: Use, name: string): number => { const i = ev.findIndex((e) => e.trial === u.trial && e.turn === u.turn && e.kind === "step" && e.clause === "Windfall#1"); return ev.filter((e, k) => k > i && e.trial === u.trial && e.turn === u.turn && e.kind === "emit" && e.event === EV_ENTERS && e.card === name).length; };
+  const has = (u: Use, name: string): boolean => u.thrown.some((c) => c.startsWith(name));
+  const wind = times(8, () => cheap("Windfall"));
+  test("a land that entered tapped makes mana next turn (Bojuka Bog)", () => {
+    const three = (i: number): DeckCard => real("Murder", { name: `Three ${i}`, manaCost: "{2}{B}", manaValue: 3, typeLine: "Sorcery", oracleText: "" });
+    const { ev, uses } = play([...wind, ...times(26, () => real("Bojuka Bog")), ...times(26, (i) => ({ ...three(i), tags: null }) as unknown as DeckCard)]);
+    expect(uses.length).toBeGreaterThan(30);
+    const first = uses.filter((u, i) => i === 0 || uses[i - 1]!.trial !== u.trial || uses[i - 1]!.turn !== u.turn);
+    for (const u of first.filter((x) => has(x, "Three"))) { expect(out(ev, u, ["Bojuka Bog"]) - later(ev, u, "Bojuka Bog") + (has(u, "Bojuka Bog") ? 1 : 0)).toBeLessThan(3); }
+  });
+  test("the land of the hand brings its own colour and no other", () => {
+    const { ev, uses } = play([...wind, ...times(28, () => land("Island")), ...times(24, (i) => { const d = blank(2, "Red")(i); (d.card as { manaCost: string }).manaCost = "{1}{R}"; return d; })]);
+    // Two lands and more next turn, none of them red.
+    expect(uses.filter((u) => has(u, "Red") && has(u, "Island") && out(ev, u, ["Island"]) >= 1).length).toBeGreaterThan(20);
+  });
+  test("a held answer the mana of this turn alone would pay for is kept (Lotus Cobra's, gone next turn)", () => {
+    const { uses } = play([...times(8, () => cheap("Jace's Archivist")), ...times(10, () => cheap("Lotus Cobra")), ...times(20, () => land("Island")), ...times(22, (i) => real("Murder", { manaCost: `{${4 + (i % 4)}}`, manaValue: 4 + (i % 4) }))], { answers: new Set(["Murder"]) });
+    expect(uses.length).toBeGreaterThan(20);
+    expect(uses.every((u) => u.why === "bad hand")).toBe(true);
+    expect(countCheck.castable.filter((c) => c.why === "held")).toEqual([]);
+  });
+  test("a spell whose additional cost we cannot pay is none (Village Rites with no creature)", () => {
+    const { ev, uses } = play([...wind, ...times(28, () => land("Swamp")), ...times(24, () => real("Village Rites"))]);
+    expect(uses.filter((u) => has(u, "Village Rites") && out(ev, u, ["Swamp"]) >= 1).length).toBeGreaterThan(40);
+  });
+  test("a ritual with nothing to pay for is none, and one that pays for another spell makes that one good", () => {
+    const ritual = times(12, () => real("Dark Ritual")), lands = times(28, () => land("Swamp"));
+    expect(play([...wind, ...lands, ...ritual, ...times(12, dear)]).uses.filter((u) => has(u, "Dark Ritual")).length).toBeGreaterThan(40);
+    // {6}: a ritual adds two to the lands of next turn.
+    const { ev, uses } = play([...wind, ...lands, ...ritual, ...times(12, blank(6, "Six"))]);
+    const thrown = uses.filter((u) => has(u, "Six") && has(u, "Dark Ritual"));
+    expect(thrown.length).toBeGreaterThan(5);
+    for (const u of thrown) expect(out(ev, u, ["Swamp"]) - later(ev, u, "Swamp") + (has(u, "Swamp") ? 1 : 0) + 2 * u.thrown.filter((c) => c === "Dark Ritual").length).toBeLessThan(6);
+  });
+});
+
+describe("what a punisher asks", () => {
+  const six = blank(6, "Six"), punished = (p: Played): Use[] => p.uses.filter((u) => u.why === "punisher");
+  test("Mind's Eye: its {1} is there once the wheel is paid for", () => {
+    const p = play([...times(8, () => real("Windfall", { manaCost: "{3}", manaValue: 3 })), ...times(8, () => cheap("Mind's Eye")), ...times(26, () => land("Island")), ...times(18, six)]);
+    expect(punished(p).length).toBeGreaterThan(10);
+    for (const u of punished(p)) expect(landsOut(p.ev, u)).toBeGreaterThanOrEqual(4);
+    // An ability's own tap is no mana of it: Jace's Archivist asks {U} and the Eye {1}.
+    const a = play([...times(8, () => cheap("Jace's Archivist")), ...times(8, () => cheap("Mind's Eye")), ...times(26, () => land("Island")), ...times(18, six)]);
+    expect(punished(a).length).toBeGreaterThan(10);
+    for (const u of punished(a)) expect(landsOut(a.ev, u)).toBeGreaterThanOrEqual(2);
+  });
+  test("a fifth card: only a wheel that makes every opponent draw five (synthetic: Underworld Dreams; Dark Deal gives one fewer than they threw away)", () => {
+    const fifth = times(6, () => cheap("Underworld Dreams", { oracleText: "Whenever an opponent draws their fifth card each turn, you draw a card." }));
+    const p = play(deckOf(() => cheap("Dark Deal"), dear, "Swamp", fifth));
+    expect(p.uses.length).toBeGreaterThan(10);
+    for (const u of p.uses) expect(opponentHandSize(u.turn) - 1).toBeGreaterThanOrEqual(5);
+    expect(opponentHandSize(8) - 1).toBeLessThan(5);
+    // Windfall counts our own hand too: the greatest number any player threw away.
+    for (const u of punished(play(deckOf(() => cheap("Windfall"), dear, "Swamp", fifth)))) expect(Math.max(opponentHandSize(u.turn), u.thrown.length)).toBeGreaterThanOrEqual(5);
+  });
+  test("Kederekt Parasite asks for a red permanent as we wheel", () => {
+    const thing = (colour: string) => (): DeckCard => { const d = blank(1, "Thing")(0); Object.assign(d.card, { typeLine: "Artifact", colors: [colour], name: "Thing" }); return d; };
+    const deck = (colour: string): DeckCard[] => [...times(8, () => cheap("Windfall")), ...times(8, () => cheap("Kederekt Parasite")), ...times(8, thing(colour)), ...times(24, () => land("Island")), ...times(12, six)];
+    expect(punished(play(deck("U")))).toEqual([]);
+    const { ev, uses } = play(deck("R")), red = uses.filter((u) => u.why === "punisher");
+    expect(red.length).toBeGreaterThan(10);
+    for (const u of red) for (const n of ["Thing", "Kederekt Parasite"]) expect(ev.some((e) => e.trial === u.trial && e.turn <= u.turn && e.kind === "emit" && e.event === EV_ENTERS && e.card === n)).toBe(true);
+  });
+  test("Smuggler's Share counts what they drew at the end step", () => expect(punished(play(deckOf(() => cheap("Windfall"), six, "Island", times(6, () => cheap("Smuggler's Share"))))).length).toBeGreaterThan(20));
+});
+
+test("a wheel that waits is no card we had nothing to do with (`doNothingOther`)", () => {
+  for (const name of ["Windfall", "Jace's Archivist"]) {
+    const ev: Trace[] = [];
+    const r = simulateLegacy(deckOf(() => cheap(name), blank(6, "Six")), { clauseTrace: (e) => ev.push(e), answers: new Set<string>(), protection: new Set<string>(), trials: 60, turns: 8, seed: 5, holdUp: 0, mulligan: false, countedAmounts: true, doNothing: "perGame" }) as unknown as { doNothingOther: { cards: string[] }[]; doNothingGames: number[][]; doNothingPayable: number[][] };
+    expect(r.doNothingOther.filter((x) => x.cards.some((c) => c.startsWith(name))), name).toEqual([]);
+    // Some turn played nothing and could have paid for the wheel: it is in none of the three series.
+    expect(r.doNothingGames.flatMap((g, i) => g.filter((code, t) => code === 1 && r.doNothingPayable[i]![t] === 1)), name).toEqual([]);
+    // Nor is a turn with the ability out and paid for one in which nothing could be: it stood there with an Island since the turn before.
+    if (name === "Windfall") continue;
+    const before = (t: number, turn: number, card: string): boolean => ev.some((e) => e.trial === t && e.turn < turn && e.kind === "emit" && e.event === EV_ENTERS && e.card === card);
+    let stood = 0;
+    r.doNothingGames.forEach((turn, i) => turn.forEach((code, t) => { if (before(t, i + 1, name) && before(t, i + 1, "Island")) { stood++; expect(code, `game ${t} turn ${i + 1}`).not.toBe(1); } }));
+    expect(stood).toBeGreaterThan(50);
+  }
+});
 /** The lands on the battlefield as the wheel of `u` is used. */
 function landsOut(ev: Trace[], u: Use): number { return ev.filter((e) => e.trial === u.trial && e.turn <= u.turn && e.kind === "emit" && e.event === EV_ENTERS && COLOUR[e.card] !== undefined).length; }
 
 describe("a permanent that works for us when an opponent draws", () => {
-  test.each(["Underworld Dreams", "Nekusar, the Mindrazer", "Faerie Mastermind", "Tataru Taru"])("%s", (n) => expect(profitsFromDraws(real(n).card)).toBe(true));
+  test.each(["Underworld Dreams", "Nekusar, the Mindrazer", "Faerie Mastermind", "Tataru Taru"])("%s", (n) => expect(profitsFromDraws(real(n).card)).toBeDefined());
   const card = (oracleText: string, typeLine = "Enchantment"): DeckCard["card"] => ({ ...land("Island").card, name: "Some Card", typeLine, oracleText }) as DeckCard["card"];
   test.each([
     "Whenever a player draws a card, that player loses 2 life unless they pay {2}.", "If an opponent would draw a card except the first one they draw in each of their draw steps, instead you create a Treasure token.",
     "Whenever an opponent draws their second card each turn, put a +1/+1 counter on this creature.", "Whenever an opponent draws a card, you may pay {1}. If you do, draw a card.", "Whenever an opponent draws a card during your turn, create a 1/1 blue Faerie creature token with flying.",
     "Whenever an opponent draws a card, that player may pay {2}. If the player doesn't, you create a Treasure token.",
-  ])("it does: %s", (t) => expect(profitsFromDraws(card(t))).toBe(true));
+  ])("it does: %s", (t) => expect(profitsFromDraws(card(t))).toBeDefined());
   test.each([
     // It hurts us, helps the one who draws, hears our own draws, waits for a turn that is not ours, or asks what we cannot answer.
     "Whenever a player draws a card, you lose 2 life.", "Whenever an opponent draws a card, that player gains 1 life.", "Whenever you draw a card, each opponent loses 1 life.", "Whenever a player draws their second card each turn, that player exiles the top card of their library.",
-    "Whenever an opponent who controls an artifact named Wedding Ring draws a card during their turn, you draw a card.", "Whenever an opponent draws a card, if you control a red permanent, you may have this creature deal 1 damage to that player.",
+    "Whenever an opponent who controls an artifact named Wedding Ring draws a card during their turn, you draw a card.", "Whenever an opponent draws a card, if you control three or more artifacts, you draw a card.", "Whenever an opponent draws a card, if you have no cards in hand, you draw a card.", "Whenever an opponent draws a card, if you control a red permanent, that player gains 1 life.",
+    "At the beginning of each end step, that player loses the game for each opponent who drew two or more cards this turn.", "At the beginning of each opponent's end step, draw a card for each opponent who drew two or more cards this turn.",
     "At the beginning of each player's draw step, that player draws an additional card.", "If a player would draw a card, that player skips that draw instead.", "You get an emblem with \"Whenever an opponent draws a card, this emblem deals 1 damage to them.\"", "Whenever an opponent draws a card, that player draws a card.",
-  ])("it does not: %s", (t) => expect(profitsFromDraws(card(t))).toBe(false));
+  ])("it does not: %s", (t) => expect(profitsFromDraws(card(t))).toBeUndefined());
+  test.each<[string, Punisher]>([
+    ["Underworld Dreams", { least: 1 }], ["Faerie Mastermind", { least: 2 }], ["Mind's Eye", { least: 1, pay: 1 }], ["Smuggler's Share", { least: 2 }], ["Kederekt Parasite", { least: 1, needs: { colour: "red", type: "permanent" } }],
+  ])("from which card on, and what it asks: %s", (n, want) => expect(profitsFromDraws(real(n).card)).toEqual(want));
+  test.each<[string, Punisher]>([
+    ["Whenever an opponent draws their third card each turn, you draw a card.", { least: 3 }], ["At the beginning of your end step, create a Treasure token for each opponent who drew three or more cards this turn.", { least: 3 }],
+    ["If an opponent would draw two or more cards, instead you and that player each draw a card.", { least: 2 }], ["Whenever an opponent draws a card, if you control a blue creature, you draw a card.", { least: 1, needs: { colour: "blue", type: "creature" } }],
+  ])("the same rule: %s", (t, want) => expect(profitsFromDraws(card(t))).toEqual(want));
 });
