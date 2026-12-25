@@ -1,8 +1,9 @@
-/** MORE TRIGGERS (#1993, T1), option off by default: a trigger header that is read whole runs, on the right objects only. Real rows from Mongo at DERIVE 640 (`__fixtures__/more-triggers-cards.json`), some with their cost changed so the games reach them, and once with an effect that is read put under a header (`drawsOn`). Every game is played with the engine's checks on. */
+/** TRIGGER HEADERS READ WHOLE (#1993, T1): a trigger header that is read whole runs, on the right objects only. Real rows from Mongo at DERIVE 640 (`__fixtures__/more-triggers-cards.json`), some with their cost changed so the games reach them, and once with an effect that is read put under a header (`drawsOn`). Every game is played with the engine's checks on. */
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { manaTags } from "../../mana-test-support.js";
+import { simulatePair, type SimJson } from "../entry.js";
 import { planCard } from "./clause-plan.js";
 import { EV_CAST, EV_DISCARD, EV_ENTERS } from "./events.js";
 import { NOTHING_DIES, TOKENS_ONLY } from "./half-card.js";
@@ -22,7 +23,7 @@ const big = (): DeckCard => vanilla("Big", "Creature — Bear", "3"), small = ()
 type Trace = Parameters<NonNullable<LegacyOptions["clauseTrace"]>>[0];
 const play = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): { ev: Trace[]; res: ReturnType<typeof simulateLegacy> } => {
   const ev: Trace[] = [];
-  const res = simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 40, turns: 7, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, moreTriggers: true, reportUnhandled: true, clauseTrace: (e) => ev.push(e), ...extra } as LegacyOptions);
+  const res = simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 40, turns: 7, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, reportUnhandled: true, clauseTrace: (e) => ev.push(e), ...extra } as LegacyOptions);
   return { ev, res };
 };
 /** The names of the objects a clause triggered on, and every (trial, event) it heard. */
@@ -41,22 +42,30 @@ const drawsOn = (event: string, subject: object): DeckCard => {
 beforeAll(() => { extraCheck.on = true; boardCheck.on = true; zoneCheck.on = true; });
 afterAll(() => { extraCheck.on = false; boardCheck.on = false; zoneCheck.on = false; });
 
-describe("the option", () => {
-  test.each(["Beast Whisperer", "Elemental Bond", "Garruk's Packleader", "Soul of the Harvest", "Mesa Enchantress", "Enchantress's Presence", "Tatyova, Benthic Druid", "Moldervine Reclamation"])("%s runs with it and is refused by the reason it had without it", (name) => {
-    const off = plan(real(name), false);
-    expect(off.run).toEqual([]);
-    expect([...off.reasons.values()]).toContain("cond: trigger");
+describe("a header that is read whole", () => {
+  test.each(["Beast Whisperer", "Elemental Bond", "Garruk's Packleader", "Soul of the Harvest", "Mesa Enchantress", "Enchantress's Presence", "Tatyova, Benthic Druid", "Moldervine Reclamation"])("%s runs, and its stored row alone is refused for the header", (name) => {
+    const stored = plan(real(name), false);
+    expect(stored.run).toEqual([]);
+    expect([...stored.reasons.values()]).toContain("cond: trigger");
     expect(plan(real(name)).run.length).toBe(1);
   });
-  test("off, a game never fires it and the not-run list says what it said", () => {
-    const { ev, res } = play([...times(10, () => cheap("Beast Whisperer")), ...times(15, big), ...times(25, forest)], { moreTriggers: false });
-    expect(fires(ev, "Beast Whisperer#1")).toBe(0);
-    expect(res.unhandled!.find((u) => u.card === "Beast Whisperer")!.reason).toBe("cond: trigger");
-  });
-  test("on, the not-run list and the game agree: a clause that runs is in neither list, for a commander too", () => {
+  test("the not-run list and the game agree: a clause that runs is in neither list, for a commander too", () => {
     const { ev, res } = play([...times(10, () => cheap("Beast Whisperer")), ...times(15, big), ...times(25, forest)], { alsoPrice: [cheap("Mesa Enchantress")] });
     expect(fires(ev, "Beast Whisperer#1")).toBeGreaterThan(0);
     expect(res.unhandled!.filter((u) => u.card === "Beast Whisperer" || u.card === "Mesa Enchantress")).toEqual([]);
+  });
+  test("a plain product call runs it: no option is asked for", () => {
+    const deck = (): DeckCard[] => [...times(10, () => cheap("Beast Whisperer")), ...times(15, big), ...times(25, forest)];
+    // The same deck with an effect nobody reads: the clause does not run.
+    const silent = deck().map((d) => { if (d.card.name === "Beast Whisperer") (d.tags!.units as unknown as { read: object }[])[0]!.read = { complete: false, unread: ["op: other"] }; return d; });
+    const call = (library: DeckCard[]) => simulatePair([], library, { trials: 60, turns: 8, answers: new Set(), protection: new Set(), cardsAvailable: "perGame", reportUnhandled: true });
+    const seen = (r: SimJson): number => r.cardsAvailableGames!.at(-1)!.reduce((n, x) => n + x, 0) / 60;
+    const plays = call(deck()), none = call(silent);
+    for (const arm of ["greedy", "holdUp"] as const) {
+      expect(plays[arm].unhandled!.filter((u) => u.card === "Beast Whisperer")).toEqual([]);
+      expect(none[arm].unhandled!.map((u) => u.card)).toContain("Beast Whisperer");
+      expect(seen(plays[arm]), arm).toBeGreaterThan(seen(none[arm]) + 1);
+    }
   });
   test("a card is read once, and one with no such header is itself", () => {
     const dc = real("Beast Whisperer");
@@ -121,6 +130,26 @@ describe("what a card is on the battlefield", () => {
     const { ev } = play([...times(8, () => cheap("Soul of the Harvest")), ...times(12, () => real("Kazandu Mammoth // Kazandu Valley")), ...times(6, big), ...times(14, forest)]);
     expect(ev.some((e) => e.kind === "emit" && e.event === EV_ENTERS && e.card.startsWith("Kazandu"))).toBe(true);
     expect(heard(ev, "Soul of the Harvest#2")).toEqual(new Set(["Big", "Soul of the Harvest"]));
+  });
+  /** #2085: the header needs no trust here (`read.complete`), so nothing but the event's own question keeps the land out. */
+  test.each<[string, object, string, Record<string, unknown>]>([
+    ["creature", { type: "creature" }, "Creature — Elf", {}],
+    ["enchantment", { type: "enchantment" }, "Enchantment", {}],
+    ["artifact", { type: "artifact" }, "Artifact", {}],
+    ["subtype", { subtype: "aura" }, "Enchantment — Aura", {}],
+    ["legendary", { legendary: true }, "Legendary Enchantment", {}],
+    ["colour", { colors: ["G"] }, "Enchantment", { colors: ["G"] }],
+    ["power", { type: "creature", stats: [{ metric: "power", op: "gte", value: 3 }] }, "Creature — Elf", { power: "3", toughness: "3" }],
+  ])("a plain \"enters\" that asks for a %s does not hear a card played as the land on its back; it hears the same front alone", (_, subject, front, over) => {
+    const plain = drawsOn("enters", subject);
+    plain.card = { ...plain.card, manaCost: "{1}", manaValue: 1, typeLine: "Battle", colors: [], power: null, toughness: null } as never;
+    plain.tags!.units = [{ ...DRAW, trigger: { events: ["enters"], actor: "you" }, steps: plain.tags!.units![0]!.steps }] as never;
+    expect(plan(plain, false).run.length).toBe(1);
+    const BACK = "Front // Back";
+    const { ev } = play([...times(12, () => structuredClone(plain)), ...times(10, () => vanilla("Front", front, null, over)), ...times(12, () => vanilla(BACK, `${front} // Land`, null, { layout: "modal_dfc", manaCost: "{3}", manaValue: 3, producedMana: ["G"], ...over })), ...times(12, forest)]);
+    const id = "Beast Whisperer#1";
+    expect(ev.some((e, i) => e.kind === "emit" && e.event === EV_ENTERS && e.card === BACK && ev.slice(0, i).some((x) => x.trial === e.trial && x.kind === "emit" && x.event === EV_ENTERS && x.card === "Beast Whisperer"))).toBe(true);
+    expect(heard(ev, id)).toEqual(new Set(["Front"]));
   });
   test("a God below its devotion and a sleeping Kraken are no creatures; as spells they are", () => {
     for (const n of ["Purphoros, God of the Forge", "Arixmethes, Slumbering Isle"]) expect(facts(n)!.types).not.toContain("creature");
@@ -208,11 +237,12 @@ describe("the facts of each event", () => {
     expect(heard(enters, "Beast Whisperer#1")).toEqual(new Set());
     expect(heard(cast, "Beast Whisperer#1")).toEqual(new Set([GOD]));
   });
-  test("with the option off a permanent is what its card prints, as on main", () => {
+  test("a plain \"enters\" asks what is on the battlefield too, not what the card prints", () => {
     const plain = hears("enters");
     for (const u of plain.tags!.units as unknown as { read: object }[]) u.read = { complete: true, unread: [] };
-    const run = (moreTriggers: boolean): Set<string> => heard(play([...times(10, () => structuredClone(plain)), ...times(12, () => cheap(GOD)), ...times(20, forest)], { moreTriggers }).ev, "Beast Whisperer#1");
-    expect([run(false), run(true)]).toEqual([new Set([GOD]), new Set()]);
+    const ev = play([...times(10, () => structuredClone(plain)), ...times(12, () => cheap(GOD)), ...times(20, forest)]).ev;
+    expect(emits(ev, EV_ENTERS, GOD)).toBe(true);
+    expect(heard(ev, "Beast Whisperer#1")).toEqual(new Set());
   });
 });
 

@@ -1,4 +1,4 @@
-/** WHAT A PERMANENT'S OWN TEXT DOES TO US THAT THE ENGINE DOES NOT PLAY (#1993; asked only under `moreTriggers`, by a condition or a filter that would be wrong for it): it may end the permanent, or make our creatures smaller. The engine leaves such a permanent out for ever and as printed, so "if you control a creature with power 4 or greater" would be true of a Ball Lightning turn after turn.
+/** WHAT A PERMANENT'S OWN TEXT DOES TO US THAT THE ENGINE DOES NOT PLAY (#1993; asked only by a condition or a filter that would be wrong for it): it may end the permanent, or make our creatures smaller. The engine leaves such a permanent out for ever and as printed, so "if you control a creature with power 4 or greater" would be true of a Ball Lightning turn after turn.
  *  Read from the printed words, FAIL CLOSED: a permanent named here satisfies nothing, which costs a card and never gives one. `ran`: the clauses of the card the engine runs (`ClausePlan.ran`); what those do, it does.
  *  Pure and browser-safe. */
 import { segment } from "@edh-seer/tagger/segment";

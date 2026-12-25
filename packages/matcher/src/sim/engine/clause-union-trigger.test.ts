@@ -1,4 +1,4 @@
-/** A TRIGGER ON "THIS OR ANOTHER" RUNS ON THE CLAUSE PATH (E5b-F7 T11, #1993). Real rows from Mongo at DERIVE 635 (`__fixtures__/clause-union-cards.json`), oracle text as stored:
+/** A TRIGGER ON "THIS OR ANOTHER" RUNS ON THE CLAUSE PATH (E5b-F7 T11, #1993). Real rows from Mongo at DERIVE 635, Strength of the Harvest at 641 (`__fixtures__/clause-union-cards.json`), oracle text as stored:
  *    Eidolon of Blossoms "Constellation — Whenever this creature or another enchantment you control enters, draw a card."
  *    Oran-Rief Survivalist "Whenever this creature or another Ally you control enters, you may put a +1/+1 counter on this creature."
  *  CR 603.2: the trigger fires when the card itself enters AND when another enchantment (the class) does; CR 603.2c: once for each event, so the card's own entering (an enchantment itself) fires it once, not twice; an object outside the class never fires it. */
@@ -11,6 +11,7 @@ import { planCard } from "./clause-plan.js";
 import { NOTHING_DIES } from "./half-card.js";
 import { unrunnable } from "./clause-exec.js";
 import { createDispatcher } from "./dispatch.js";
+import { trustedCard } from "./more-triggers.js";
 import { EV_DIES, EV_ENTERS } from "./events.js";
 import type { ClauseDef } from "./clauses.js";
 import type { ObjectFacts } from "./object.js";
@@ -137,6 +138,26 @@ describe("in a simulated game", () => {
       drawn += draws;
     }
     expect(drawn).toBeGreaterThan(80);
+  });
+});
+
+describe("a card with a land on its back (#2085)", () => {
+  const HAVEN = "Strength of the Harvest // Haven of the Harvest";
+  test("Strength of the Harvest played as Haven of the Harvest is a land, no Aura: Eidolon of Blossoms does not draw for it, and draws for the enchantments", () => {
+    const eidolon = real("Eidolon of Blossoms");
+    // A plain header: the stored row itself, not one read as trusted.
+    expect(trustedCard(eidolon)).toBe(eidolon);
+    const d = [...Array.from({ length: 8 }, () => free("Eidolon of Blossoms", "Free Eidolon")), ...Array.from({ length: 8 }, () => plain("Free Rite", "Enchantment")), ...Array.from({ length: 20 }, () => real(HAVEN)), ...forests(10)];
+    const entered: string[] = [], heard: string[] = [], out = new Set<number>();
+    let after = 0;
+    simulateLegacy(d, { ...answerNames(d), trials: 80, turns: 6, seed: 7, holdUp: 0, mulligan: false,
+      clauseTrace: (e) => {
+        if (e.kind === "emit" && e.event === EV_ENTERS) { entered.push(e.card); if (e.card === "Free Eidolon") out.add(e.trial); else if (e.card === HAVEN && out.has(e.trial)) after++; }
+        if (e.kind === "fire" && e.clause === "Free Eidolon#1") heard.push(e.card);
+      } } as LegacyOptions);
+    expect(new Set(entered)).toEqual(new Set(["Forest", "Free Eidolon", "Free Rite", HAVEN]));
+    expect(after, "Havens that entered with an Eidolon out").toBeGreaterThan(50);
+    expect(new Set(heard)).toEqual(new Set(["Free Eidolon", "Free Rite"]));
   });
 });
 

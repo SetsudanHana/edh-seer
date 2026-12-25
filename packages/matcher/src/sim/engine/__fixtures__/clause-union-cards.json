@@ -361,5 +361,268 @@
    "segmentHash": "e1c3cc502736bea734474128e97eb50963dec57c18e4ac56a877765a9b3afeeb",
    "clauseSource": "grammar"
   }
+ },
+ "Strength of the Harvest // Haven of the Harvest": {
+  "card": {
+   "name": "Strength of the Harvest // Haven of the Harvest",
+   "typeLine": "Enchantment — Aura // Land",
+   "oracleText": "Enchant creature\nEnchanted creature gets +1/+1 for each creature and/or enchantment you control.\n//\nThis land enters tapped.\n{T}: Add {G} or {W}.",
+   "keywords": [
+    "Enchant"
+   ],
+   "colors": [
+    "G",
+    "W"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "G",
+    "W"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "modal_dfc",
+   "manaCost": "{2}{G/W}",
+   "producedMana": [
+    "G",
+    "W"
+   ],
+   "gameChanger": false,
+   "commanderLegality": "legal",
+   "faces": [
+    {
+     "name": "Strength of the Harvest",
+     "typeLine": "Enchantment — Aura",
+     "oracleText": "Enchant creature\nEnchanted creature gets +1/+1 for each creature and/or enchantment you control.",
+     "colors": [
+      "G",
+      "W"
+     ],
+     "manaCost": "{2}{G/W}",
+     "artCrop": "https://cards.scryfall.io/art_crop/front/a/7/a7143aa7-b16d-4e63-910c-6ceec55483f3.jpg?1783911224"
+    },
+    {
+     "name": "Haven of the Harvest",
+     "typeLine": "Land",
+     "oracleText": "This land enters tapped.\n{T}: Add {G} or {W}.",
+     "colors": [],
+     "manaCost": "",
+     "artCrop": "https://cards.scryfall.io/art_crop/back/a/7/a7143aa7-b16d-4e63-910c-6ceec55483f3.jpg?1783911224"
+    }
+   ]
+  },
+  "tags": {
+   "_id": "6a736acaf6eb344af122415a",
+   "oracleId": "1a8c996d-ca93-4c17-ace5-66ecd6b99317",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "enchantment",
+     "land"
+    ],
+    "subtypes": [
+     "aura"
+    ],
+    "faces": [
+     {
+      "types": [
+       "enchantment"
+      ],
+      "subtypes": [
+       "aura"
+      ]
+     },
+     {
+      "types": [
+       "land"
+      ],
+      "subtypes": []
+     }
+    ],
+    "layout": "modal_dfc",
+    "colors": [
+     "G",
+     "W"
+    ],
+    "identity": [
+     "G",
+     "W"
+    ],
+    "cmc": 3,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": [
+     "enchant"
+    ],
+    "enchants": {
+     "control": "any",
+     "token": null,
+     "type": "creature"
+    }
+   },
+   "abilities": [
+    {
+     "kind": "static",
+     "effect": {
+      "kind": "pump",
+      "scaling": "per-creature",
+      "scalingSubject": {
+       "control": "you",
+       "token": null,
+       "type": [
+        "creature",
+        "enchantment"
+       ],
+       "zone": "battlefield"
+      }
+     },
+     "host": true,
+     "amount": "+1/+1 for each creature and/or enchantment you control",
+     "clause": 2,
+     "repeats": "continuous",
+     "count": {
+      "floor": 0,
+      "ceiling": null,
+      "scalesWith": {
+       "control": "you",
+       "token": null,
+       "type": [
+        "creature",
+        "enchantment"
+       ]
+      }
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "mana-generation",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "cost": "{T}",
+     "amount": "1",
+     "face": 1,
+     "clause": 4,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "tap": true
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "static",
+     "steps": [
+      {
+       "op": "other",
+       "verb": "modify-pt",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "link: for-each",
+       "op: modify-pt"
+      ]
+     }
+    },
+    {
+     "clause": 3,
+     "face": 1,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "unit: no step",
+       "derive: unclaimed",
+       "self: unplaced"
+      ]
+     }
+    },
+    {
+     "clause": 4,
+     "face": 1,
+     "kind": "activated",
+     "cost": {
+      "tap": true
+     },
+     "mana": true,
+     "steps": [
+      {
+       "op": "add-mana",
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "manaLines": [
+    {
+     "face": 1,
+     "source": "activated",
+     "repeats": "per-cycle",
+     "cost": {
+      "mana": 0,
+      "tap": true,
+      "sacrificeSelf": false,
+      "sacrificeOther": false,
+      "life": 0,
+      "counters": null,
+      "tapOther": false,
+      "loyalty": null,
+      "consumes": [],
+      "other": []
+     },
+     "colours": [
+      "W",
+      "G"
+     ],
+     "colourless": 0,
+     "anyColour": null,
+     "amount": {
+      "fixed": 1,
+      "scales": null
+     },
+     "unread": false,
+     "net": 1,
+     "gate": null,
+     "restriction": null,
+     "timing": "now",
+     "producesToken": null,
+     "trigger": null
+    }
+   ],
+   "unclaimed": [
+    {
+     "clause": 3,
+     "verb": "tap",
+     "object": "This land"
+    }
+   ],
+   "deriveVersion": 641,
+   "normalizeVersion": 13,
+   "segmentHash": "6614f890c87ac3a5d82e8222d3126f6634f66c0d3af1765c4ab3246900bc97e0",
+   "clauseSource": "grammar"
+  }
  }
 }
