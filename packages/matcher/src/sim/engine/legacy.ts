@@ -3349,7 +3349,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const castLateDraw = (): boolean => { const i = choices.chooseCheapest(lateDraw); if (i < 0) return false; castLate(i); return true; };
       /** AN X SPELL TAKES WHAT IS LEFT when nothing else is payable (`xFor`), the mana the answer was kept with too: our untap follows. */
       const castLateX = (): boolean => { const i = choices.chooseCheapest((c) => late.get(c) === "x" && !tooDear(xCost(c, LEAST)) && xFor(c) > 0); if (i < 0) return false; castX(game.hand[i]!); return true; };
-      let castX: (c: DeckSlot) => void;
+      let castX: (c: DeckSlot, known?: number) => void;
       /** THE OTHER SPELLS: the set with the most total mana value the untapped sources pay, by the main phase's own choice (`choosePlainSpells`, no rituals, no commander), of which the FIRST is cast; the rest is chosen again after it, for what it drew or made may come first. Nothing is drawn from the policy stream unless a spell will be cast. */
       const castLatePlain = (): boolean => { const i = pickLate((c) => late.get(c) === "plain", true); if (i < 0) return false; castLate(i); return true; };
       /** The card `castLatePlain` casts next, by its place in the hand, among those `of` names; -1 for none. `ranked`: ties are broken by the policy's stream, which a question that casts nothing (`planLate`) must not draw from. */
@@ -4471,7 +4471,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         return wheelWhy !== null;
       };
       let wheelWhy: "punisher" | "bad hand" | null = null;
-      const clausesCast = (c: DeckSlot): ClauseDef[] => [...(spellDefs.get(c) ?? []), ...(trigDefs.get(c) ?? [])].filter(asItIsCast);
+      /** The clauses that run as `c` is cast: the same all run long, so they are listed once a card. */
+      const castClauses = new Map<DeckSlot, ClauseDef[]>();
+      const clausesCast = (c: DeckSlot): ClauseDef[] => { let xs = castClauses.get(c); if (xs === undefined) { xs = [...(spellDefs.get(c) ?? []), ...(trigDefs.get(c) ?? [])].filter(asItIsCast); castClauses.set(c, xs); } return xs; };
       /** THE X TO CAST THE SPELL FOR NOW (owner ruling 2026-12-25): all the mana that is left goes into it, and under `LEAST` it is not cast: 0. Never for more than the library, or our life, allows (`xMost`).
        *  The bound is read off the state, not searched for: the most pips one more payment can have (`roomNow`), less the rest of the cost, over the number of {X}. It is mostly the answer; where the colours or the reserve say no, the answer is found by halves, for a cost that is payable stays so with less in it.
        *  CEILING: what the same card says beside it is not played: Improvise and Convoke pay for nothing, no reduction is read, and Sporocyst's own draw for an X of 5 is not drawn: an under-claim. Measured 2026-12-25 over the 277 decks: 4 slots print one of these (Universal Surveillance, Sporocyst). */
@@ -4482,10 +4484,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (hi < LEAST) return 0;
         hi = Math.min(hi, xMost(c));
         const pays = (n: number): boolean => canAfford(c.manaValue, xCost(c, n));
-        if (hi < LEAST || !pays(LEAST)) return 0;
+        if (hi < LEAST) return 0;
         const top = hi;
+        // The most first: it is mostly the answer, and a cost that is payable stays so with less in it.
         let lo = LEAST;
         if (pays(hi)) lo = hi;
+        else if (hi === LEAST || !pays(LEAST)) return 0;
+        if (countCheck.on && lo === hi && !pays(LEAST)) throw new Error(`legacy: ${c.name} can be cast at T${turn} for X = ${lo} and not for ${LEAST}`);
         while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (pays(mid)) lo = mid; else hi = mid; }
         // The same, by trying every one from the bound down.
         if (countCheck.on) for (let n = top; n > lo; n--) if (pays(n)) throw new Error(`legacy: ${c.name} is cast at T${turn} for X = ${lo}, and ${n} can be paid`);
@@ -4504,11 +4509,17 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         return hi;
       };
       /** The commander still to cast that waits for its X and can be cast for enough now. */
-      const xCommander = (): DeckSlot | undefined => (anyXCommander ? liveCommanders().find((e) => fxRaw(e).after === "x" && xFor(e) > 0) : undefined);
+      const xCommander = (): DeckSlot | undefined => (anyXCommander ? liveCommanders().find((e) => fxRaw(e).after === "x" && (xOf = xFor(e)) > 0) : undefined);
+      /** The X of the last commander found by `xCommander`. */
+      let xOf = 0;
+      /** The X `okAfter` last found of each X card of the hand. */
+      const xKept = new Map<DeckSlot, number>();
       /** AN X SPELL IS CAST for the most it can be, from the hand or, a commander, from the command zone. */
-      castX = (c: DeckSlot): void => {
+      castX = (c: DeckSlot, known?: number): void => {
         if (countCheck.on && xNow !== 0) throw new Error(`legacy: ${c.name} is cast at T${turn} with an X of ${xNow} left over`);
-        const x = xFor(c), cost = xCost(c, x), at = ledgerSteps.length;
+        // The X the choice just found, where the caller has it: nothing has moved since.
+        const x = known ?? xFor(c), cost = xCost(c, x), at = ledgerSteps.length;
+        if (countCheck.on && known !== undefined && xFor(c) !== known) throw new Error(`legacy: ${c.name} was chosen at T${turn} for X = ${known} and is now cast for ${xFor(c)}`);
         if (x < LEAST) throw new Error(`legacy: ${c.name} is chosen at T${turn} and refused`);
         plays++;
         // One more of the turn's row (`plainCast`), which counts cards of the hand: the main phase writes it as it ends, so a cast at the end step moves the game up one.
@@ -4539,7 +4550,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       /** May this card, cast after the turn's other plays, be cast now? */
       const okAfter = (c: DeckSlot): boolean => {
         const f = fxOf(c);
-        if (f.after === "x") return xFor(c) > 0;
+        if (f.after === "x") { const x = xFor(c); xKept.set(c, x); return x > 0; }
         if (f.after === undefined || c.cost === null || (f.extra !== undefined && !extraReady(c, f.extra)) || !canAfford(c.manaValue, c.cost) || (f.extra != null && !staysPayable(c, f.extra))) return false;
         const thrown = handNow() - 1 - (f.extra?.discard?.n ?? 0);
         if (f.after === "wheel") return clausesCast(c).every((d) => d.wheel !== true || wheelWanted(d, thrown, c));
@@ -4717,12 +4728,35 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         }
         return burstRituals;
       };
+      /** SPEED (#1993): WOULD A PASS OF `settle` PLAY NOTHING? Yes when every card a step of it could cast costs more than the most one payment can be now (`roomNow`): whatever set or order is tried, its first payment is one of those. Not said where something but a spell could be played or bring mana first: a land to play, a ritual in hand, an ability on the board, a trigger that asks for a payment. `memoCheck` makes the pass all the same and throws if it played. */
+      const nothingLeft = (): boolean => {
+        if (!counts || payOn || acts.length !== 0) return false;
+        const most = roomNow(), land = game.landsPlayed < game.landsAllowed;
+        for (const c of game.hand) {
+          if (c.isLand) { if (land) return false; continue; }
+          const f = fxOf(c);
+          if (f.ritual !== undefined) return false;
+          if (c.cost !== null && f.held === undefined && f.after === undefined && c.cost.total <= most) return false;
+        }
+        for (const e of liveCommanders()) if (e.cost !== null && fxRaw(e).after === undefined && e.cost.total <= most) return false;
+        return true;
+      };
+      /** What such a pass leaves behind: the plain step's lists and the reserve it reads, and the ranks it draws from the policy stream before it finds nothing to cast. */
+      const idlePass = (): void => {
+        if (cast.size !== 0) cast.clear();
+        if (castRituals.size !== 0) castRituals.clear();
+        openPlain();
+        PR = reserveNow();
+        choices.plainRank(plain.length, 0, handN + cmdSlots.length);
+      };
       /** EVERYTHING THE TURN CAN STILL CAST, after an ability or a wheel has drawn cards: the main phase's own steps again, in their order, from the mana that is left (`canAfford`: the hold-up is kept), until a pass plays nothing. A land drawn is played if the turn still allows one (`castAccelerants`).
        *  It ends: a pass that is not the last played something, and every play spends a card of the hand, an activation (`ACT_BOUND`) or a unit of mana. `SETTLE_BOUND` says so in code. */
       const settle = (): void => {
         for (let pass = 0, was = -1; was !== plays; pass++) {
           if (pass > SETTLE_BOUND) throw new Error(`legacy: the steps of T${turn} are made again more than ${SETTLE_BOUND} times`);
           was = plays;
+          const idle = nothingLeft();
+          if (idle && !opts.memoCheck) { idlePass(); return; }
           if (payOn) payAt = PAY_EARLY;
           castAccelerants();
           if (acts.length !== 0) windowOne();
@@ -4730,13 +4764,17 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           plainStep();
           if (payOn) payAt = PAY_AFTER;
           if (acts.length !== 0) useActs(0);
+          if (idle && plays !== was) throw new Error(`legacy: the steps of T${turn} play ${plays - was} more where the count says nothing is left to play`);
         }
       };
+      const isWheel = (a: Act): boolean => a.spec.def.wheel === true;
       /** WHEELS COME AFTER THE TURN'S OTHER PLAYS, one at a time: the draws of as many cards as the hand holds first, then the X spells (`xFor`), then the wheels of the hand, the cheapest first, then those of our permanents, which are there next turn too. Before each the turn casts what it can (`settle`), so no wheel throws away a card we could cast, and once more after the last. `before`: the turn's plays as its plain step opened.
        *  It ends: each use spends a card of the hand, or an activation, which `ACT_BOUND` counts. */
       const castAfter = (before: number): void => {
-        const isWheel = (a: Act): boolean => a.spec.def.wheel === true;
-        if (!acts.some(isWheel) && !game.hand.some((c) => fxOf(c).after !== undefined) && !(anyXCommander && liveCommanders().some((e) => fxRaw(e).after === "x"))) return;
+        let any = false;
+        for (let k = 0; k < game.hand.length && !any; k++) any = readOf(game.hand[k]!).fx.after !== undefined;
+        for (let k = 0; k < acts.length && !any; k++) any = isWheel(acts[k]!);
+        if (!any && !(anyXCommander && liveCommanders().some((e) => fxRaw(e).after === "x"))) return;
         // Nothing was played since the plain step looked at the hand: it would find the same.
         if (plays !== before) settle();
         for (;;) {
@@ -4745,7 +4783,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           // X takes all the mana there is, so it comes after every other card; a wheel throws the hand away, so it comes after X.
           // Of a commander and a card of the hand the cheaper, the commander at a tie: the rest of the cost is what X does not get.
           const inHand = filling < 0 ? undefined : game.hand[filling]!, boss = drawing >= 0 ? undefined : xCommander(), big = boss !== undefined && (inHand === undefined || boss.manaValue <= inHand.manaValue) ? boss : inHand;
-          if (big !== undefined) { castX(big); settle(); continue; }
+          if (big !== undefined) { castX(big, big === boss ? xOf : xKept.get(big)); settle(); continue; }
           const i = drawing >= 0 ? drawing : choices.chooseCheapest((c) => fxOf(c).after === "wheel" && okAfter(c));
           if (i < 0) {
             wheeling = true;
