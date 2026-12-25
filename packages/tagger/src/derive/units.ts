@@ -15,6 +15,7 @@ import { HEADER_READ, KEYWORD_PARAM, VERB_WORD } from "./census-shared.js";
 import { mentionsSelf } from "./self-reference.js";
 import { additionalCostOf, unitCostOf } from "./payment.js";
 import { firstEachTurnOf, readLimits } from "./limits.js";
+import { landSearchOf } from "./land-search.js";
 import { ourShareOf } from "./our-share.js";
 import { triggerFormOf } from "./trigger-form.js";
 import { headerPrinted, headerReadWhole } from "./trigger-header.js";
@@ -756,7 +757,8 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
     const ofSelf = formed?.form.self === true;
     const header = formed !== undefined && residueOf({ ...residue, parts: [{ ...parts[0]!, text: formed.plain }], headerRead: true, triggerEvents: 1, selfTrigger: ofSelf, selfPlaced: residue.selfPlaced === true || ofSelf, foundPuts: foundPut }).every((r) => r === HEADER_READ) ? formed.form : undefined;
     // OUR SHARE OF A CLAUSE THAT NAMES OTHER PLAYERS (`our-share.ts`): its steps are made from the printed words, all of them, so what the records say of it (their order, an action nothing claimed) is not asked; every other reason still keeps it unread, and so does a header no reader holds.
-    const shared = unread.includes(WHO_UNREAD) && clauses.length === 1 && kinds.length === 0 && m === undefined && (unitKind === "spell" || unitKind === "activated" || unitKind === "triggered") ? ourShareOf(parts[0]!.text, unitKind, cardNames) : undefined;
+    // A search for up to N basic lands in words of its own (`land-search.ts`) is read the same way.
+    const shared: (CountedReading & { plain: string }) | undefined = unread.length > 0 && clauses.length === 1 && kinds.length === 0 && m === undefined && (unitKind === "spell" || unitKind === "activated" || unitKind === "triggered") ? (unread.includes(WHO_UNREAD) ? ourShareOf(parts[0]!.text, unitKind, cardNames) : landSearchOf(parts[0]!.text, unitKind)) : undefined;
     let counted: CountedReading | undefined;
     if (shared !== undefined) {
       const stepHeader = shared.header !== undefined, form = stepHeader || unitKind !== "triggered" || input.triggerVerbOf === undefined ? undefined : triggerFormOf(shared.plain, input.cardName ?? "", trigger, storedTriggers, input.triggerVerbOf);
@@ -765,7 +767,9 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
         ...residue, parts: [part], steps: shared.steps.map((step) => ({ step, made: [], own: false })), fromGrammar: true, flags: d.unread.filter((r) => r.startsWith("later: ")), derive: { unclaimed: false, refused: residue.derive.refused && !stepHeader, unknownTriggers: false },
         ...(stepHeader || form !== undefined ? { headerRead: true, triggerEvents: 1, selfTrigger: self, selfPlaced: residue.selfPlaced === true || self, actorUnmapped: false } : {}),
       });
-      if (left.every((r) => r === HEADER_READ)) { const h = shared.header ?? (form !== undefined && left.length > 0 && residue.headerRead !== true ? form.form : undefined); counted = { steps: shared.steps, ...(h === undefined ? {} : { header: h }) }; }
+      // A search's step holds the class the words give it, and its put takes the cards found: both are the one sentence `land-search.ts` read, so no record is asked for them.
+      const objects = shared.steps[0]!.op === "search";
+      if (left.every((r) => r === HEADER_READ || (objects && r === NO_OBJECT))) { const h = shared.header ?? (form !== undefined && left.includes(HEADER_READ) && residue.headerRead !== true ? form.form : undefined); counted = { steps: shared.steps, ...(h === undefined ? {} : { header: h }), ...(shared.cost === undefined ? {} : { cost: shared.cost }) }; }
     }
     units.push({
       clause: d.clause, ...(face ? { face } : {}), kind: unitKind, ...(stack ? { functionsIn: ["stack" as const] } : {}), ...(trigger ? { trigger } : {}), ...(cost ? { cost } : {}), ...(additional ? { additional } : {}),

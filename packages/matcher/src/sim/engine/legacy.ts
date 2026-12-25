@@ -715,6 +715,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   /** The cards with a mandatory additional cost, held ones too, each with its printed card and the clauses its plan runs. */
   const spellCosts = new Map<DeckSlot, { cost: SpellCost; dc: DeckCard; run: readonly ClauseDef[] }>();
   const slotFacts = new Map<DeckSlot, ObjectFacts>();
+  /** The land types of a land card: its subtypes (CR 205.3i). Asked of the basic lands alone. */
+  const landTypesOf = (c: DeckSlot): readonly string[] => slotFacts.get(c)!.subtypes;
   /** The facts of a card for an object test; it is `src` itself when the question is about it ("another", "this"). */
   const factsAs = (c: DeckSlot, src: DeckSlot | null): ObjectFacts => { const f = slotFacts.get(c)!; f.isSelf = c === src; return f; };
   deck.forEach((dc, i) => slotFacts.set(slots[i]!, factsOfCard(dc)));
@@ -736,6 +738,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   /** THE LANDS THAT CAN MAKE MORE THAN ONE MANA, read off their mana lines as printed and not off what the engine counts (it counts a bounce land for one): a tap that nets two or more (Gruul Turf, Ancient Tomb; Temple of the False God, whatever it makes now), or that counts something (Gaea's Cradle). A line that makes Treasure counts too (Treasure Vault). A filter land nets one. */
   const bigLands = new Set<DeckSlot>();
   deckIn.forEach((dc, i) => { if (countsAsLand(dc.card) && cardLines(dc).some((l) => l.source !== "fetch" && (l.net > 1 || l.amount.scales !== null))) bigLands.add(slots[i]!); });
+  /** The lands with an ability that draws (War Room, Fiery Islet): never given up as a trigger resolves (`payLand`). A spell's land is picked without this (`landsPaid`), as it was. */
+  const drawLands = new Set<DeckSlot>();
+  if (opts.countedAmounts === true) deckIn.forEach((dc, i) => { if (countsAsLand(dc.card) && dc.tags?.units?.some((u) => u.kind === "activated" && u.steps.some((x) => x.op === "draw"))) drawLands.add(slots[i]!); });
   /** A CARD THE PILOT NEVER SACRIFICES FOR A COST, whatever its mana value: a mana source (`makesOrFixes`), one with any ability that adds mana, whatever its kind and read or not (Wall of Roots, Servant of the Conduit, Priest of Forgotten Gods), and one whose static ability makes a class of spells you cast cost less (Ruby Medallion, Etherium Sculptor; Helm of Awakening, which does it for everybody), which saves the mana a source would make. Spells aimed at the card itself are none we cast (Spellwild Ouphe). A tax is no such ability, nor is a reduction of what an ability costs (an equip, Biomancer's Familiar). */
   const keptFromCosts = (dc: DeckCard, slot: DeckSlot): boolean => makesOrFixes(dc, slot)
     || dc.tags?.units?.some((u) => [...u.steps, ...(u.modes?.modes.flat() ?? [])].some((s) => s.op === "add-mana")) === true
@@ -847,7 +852,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     ...readIn.map((dc, i) => ({ dc, def: deckDefs.of.get(slots[i]!)!, mana: makesMana(slots[i]!) })),
     ...(pricedIn ?? []).map((dc, i) => ({ dc, def: deckDefs.of.get(extras[i]!)!, mana: makesMana(extras[i]!), commander: true })),
   ], declined, deaths);
-  /** THE TRIGGERS THAT ASK FOR A PAYMENT (`ClauseDef.pay`): the mana each asks for (null: a discard), by clause; empty for a deck with none, and then nothing below is asked. */
+  /** THE TRIGGERS THAT ASK FOR A PAYMENT (`ClauseDef.pay`): the mana each asks for (null: a discard, or a land given up), by clause; empty for a deck with none, and then nothing below is asked. */
   const payCosts = new Map<ClauseDef, Cost | null>();
   for (const ds of trigDefs.values()) for (const d of ds) if (d.pay !== undefined) payCosts.set(d, "mana" in d.pay ? parseCost(d.pay.mana) : null);
   const payOn = payCosts.size > 0;
@@ -1010,7 +1015,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     return life === 0 || game.life - life >= LIFE_FLOOR;
   };
   /** The lands the spell `c` would put onto the battlefield from the library as it stands. */
-  const landsBack = (c: DeckSlot): number => (spellDefs.get(c) ?? []).reduce((n, d) => {
+  const landsBack = (c: DeckSlot): number => landsOf(spellDefs.get(c) ?? []);
+  /** The lands these clauses would, together. */
+  const landsOf = (ds: readonly ClauseDef[]): number => ds.reduce((n, d) => {
     const find = d.steps.find((x) => x.op === "search"), most = landsPutBy(d.steps);
     if (find === undefined || most === 0) return n;
     const pool = searchPools.get(find)!.pool;
@@ -1035,7 +1042,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   let staysPayable: (c: DeckSlot, extra: ExtraCost) => boolean = () => true;
   let reserveKept: () => boolean = () => true;
   /** The next land given up for the cost of a spell whose mana is paid, its place in the turn's payments already renamed (`landsPaid`, `renameGone`); set by each main phase. */
-  let giveLand: (f: SubjectFilter) => Bf | undefined = () => undefined;
+  let giveLand: (f: SubjectFilter, keep?: ReadonlySet<DeckSlot>) => Bf | undefined = () => undefined;
   const choices = makeChoicePolicy<DeckSlot>({
     game, defs: deckDefs.of, fxOf, extraReady, staysPayable: (c, x) => staysPayable(c, x), commanders: extras, any: { accel: anyAccel, fixer: anyFixer, drawOrTutor: anyDraw || anyTutor },
     runStream: runRand !== undefined, rand: () => policyRand(), shuffled: policyShuffled, tiePick, check: opts.memoCheck === true,
@@ -1800,7 +1807,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         return step.to === "hand" || step.to === "library" ? choices.tutored(sp.pool, productionNow) : policy.chooseFetched(sp.names, 0).bf;
       },
       // A SEARCH FOR UP TO N LANDS (CR 701.23a, 701.23b; E5b-F2): the land policy's choice of up to N, the cards it would send to the hand first and the battlefield card last (the same call, with `n - 1` for the hand, a split fetch spell makes). Nothing leaves the library until the put.
-      searchN: (step, n) => fetchedCards(policy, searchPools.get(step)!.names, n),
+      searchN: (step, n) => fetchedCards(policy, searchPools.get(step)!.names, n, step.share === undefined ? undefined : landTypesOf),
       put: (card, step) => {
         game.library.splice(game.library.indexOf(card), 1);
         if (step.to === "hand") { take(card); return; }
@@ -2711,10 +2718,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       };
       /** A LAND GIVEN UP (Harrow, Crop Rotation; owner ruling 2026-12-23, item 1): one already tapped for mana this turn, so what it would still have made this turn is nothing, a basic before any other, and among those the sacrifice choice every clause makes. `steps`: the turn's payments with their taps, the spell's own among them. One tapped for an ability's {T} made no mana and is kept. A land that can itself make more than one mana is never given up (session reading of the ruling's "basics first"; a tap bonus of another permanent is not the land's own).
        *  CEILING: the choice is among the lands already tapped, so a nonbasic that makes one mana can go while an untapped basic stands. Measured 2026-12-23 over the 277 decks (both arms x 100 games): 17 of 383 lands given up (Exotic Orchard, Mossfire Valley, Haunted Mire, Command Tower and three more). */
-      const landsPaid = (f: SubjectFilter, n: number, steps: readonly HeldStep[]): Bf[] => {
+      const landsPaid = (f: SubjectFilter, n: number, steps: readonly HeldStep[], keep?: ReadonlySet<DeckSlot>): Bf[] => {
         const tapped = new Set<string>(), out: Bf[] = [];
         for (const s of steps) if (s.pips.length > 0) for (const k of s.taps?.tapped ?? []) tapped.add(k);
-        let from = game.battlefield.filter((p) => p.land !== undefined && !p.tapped && !bigLands.has(p.card!) && tapped.has(landKey(lands.indexOf(p.land))) && objectSatisfies(f, factsAs(p.card!, null)));
+        let from = game.battlefield.filter((p) => p.land !== undefined && !p.tapped && !bigLands.has(p.card!) && keep?.has(p.card!) !== true && tapped.has(landKey(lands.indexOf(p.land))) && objectSatisfies(f, factsAs(p.card!, null)));
         while (out.length < n && from.length > 0) {
           const basics = from.filter((p) => p.land!.basic), pool = basics.length > 0 ? basics : from, p = pool.length === 1 ? pool[0]! : chooseSacrifice(pool);
           out.push(p); from = from.filter((q) => q !== p);
@@ -2722,8 +2729,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         return out;
       };
       let landN = 0;
-      giveLand = (f) => {
-        const p = landsPaid(f, 1, stamped() ?? [])[0];
+      giveLand = (f, keep) => {
+        const p = landsPaid(f, 1, stamped() ?? [], keep)[0];
         if (p !== undefined) renameGone(p, `y${landN++}`);
         return p;
       };
@@ -4160,8 +4167,24 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "pay", event: why === null ? 1 : 0, card: why ?? payAhead.map((c) => c.name).join(" | "), clause: d.id, hand: game.hand.length });
         return why === null;
       };
+      /** A LAND GIVEN UP AS A TRIGGER RESOLVES (Springbloom Druid), under the ruling a spell's land is given up by (owner 2026-12-23, item 1; `landsPaid`): one that made its mana this turn, a basic first, never one that makes more than one mana or draws, and only when a land comes back for it. A held answer stays payable. Its mana was spent before, so no planned spell loses any. */
+      const payLand = (d: ClauseDef, f: SubjectFilter): string | null => {
+        if (landsOf([d]) < 1) return "no land would come back";
+        const gone = landsPaid(f, 1, stamped() ?? [], drawLands), R = reserveNow();
+        if (gone.length === 0) return "no land has made its mana";
+        if (typeof R !== "number" && R.costs.length > 0) { const h = holdWithout(gone); if (h !== null && !committedProbe(ledgerSteps, holdArg(h, R))) return "a held answer needs it"; }
+        const p = giveLand(f, drawLands)!;
+        payAhead = [];
+        leave(p, true);
+        if (extraCheck.on) {
+          extraCheck.trig++;
+          if (p !== gone[0] || p.land === undefined || bigLands.has(p.card!) || game.battlefield.includes(p) || !game.graveyard.includes(p.card!)) throw new Error(`legacy: ${d.id} is paid for at T${turn} with ${p.card!.name}, which is no land to give up or has not left`);
+        }
+        return null;
+      };
       /** Pay what `d` asks for, or say why not. */
       const payNow = (d: ClauseDef): string | null => {
+        if ("sacrifice" in d.pay!) return payLand(d, d.pay.sacrifice);
         const cost = payCosts.get(d)!;
         if (cost !== null) {
           if (!canAfford(cost.total, cost)) return "no mana for it";

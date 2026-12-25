@@ -49,6 +49,8 @@ export interface ClauseStep {
   state?: { tapped?: true };
   target?: true;
   upTo?: true;
+  /** What the cards a search finds have in common (`Step.share`). */
+  share?: "land-type";
   may?: true;
   /** A discard whose card the game picks at random (CR 701.9b). */
   random?: true;
@@ -101,7 +103,7 @@ export interface ClauseDef {
   /** Some step is optional ("you may"). */
   may: boolean;
   /** A TRIGGERED clause that asks for a payment as it resolves (`more-triggers.ts`: "you may pay {1}. If you do, ...", "you may discard a card. If you do, ..."): `steps` are what the payment buys, and none of them runs without it. One of the two. */
-  pay?: { mana: string } | { discard: 1 };
+  pay?: { mana: string } | { discard: 1 } | { sacrifice: SubjectFilter };
   /** What the trigger asks beside its event and its filter (`more-triggers.ts`): a count, a batch, a condition, a limit. Absent when nothing. */
   asks?: TriggerAsks;
   /** CF1's `modes` (E5b-F7 T13, CR 700.2): a plain "choose one" the engine can run. `modes` are the modes whose steps COMPILE (a mode with a step outside the list, a token for one, is not in it), in printed order; `chosen` is the one the policy takes (`chooseMode`, clause-exec.ts), and `steps` IS that mode's steps, so every reader of `steps` sees what runs. Choose two, "one or more", escalate, entwine and spree are never filled. */
@@ -147,6 +149,7 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
   if (s.state !== undefined) out.state = s.state;
   if (s.target === true) out.target = true;
   if (s.upTo === true) out.upTo = true;
+  if (s.share !== undefined) out.share = s.share;
   if (s.may === true) out.may = true;
   if (s.random === true && s.op === "discard") out.random = true;
   if (s.op === "land-play") out.duration = "end-of-turn";
@@ -168,8 +171,8 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
     const gaps = filterGaps(s.object);
     if (gaps.length > 0) return gaps[0]!;
     out.object = s.object;
-  } else if (s.op === "sacrifice" && typeof s.object === "object" && s.object !== null && !("index" in s.object) && s.object.ref === undefined) {
-    // E5b-F6 T10 (CR 701.21a): the class of our permanents the step names itself ("sacrifice a land"), off the sacrifice emit.
+  } else if ((s.op === "sacrifice" || s.op === "search") && typeof s.object === "object" && s.object !== null && !("index" in s.object) && s.object.ref === undefined) {
+    // E5b-F6 T10 (CR 701.21a): the class of our permanents the step names itself ("sacrifice a land"), off the sacrifice emit; and the class of a search derive read from the words (`Unit.counted`).
     const gaps = filterGaps(s.object);
     if (gaps.length > 0) return gaps[0]!;
     out.object = s.object;
@@ -307,8 +310,8 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     if (tr.filter !== undefined) def.filter = tr.filter;
     if (u.functionsIn !== undefined) def.functionsIn = [...u.functionsIn];
     if (u.cost !== undefined) def.cost = u.cost;
-    // Only `trustedCard` writes a cost on a trigger: no stored triggered unit has one.
-    if (u.kind === "triggered" && u.cost !== undefined) def.pay = u.cost.mana !== undefined ? { mana: u.cost.mana } : { discard: 1 };
+    // Only `trustedCard` and `countedCard` write a cost on a trigger: no stored triggered unit has one.
+    if (u.kind === "triggered" && u.cost !== undefined) def.pay = u.cost.mana !== undefined ? { mana: u.cost.mana } : u.cost.sacrifice !== undefined ? { sacrifice: u.cost.sacrifice[0]!.subject as SubjectFilter } : { discard: 1 };
     const asks = asksOf(u);
     if (asks !== undefined && Object.keys(asks).length > 0) def.asks = asks;
     // Before the modes are judged: a mode of an activation is run like any other (`unrunnable`).

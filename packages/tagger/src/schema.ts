@@ -2163,6 +2163,8 @@ export interface Step {
   chooser?: Who;
   object?: SubjectFilter | { ref: "trigger" } | { ref: "step"; index: number } | "self";
   target?: true; upTo?: true;
+  /** What the cards a search finds have in common (#1993): "that share a land type" (CR 205.3i). Written only in a `CountedReading`. */
+  share?: "land-type";
   /** A discard whose card is picked at random (E5b-F6, CR 701.9b: "discard a card at random"): the game's RNG chooses, never the discarder. Written only on a `discard` step whose sentence says "at random". */
   random?: true;
   amount?: Amount;
@@ -2204,8 +2206,8 @@ export type HeaderIf =
 /** #1993: a trigger of ours read whole where `Unit.trigger` cannot hold it (`derive/trigger-form.ts`). `events` are trigger verbs, or a step of our turn that is no verb: `first-main`, `second-main` (both for "each of your main phases"), `draw-step`, `begin-combat`. `self`: the card's own event; else `subject`, absent when the event names no object.
  *  `nth`: the Nth such spell or card of a turn. `batch`: "one or more", one trigger for what happens at the same time (CR 603.2c). `counter`: the kind of counter put on the card. The limits stay where they were (`trigger.oncePerTurn`, `trigger.firstEachTurn`, `limits.doOnce`). */
 export interface TriggerHeader { events: string[]; self?: true; subject?: SubjectFilter; nth?: number; batch?: true; counter?: string; if?: HeaderIf }
-/** #1993: WHAT AN UNREAD CLAUSE DOES TO US, where every word of it is on a closed list (`derive/our-share.ts`: "each player draws two cards", "target player draws two cards and loses 2 life"): the steps that take the place of `Unit.steps`, and the trigger where it is a step of each player's turn, read as ours. What other players draw, discard or lose is in neither. Written only when nothing else of the clause is unread. */
-export interface CountedReading { steps: Step[]; header?: TriggerHeader }
+/** #1993: WHAT AN UNREAD CLAUSE DOES TO US, where every word of it is on a closed list (`derive/our-share.ts`: "each player draws two cards", "target player draws two cards and loses 2 life"): the steps that take the place of `Unit.steps`, and the trigger where it is a step of each player's turn, read as ours. What other players draw, discard or lose is in neither. `derive/land-search.ts` writes a search for up to N basic lands the same way; `cost` is then what the ability asks for as it resolves ("you may sacrifice a land. If you do, ..."; CR 118.12). Written only when nothing else of the clause is unread. */
+export interface CountedReading { steps: Step[]; header?: TriggerHeader; cost?: Payment }
 /** ONE PRINTED RULES CLAUSE AS ONE RESOLUTION (spec 2.9): the segmenter's clause, its steps in record order. `CardTags.abilities` stay the edge records; this is the record the engine compiles from.
  *  CEILING: written so far: `clause`, `face`, `kind`, `steps` (op, may, fixed / X / opponents amounts, a stored unless-pays, `from` / `to` for a put from or into the hand), `cost`, `mana` (activated only: a triggered mana ability, CR 605.1b, is not marked), `modes`, `functionsIn` (stack only: a self-cast trigger and an own-cost modifier; other zones wait for CF3), `trigger`, `Step.object: "self"`, `read`; the residue check is the next CF1 task. */
 export interface Unit {

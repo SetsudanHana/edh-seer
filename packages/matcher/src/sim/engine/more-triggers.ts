@@ -108,7 +108,7 @@ function askingUnit(u: Unit): { unit: AskingUnit; subject?: SubjectFilter } | un
 const refusedAs = (events: readonly string[]): string[] => events.flatMap((e) => (e === "first-main" || e === "second-main" ? ["main-phase"] : [e])).flatMap((e) => [e, `if:${e}`, `narrowing:${e}`]);
 
 const countedMemo = new WeakMap<DeckCard, { tags: DeckCard["tags"]; card: DeckCard["card"]; out: DeckCard }>();
-/** THE CARD AS `countedAmounts` READS IT (#1993): each clause derive read for one seat (`Unit.counted`: "each player draws two cards", "target player draws two cards and loses 2 life"; CR 121.2c: each player performs their own draws) with that reading in place of its steps and of its reasons, made once per card. Without the option nobody asks this, the unit keeps the reasons it had and the card is refused in the same words. The result still has to go through `trustedCard`: a header is its to read. */
+/** THE CARD AS `countedAmounts` READS IT (#1993): each clause derive read for one seat (`Unit.counted`: "each player draws two cards", "target player draws two cards and loses 2 life"; CR 121.2c: each player performs their own draws) and each search for up to N basic lands in words of its own ("that share a land type"), with that reading in place of its steps and of its reasons, made once per card. Without the option nobody asks this, the unit keeps the reasons it had and the card is refused in the same words. The result still has to go through `trustedCard`: a header is its to read. */
 export function countedCard(dc: DeckCard): DeckCard {
   const units = dc.tags?.units as readonly Unit[] | undefined;
   // A face that is not the card's own to cast is left as it was: a prepare spell is only ever a copy's (CR 723.3), a back face is what the permanent turns into. The halves of a split card are cast.
@@ -118,8 +118,8 @@ export function countedCard(dc: DeckCard): DeckCard {
   if (kept !== undefined && kept.tags === dc.tags && kept.card === dc.card) return kept.out;
   const next = units.map((u): Unit => {
     if (!ours(u)) return u;
-    const { counted, header: _was, ...rest } = u, { steps, header } = counted!, unread = u.read.unread.filter((r) => r === HEADER_READ);
-    return { ...rest, ...(header === undefined ? {} : { header }), steps, read: { complete: unread.length === 0, unread } };
+    const { counted, header: _was, ...rest } = u, { steps, header, cost } = counted!, unread = u.read.unread.filter((r) => r === HEADER_READ);
+    return { ...rest, ...(header === undefined ? {} : { header }), ...(cost === undefined ? {} : { cost }), steps, read: { complete: unread.length === 0, unread } };
   });
   const out = { ...dc, tags: { ...dc.tags!, units: next } };
   countedMemo.set(dc, { tags: dc.tags, card: dc.card, out });

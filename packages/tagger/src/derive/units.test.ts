@@ -472,12 +472,12 @@ describe("reindexUnits: the keyword-grant fold runs after the units are built", 
 describe("the card-form schema is pinned", () => {
   const UNIT_KEYS: Record<keyof Unit, true> = { additional: true, clause: true, face: true, kind: true, functionsIn: true, cost: true, costAbilities: true, mana: true, modes: true, headerAbilities: true, trigger: true, limits: true, header: true, counted: true, steps: true, read: true };
   const LIMIT_KEYS: Record<keyof UnitLimits, true> = { timing: true, perTurn: true, loyalty: true, if: true, doOnce: true };
-  const STEP_KEYS: Record<keyof Step, true> = { op: true, verb: true, unread: true, who: true, chooser: true, object: true, target: true, upTo: true, amount: true, from: true, to: true, position: true, random: true, state: true, duration: true, may: true, when: true, abilities: true };
+  const STEP_KEYS: Record<keyof Step, true> = { op: true, verb: true, unread: true, who: true, chooser: true, object: true, target: true, upTo: true, amount: true, from: true, to: true, position: true, random: true, share: true, state: true, duration: true, may: true, when: true, abilities: true };
   const COND_KINDS: Record<Cond["kind"], true> = { "if-did": true, "unless-pays": true, otherwise: true, "when-you-do": true };
   test("the declared keys", () => {
     expect(Object.keys(LIMIT_KEYS).sort()).toEqual(["doOnce", "if", "loyalty", "perTurn", "timing"]);
     expect(Object.keys(UNIT_KEYS).sort()).toEqual(["additional", "clause", "cost", "costAbilities", "counted", "face", "functionsIn", "header", "headerAbilities", "kind", "limits", "mana", "modes", "read", "steps", "trigger"]);
-    expect(Object.keys(STEP_KEYS).sort()).toEqual(["abilities", "amount", "chooser", "duration", "from", "may", "object", "op", "position", "random", "state", "target", "to", "unread", "upTo", "verb", "when", "who"]);
+    expect(Object.keys(STEP_KEYS).sort()).toEqual(["abilities", "amount", "chooser", "duration", "from", "may", "object", "op", "position", "random", "share", "state", "target", "to", "unread", "upTo", "verb", "when", "who"]);
     expect(Object.keys(COND_KINDS).sort()).toEqual(["if-did", "otherwise", "unless-pays", "when-you-do"]);
   });
   test("the keys CF1 task 2 writes, over every fixture card: no default, nothing outside the declared set", () => {

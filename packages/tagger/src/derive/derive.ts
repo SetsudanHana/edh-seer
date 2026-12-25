@@ -831,7 +831,8 @@ import { castClassFromPrint, castIsOnlyACondition, castsYourOwnCard } from "./ca
 // 640: #1993 -- a trigger header the unit holds whole says "cond: trigger (header read whole)" in the place of "cond: trigger" (Beast Whisperer, Elemental Bond, Soul of the Harvest); units only
 // 641: #1993 -- Unit.header: a step of our turn, the Nth spell or card of a turn, a batch, counters on the card and the condition after the event are read whole beside the old reasons; the second reading of a plain header moved here from the matcher
 // 642: #1993 -- Unit.counted: a clause that names each player or target player (cards drawn, cards discarded, life) and each player's draw step, end step or upkeep is read for one seat beside its old reasons, and nothing else of the row moves
-export const DERIVE_VERSION = 642;
+// 643: #1993 -- A search for up to N basic lands that share a land type, with Gate or Desert cards named beside them, or for a land given up as the ability resolves is read for the simulator beside its old reasons, and nothing else of the row moves
+export const DERIVE_VERSION = 643;
 
 /** "a nonland card from target opponent's graveyard or hand" (#1592): the object of a stored hand-or-graveyard pick. */
 const GRAVEYARD_OR_HAND_PICK = /\bfrom (?:target opponent|target player|that player|that opponent|an opponent)'s (?:graveyard or hand|hand or graveyard)$/i;
