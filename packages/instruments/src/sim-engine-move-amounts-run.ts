@@ -193,7 +193,7 @@ export function makeWatch(readings: readonly CardReading[], print: ReadonlyMap<s
         }
         const all = Math.min(want ?? 0, there);
         if (byX) { asked["X against what moved"]++; if (want !== undefined && there < want) { asked["X with the library run out as it waited (may)"]++; if (f.x!.lands < want) bad("x", f.id, `X is ${want}, and ${f.x!.lands} lands were there as it was cast`); } if (n !== all) bad("x", f.id, `${n} lands are found for an X of ${want}`); }
-        else { asked["search against the lands there"]++; if (n !== all) (declared(f.id) && s?.other === true && n === Math.min(want ?? 0, f.search.basics) && f.found.every((c) => s.basic(print.get(c)!)) ? pass("unread", f.id, `${n} lands are found of the ${all} it may, and ${f.search.basics} basic ones were there`) : bad("skipped", f.id, `${n} lands are found of the ${all} it may`)); }
+        else { asked["search against the lands there"]++; if (n !== all && declared(f.id) && s?.other === true && n === Math.min(want ?? 0, f.search.basics) && f.found.every((c) => s.basic(print.get(c)!))) pass("unread", f.id, `${n} lands are found of the ${all} it may, and ${f.search.basics} basic ones were there`); else if (n !== all) bad("skipped", f.id, `${n} lands are found of the ${all} it may`); }
       }
       if (f.c.wheel === true && f.bad && (hand < f.hand || f.drawn === 0)) bad("wheel", f.id, `a bad hand of ${f.hand} is thrown away for ${f.drawn}`);
     },
