@@ -11,11 +11,11 @@ import { refSym } from "@edh-seer/matcher/sim-pay-reference-board";
 import { ARMS, PORT_TURNS, frozenRun, type PortDeck } from "./sim-engine-port-core.js";
 import type { AmountsDeck } from "./sim-engine-move-amounts-core.js";
 import { amountsRun } from "./sim-engine-move-amounts-run.js";
-import { cardsOf, type Stamp, writePart } from "./sim-engine-move-parts.js";
+import { type Stamp, writePart } from "./sim-engine-move-parts.js";
 import { cellsOf, fingerprint, type Cell } from "./sim-redraw-compare-core.js";
 import { castAttributed, scaleAttributed, type ScaleRow, type CastRow, attributeMoved, strictAttribution, compareRecords, heldClassOf, pairedStats, reserveKind, type HeldRow, type ReserveKind, extrasOf, noRef, summariseArm, type ArmSummary, type TapsUnflagged, type E2Flag, type Extras, type GameOutcome, type GameRecord, type Identity, type RefSample } from "./sim-engine-move-core.js";
 
-export interface Item { deck: number; arm: 0 | 1; kind: "game" | "time" | "commit" | "taps" | "taps-time" | "taps-digest" | "timings" | "held" | "held-time" | "cast-trigger" | "cast-trigger-time" | "scaling" | "scaling-time" | "amounts"; /** `amounts` kind: work the figures out too; a dry run leaves it out. */ measure?: boolean; /** `amounts` kind: write the deck's result there as it is done, and send none back. */ part?: { dir: string; stamp: Stamp }; trials: number; /** `commit` kind: also run the deck-arm with the counter off and compare the sha256 of the full result. */ verify?: boolean; /** `taps-digest` kind: leave `taps` out, so the run takes the option's default (the flip, E4b task 10). */ defaultTaps?: boolean; /** `timings` kind: the fork (pay "ledger", streams "run") instead of the product path. */ fork?: boolean; /** `timings` kind with `fork`: keep the fork's per-game streams (a diagnostic: the fork's own `"run"` stream is one stream shared by every game, so a changed draw in one game shifts the games after it). */ forkPerGame?: boolean; /** Run `memoCheck` (default on). */ memoCheck?: boolean }
+export interface Item { deck: number; arm: 0 | 1; kind: "game" | "time" | "commit" | "taps" | "taps-time" | "taps-digest" | "timings" | "held" | "held-time" | "cast-trigger" | "cast-trigger-time" | "scaling" | "scaling-time" | "amounts"; /** `amounts` kind: work the figures out too; a dry run leaves it out. */ measure?: boolean; /** `amounts` kind: write the deck's result there as it is done, and send none back. */ part?: { dir: string; stamp: Stamp; /** `cardsOf` as the run reads the deck: here the cards are a copy, whose ids are written otherwise. */ cards: string }; trials: number; /** `commit` kind: also run the deck-arm with the counter off and compare the sha256 of the full result. */ verify?: boolean; /** `taps-digest` kind: leave `taps` out, so the run takes the option's default (the flip, E4b task 10). */ defaultTaps?: boolean; /** `timings` kind: the fork (pay "ledger", streams "run") instead of the product path. */ fork?: boolean; /** `timings` kind with `fork`: keep the fork's per-game streams (a diagnostic: the fork's own `"run"` stream is one stream shared by every game, so a changed draw in one game shifts the games after it). */ forkPerGame?: boolean; /** Run `memoCheck` (default on). */ memoCheck?: boolean }
 export type Reply =
   /** `deck` is its name: the row is what is written. */
   | ({ kind: "amounts" } & AmountsDeck)
@@ -386,7 +386,7 @@ export function run(item: Item): Reply {
   const deck = decks[item.deck]!;
   if (item.kind === "amounts" && item.part !== undefined) {
     const row = amountsRun(deck, item.trials, item.measure === true);
-    writePart(item.part.dir, item.part.stamp, deck.id, cardsOf(deck), { deck: deck.id, ...row } satisfies AmountsDeck);
+    writePart(item.part.dir, item.part.stamp, deck.id, item.part.cards, { deck: deck.id, ...row } satisfies AmountsDeck);
     console.log(`part ${deck.id} ${Math.round(row.ms / 1000)} s`);
     return { kind: "amounts-part", deck: deck.id };
   }

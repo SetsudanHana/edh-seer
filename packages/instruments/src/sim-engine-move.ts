@@ -343,7 +343,7 @@ if (values.mode === "amounts") {
   if (no !== undefined) { console.log(`--mode amounts: REFUSED, the parts of ${dirX} make no verdict: ${no}`); process.exit(2); }
   const still = had === undefined ? chosen : chosen.filter((i) => !had.rows.has(decks[i]!.id));
   if (had !== undefined) console.log(`parts: ${had.rows.size} of ${chosen.length} decks are there, ${still.length} to play`);
-  const itemsX: Item[] = [...still].sort((a, b) => heavy(b) - heavy(a) || a - b).map((deck): Item => ({ deck, arm: 0, kind: "amounts", trials, measure: !dry, ...(dirX === undefined ? {} : { part: { dir: dirX, stamp: stampX } }) }));
+  const itemsX: Item[] = [...still].sort((a, b) => heavy(b) - heavy(a) || a - b).map((deck): Item => ({ deck, arm: 0, kind: "amounts", trials, measure: !dry, ...(dirX === undefined ? {} : { part: { dir: dirX, stamp: stampX, cards: wantX.get(decks[deck]!.id)! } }) }));
   const wX = performance.now();
   let repX: Reply[] = [];
   if (itemsX.length > 0) {
