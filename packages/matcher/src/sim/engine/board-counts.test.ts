@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vite
 import type { DeckCard } from "../../types.js";
 import { planCard } from "./clause-plan.js";
 import { LEAST, countCheck, tell } from "./counts.js";
-import { EV_DISCARD, EV_DRAW, EV_ENTERS, EV_LOSE_LIFE } from "./events.js";
+import { EV_CAST, EV_DISCARD, EV_DRAW, EV_ENTERS, EV_LOSE_LIFE } from "./events.js";
 import { NOTHING_DIES } from "./half-card.js";
 import { boardCheck, extraCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { heldUpCheck } from "./legacy-support.js";
@@ -17,6 +17,8 @@ const at = (n: string, cost: number, over: Record<string, unknown> = {}) => (): 
 const times = (n: number, f: (i: number) => DeckCard): DeckCard[] => Array.from({ length: n }, (_, i) => f(i));
 const COLOUR: Record<string, string> = { Island: "U", Swamp: "B", Mountain: "R", Plains: "W", Forest: "G" };
 const land = (name: string): DeckCard => ({ card: { name, typeLine: `Basic Land — ${name}`, oracleText: `({T}: Add {${COLOUR[name]}}.)`, keywords: [], colors: [], colorIdentity: [COLOUR[name]], producedMana: [COLOUR[name]], manaValue: 0, manaCost: "", layout: "normal" }, tags: null }) as unknown as DeckCard;
+/** A Forest that is no basic land (synthetic): it pays, and no search for a basic finds it. */
+const grove = (i: number): DeckCard => { const d = land("Forest"); d.card = { ...d.card, name: `Grove ${i}`, typeLine: "Land — Forest" } as never; return d; };
 const blank = (cost: number, name = `Blank ${cost}`) => (i: number): DeckCard => ({ card: { name: `${name} ${i}`, typeLine: "Sorcery", oracleText: "", keywords: [], colors: [], colorIdentity: [], manaValue: cost, manaCost: `{${cost}}`, layout: "normal" }, tags: null }) as unknown as DeckCard;
 const dear = blank(15, "Dear");
 
@@ -87,6 +89,8 @@ describe("what a card is worth to a count", () => {
     expect(["Colossal Dreadmaw", "Elite Vanguard", "Changeling Titan"].map((n) => worthOf("greatest-power-nonhuman", real(n)))).toEqual([6, undefined, undefined]);
     expect(worthOf("target-power", real("Colossal Dreadmaw", { keywords: ["Shroud"] }))).toBeUndefined();
     expect(worthOf("greatest-power", real("Colossal Dreadmaw", { keywords: ["Shroud"] }))).toBe(6);
+    // Protection from black: a black spell could not target it, and which colour asks is not looked at.
+    expect([worthOf("target-power", real("Chameleon Colossus")), worthOf("greatest-power", real("Chameleon Colossus"))]).toEqual([undefined, 4]);
     expect([worthOf("islands", land("Island")), worthOf("islands", land("Forest"))]).toEqual([1, undefined]);
     expect([worthOf("greatest-mana-value-historic", real("Garruk, Primal Hunter")), worthOf("greatest-mana-value-historic", real("Colossal Dreadmaw")), worthOf("greatest-mana-value", real("Colossal Dreadmaw"))]).toEqual([5, undefined, 6]);
   });
@@ -152,6 +156,80 @@ describe("three or more", () => {
     const four = lands("4");
     expect(four.length).toBeGreaterThan(40);
     expect(Math.max(...four)).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe("what the count leaves out", () => {
+  const ids = (ev: Trace[], id: string): number[] => runs(ev, id).map((x) => x.draws);
+  test("a creature with protection is no target to draw by (Soul's Majesty), and counts for a spell that targets nothing", () => {
+    const beside = (spell: string): number[] => ids(play(deckOf(at(spell, 2), at("Chameleon Colossus", 2))).ev, `${spell}#1`);
+    expect(beside("Soul's Majesty")).toEqual([]);
+    const all = beside("Rishkar's Expertise");
+    expect(all.length).toBeGreaterThan(50);
+    expect(all.every((n) => n === 4)).toBe(true);
+  });
+  test("a permanent that would be gone by its own words is no mana value to draw by (One with the Machine)", () => {
+    // Synthetic: Ball Lightning and Hill Giant as artifacts, of mana value four.
+    const beside = (n: string): number[] => ids(play(deckOf(at("One with the Machine", 1), () => real(n, { typeLine: "Artifact Creature — Elemental", manaCost: "{2}", manaValue: 4 }))).ev, "One with the Machine#1");
+    expect(beside("Ball Lightning")).toEqual([]);
+    const stays = beside("Hill Giant");
+    expect(stays.length).toBeGreaterThan(50);
+    expect(stays.every((n) => n === 4)).toBe(true);
+  });
+  test("the dearest of two commanders is the one Stinging Study asks for", () => {
+    const boss = (mv: number, name: string): DeckCard => real("Garruk, Primal Hunter", { manaCost: `{${mv}}`, manaValue: mv, name, oracleText: "", typeLine: "Legendary Creature — Beast", power: "1", toughness: "1" });
+    const study = (...mvs: number[]): number[] => ids(play(deckOf(at("Stinging Study", 1), undefined, "Swamp"), { alsoPrice: mvs.map((mv, i) => boss(mv, `Boss ${i}`)) } as Partial<LegacyOptions>).ev, "Stinging Study#1");
+    for (const two of [study(2, 4), study(4, 2)]) { expect(two.length).toBeGreaterThan(50); expect(two.every((n) => n === 4)).toBe(true); }
+    expect(study(2, 2)).toEqual([]);
+  });
+  test("a -1/-1 counter our own clause put is off the power", () => {
+    // Synthetic: a 5/5 whose own trigger puts one counter on it as it enters. No card of the corpus with such a counter has a clause that runs.
+    const pet = (kind: string) => (): DeckCard => {
+      const d = real("Hill Giant", { name: "Pet", manaCost: "{1}", manaValue: 1, power: "5", toughness: "5", oracleText: `When this creature enters, put a ${kind} counter on it.` }), subject = { control: "you", token: null };
+      Object.assign(d.tags!, { units: [{ clause: 1, read: { complete: true, unread: [] }, kind: "triggered", trigger: { events: ["enters"], self: true, actor: "you" }, steps: [{ op: "add-counter", object: "self", amount: { fixed: 1 }, abilities: [0] }] }],
+        abilities: [{ clause: 1, repeats: "per-cycle", count: { floor: 1, ceiling: 1 }, amount: "1", kind: "triggered", trigger: { verbs: ["enters"], subject }, effect: { kind: "" }, emits: [{ verb: "counter-added", subject: { ...subject, self: true, counter: kind } }] }] });
+      return d;
+    };
+    const beside = (kind: string): number[] => ids(play(deckOf(at("Rishkar's Expertise", 1), pet(kind))).ev, "Rishkar's Expertise#1");
+    const less = beside("-1/-1"), same = beside("stun");
+    expect([less.length > 50, same.length > 50]).toEqual([true, true]);
+    expect([less.every((n) => n === 4), same.every((n) => n === 5)]).toEqual([true, true]);
+  });
+});
+
+describe("a draw that waits is no plan of the turn", () => {
+  test("a trigger that asks for mana gets what a waiting draw would have cost (Mentor of the Meek)", () => {
+    // Of the payments made: how many there were, and how many with the spell still in the turn's plan.
+    const paid = (spell: (i: number) => DeckCard, name: string, body: DeckCard[] = []): { made: number; planned: number } => {
+      const made = play([...times(8, at("Mentor of the Meek", 1)), ...times(12, at("Llanowar Elves", 1)), ...times(12, spell), ...body, ...times(22, () => land("Forest"))]).ev.filter((e) => e.kind === "pay" && e.event === 1);
+      return { made: made.length, planned: made.filter((e) => e.card.includes(name)).length };
+    };
+    // The Elves come before the plain spells, when the turn's plan asks what it will cast.
+    const waits = paid(at("Rishkar's Expertise", 3), "Rishkar's Expertise"), draws = paid(at("Rishkar's Expertise", 3), "Rishkar's Expertise", times(6, at("Craw Wurm", 1))), casts = paid(blank(3), "Blank 3");
+    expect(waits.made).toBeGreaterThan(40);
+    expect(waits.planned).toBe(0);
+    expect(draws.planned).toBeGreaterThan(5);
+    expect(casts.planned).toBeGreaterThan(5);
+    expect(casts.made).toBeLessThan(waits.made);
+  });
+  test("nor does it save a hand from a wheel, until it draws enough (Windfall)", () => {
+    const wheels = JSON.parse(readFileSync(new URL("./__fixtures__/x-paid-cards.json", import.meta.url), "utf8")) as Record<string, DeckCard>;
+    const windfall = (): DeckCard => { const d = structuredClone(wheels["Windfall"]!); d.card = { ...d.card, manaCost: "{1}", manaValue: 1 } as never; return d; };
+    const thrown = (power: string): number => {
+      let n = 0;
+      const lands = new Map<number, number>(), big = new Set<number>();
+      countCheck.seen = (w) => { if (w.thrown.includes("Rishkar's Expertise") && !w.thrown.includes("Forest") && (lands.get(w.trial) ?? 0) >= 4 && big.has(w.trial)) n++; };
+      play([...times(10, windfall), ...times(10, at("Rishkar's Expertise", 3)), ...times(10, at("Colossal Dreadmaw", 1, { power })), ...times(24, () => land("Forest")), ...times(6, dear)], { clauseTrace: (e) => { if (e.kind === "emit" && e.event === EV_ENTERS) { if (e.card === "Forest") lands.set(e.trial, (lands.get(e.trial) ?? 0) + 1); if (e.card === "Colossal Dreadmaw") big.add(e.trial); } } });
+      countCheck.seen = null;
+      return n;
+    };
+    expect(thrown("2")).toBeGreaterThan(5);
+    expect(thrown("5")).toBe(0);
+  });
+  test("Traverse the Outlands waits while the library holds fewer than three of the lands it finds", () => {
+    const cast = (basics: number): number => play([...times(8, at("Traverse the Outlands", 2)), ...times(12, at("Colossal Dreadmaw", 2)), ...times(basics, () => land("Forest")), ...times(28 - basics, grove), ...times(12, dear)]).ev.filter((e) => e.kind === "emit" && e.event === EV_CAST && e.card === "Traverse the Outlands").length;
+    expect([0, 1, 2].map(cast)).toEqual([0, 0, 0]);
+    expect(cast(28)).toBeGreaterThan(50);
   });
 });
 

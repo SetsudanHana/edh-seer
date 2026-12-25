@@ -3676,5 +3676,770 @@
    "segmentHash": "b6f1d79b38a0ee5acc7002c1f42df855b20444ccd9e9d1757e47d24c47673298",
    "clauseSource": "grammar"
   }
+ },
+ "Chameleon Colossus": {
+  "card": {
+   "name": "Chameleon Colossus",
+   "typeLine": "Creature — Shapeshifter",
+   "oracleText": "Changeling (This card is every creature type.)\nProtection from black\n{2}{G}{G}: This creature gets +X/+X until end of turn, where X is its power.",
+   "keywords": [
+    "Protection",
+    "Changeling"
+   ],
+   "colors": [
+    "G"
+   ],
+   "manaValue": 4,
+   "colorIdentity": [
+    "G"
+   ],
+   "power": "4",
+   "toughness": "4",
+   "layout": "normal",
+   "manaCost": "{2}{G}{G}"
+  },
+  "tags": {
+   "oracleId": "7b8f1458-c638-4907-9363-f7cc22d04605",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "shapeshifter",
+     "advisor",
+     "aenar",
+     "aetherborn",
+     "alien",
+     "ally",
+     "andorian",
+     "android",
+     "angel",
+     "antelope",
+     "ape",
+     "archer",
+     "archon",
+     "armadillo",
+     "army",
+     "artificer",
+     "assassin",
+     "assembly-worker",
+     "astartes",
+     "atog",
+     "aurochs",
+     "automaton",
+     "avatar",
+     "azra",
+     "badger",
+     "bajoran",
+     "balloon",
+     "barbarian",
+     "bard",
+     "basilisk",
+     "bat",
+     "bear",
+     "beast",
+     "beaver",
+     "beeble",
+     "beholder",
+     "berserker",
+     "betazoid",
+     "bird",
+     "bison",
+     "blinkmoth",
+     "boar",
+     "bolian",
+     "borg",
+     "brainiac",
+     "brikar",
+     "bringer",
+     "brushwagg",
+     "c'tan",
+     "caitian",
+     "camarid",
+     "camel",
+     "capybara",
+     "cardassian",
+     "caribou",
+     "carrier",
+     "cat",
+     "centaur",
+     "chicken",
+     "child",
+     "chimera",
+     "citizen",
+     "cleric",
+     "clown",
+     "cockatrice",
+     "construct",
+     "coward",
+     "coyote",
+     "crab",
+     "crocodile",
+     "custodes",
+     "cyberman",
+     "cyclops",
+     "dalek",
+     "dauthi",
+     "demigod",
+     "demon",
+     "denobulan",
+     "deserter",
+     "detective",
+     "devil",
+     "dinosaur",
+     "djinn",
+     "doctor",
+     "dog",
+     "dragon",
+     "drake",
+     "dreadnought",
+     "drix",
+     "drone",
+     "druid",
+     "dryad",
+     "dwarf",
+     "echidna",
+     "edosian",
+     "efreet",
+     "egg",
+     "el-aurian",
+     "elder",
+     "eldrazi",
+     "elemental",
+     "elephant",
+     "elf",
+     "elk",
+     "employee",
+     "eternal",
+     "excalbian",
+     "eye",
+     "faerie",
+     "ferengi",
+     "ferret",
+     "fish",
+     "flagbearer",
+     "fox",
+     "fractal",
+     "frog",
+     "fungus",
+     "gamer",
+     "gamma",
+     "gargoyle",
+     "germ",
+     "giant",
+     "giraffe",
+     "gith",
+     "glimmer",
+     "gnoll",
+     "gnome",
+     "goat",
+     "goblin",
+     "god",
+     "golem",
+     "gorgon",
+     "gorn",
+     "graveborn",
+     "gremlin",
+     "griffin",
+     "guest",
+     "hag",
+     "halfling",
+     "hamster",
+     "harpy",
+     "head",
+     "hedgehog",
+     "hellion",
+     "hero",
+     "hippo",
+     "hippogriff",
+     "hirogen",
+     "homarid",
+     "homunculus",
+     "horror",
+     "horse",
+     "human",
+     "hydra",
+     "hyena",
+     "illusion",
+     "illyrian",
+     "imp",
+     "incarnation",
+     "inhuman",
+     "inkling",
+     "inquisitor",
+     "insect",
+     "jackal",
+     "jellyfish",
+     "jem'hadar",
+     "juggernaut",
+     "kangaroo",
+     "kavu",
+     "kelpien",
+     "kirin",
+     "kithkin",
+     "klingon",
+     "knight",
+     "kobold",
+     "kor",
+     "kraken",
+     "kree",
+     "kwejian",
+     "lamia",
+     "lammasu",
+     "lanthanite",
+     "leech",
+     "lemur",
+     "leviathan",
+     "lhurgoyf",
+     "licid",
+     "lizard",
+     "llama",
+     "lobster",
+     "manticore",
+     "masticore",
+     "medusan",
+     "melkotian",
+     "mercenary",
+     "merfolk",
+     "metathran",
+     "mindless-one",
+     "minion",
+     "minotaur",
+     "mite",
+     "mole",
+     "monger",
+     "mongoose",
+     "monk",
+     "monkey",
+     "moogle",
+     "moonfolk",
+     "mount",
+     "mouse",
+     "mutant",
+     "myr",
+     "mystic",
+     "na'kuhl",
+     "naga",
+     "nautilus",
+     "necron",
+     "nephilim",
+     "nightmare",
+     "nightstalker",
+     "ninja",
+     "noble",
+     "noggle",
+     "nomad",
+     "nymph",
+     "ocampa",
+     "octopus",
+     "officer",
+     "ogre",
+     "ooze",
+     "orb",
+     "orc",
+     "orgg",
+     "orion",
+     "otter",
+     "ouphe",
+     "ox",
+     "oyster",
+     "pangolin",
+     "peasant",
+     "pegasus",
+     "pentavite",
+     "performer",
+     "pest",
+     "phelddagrif",
+     "phoenix",
+     "phyrexian",
+     "pilot",
+     "pincher",
+     "pirate",
+     "plant",
+     "platypus",
+     "porcupine",
+     "possum",
+     "praetor",
+     "primarch",
+     "prism",
+     "processor",
+     "q",
+     "qu",
+     "rabbit",
+     "raccoon",
+     "ranger",
+     "rat",
+     "rebel",
+     "reflection",
+     "reveler",
+     "rhino",
+     "rigger",
+     "robot",
+     "rogue",
+     "romulan",
+     "rukh",
+     "sable",
+     "salamander",
+     "samurai",
+     "sand",
+     "saproling",
+     "satyr",
+     "scarecrow",
+     "scientist",
+     "scion",
+     "scorpion",
+     "scout",
+     "sculpture",
+     "seal",
+     "serf",
+     "serpent",
+     "servo",
+     "shade",
+     "shaman",
+     "shark",
+     "sheep",
+     "shi'ar",
+     "siren",
+     "skeleton",
+     "skrull",
+     "skunk",
+     "slith",
+     "sliver",
+     "sloth",
+     "slug",
+     "snail",
+     "snake",
+     "soldier",
+     "soltari",
+     "sorcerer",
+     "spawn",
+     "specter",
+     "spellshaper",
+     "sphinx",
+     "spider",
+     "spike",
+     "spirit",
+     "splinter",
+     "sponge",
+     "spy",
+     "squid",
+     "squirrel",
+     "starfish",
+     "surrakar",
+     "survivor",
+     "symbiote",
+     "synth",
+     "talaxian",
+     "talosian",
+     "tamarian",
+     "teddy",
+     "tellarite",
+     "tentacle",
+     "tetravite",
+     "thalakos",
+     "tholian",
+     "thopter",
+     "thrull",
+     "tiefling",
+     "time lord",
+     "tosk",
+     "toy",
+     "treefolk",
+     "tribble",
+     "trill",
+     "trilobite",
+     "triskelavite",
+     "troll",
+     "turtle",
+     "tyranid",
+     "unicorn",
+     "urzan",
+     "utrom",
+     "vampire",
+     "varmint",
+     "vau-n'akat",
+     "vedalken",
+     "villain",
+     "volver",
+     "vorta",
+     "vulcan",
+     "wall",
+     "walrus",
+     "warlock",
+     "warrior",
+     "weasel",
+     "weird",
+     "werewolf",
+     "whale",
+     "wizard",
+     "wolf",
+     "wolverine",
+     "wombat",
+     "worm",
+     "wraith",
+     "wurm",
+     "xindi",
+     "yeti",
+     "zombie",
+     "zubera"
+    ],
+    "layout": "normal",
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "cmc": 4,
+    "power": "4",
+    "toughness": "4",
+    "token": false,
+    "keywords": [
+     "protection",
+     "changeling"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "pump",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "type": "creature",
+       "self": true
+      }
+     },
+     "cost": "{2}{G}{G}",
+     "amount": "+X/+X, where X is its power",
+     "clause": 3,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 0,
+      "ceiling": null,
+      "scalesWith": "mana"
+     },
+     "payment": {
+      "mana": "{2}{G}{G}"
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 3,
+     "kind": "activated",
+     "cost": {
+      "mana": "{2}{G}{G}"
+     },
+     "steps": [
+      {
+       "op": "other",
+       "verb": "modify-pt",
+       "object": "self",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: modify-pt",
+       "later: duration",
+       "later: counted amount"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 647,
+   "normalizeVersion": 14,
+   "segmentHash": "2534f00295fcd57961f4cad302bf9e6d83a08214dad34f0ea9ca33723e17af9d",
+   "clauseSource": "grammar"
+  }
+ },
+ "Mentor of the Meek": {
+  "card": {
+   "name": "Mentor of the Meek",
+   "typeLine": "Creature — Human Soldier",
+   "oracleText": "Whenever another creature you control with power 2 or less enters, you may pay {1}. If you do, draw a card.",
+   "keywords": [],
+   "colors": [
+    "W"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "W"
+   ],
+   "power": "2",
+   "toughness": "2",
+   "layout": "normal",
+   "manaCost": "{2}{W}",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a932a4ff6eb344af1936624",
+   "oracleId": "b9f4f96b-6e54-4fe6-8df7-623e0fc72409",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "human",
+     "soldier"
+    ],
+    "layout": "normal",
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "cmc": 3,
+    "power": "2",
+    "toughness": "2",
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "enters"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "other": true,
+       "stats": [
+        {
+         "metric": "power",
+         "op": "lte",
+         "value": 2
+        }
+       ]
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "enters"
+      ],
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "may": true,
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "link: if-did",
+       "cond: trigger (header read whole)",
+       "op: pay"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 641,
+   "normalizeVersion": 14,
+   "segmentHash": "80752766fa638f24d327148f96d3903ae891cec645edb53df8daa0c7a40d6a9b",
+   "clauseSource": "grammar"
+  }
+ },
+ "Llanowar Elves": {
+  "card": {
+   "name": "Llanowar Elves",
+   "typeLine": "Creature — Elf Druid",
+   "oracleText": "{T}: Add {G}.",
+   "keywords": [],
+   "colors": [
+    "G"
+   ],
+   "manaValue": 1,
+   "colorIdentity": [
+    "G"
+   ],
+   "power": "1",
+   "toughness": "1",
+   "layout": "normal",
+   "manaCost": "{G}",
+   "producedMana": [
+    "G"
+   ],
+   "allParts": [
+    {
+     "component": "combo_piece",
+     "name": "Llanowar Elves",
+     "typeLine": "Creature — Elf Druid",
+     "printingId": "11bd6cef-f887-4b07-a957-4c53cb3c9c87"
+    },
+    {
+     "component": "combo_piece",
+     "name": "Marwyn's Kindred",
+     "typeLine": "Sorcery",
+     "printingId": "8ef95e7a-9f07-41f8-908b-2df93e03d391"
+    }
+   ],
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a736ac9f6eb344af122236b",
+   "oracleId": "68954295-54e3-4303-a6bc-fc4547a4e3a3",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "elf",
+     "druid"
+    ],
+    "layout": "normal",
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "cmc": 1,
+    "power": "1",
+    "toughness": "1",
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "mana-generation",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "cost": "{T}",
+     "amount": "1",
+     "clause": 1,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "tap": true
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "cost": {
+      "tap": true
+     },
+     "mana": true,
+     "steps": [
+      {
+       "op": "add-mana",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "manaLines": [
+    {
+     "face": 0,
+     "source": "activated",
+     "repeats": "per-cycle",
+     "cost": {
+      "mana": 0,
+      "tap": true,
+      "sacrificeSelf": false,
+      "sacrificeOther": false,
+      "life": 0,
+      "counters": null,
+      "tapOther": false,
+      "loyalty": null,
+      "consumes": [],
+      "other": []
+     },
+     "colours": [
+      "G"
+     ],
+     "colourless": 0,
+     "anyColour": null,
+     "amount": {
+      "fixed": 1,
+      "scales": null
+     },
+     "unread": false,
+     "net": 1,
+     "gate": null,
+     "restriction": null,
+     "timing": "now",
+     "producesToken": null,
+     "trigger": null
+    }
+   ],
+   "deriveVersion": 641,
+   "normalizeVersion": 12,
+   "segmentHash": "02ab38ff881cfe07df0fbf730a861bd9aa196da25f2561fc0633d67ee78c3edd",
+   "clauseSource": "grammar"
+  }
  }
 }

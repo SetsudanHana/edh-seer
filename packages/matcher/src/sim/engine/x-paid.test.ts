@@ -16,6 +16,8 @@ const real = (n: string, over: Record<string, unknown> = {}): DeckCard => { cons
 const times = (n: number, f: (i: number) => DeckCard): DeckCard[] => Array.from({ length: n }, (_, i) => f(i));
 const COLOUR: Record<string, string> = { Island: "U", Swamp: "B", Mountain: "R", Plains: "W", Forest: "G" };
 const land = (name: string): DeckCard => ({ card: { name, typeLine: `Basic Land — ${name}`, oracleText: `({T}: Add {${COLOUR[name]}}.)`, keywords: [], colors: [], colorIdentity: [COLOUR[name]], producedMana: [COLOUR[name]], manaValue: 0, manaCost: "", layout: "normal" }, tags: null }) as unknown as DeckCard;
+/** A Forest that is no basic land (synthetic): it pays, and no search for a basic finds it. */
+const grove = (i: number): DeckCard => { const d = land("Forest"); d.card = { ...d.card, name: `Grove ${i}`, typeLine: "Land — Forest" } as never; return d; };
 const blank = (cost: number, name = `Blank ${cost}`) => (i: number): DeckCard => ({ card: { name: `${name} ${i}`, typeLine: "Sorcery", oracleText: "", keywords: [], colors: [], colorIdentity: [], manaValue: cost, manaCost: `{${cost}}`, layout: "normal" }, tags: null }) as unknown as DeckCard;
 /** Never payable, with any number of rings. */
 const dear = blank(60, "Dear");
@@ -163,6 +165,94 @@ describe("all the mana that is left, for three or more", () => {
   });
 });
 
+describe("a commander with an X (Gadwick, the Wizened)", () => {
+  const GADWICK = "Gadwick, the Wizened#1", boss = (over: Record<string, unknown> = {}): Partial<LegacyOptions> => ({ alsoPrice: [real("Gadwick, the Wizened", over)] });
+  const cast = (ev: Trace[], n = "Gadwick, the Wizened"): number[] => ev.flatMap((e, i) => (e.kind === "emit" && e.event === EV_CAST && e.card === n ? [i] : []));
+  test("waits in the command zone for three, and draws the X that was paid", () => {
+    const { ev } = play([...times(30, () => land("Island")), ...times(30, dear)], boss()), r = runs(ev, GADWICK);
+    expect(r.length).toBeGreaterThan(40);
+    expect(cast(ev).length).toBe(r.length);
+    for (const x of r) { expect(x.draws).toBe(x.lands - 3); expect(x.draws).toBeGreaterThanOrEqual(LEAST); }
+    expect(new Set(r.map((x) => x.trial)).size).toBe(r.length);
+  });
+  test("with five lands in play at the most it stays there", () => {
+    const { ev } = play([...times(30, () => land("Island")), ...times(30, dear)], { ...boss(), turns: 5 });
+    expect(cast(ev)).toEqual([]);
+  });
+  test("the hand's other spells come first, and X is what they leave", () => {
+    const { ev } = play([...times(30, () => land("Island")), ...times(30, blank(1, "One"))], { ...boss(), turns: 12 }), r = runs(ev, GADWICK);
+    let both = 0;
+    for (const x of r) {
+      const ones = ofTurn(ev, x).filter((e) => ev.indexOf(e) < x.at && e.kind === "emit" && e.event === EV_CAST && e.card.startsWith("One")).length;
+      expect(x.draws).toBe(x.lands - 3 - ones);
+      if (ones > 0) both++;
+    }
+    expect(both).toBeGreaterThan(5);
+  });
+  test("beside an X spell of the hand the cheaper goes first, and each draws its own X", () => {
+    // Hands that nearly always hold one: a commander of three more waits behind it all game, one of the same cost goes first.
+    const deck = [...times(30, () => real("Pull from Tomorrow", { manaCost: "{X}{U}", manaValue: 1 })), ...times(30, () => land("Island"))];
+    const count = (over: Record<string, unknown>): { boss: number; hand: number } => { const { ev } = play(deck, boss(over)), b = runs(ev, GADWICK), h = runs(ev, "Pull from Tomorrow#1"); for (const x of [...b, ...h]) expect(x.draws).toBeGreaterThanOrEqual(LEAST); return { boss: b.length, hand: h.length }; };
+    const dearer = count({}), same = count({ manaCost: "{X}{U}", manaValue: 1 });
+    expect(same.boss).toBeGreaterThan(50);
+    expect(dearer.boss).toBeLessThan(10);
+    expect(dearer.hand).toBeGreaterThan(100);
+  });
+  test("it is no plain spell of the hand, and a turn that keeps it names no gap", () => {
+    interface Series { plainCast: number[][]; doNothing: { residualCommander: number[] }; doNothingOther: { cards: string[] }[]; doNothingGames: number[][] }
+    const { ev, r } = play([...times(30, () => land("Island")), ...times(30, dear)], { ...boss(), doNothing: "perGame" } as Partial<LegacyOptions>), s = r as unknown as Series;
+    expect(cast(ev).length).toBeGreaterThan(40);
+    expect(s.plainCast.at(-1)!.reduce((n, games, k) => n + games * k, 0)).toBe(0);
+    expect(s.doNothing.residualCommander).toEqual(Array(9).fill(0));
+    expect(s.doNothingOther).toEqual([]);
+    // Payable at X = 1 from four lands on, and kept on purpose.
+    expect(s.doNothingGames[4]!.filter((code) => code === 3).length).toBeGreaterThan(20);
+  });
+  test("the mana an answer needs is not spent on its X", () => {
+    const spent = (holdUp: 0 | "held"): { all: number; into: number } => {
+      const at = new Set<string>(), out = { all: 0, into: 0 };
+      play([...times(8, () => real("Counterspell")), ...times(30, () => land("Island")), ...times(22, dear)], { ...boss(), holdUp, answers: new Set(["Counterspell"]), clauseTrace: (e) => { if (e.kind === "step" && e.clause === GADWICK) at.add(`${e.trial}.${e.turn}`); }, holdTrace: (g) => { if (!at.has(`${g.trial}.${g.turn}`) || (holdUp === "held" && (g.heldInstants.length === 0 || g.under))) return; out.all++; if (g.steps.reduce((n, s) => n + s.pips.length, 0) > g.landsOnBoard - 2) out.into++; } });
+      return out;
+    };
+    const held = spent("held"), greedy = spent(0);
+    expect(held.all).toBeGreaterThan(5);
+    expect(held.into).toBe(0);
+    expect(greedy.into).toBeGreaterThan(5);
+  });
+  test("without the option it is cast as before", () => expect(runs(play([...times(30, () => land("Island")), ...times(30, dear)], { ...boss(), countedAmounts: false }).ev, GADWICK)).toEqual([]));
+});
+
+describe("no more lands than the library still holds", () => {
+  const sporocysts = (basics: number): { ev: Trace[]; r: number } => { const { ev } = play([...times(8, () => real("Sporocyst")), ...times(basics, () => land("Forest")), ...times(36 - basics, grove), ...times(16, dear)]); return { ev, r: ev.filter((e) => e.kind === "emit" && e.event === EV_CAST && e.card === "Sporocyst").length }; };
+  test.each([0, 1, 2])("Sporocyst with %i basic land(s) in the deck is never cast for its search", (basics) => expect(sporocysts(basics).r).toBe(0));
+  test("nor does it save a hand from a wheel then", () => {
+    // Seven or eight lands pay for X = 3, and none was searched for yet.
+    const thrown = (basics: number): number => {
+      let n = 0;
+      const lands = new Map<number, number>();
+      countCheck.seen = (w) => { if (w.thrown.includes("Sporocyst") && !w.thrown.some((c) => /Forest|Grove/.test(c)) && [7, 8].includes(lands.get(w.trial) ?? 0)) n++; };
+      play([...times(8, () => real("Sporocyst")), ...times(12, () => real("Windfall", { manaCost: "{G}", manaValue: 1 })), ...times(basics, () => land("Forest")), ...times(30 - basics, grove), ...times(10, dear)], { turns: 12, trials: 100, clauseTrace: (e) => { if (e.kind === "emit" && e.event === EV_ENTERS && /^(?:Forest|Grove)/.test(e.card)) lands.set(e.trial, (lands.get(e.trial) ?? 0) + 1); } });
+      countCheck.seen = null;
+      return n;
+    };
+    expect(thrown(0)).toBeGreaterThan(5);
+    expect(thrown(30)).toBe(0);
+  });
+  test("with four, X is no more than those left, and all of X is found", () => {
+    const { ev, r } = sporocysts(4), before = { ...countCheck.x };
+    expect(r).toBeGreaterThan(5);
+    let most = 0;
+    ev.forEach((e, i) => {
+      if (e.kind !== "emit" || e.event !== EV_ENTERS || e.card !== "Sporocyst") return;
+      const found = ev.slice(i).filter((x) => x.trial === e.trial && x.turn === e.turn && x.kind === "emit" && x.event === EV_ENTERS && x.card === "Forest").length;
+      expect(found).toBeGreaterThanOrEqual(LEAST);
+      most = Math.max(most, found);
+    });
+    expect(most).toBeLessThanOrEqual(4);
+    expect(before.casts).toBeGreaterThan(0);
+  });
+});
+
 describe("before a wheel, never after", () => {
   type Use = Parameters<NonNullable<typeof countCheck.seen>>[0];
   const wheels = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): { ev: Trace[]; seen: Use[] } => { const seen: Use[] = []; countCheck.seen = (w) => seen.push(w); const { ev } = play(deck, extra); countCheck.seen = null; return { ev, seen }; };
@@ -233,6 +323,33 @@ describe("the arm that holds an answer up", () => {
     expect(zenith.end.filter((r) => zenith.ends.get(`${r.trial}.${r.turn}`)!.spent === 0).length).toBeGreaterThan(10);
     expect(pact.end).toEqual([]);
     expect(arm("Pull from Tomorrow", 0).end).toEqual([]);
+  });
+});
+
+describe("the end step before our turn", () => {
+  test("every cast of an X spell is in the row of plain spells once, whichever step it was cast in", () => {
+    const row = (holdUp: 0 | "held"): { end: number; main: number } => {
+      const deck = [...times(8, () => real("Pull from Tomorrow")), ...times(8, () => real("Counterspell")), ...times(28, () => land("Island")), ...times(16, dear)], at: { turn: number; end: boolean }[] = [];
+      let ended = "";
+      const { r } = play(deck, { holdUp, answers: new Set(["Counterspell"]), holdTrace: (g) => { ended = `${g.trial}.${g.turn}`; }, clauseTrace: (e) => { if (e.kind === "emit" && e.event === EV_CAST) at.push({ turn: e.turn, end: ended === `${e.trial}.${e.turn}` }); } });
+      (r as unknown as { plainCast: number[][] }).plainCast.forEach((games, k) => expect(games.reduce((n, g, casts) => n + g * casts, 0), `turn ${k + 1}`).toBe(at.filter((x) => x.turn <= k + 1).length));
+      return { end: at.filter((x) => x.end).length, main: at.filter((x) => !x.end).length };
+    };
+    const held = row("held"), greedy = row(0);
+    expect(held.end).toBeGreaterThan(20);
+    expect(greedy.end).toBe(0);
+    expect(greedy.main).toBeGreaterThan(20);
+  });
+  test("an ability that draws there comes before the X spell, which takes all that is left (Spectral Sailor)", () => {
+    // Synthetic: once each turn, so that it leaves mana for X at all.
+    const sailor = (): DeckCard => { const d = real("Spectral Sailor"); d.tags!.units = d.tags!.units!.map((u) => (u.clause === 3 ? { ...u, limits: { perTurn: 1 } } : u)) as never; return d; };
+    const deck = [...times(8, () => real("Pull from Tomorrow", { manaCost: "{X}{U}", manaValue: 1 })), ...times(8, sailor), ...times(8, () => real("Counterspell", { manaCost: "{6}{U}{U}", manaValue: 8 })), ...times(8, () => real("Sol Ring")), ...times(28, () => land("Island"))], seen = new Map<string, string[]>(), out = new Map<number, number>();
+    let ended = "";
+    play(deck, { holdUp: "held", turns: 12, answers: new Set(["Counterspell"]), holdTrace: (g) => { ended = `${g.trial}.${g.turn}`; }, clauseTrace: (e) => { const k = `${e.trial}.${e.turn}`; if (e.kind === "emit" && e.event === EV_ENTERS && e.card === "Spectral Sailor" && !out.has(e.trial)) out.set(e.trial, e.turn); if (e.kind === "step" && ended === k && (e.clause === "Spectral Sailor#3" || e.clause === "Pull from Tomorrow#1")) seen.set(k, [...(seen.get(k) ?? []), e.clause]); } });
+    // Whenever a Sailor stood there first, the turn's end opens with it: what pays for X = 3 pays for its ability.
+    const both = [...seen].filter(([k, l]) => { const [trial, turn] = k.split(".").map(Number); return l.includes("Pull from Tomorrow#1") && (out.get(trial!) ?? 99) < turn!; });
+    expect(both.length).toBeGreaterThan(5);
+    for (const [k, l] of both) expect(l[0], k).toBe("Spectral Sailor#3");
   });
 });
 
