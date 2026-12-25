@@ -79,6 +79,21 @@ describe("the hooks of the comparison", () => {
     for (const e of told) for (const x of e.hand) if (x.now && x.left !== undefined) left.set(`${x.left} ${x.card}`, (left.get(`${x.left} ${x.card}`) ?? 0) + 1);
     expect([left.get("order Plain")! > 0, [...left.keys()].some((k) => k.startsWith("drawn")), [...left.keys()].some((k) => k.startsWith("planned"))]).toEqual([true, true, false]);
   });
+  test("with the option off too: a spell is payable after the choice because the turn made more mana, or because the held instant its reserve was for is gone", () => {
+    const blank = (name: string, manaCost: string, manaValue: number): DeckCard => ({ ...chief, card: { ...chief.card, name, typeLine: "Creature — Bear", manaCost, manaValue } }) as DeckCard;
+    const times = (n: number, d: DeckCard): DeckCard[] => Array.from({ length: n }, () => d), murder = wheel["Murder"]!;
+    const left = (lib: DeckCard[], holdUp: 0 | "held"): Record<string, string[]> => {
+      const by: Record<string, string[]> = {}, c = legacyCallOf([chief], lib, pairArmOptions({ trials: 300, turns: 9, answers: new Set(["Murder"]), protection: new Set<string>() }, holdUp));
+      simulateLegacy(c.library, { ...c.options, afterTrace: (e) => { if (!e.late) for (const x of e.hand) if (x.now && x.left !== undefined) (by[x.left] ??= []).push(x.card); } });
+      return by;
+    };
+    // Greed ({B}, pay 2 life: draw a card) finds the Island that {1}{U} wanted, and is asked again.
+    const more = left([...times(22, at(acts["Greed"]!)), ...times(30, blank("Blue", "{1}{U}", 2)), ...times(12, blank("Mid", "{3}", 3)), ...times(8, blank("Big", "{7}", 7)), ...times(18, basic("Swamp", "B")), ...times(10, basic("Island", "U"))], 0);
+    expect([more["mana"]!.length > 10, more["reserve"], more["planned"], more["refused"]]).toEqual([true, undefined, undefined, undefined]);
+    // Nivix Guildmage ({1}{U}{R}: draw a card, then discard a card) throws the held instant away, and the mana kept for it is free.
+    const held = [...times(20, at(file("amounts")["Nivix Guildmage"]!, "{2}", 2)), ...times(6, { ...murder, card: { ...murder.card, manaCost: "{3}{B}{B}", manaValue: 5 } } as DeckCard), ...times(28, blank("Mid", "{4}", 4)), ...times(14, basic("Swamp", "B")), ...times(16, basic("Island", "U")), ...times(10, basic("Mountain", "R"))];
+    expect([left(held, "held")["reserve"]!.length > 5, left(held, 0)["reserve"]]).toEqual([true, undefined]);
+  });
   test("a tutor's choice is told with its pool and what it finds, and the draws between are the policy stream's", () => {
     type Tutor = Parameters<NonNullable<LegacyOptions["tutorTrace"]>>[0];
     const told: (Tutor & { at: number })[] = [];
