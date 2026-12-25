@@ -358,22 +358,30 @@ const untapped1 = (board: readonly PaySource[], tapped: ReadonlySet<string>): re
   return out;
 };
 
+/** The place of the check's last question, or -1: a tap step after the last payment is still to be made, so that payment is not it (every payment chooses its taps). */
+const lastPayment = (steps: readonly PoolStep[]): number => {
+  for (let i = steps.length - 1; i >= 0; i--) { if (steps[i]!.pips.length > 0) return i; const t = tapsOf(steps[i]!); if (t !== undefined && t.tapped.length > 0) break; }
+  return -1;
+};
+/** SPEED (#1993): ARE THE KEPT FRAMES OF THIS HOLD? With nothing to keep (no cost, no mana) no frame reads the hold board, so any board fits. */
+const ofHold = (c: { hb: readonly PaySource[]; hm: number; hc: HoldCosts | null }, hb: readonly PaySource[], hm: number, hc: HoldCosts | null): boolean => c.hm === hm && sameCosts(c.hc, hc) && ((hc === null && hm <= 0) || sameBoard(c.hb, hb));
+/** Is the frame the state after this very step? */
+const isFrame = (f: Frame, st: PoolStep): boolean => f.board === st.board && f.pips === st.pips && f.taps === tapsOf(st) && f.phase === (st.phase ?? 0);
+
 /** The turn's steps, without the hindsight pre-check (the prefix cache of `Frame`s applies). */
 function committedPayableFresh(steps: readonly PoolStep[], hold: HoldSpec, keep = true): boolean {
   const hc: HoldCosts | null = "costs" in hold && hold.costs.length > 0 ? hold.costs : null;
   const hm = "costs" in hold ? 0 : hold.mana;
   const hv: number | HoldCosts = hc !== null ? hc : hm;
-  let last = -1;
-  // A tap step after the last payment is still to be made, so that payment is not the check's last question (`last` stays -1: every payment chooses its taps).
-  for (let i = steps.length - 1; i >= 0; i--) { if (steps[i]!.pips.length > 0) { last = i; break; } const t = tapsOf(steps[i]!); if (t !== undefined && t.tapped.length > 0) break; }
+  const last = lastPayment(steps);
   let frames: Frame[] = [];
   let k = 0;
   const c = keep ? cache : null;
-  if (c !== null && c.hm === hm && sameCosts(c.hc, hc) && sameBoard(c.hb, hold.board)) {
+  if (c !== null && ofHold(c, hold.board, hm, hc)) {
     const f = c.frames;
     // The last payment, still to be chosen, is never read from a frame: a frame says what `commitStep` made of it as an earlier step, and under a cost-set hold `lastStepPayable` can answer otherwise (`lastStepAfter`), so the verdict would hang on what was asked before.
     const m = Math.min(f.length, last >= 0 && tapsOf(steps[last]!) === undefined ? last : steps.length);
-    while (k < m && f[k]!.board === steps[k]!.board && f[k]!.pips === steps[k]!.pips && f[k]!.taps === tapsOf(steps[k]!) && f[k]!.phase === (steps[k]!.phase ?? 0)) k++;
+    while (k < m && isFrame(f[k]!, steps[k]!)) k++;
     // SPEED (#1993): the kept frames are cut to the shared prefix in place and built on: the cache is this call's from here on (every way out below writes `frames` back), and a probe (`keep` false) never comes here.
     if (f.length !== k) f.length = k;
     frames = f;
@@ -452,19 +460,37 @@ const poolHold = (hold: HoldSpec): { board: readonly PaySource[]; mana: number }
   return { board: hold.board, mana: m === Infinity ? 0 : m };
 };
 
-/** SPEED (#1993): IS THE CHECK ONE QUESTION ABOUT THE LAST STEP? Every step before it keeps its taps (stamped, or a tap step: applied as they were, nothing is searched) and the last is a payment still to be chosen: then the committed check is the replay and `lastStepPayable` alone, which costs less than the hindsight pre-check would spare.
+/** SPEED (#1993): IS THE CHECK ONE QUESTION ABOUT THE LAST STEP? Every step before it keeps its taps (stamped, or a tap step: applied as they were, nothing is searched) and the last is a payment still to be chosen, or one that keeps its taps too (the reserve asked after the turn's steps, `reserveNow`): then the committed check is the replay and `lastStepPayable` alone, which costs less than the hindsight pre-check would spare.
  *  The pre-check only ever gives a "no" the committed check gives too (the proof above), so leaving it out changes no verdict. A turn of one payment is the common case (`payableAtOpen` asks every card of the hand alone).
  *  WITH A CHECK ON (`pipsCheck`, which `memoCheck` turns on, or the pool checker's own `stableCheck` and `hallCheck`) the pre-check is asked all the same (`lastChecked`), so those checks see every question they saw, and a "no" from it where the committed check says yes throws. */
 const lastOnly = (steps: readonly PoolStep[]): boolean => {
   const n = steps.length - 1;
-  if (n < 0 || steps[n]!.pips.length === 0 || tapsOf(steps[n]!) !== undefined) return false;
+  if (n < 0) return false;
   for (let i = 0; i < n; i++) if (tapsOf(steps[i]!) === undefined && steps[i]!.pips.length > 0) return false;
   return true;
 };
+/** SPEED (#1993): THE SAME WHERE THE STEPS BEFORE THE LAST ARE BARE (the arm that keeps nothing back stamps none) and the kept frames hold the state after them: nothing but the last payment is chosen, so the pre-check spares nothing. Not with a bare payment before a stamped one, where the pool refuses turns the search accepts (`committedPayableCounted`). */
+const resumesAtLast = (steps: readonly PoolStep[], hold: HoldSpec): boolean => {
+  const c = cache, n = steps.length - 1;
+  if (n < 0 || c === null || c.frames.length < n || lastPayment(steps) !== n || tapsOf(steps[n]!) !== undefined) return false;
+  let bare = false;
+  for (let i = 0; i < n; i++) {
+    const st = steps[i]!;
+    if (!isFrame(c.frames[i]!, st)) return false;
+    if (st.pips.length > 0) { if (tapsOf(st) === undefined) bare = true; else if (bare) return false; }
+  }
+  return ofHold(c, hold.board, "costs" in hold ? 0 : hold.mana, "costs" in hold && hold.costs.length > 0 ? hold.costs : null);
+};
 
+/** The committed check from the kept frames. WITH A CHECK ON it is asked again with no frame read, and a difference throws: a frame used for a turn, or a hold, it is not of. */
+const fromFrames = (steps: readonly PoolStep[], hold: HoldSpec): boolean => {
+  const v = committedPayableFresh(steps, hold);
+  if (checksOn() && committedPayableFresh(steps, hold, false) !== v) throw new Error(`commit: the kept frames say ${v} of a turn of ${steps.length} step(s) and the steps from the start say ${!v}`);
+  return v;
+};
 const lastChecked = (steps: readonly PoolStep[], hold: HoldSpec, keep: boolean, counted: boolean): boolean => {
   const pre = !contiguous(steps) || (counted ? poolCounted(steps, poolHold(hold)) !== false : poolPayable(steps, poolHold(hold)));
-  const v = committedPayableFresh(steps, hold, keep);
+  const v = keep ? fromFrames(steps, hold) : committedPayableFresh(steps, hold, false);
   if (v && !pre) throw new Error(`commit: the hindsight pre-check refuses a turn of ${steps.length} step(s) whose last payment the committed check makes`);
   return v;
 };
@@ -472,9 +498,9 @@ const checksOn = (): boolean => pipsCheck.on || stableCheck.on || hallCheck.on;
 
 /** Can the turn's `steps` be paid by committed taps in order, with `hold.mana` kept? A function of its arguments alone: the cache only skips work (a frame is used only for the same step fields, hold board and hold-up), and the LAST step is only asked whether it can be paid with the hold-up kept (`lastStepPayable`), since nothing reads the taps after it. */
 export function committedPayable(steps: readonly PoolStep[], hold: HoldSpec): boolean {
-  if (lastOnly(steps)) return checksOn() ? lastChecked(steps, hold, true, false) : committedPayableFresh(steps, hold);
+  if (lastOnly(steps) || resumesAtLast(steps, hold)) return checksOn() ? lastChecked(steps, hold, true, false) : fromFrames(steps, hold);
   if (contiguous(steps) && !poolPayable(steps, poolHold(hold))) return false;
-  return committedPayableFresh(steps, hold);
+  return fromFrames(steps, hold);
 }
 
 /** `committedPayable` WITH THE HINDSIGHT PRE-CHECK ASKED ONLY WHERE IT IS COUNTED (#2027): the same verdict. The pre-check answers a "no" the committed search gives too (the proof above), so asking it of fewer turns changes no answer; `poolCounted` is the pool's own answer where counting gives it and nothing where only the matching would.
@@ -487,9 +513,9 @@ export function committedPayableCounted(steps: readonly PoolStep[], hold: HoldSp
     if (tapsOf(st) !== undefined) { if (bare) return committedPayable(steps, hold); }
     else if (st.pips.length > 0) bare = true;
   }
-  if (lastOnly(steps)) return checksOn() ? lastChecked(steps, hold, true, true) : committedPayableFresh(steps, hold);
+  if (lastOnly(steps) || resumesAtLast(steps, hold)) return checksOn() ? lastChecked(steps, hold, true, true) : fromFrames(steps, hold);
   if (contiguous(steps) && poolCounted(steps, poolHold(hold)) === false) return false;
-  return committedPayableFresh(steps, hold);
+  return fromFrames(steps, hold);
 }
 
 /** `committedPayable` that leaves the cached turn as it was: for a side question about the same turn (is this cost payable together with the steps?) that would otherwise throw away the frames the turn's own checks are resumed from. Same verdict. */
