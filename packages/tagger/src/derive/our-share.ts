@@ -114,7 +114,7 @@ export function ourShareOf(text: string, kind: "spell" | "activated" | "triggere
     if (again !== "") return undefined;
     // What the offer of our own power brings: "You may draw cards equal to its power. If you do, discard two cards."
     const paid = /^If you do, (?!you )/.test(said) && steps.length === 1 && steps[0]!.may === true && counts(steps[0]!) === "own-power", x = WHERE.find((w) => w.re.test(said));
-    const sentence = (paid ? said.slice(11) : said).replace(x?.re ?? /$^/, "");
+    const told = paid ? said.slice(11) : said, sentence = x === undefined ? told : told.replace(x.re, "");
     let who: "each" | "target" | "that" | "you" | undefined, may = paid;
     for (const [i, part] of sentence.split(PARTS).entries()) {
       let act = i === 0 ? part.charAt(0).toLowerCase() + part.slice(1) : part, did = paid;
