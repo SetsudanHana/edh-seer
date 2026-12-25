@@ -11,7 +11,7 @@ import type { DeckCard } from "@edh-seer/matcher/types";
 import { segment } from "@edh-seer/tagger/segment";
 import { PORT_TURNS, type PortDeck } from "./sim-engine-port-core.js";
 import { compareRecords, type GameRecord } from "./sim-engine-move-core.js";
-import { addGame, type Allowed, broke, heldUpThrows, KINDS, MEASURES, noAllowed, noAsked, noFaults, noReasons, PLAY, touchedOf, type AmountsDeck, type AmountsRow, type Ask, type Asked, type Broken, type Did, type Figures, type Kind, type Measure, type Play, type Reason, type Touched } from "./sim-engine-move-amounts-core.js";
+import { addGame, type Allowed, broke, KINDS, MEASURES, noAllowed, noAsked, noFaults, noReasons, PLAY, touchedOf, type AmountsDeck, type AmountsRow, type Ask, type Asked, type Broken, type Did, type Figures, type Kind, type Measure, type Play, type Reason, type Touched } from "./sim-engine-move-amounts-core.js";
 
 type Trace = Parameters<NonNullable<LegacyOptions["clauseTrace"]>>[0];
 type Spend = Parameters<NonNullable<LegacyOptions["spendTrace"]>>[0];
@@ -19,7 +19,7 @@ type Sight = Parameters<NonNullable<LegacyOptions["sightTrace"]>>[0];
 type Use = Parameters<NonNullable<LegacyOptions["actTrace"]>>[0];
 type RunEvent = Parameters<NonNullable<LegacyOptions["runTrace"]>>[0];
 /** A fault planted by a test: `blind`, a kind of touched card is not read; `unseen`, no touched card is taken as seen; `still`, no card is read as one that moves a tutor's choice; `deaf`, the ON arm's hooks change its result; `throws`, the ON arm throws as a check of the engine does; the others, what the watch is told in the place of one thing the ON arm did. */
-export interface Planted { blind?: Kind; unseen?: boolean; still?: boolean; deaf?: boolean; throws?: string; clause?: (e: Trace) => Trace[]; spend?: (e: Spend) => Spend[]; sight?: (e: Sight) => Sight[]; run?: (e: RunEvent) => RunEvent[]; after?: (e: AfterPlay) => AfterPlay[]; raw?: (g: RawGame) => RawGame; /** A spell put on the stack is counted this many times. */ puts?: number }
+export interface Planted { /** What the option-off arm is said to throw. */ main?: string[]; /** `memoCheck` changes the result. */ memo?: boolean; blind?: Kind; unseen?: boolean; still?: boolean; deaf?: boolean; throws?: string; clause?: (e: Trace) => Trace[]; spend?: (e: Spend) => Spend[]; sight?: (e: Sight) => Sight[]; run?: (e: RunEvent) => RunEvent[]; after?: (e: AfterPlay) => AfterPlay[]; raw?: (g: RawGame) => RawGame; /** A spell put on the stack is counted this many times. */ puts?: number }
 
 // --- what is printed on a card, read here and nowhere else
 const LAND_TYPES = ["plains", "island", "swamp", "mountain", "forest"] as const;
@@ -75,7 +75,20 @@ export function declaresUnread(d: DeckCard | undefined, clause: number): boolean
   const units = (d?.tags as { units?: { clause: number; read?: { unread?: readonly string[] }; counted?: unknown }[] } | null | undefined)?.units ?? [];
   return units.some((u) => u.clause === clause && u.counted !== undefined && u.read?.unread?.includes("filter: anyOf") === true);
 }
-const LEFT: Readonly<Record<NonNullable<AfterPlay["hand"][number]["left"]>, Ask>> = { planned: "castable and left: planned (may)", drawn: "castable and left: drawn after the turn's choice of spells (may)", unasked: "castable and left: no spell of the choice then, its cost not ready or a draw (may)", refused: "castable and left: refused in every order then (may)", order: "castable and left: another order of the casts pays (may)" };
+/** WHAT THE TURN LEFT IN HAND AND COULD PAY FOR as a card or an ability that waited is about to be paid for (any of the deck's, in either arm): each is a fault or is listed, by the engine's own word for why (`AfterPlay.left`). Nothing at the end step before our turn, when the reserve is spent too. */
+export function leftInHand(e: AfterPlay, where: string, out: { faults: Broken; asked: Asked; allowed: Allowed }): void {
+  out.asked["play that waited"]++;
+  if (e.late) return;
+  for (const c of e.hand) {
+    if (c.kept !== undefined && !(e.how === "wheel" && c.kept === "x")) continue;
+    out.asked["other card at such a play"]++;
+    if (!c.now) continue;
+    const says = `${where} ${e.clause === undefined ? e.card : `${e.card}#${e.clause}`}: ${c.card} could be cast (${c.left ?? c.kept ?? "no cause told"})`;
+    if (c.left !== undefined) out.asked["castable and left (may)"]++;
+    if (c.left === "drawn" || c.left === "cost" || c.left === "order") out.allowed[c.left].push(says);
+    else broke(out.faults, c.left === undefined || c.left === "planned" ? "planned" : "left", says);
+  }
+}
 
 // --- the watch over the ON arm
 export interface Watch { clause(e: Trace): void; sight(e: Sight): void; spend(e: Spend): void; act(e: Use): void; run(e: RunEvent): void; after(e: AfterPlay): void; /** The last game is over. */ end(): void; faults: Broken; asked: Asked; allowed: Allowed; did: Map<string, Did> }
@@ -91,7 +104,7 @@ interface Frame { id: string; card: string; c: ClauseReading | undefined; text: 
  *   - wheel: with a permanent out that works for us as opponents draw, when every player draws; or with a hand of which nothing can be paid for now or next turn (an answer held counts, a land does not; next turn's payment by the reference solver), and then no fewer cards after it than before; and never without the question;
  *   - under: three or more, for a draw held for the board and for X;
  *   - share, more: the found lands against the clause's own words;
- *   - planned: as an X spell, a wheel, a draw that waited or an ability is paid for, no other card of the hand and no commander could be by the engine's own payment check, whether the turn's choice of spells had it or not (`AfterPlay.left` says which). One is let pass and listed (`order`): refused beside the chosen spells, and paid beside them in another order of the same casts. A payment for a trigger is the engine's to check (`extraCheck`: the plan is still paid after it).
+ *   - planned and left: `leftInHand`. A payment for a trigger is the engine's to check (`extraCheck`: the plan is still paid after it).
  *   - number and skipped let two things pass, each listed: a number under ours of a count that `COUNTS` calls a floor (never over, and never under three where the draw is held for three), and lands not found that the reader of the clause declares unread (`declared`), where every basic land it may find was found.
  *  CEILING: "planned" and "could be paid now" are the engine's payment check asked again at that moment (`AfterPlay`), with the cards the turn does not cast by itself named by the engine; that check is held to the reference solver by its own tests. A ritual in a bad hand is not added to next turn's mana. What a scry counts moves nothing and is not seen (Ugin's Insight). A power is the printed one, as the rules say of the engine's board: where the engine takes less for a creature that may leave or shrink, the numbers differ and it is a fault here. */
 export function makeWatch(readings: readonly CardReading[], print: ReadonlyMap<string, Print>, touched: ReadonlyMap<string, Touched>, raw: () => RawGame, own: (id: string) => boolean = () => false, declared: (id: string) => boolean = () => false): Watch {
@@ -199,10 +212,9 @@ export function makeWatch(readings: readonly CardReading[], print: ReadonlyMap<s
     },
     after(e): void {
       at(e);
+      leftInHand(e, `on ${where}`, { faults, asked, allowed });
       const id = e.clause === undefined ? e.card : `${e.card}#${e.clause}`;
       if (!touched.has(e.card) || (e.clause !== undefined && !read.has(id))) return;
-      asked["play that waited"]++;
-      if (!e.late) for (const c of e.hand) if (c.kept === undefined || (e.how === "wheel" && c.kept === "x")) { asked["other card at such a play"]++; if (!c.now) continue; const says = `${c.card} could be cast (${c.left ?? c.kept})`; if (c.left !== undefined) asked[LEFT[c.left]]++; if (c.left === "order") pass("order", id, says); else bad("planned", id, says); }
       if (e.how !== "wheel") return;
       const clause = e.clause ?? by.get(e.card)!.clauses.find((c) => c.wheel === true)!.clause, c = read.get(`${e.card}#${clause}`)!.c, text = print.get(e.card)!.clauses.get(clause) ?? "", ours = hand - (e.clause === undefined ? 1 : 0);
       wheels.set(e.card, e.why === "bad hand");
@@ -307,7 +319,9 @@ const engineAsked = (): Partial<Asked> => ({
   "engine: clause told in advance (countCheck)": countCheck.clauses, "engine: counted clause (countCheck)": countCheck.counted, "engine: hand counted from the other zones (countCheck)": countCheck.hands, "engine: X spell (countCheck)": countCheck.x.casts, "engine: card a wheel throws away (countCheck)": countCheck.asked, "engine: later draws of the turn (countCheck)": countCheck.turns,
 });
 /** One arm, greedy or hold-up, with every hook on and every check of the engine: it throws on a payment that is not made once and in full or after which the turn's plan cannot be paid, a board, hand or zone that is not what it is counted from scratch, a clause that does not move what was told, an X paid that is not moved. `watchFor`, for the ON arm: makes the watch from what the engine read. */
-export function playArm(deck: PortDeck, trials: number, play: Play, arm: Arm, names = new Names(), planted: Planted = {}, watchFor?: (readings: readonly CardReading[], raw: () => RawGame) => Watch, asked: Asked = noAsked()): Played {
+/** Which checks an arm is played with: `memo`, every remembered answer worked out again (`memoCheck`: it changes play in a few decks, #2090, so the measured run is without it); `board` and `held`, `boardCheck` and `heldUpCheck`. The rest are always on. */
+export interface How { memo: boolean; board: boolean; held: boolean }
+export function playArm(deck: PortDeck, trials: number, play: Play, arm: Arm, names = new Names(), planted: Planted = {}, watchFor?: (readings: readonly CardReading[], raw: () => RawGame) => Watch, asked: Asked = noAsked(), how: How = { memo: true, board: true, held: true }, left?: { faults: Broken; asked: Asked; allowed: Allowed }): Played {
   const rows = (): number[][] => Array.from({ length: trials }, () => []), row = (): number[][] => Array.from({ length: trials }, () => Array<number>(PORT_TURNS).fill(0));
   const codes = rows(), states = rows(), drawn = rows(), plays = row(), lands = row(), plain = row(), tutors: Choice[][] = Array.from({ length: trials }, () => []), stream = Array<number>(trials).fill(0), puts = Array<number>(trials).fill(0);
   let readings: readonly CardReading[] = [], watch: Watch | undefined, zones: () => RawGame = () => { throw new Error("amounts: the zones are asked for before a game"); }, game = 0;
@@ -318,12 +332,12 @@ export function playArm(deck: PortDeck, trials: number, play: Play, arm: Arm, na
   const call = legacyCallOf(deck.commanders, deck.library, pairArmOptions({ ...productOptions(deck, trials, arm), cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame" }, play === "greedy" ? 0 : "held"));
   const was = Object.values(checks).map((c) => c.on), before = engineAsked();
   for (const c of Object.values(checks)) c.on = true;
-  if (heldUpThrows(deck.id)) heldUpCheck.on = false;
+  boardCheck.on = how.board; heldUpCheck.on = how.held;
   countCheck.castable.length = 0;
   let result: ReturnType<typeof simulateLegacy>;
   try {
     if (planted.throws !== undefined && arm === "on") throw new Error(planted.throws);
-    result = simulateLegacy(call.library, { ...call.options, memoCheck: true,
+    result = simulateLegacy(call.library, { ...call.options, ...(how.memo ? { memoCheck: true } : {}),
       rawTrace: (r) => { zones = planted.raw === undefined ? r : () => planted.raw!(r()); },
       readTrace: (cards) => { readings = cards; watch = watchFor?.(cards, () => zones()); },
       policyTrace: (g) => { stream[g]!++; },
@@ -336,7 +350,7 @@ export function playArm(deck: PortDeck, trials: number, play: Play, arm: Arm, na
       sightTrace: (e) => { put(e.trial, KIND[e.how], 0, e.card, "", e.turn); told(e, planted.sight, (w, x) => w.sight(x)); },
       actTrace: (e) => { put(e.trial, KIND.act, CLASSES.indexOf(e.cls), e.card, `${e.card}#${e.clause}`, e.turn); watch?.act(e); },
       runTrace: (e) => told(e, planted.run, (w, x) => w.run(x)),
-      afterTrace: (e) => told(e, planted.after, (w, x) => w.after(x)),
+      afterTrace: (e) => { if (left !== undefined) leftInHand(e, `off game ${e.trial} T${e.turn}`, left); told(e, planted.after, (w, x) => w.after(x)); },
       spendTrace: (e) => { if (e.mana >= EVENTS) throw new Error(`amounts: a payment of ${e.mana} mana does not fit the log`); put(e.trial, KIND.spend, e.mana, "", "", e.turn); told(e, planted.spend, (w, x) => w.spend(x)); },
       // What a payment asked for says in words is left out; the log keeps whether it was made.
       clauseTrace: (e) => { if (e.kind !== "emit" || !ASKED_STEPS.has(e.event)) put(e.trial, KIND[e.kind], e.event, e.kind === "pay" ? "" : e.card, e.clause ?? "", e.turn + TURNS * (e.hand + HANDS * (e.lib + LIBS * (e.gy + GRAVES * (e.life + LIFE0))))); told(e, planted.clause, (w, x) => w.clause(x)); },
@@ -356,7 +370,7 @@ export function playArm(deck: PortDeck, trials: number, play: Play, arm: Arm, na
     for (const [k, p] of Object.entries(r.landsInHandGames)) out[`landsInHand.${k}`] = col(p);
     return out;
   };
-  return { codes, states, drawn, tutors, puts, readings, plays, lands, plain, r, rec, digest: createHash("sha256").update(JSON.stringify(json)).digest("hex"), product: withoutGames(json) + (planted.deaf === true && arm === "on" ? "!" : ""), ...(watch === undefined ? {} : { watch }) };
+  return { codes, states, drawn, tutors, puts, readings, plays, lands, plain, r, rec, digest: createHash("sha256").update(JSON.stringify(json)).digest("hex"), product: withoutGames(json) + ((planted.deaf === true || (planted.memo === true && how.memo)) && arm === "on" ? "!" : ""), ...(watch === undefined ? {} : { watch }) };
 }
 
 // --- one game against its twin
@@ -439,10 +453,23 @@ function describe(p: Played, g: number, at: number, names: Names): string {
 
 const KEEP = 5;
 /** Every cast is told once by the event and once by the stack, in either arm: a commander's, a free spell's, an X spell's in the main phase or at the end step. */
+const TOO_LITTLE = /^goldfish: .+ \(cost \d+\) counted payable with \d+ mana of untapped permanents at turn \d+$/;
+/** WHAT `heldUpCheck` THROWS WITH THE OPTION OFF, in either play and as many games, with no other check on: the option off is main (R6). A deck with such a throw is played with that check off; a throw only the ON arm has is a fault. */
+export function heldUpOnMain(deck: PortDeck, trials: number): string[] {
+  const was = heldUpCheck.on, says: string[] = [];
+  heldUpCheck.on = true;
+  try {
+    for (const play of PLAY) {
+      const call = legacyCallOf(deck.commanders, deck.library, pairArmOptions({ ...productOptions(deck, trials, "off"), heldManaUp: "perGame" }, play === "greedy" ? 0 : "held"));
+      try { simulateLegacy(call.library, call.options); } catch (e) { const m = (e as Error).message; if (TOO_LITTLE.test(m)) says.push(`${play}: ${m}`); }
+    }
+  } finally { heldUpCheck.on = was; }
+  return says;
+}
 function countCasts(p: Played, g: number): number { let n = 0; for (const c of p.codes[g]!) if (emitted(c, EV_CAST)) n++; return n; }
 /** ONE DECK: the two arms, greedy then hold-up, ON against OFF. `measure`: the figures too; without it none is worked out. */
 export function amountsRun(deck: PortDeck, trials: number, measure: boolean, planted: Planted = {}): Omit<AmountsDeck, "deck"> {
-  const t0 = performance.now(), out: Omit<AmountsDeck, "deck"> = { seed: legacyCallOf(deck.commanders, deck.library, pairArmOptions(productOptions(deck, 1, "off"), 0)).seed, touched: [], commanders: [], rows: [], did: [], faults: noFaults(), asked: noAsked(), allowed: noAllowed(), heldUpOff: heldUpThrows(deck.id), ms: 0 };
+  const t0 = performance.now(), out: Omit<AmountsDeck, "deck"> = { seed: legacyCallOf(deck.commanders, deck.library, pairArmOptions(productOptions(deck, 1, "off"), 0)).seed, touched: [], commanders: [], rows: [], did: [], faults: noFaults(), asked: noAsked(), allowed: noAllowed(), heldUpOff: planted.main ?? heldUpOnMain(deck, trials), ms: 0 };
   const into = (b: Broken, play: string): void => { for (const k of Object.keys(b) as (keyof Broken)[]) { out.faults[k].n += b[k].n; for (const x of b[k].first) if (out.faults[k].first.length < KEEP) out.faults[k].first.push(`${play} ${x}`); } };
   const all = [...deck.library, ...deck.commanders], print = new Map(all.map((d) => [d.card.name, printOf(d)])), cards = new Map(all.map((d) => [d.card.name, d]));
   let at = "";
@@ -453,8 +480,13 @@ export function amountsRun(deck: PortDeck, trials: number, measure: boolean, pla
       const names = new Names();
       const arm = (which: Arm, watchFor?: (r: readonly CardReading[], raw: () => RawGame) => Watch): Played => {
         at = `${play} ${which}`;
-        const p = playArm(deck, trials, play, which, names, planted, watchFor, out.asked);
-        if (p.product !== products[at]) broke(out.faults, "product", at);
+        const how: How = { memo: !measure, board: true, held: out.heldUpOff.length === 0 }, left = { faults: noFaults(), asked: noAsked(), allowed: noAllowed() };
+        const go = (h: How, own: boolean): Played => playArm(deck, trials, play, which, names, planted, own ? watchFor : undefined, own ? out.asked : noAsked(), h, own && which === "off" ? left : undefined);
+        const p = go(how, true);
+        if (p.product !== products[at]) { if (how.memo && go({ ...how, memo: false, board: false }, false).product === products[at]) out.allowed.memo.push(at); else broke(out.faults, "product", at); }
+        into(left.faults, play);
+        for (const k of Object.keys(out.asked) as Ask[]) out.asked[k] += left.asked[k];
+        for (const k of Object.keys(out.allowed) as (keyof Allowed)[]) out.allowed[k].push(...left.allowed[k].map((x) => `${play} ${x}`));
         for (let g = 0; g < trials; g++) { out.asked["game with its casts counted twice over"]++; const n = countCasts(p, g); if (n !== p.puts[g]) broke(out.faults, "casts", `${at} game ${g}: ${n} casts are told and ${p.puts[g]} spells were put on the stack`); }
         return p;
       };

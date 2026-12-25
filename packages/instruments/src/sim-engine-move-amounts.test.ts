@@ -4,8 +4,8 @@ import { describe, expect, test, vi } from "vitest";
 import type { AfterPlay, CardReading, ClauseReading, RawGame } from "@edh-seer/matcher/sim-engine-legacy";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { portDeck, type PortDeck } from "./sim-engine-port-core.js";
-import { addTo, ASKS, attribution, changeOf, drawDeck, dryData, dryMarkdown, expectedLines, FAULTS, figuresOf, HELD_UP_THROWS, heldDeck, heldUpThrows, kindsOf, KINDS, landDeck, measuresMarkdown, MEASURES, MOST, mostMoved, noAllowed, noAsked, noFaults, noReasons, noSums, PORT_MAIN, portProblem, REASONS, refusal, REGISTERED, reportOf, RULES_SHA, rulesGates, SHARES_MOVED, shortOf, soundness, touchedList, touchedOf, type AmountsDeck, type AmountsRow, type Ask, type Fault, type Group, type Kind, type Measure, type Play, type Reason, type Sums } from "./sim-engine-move-amounts-core.js";
-import { amountsRun, declaresUnread, figuresAt, isTutor, landSearch, makeWatch, playArm, printOf, punishes, readAsStored, tutorMovers, type Planted, type Print } from "./sim-engine-move-amounts-run.js";
+import { addTo, ASKS, attribution, changeOf, drawDeck, dryData, dryMarkdown, expectedLines, FAULTS, figuresOf, heldDeck, kindsOf, KINDS, landDeck, measuresMarkdown, MEASURES, MOST, mostMoved, noAllowed, noAsked, noFaults, noReasons, noSums, PORT_MAIN, portProblem, REASONS, refusal, REGISTERED, reportOf, RULES_SHA, rulesGates, SHARES_MOVED, shortOf, soundness, touchedList, touchedOf, type AmountsDeck, type AmountsRow, type Ask, type Fault, type Group, type Kind, type Measure, type Play, type Reason, type Sums } from "./sim-engine-move-amounts-core.js";
+import { amountsRun, declaresUnread, figuresAt, heldUpOnMain, isTutor, leftInHand, landSearch, makeWatch, playArm, printOf, punishes, readAsStored, tutorMovers, type Planted, type Print } from "./sim-engine-move-amounts-run.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 const file = (n: string): Record<string, DeckCard> => JSON.parse(readFileSync(new URL(`../../matcher/src/sim/engine/__fixtures__/${n}-cards.json`, import.meta.url), "utf8")) as Record<string, DeckCard>;
@@ -14,6 +14,7 @@ const basic = (name: string, c: string): DeckCard => ({ card: { name, typeLine: 
 const blank = (mv: number, name = `Vanilla ${mv}`, typeLine = "Creature — Bear", power = mv): DeckCard => ({ card: { name, typeLine, oracleText: "", keywords: [], colors: [], colorIdentity: [], manaValue: mv, manaCost: `{${mv}}`, power: String(power), toughness: "1", layout: "normal" }, tags: null }) as unknown as DeckCard;
 /** The card at two mana of any colour ({X}{1} where it has an X), so any land casts it; a land as it is. */
 const cheap = (n: string): DeckCard => { const d = cards[n]!; if (d === undefined) throw new Error(n); return /\bLand\b/.test(d.card.typeLine ?? "") ? d : ({ ...d, card: { ...d.card, manaCost: (d.card.manaCost ?? "").includes("{X}") ? "{X}{1}" : "{2}", manaValue: (d.card.manaCost ?? "").includes("{X}") ? 1 : 2 } }) as DeckCard; };
+const ghastly = (JSON.parse(readFileSync(new URL("../../matcher/src/fixtures/goldfish-cards.json", import.meta.url), "utf8")) as DeckCard[]).find((d) => d.card.name === "Crypt Ghast")!;
 const chief = blank(4, "Chief", "Legendary Creature — Bear");
 const LANDS = [basic("Island", "U"), basic("Swamp", "B"), basic("Forest", "G")];
 /** Sixty cards: six of each name, blanks, 26 lands. */
@@ -96,13 +97,30 @@ describe("decks played", () => {
     expect(failing(r)).toEqual([none("check")]);
     expect(soundness([r], false).find((g) => !g.pass)!.detail).toContain("mixed greedy on: legacy: a payment is not made in full");
   });
-  test("the three decks main throws on are played with heldUpCheck off, and every other with it on", () => {
-    expect([...HELD_UP_THROWS]).toEqual(["fandaniel-mono-black-control", "SwornToDarkness_C14", "colorless-spellslinger"]);
-    expect([heldUpThrows("calibration/fandaniel-mono-black-control"), heldUpThrows("precon/SwornToDarkness_C14"), heldUpThrows("calibration/colorless-spellslinger"), heldUpThrows("precon/SwornToDarkness_C14b"), heldUpThrows("x")]).toEqual([true, true, true, false, false]);
-    const held = [cards["Murder"]!, cards["Counterspell"]!].flatMap((c) => Array.from({ length: 5 }, () => c)), A = "engine: mana held up (heldUpCheck)";
-    const named = runOf(deck("precon/SwornToDarkness_C14", ["Sign in Blood"], held)), other = runOf(deck("precon/Other", ["Sign in Blood"], held));
-    expect([named.heldUpOff, named.asked[A], other.heldUpOff, other.asked[A] > 100]).toEqual([true, 0, false, true]);
-    expect(dryMarkdown([named, other], false, false).join("\n")).toContain("on main with the option off: precon/SwornToDarkness_C14.");
+  test("a deck where heldUpCheck throws with the option off is listed and played with that check alone off; a throw only the option has is a fault", () => {
+    // Crypt Ghast's own mana for a tapped Swamp is not in the check's sum (legacy.ts, at the throw).
+    const held = Array.from({ length: 6 }, () => ({ ...cards["Murder"]!, card: { ...cards["Murder"]!.card, manaCost: "{5}{B}{B}", manaValue: 7 } }) as DeckCard), A = "engine: mana held up (heldUpCheck)";
+    const swamps = (id: string, own: DeckCard[]): PortDeck => portDeck({ id, commanders: [chief], library: [...own, ...held, ...Array.from({ length: 6 }, () => cheap("Sign in Blood")), ...Array.from({ length: 22 - own.length }, () => blank(5)), ...Array.from({ length: 26 }, () => LANDS[1]!)] });
+    const d = swamps("precon/Ghast", Array.from({ length: 8 }, () => ghastly)), named = runOf(d), other = runOf(swamps("precon/Other", []));
+    expect(heldUpOnMain(d, GAMES)).toEqual(named.heldUpOff);
+    expect(named.heldUpOff.length).toBeGreaterThan(0);
+    expect(named.heldUpOff[0]).toMatch(/^(greedy|hold-up): goldfish: Murder \(cost 7\) counted payable with [3-6] mana of untapped permanents at turn \d+$/);
+    expect([failing(named), named.asked[A], other.heldUpOff, other.asked[A] > 100]).toEqual([[], 0, [], true]);
+    expect(named.asked["engine: zones counted (zoneCheck)"]).toBeGreaterThan(0);
+    expect(dryMarkdown([named, other], false, false).join("\n")).toContain(`- precon/Ghast ${named.heldUpOff[0]}`);
+    // The option off said to throw nothing: the throw of the ON arm is the option's.
+    const alone = runOf(d, { main: [] });
+    expect(failing(alone)).toEqual([none("check")]);
+    // Listed, it is excused from that check and no other.
+    expect(failing(runOf(d, { throws: "legacy: a payment is not made in full" }))).toEqual([none("check")]);
+  });
+  test("a deck that memoCheck alone plays otherwise is listed; one that is not the product's without it either is a fault", () => {
+    const r = runOf(mixed, { memo: true });
+    expect([failing(r), r.allowed.memo]).toEqual([[], ["greedy on", "hold-up on"]]);
+    expect(dryMarkdown([r], false, false).join("\n")).toContain("- mixed greedy on");
+    expect(runOf(mixed, { deaf: true }).allowed.memo).toEqual([]);
+    // A measured run is played without memoCheck.
+    expect(runOf(mixed, { memo: true }, true).allowed.memo).toEqual([]);
   });
   test("the engine's own checks are asked, and counted by deck", () => {
     const d = deck("asks", ["Stroke of Genius", "Windfall", "Temple Bell", "Diabolic Intent"]), a = runOf(d).asked, b = runOf(d).asked;
@@ -230,11 +248,16 @@ describe("R3, each fault planted in a real game", () => {
     for (const u of silent.tags.units) if (u.read?.unread) u.read.unread = u.read.unread.filter((x) => x !== "filter: anyOf");
     expect(declaresUnread(silent as unknown as DeckCard, 1)).toBe(false);
   });
-  test("a spell the turn could still pay for as an ability is used: refused in one order of the casts alone it is listed, and for any other reason it is a fault", () => {
-    const as = (left: NonNullable<AfterPlay["hand"][number]["left"]>) => runOf(deck("left", ["Temple Bell", "Faerie Mastermind"]), { after: (e) => [{ ...e, hand: [{ card: "Vanilla 5", left, now: true, pips: [] }] }] });
-    const order = as("order");
-    expect([failing(order), order.allowed.order.length > 10, order.allowed.order[0]]).toEqual([[], true, expect.stringMatching(/Vanilla 5 could be cast \(order\)$/)]);
-    for (const left of ["planned", "refused", "unasked", "drawn"] as const) { const r = as(left); expect([failing(r), r.allowed.order], left).toEqual([[none("planned")], []]); }
+  test("a spell the turn could still pay for as an ability is used: listed for the three causes of the rules, in either arm, and for any other a fault", () => {
+    type Left = NonNullable<AfterPlay["hand"][number]["left"]>;
+    const as = (left: Left) => runOf(deck("left", ["Temple Bell", "Faerie Mastermind"]), { after: (e) => [{ ...e, hand: [{ card: "Vanilla 5", left, now: true, pips: [] }] }] });
+    for (const left of ["order", "drawn", "cost"] as const) { const r = as(left), on = r.allowed[left].filter((x) => / on game \d+ T\d+ /.test(x)); expect([failing(r), on.length > 10, on[0]], left).toEqual([[], true, expect.stringMatching(new RegExp(`^greedy on game .*: Vanilla 5 could be cast \\(${left}\\)$`))]); }
+    for (const left of ["reserve", "mana", "refused", "unasked"] as const) expect(failing(as(left)), left).toEqual([none("left")]);
+    expect(failing(as("planned"))).toEqual([none("planned")]);
+    // Any card or ability that waited, not the touched alone; nothing at the end step, nor of a card kept back.
+    const e: AfterPlay = { trial: 1, turn: 2, card: "Any", clause: 1, how: "act", late: false, hand: [{ card: "A", left: "mana", now: true, pips: [] }, { card: "B", left: "mana", now: false, pips: [] }, { card: "C", kept: "held", now: true, pips: [] }], next: [] };
+    const told = (x: AfterPlay) => { const out = { faults: noFaults(), asked: noAsked(), allowed: noAllowed() }; leftInHand(x, "off game 1 T2", out); return [out.faults.left, out.asked["other card at such a play"]]; };
+    expect([told(e), told({ ...e, late: true })]).toEqual([[{ n: 1, first: ["off game 1 T2 Any#1: A could be cast (mana)"] }, 2], [{ n: 0, first: [] }, 0]]);
   });
   test("a planned spell whose mana goes into X, a wheel or an ability", () => {
     const more = (e: AfterPlay): AfterPlay[] => [{ ...e, hand: [...e.hand, { card: "Vanilla 5", now: true, pips: [] }] }];
@@ -401,7 +424,7 @@ const madeUp = (deckId: string, touched: Partial<Clause>[], made: Made, plays: r
   const sums = (d: number, spread: number): Sums => { const s = noSums(); for (let i = 0; i < games; i++) addTo(s, 10, 10 + d + (i % 2 === 0 ? spread : -spread)); return s; };
   const rows = (["greedy", "hold-up"] as const).map((play): AmountsRow => ({ deck: deckId, play, games, moved: games, counterOnly: 0, reasons: { ...noReasons(), "it acted": games }, unexplained: 0, firstUnexplained: [], identical: false,
     figures: Object.fromEntries((["pooled", "moved"] as const).map((g) => [g, Object.fromEntries(MEASURES.map((m) => { const [d, spread] = (plays.includes(play) ? made[g]?.[m] : undefined) ?? [0, 1]; return [m, sums(d, spread)]; })) as Record<Measure, Sums>])) }));
-  return { deck: deckId, seed: 1, touched: touched.map((k, i) => ({ name: `card ${i}`, kinds: k.kinds!, clauses: [{ clause: 1, why: "runs only with the option on", draws: false, finds: false, held: false, kinds: k.kinds!, ...k }] })), commanders: [], rows, did: [], faults: noFaults(), asked: noAsked(), allowed: noAllowed(), heldUpOff: false, ms: 0 };
+  return { deck: deckId, seed: 1, touched: touched.map((k, i) => ({ name: `card ${i}`, kinds: k.kinds!, clauses: [{ clause: 1, why: "runs only with the option on", draws: false, finds: false, held: false, kinds: k.kinds!, ...k }] })), commanders: [], rows, did: [], faults: noFaults(), asked: noAsked(), allowed: noAllowed(), heldUpOff: [], ms: 0 };
 };
 describe("the rules, on made-up rows", () => {
   const T8: Measure = "cards seen by T8", cast: Measure = "spells cast by T10", hand: Measure = "hand at T8", land: Measure = "lands on the battlefield at T8", ALL = [XCARD], lands = madeUp("lands", [LAND], {});
@@ -489,7 +512,7 @@ describe("R6: the port check is read, whole", () => {
   const now = { commit: "a".repeat(40), legacy: "b".repeat(64), derive: 647 };
   const log = (over: Record<string, string> = {}): string => { const o = { derive: "647", commit: "aaaaaaaa", describe: "aaaaaaaa", legacy: now.legacy, size: "278 decks resolved (71 OWN, 206 PRE, S-FIX); trials 2000; workers 2", same: "556", differ: "0", unrun: "0", bank: PORT_MAIN, end: "PORT: SAME", ...over }; return `sim-engine-port: DERIVE_VERSION ${o.derive}; commit ${o.commit}\ncode: git ${o.describe}; sim/engine/legacy.ts sha256 ${o.legacy}\nport: ${o.size}\ndeck-arms same (product and fork): ${o.same}; differing: ${o.differ}; in the bank but not run: ${o.unrun}; bank commit ${o.bank}\nwall 1 ms on 2 workers; ${o.end}\n`; };
   test("the whole check, on this commit, against the bank of main, that says SAME", () => {
-    expect(PORT_MAIN).toBe("c1027bad7d9a0975c06e04c44f65b711993e95ee");
+    expect(PORT_MAIN).toBe("43a69e149c604ecbf4fc60aacc943e6b3343d0d5");
     expect(portProblem(log(), now)).toBeUndefined();
   });
   test.each<[string, Record<string, string>, RegExp]>([
@@ -529,17 +552,15 @@ describe("nothing is measured without the rules", () => {
     const un = structuredClone(good);
     un[1]!.rows[1]!.unexplained = 1;
     for (const [r, why] of [[of(un), /R2/], [of(good, { port: "it is not the full run" }), /R6/]] as const) expect([r.pass, HAS.test(r.markdown.join("\n")), HAS.test(JSON.stringify(r.json)), why.test((r.json as { withheld: string }).withheld)]).toEqual([false, false, false, true]);
-    expect(Object.keys(FAULTS).length).toBe(14);
+    expect(Object.keys(FAULTS).length).toBe(15);
   });
-  test("over every deck a kind no deck holds, a check never asked, and a list of three decks that is not the three played so, each fail", () => {
-    const asked = Object.fromEntries((Object.keys(ASKS) as Ask[]).map((k) => [k, 1])) as ReturnType<typeof noAsked>, all = [madeUp("a", KINDS.map((k) => ({ kinds: [k], draws: true })), {}), ...HELD_UP_THROWS.map((h) => ({ ...madeUp(`precon/${h}`, [], {}), heldUpOff: true }))].map((d) => ({ ...d, asked: structuredClone(asked) }));
+  test("over every deck a kind no deck holds and a check never asked each fail", () => {
+    const asked = Object.fromEntries((Object.keys(ASKS) as Ask[]).map((k) => [k, 1])) as ReturnType<typeof noAsked>, all = [madeUp("a", KINDS.map((k) => ({ kinds: [k], draws: true })), {}), madeUp("b", [], {})].map((d) => ({ ...d, asked: structuredClone(asked) }));
     const bad = (ds: AmountsDeck[]): string[] => soundness(ds, true).filter((g) => !g.pass).map((g) => `${g.rule}: ${g.detail}`);
     expect(bad(all)).toEqual([]);
     expect(bad([{ ...all[0]!, touched: all[0]!.touched.slice(1) }, ...all.slice(1)])).toEqual(["R3 every kind is in some deck: NO CARD READ as who"]);
     expect(bad(all.map((d) => ({ ...d, asked: { ...d.asked, Islands: 0 } })))).toEqual(["R3 every check was asked: NEVER ASKED: Islands"]);
     expect(bad(all.map((d) => ({ ...d, asked: { ...d.asked, "X with the library run out as it waited (may)": 0 } })))).toEqual([]);
-    expect(bad([...all.slice(0, 3), { ...all[3]!, heldUpOff: false }])).toEqual([expect.stringMatching(/^R3 the decks played with heldUpCheck off are the three named/)]);
-    expect(bad([...all, { ...madeUp("precon/other", [], {}), heldUpOff: true }])).toEqual([expect.stringMatching(/^R3 the decks played with heldUpCheck off/)]);
   });
   test("the tables of measures throw without the rules, and so does a report", () => {
     const r = [runOf(mixed, {}, true)];
