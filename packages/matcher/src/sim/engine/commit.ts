@@ -469,14 +469,14 @@ const lastOnly = (steps: readonly PoolStep[]): boolean => {
   for (let i = 0; i < n; i++) if (tapsOf(steps[i]!) === undefined && steps[i]!.pips.length > 0) return false;
   return true;
 };
-/** SPEED (#1993): THE SAME WHERE THE STEPS BEFORE THE LAST ARE BARE (the arm that keeps nothing back stamps none) and the kept frames hold the state after them: nothing but the last payment is chosen, so the pre-check spares nothing. Not with a bare payment before a stamped one, where the pool refuses turns the search accepts (`committedPayableCounted`). */
+/** SPEED (#1993): THE SAME WHERE THE STEPS BEFORE THE LAST ARE BARE (the arm that keeps nothing back stamps none) and the kept frames hold the state after them, all but the newest at most (the payment just made was the last question when it was asked, and leaves no frame): one or two payments are chosen, so the pre-check spares nothing. Not with a bare payment before a stamped one, where the pool refuses turns the search accepts (`committedPayableCounted`). */
 const resumesAtLast = (steps: readonly PoolStep[], hold: HoldSpec): boolean => {
   const c = cache, n = steps.length - 1;
-  if (n < 0 || c === null || c.frames.length < n || lastPayment(steps) !== n || tapsOf(steps[n]!) !== undefined) return false;
+  if (n < 0 || c === null || c.frames.length < n - 1 || lastPayment(steps) !== n || tapsOf(steps[n]!) !== undefined) return false;
   let bare = false;
   for (let i = 0; i < n; i++) {
     const st = steps[i]!;
-    if (!isFrame(c.frames[i]!, st)) return false;
+    if (i < c.frames.length && !isFrame(c.frames[i]!, st)) return false;
     if (st.pips.length > 0) { if (tapsOf(st) === undefined) bare = true; else if (bare) return false; }
   }
   return ofHold(c, hold.board, "costs" in hold ? 0 : hold.mana, "costs" in hold && hold.costs.length > 0 ? hold.costs : null);
