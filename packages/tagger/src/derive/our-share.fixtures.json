@@ -2552,5 +2552,1464 @@
    }
   ],
   "segmentHash": "9bd4c36849b28098a30479ab39170e4e29ab4f6dd8ddbc31fce1a79085a8dd0f"
+ },
+ "Return of the Wildspeaker": {
+  "source": {
+   "name": "Return of the Wildspeaker",
+   "typeLine": "Instant",
+   "oracleText": "Choose one —\n• Draw cards equal to the greatest power among non-Human creatures you control.\n• Non-Human creatures you control get +3/+3 until end of turn.",
+   "keywords": [],
+   "colors": [
+    "G"
+   ],
+   "colorIdentity": [
+    "G"
+   ],
+   "manaValue": 5,
+   "manaCost": "{4}{G}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "cards equal to the greatest power among non-Human creatures you control",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "modify-pt",
+      "object": "non-Human creatures you control",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "+3/+3",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "ac06a9156146b61d75ac88ac3b66e183da1954a42b1db3993cc0a7d50560d8b5"
+ },
+ "Rishkar's Expertise": {
+  "source": {
+   "name": "Rishkar's Expertise",
+   "typeLine": "Sorcery",
+   "oracleText": "Draw cards equal to the greatest power among creatures you control.\nYou may cast a spell with mana value 5 or less from your hand without paying its mana cost.",
+   "keywords": [],
+   "colors": [
+    "G"
+   ],
+   "colorIdentity": [
+    "G"
+   ],
+   "manaValue": 6,
+   "manaCost": "{4}{G}{G}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "cards equal to the greatest power among creatures you control",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "cast",
+      "object": "a spell with mana value 5 or less from your hand",
+      "fromZone": "hand",
+      "toZone": null,
+      "amount": null,
+      "optional": true
+     }
+    ]
+   }
+  ],
+  "segmentHash": "c39a770573231a307608b69f380587db85083d32723612fb172aa944e4c41bec"
+ },
+ "Champion of Wits": {
+  "source": {
+   "name": "Champion of Wits",
+   "typeLine": "Creature — Snake Wizard",
+   "oracleText": "When this creature enters, you may draw cards equal to its power. If you do, discard two cards.\nEternalize {5}{U}{U} ({5}{U}{U}, Exile this card from your graveyard: Create a token that's a copy of it, except it's a 4/4 black Zombie Snake Wizard with no mana cost. Eternalize only as a sorcery.)",
+   "keywords": [
+    "Eternalize"
+   ],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 3,
+   "manaCost": "{2}{U}",
+   "power": "2",
+   "toughness": "1",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "enters",
+     "subject": "this creature",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "cards equal to its power",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": true
+     },
+     {
+      "verb": "discard",
+      "object": "two cards",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Eternalize {5}{U}{U}",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "203b4d1d700e3f4c1952b99a3b7a751a7d2134925243f9d7ba20b42ad9f4e67e"
+ },
+ "One with the Machine": {
+  "source": {
+   "name": "One with the Machine",
+   "typeLine": "Sorcery",
+   "oracleText": "Draw cards equal to the greatest mana value among artifacts you control.",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 4,
+   "manaCost": "{3}{U}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "cards equal to the greatest mana value among artifacts you control",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "753ae93e8e861724c4018a58e486820f2f7fce8b88be1431a500f585edaad784"
+ },
+ "Flow of Knowledge": {
+  "source": {
+   "name": "Flow of Knowledge",
+   "typeLine": "Instant",
+   "oracleText": "Draw a card for each Island you control, then discard two cards.",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 5,
+   "manaCost": "{4}{U}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "a card",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "for each Island you control",
+      "optional": false
+     },
+     {
+      "verb": "discard",
+      "object": "two cards",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "60a1929749c10170cdb9a8edce5f3a972797ba567e502814904cc7cb7f4059e7"
+ },
+ "Ugin's Insight": {
+  "source": {
+   "name": "Ugin's Insight",
+   "typeLine": "Sorcery",
+   "oracleText": "Scry X, where X is the greatest mana value among permanents you control, then draw three cards.",
+   "keywords": [
+    "Scry"
+   ],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 5,
+   "manaCost": "{3}{U}{U}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "scry",
+      "object": "X, where X is the greatest mana value among permanents you control",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     },
+     {
+      "verb": "draw",
+      "object": "three cards",
+      "amount": "3",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "65e2a2dca64f0d4fac418f23c959e78b9645eb4176a0d2afc01280a9d10679dc"
+ },
+ "Soul's Majesty": {
+  "source": {
+   "name": "Soul's Majesty",
+   "typeLine": "Sorcery",
+   "oracleText": "Draw cards equal to the power of target creature you control.",
+   "keywords": [],
+   "colors": [
+    "G"
+   ],
+   "colorIdentity": [
+    "G"
+   ],
+   "manaValue": 5,
+   "manaCost": "{4}{G}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "cards equal to the power of target creature you control",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "f4ad7fdc5d3fc55e2c526824d7bcd4ec2c22ddf0f42ff8ae4bd342eae3a5cdc7"
+ },
+ "Rush of Knowledge": {
+  "source": {
+   "name": "Rush of Knowledge",
+   "typeLine": "Sorcery",
+   "oracleText": "Draw cards equal to the greatest mana value among permanents you control.",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 5,
+   "manaCost": "{4}{U}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "cards equal to the greatest mana value among permanents you control",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "d330734be7c12924189459fea286ee70bfae696ec74a99fe88e68e24c922fb9a"
+ },
+ "Traverse Eternity": {
+  "source": {
+   "name": "Traverse Eternity",
+   "typeLine": "Sorcery",
+   "oracleText": "Draw cards equal to the greatest mana value among historic permanents you control. (Artifacts, legendaries, and Sagas are historic.)",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 4,
+   "manaCost": "{2}{U}{U}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "cards equal to the greatest mana value among historic permanents you control",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "e71e4935f427398dd668c8384559cd9ce637d00a94cd2171fff42a073d892288"
+ },
+ "Stinging Study": {
+  "source": {
+   "name": "Stinging Study",
+   "typeLine": "Instant",
+   "oracleText": "You draw X cards and you lose X life, where X is the mana value of a commander you own on the battlefield or in the command zone.",
+   "keywords": [],
+   "colors": [
+    "B"
+   ],
+   "colorIdentity": [
+    "B"
+   ],
+   "manaValue": 5,
+   "manaCost": "{4}{B}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "X cards",
+      "amount": "X",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     },
+     {
+      "verb": "lose-life",
+      "object": "you",
+      "amount": "X",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "998d39e064bde050479e515dcea3f0c6b00c2481efcaa4247c7bfc4681ff5141"
+ },
+ "Lifestream's Blessing": {
+  "source": {
+   "name": "Lifestream's Blessing",
+   "typeLine": "Instant",
+   "oracleText": "Draw X cards, where X is the greatest power among creatures you controlled as you cast this spell. If this spell was cast from exile, you gain twice X life.\nForetell {4}{G} (During your turn, you may pay {2} and exile this card from your hand face down. Cast it on a later turn for its foretell cost.)",
+   "keywords": [
+    "Foretell"
+   ],
+   "colors": [
+    "G"
+   ],
+   "colorIdentity": [
+    "G"
+   ],
+   "manaValue": 6,
+   "manaCost": "{4}{G}{G}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "card",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "the greatest power among creatures you controlled as you cast this spell",
+      "optional": false
+     },
+     {
+      "verb": "gain-life",
+      "object": "player",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "twice the greatest power among creatures you controlled as you cast this spell",
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Foretell {4}{G}",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "57aeb92af6297b2cb4799f81a10723cc42f3ffadf1cf184096da357f98c89f16"
+ },
+ "Prime Speaker Zegana": {
+  "source": {
+   "name": "Prime Speaker Zegana",
+   "typeLine": "Legendary Creature — Merfolk Wizard",
+   "oracleText": "Prime Speaker Zegana enters with X +1/+1 counters on it, where X is the greatest power among other creatures you control.\nWhen Prime Speaker Zegana enters, draw cards equal to its power.",
+   "keywords": [],
+   "colors": [
+    "G",
+    "U"
+   ],
+   "colorIdentity": [
+    "G",
+    "U"
+   ],
+   "manaValue": 6,
+   "manaCost": "{2}{G}{G}{U}{U}",
+   "power": "1",
+   "toughness": "1",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "add-counter",
+      "object": "+1/+1",
+      "amount": "greatest power among other creatures you control",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "enters",
+     "subject": "Prime Speaker Zegana",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "cards",
+      "amount": "its power",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "c7a721f4f91529d3aae70156f93e86b84a041b3c26fcc613d24f4a1c70e72ff1"
+ },
+ "Will of the Temur": {
+  "source": {
+   "name": "Will of the Temur",
+   "typeLine": "Sorcery",
+   "oracleText": "Choose one. If you control a commander as you cast this spell, you may choose both instead.\n• Create a token that's a copy of target permanent, except it's a 4/4 Dragon creature with flying in addition to its other types.\n• Target player draws cards equal to the greatest mana value among permanents you control.",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 6,
+   "manaCost": "{5}{U}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "none"
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "create",
+      "object": "a token that's a copy of target permanent, except it's a 4/4 Dragon creature with flying in addition to its other types",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "1",
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "cards equal to the greatest mana value among permanents you control",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "the greatest mana value among permanents you control",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "4587ae252669f68f959d97fa2fde977f3de08e1ed10bc64cee0b2483842b878a"
+ },
+ "Golden Ratio": {
+  "source": {
+   "name": "Golden Ratio",
+   "typeLine": "Sorcery",
+   "oracleText": "Draw a card for each different power among creatures you control.",
+   "keywords": [],
+   "colors": [
+    "G",
+    "U"
+   ],
+   "colorIdentity": [
+    "G",
+    "U"
+   ],
+   "manaValue": 3,
+   "manaCost": "{1}{G}{U}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "card",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "for each different power among creatures you control",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "02d55a8bc6d15b4e2034c4f0138b6468febfeccb7ea510bd1f4d14ab809df45d"
+ },
+ "Thought Sponge": {
+  "source": {
+   "name": "Thought Sponge",
+   "typeLine": "Creature — Sponge",
+   "oracleText": "Flash\nThis creature enters with a number of +1/+1 counters on it equal to the greatest number of cards an opponent has drawn this turn.\nWhen this creature dies, draw cards equal to its power.",
+   "keywords": [
+    "Flash"
+   ],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 4,
+   "manaCost": "{3}{U}",
+   "power": "1",
+   "toughness": "1",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Flash",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "add-counter",
+      "object": "+1/+1",
+      "amount": "the greatest number of cards an opponent has drawn this turn",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "dies",
+     "subject": "this creature",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "cards",
+      "amount": "its power",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "25f70b5baf083b04e36e0459e6768f81f7fa5e0cccb0547a0aad71a285158741"
+ },
+ "Curie, Emergent Intelligence": {
+  "source": {
+   "name": "Curie, Emergent Intelligence",
+   "typeLine": "Legendary Artifact Creature — Robot",
+   "oracleText": "Whenever Curie deals combat damage to a player, draw cards equal to its base power.\n{1}{U}, Exile another nontoken artifact creature you control: Curie becomes a copy of the exiled creature, except it has \"Whenever this creature deals combat damage to a player, draw cards equal to its base power.\"",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 2,
+   "manaCost": "{1}{U}",
+   "power": "1",
+   "toughness": "3",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "damage-dealt",
+     "subject": "Curie",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "cards equal to Curie's base power",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "exile",
+      "object": "another nontoken artifact creature you control",
+      "fromZone": "battlefield",
+      "toZone": "exile",
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "copy",
+      "object": "the exiled creature",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "grant-ability",
+      "object": "that ability to Curie",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "damage-dealt",
+     "subject": "this creature",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "cards equal to this creature's base power",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "3c1134df702a0021332b15a3e9573a733211a4d2745102cc4f3df587c1ef9f99"
+ },
+ "Garruk, Primal Hunter": {
+  "source": {
+   "name": "Garruk, Primal Hunter",
+   "typeLine": "Legendary Planeswalker — Garruk",
+   "oracleText": "+1: Create a 3/3 green Beast creature token.\n−3: Draw cards equal to the greatest power among creatures you control.\n−6: Create a 6/6 green Wurm creature token for each land you control.",
+   "keywords": [],
+   "colors": [
+    "G"
+   ],
+   "colorIdentity": [
+    "G"
+   ],
+   "manaValue": 5,
+   "manaCost": "{2}{G}{G}{G}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "create",
+      "object": "a 3/3 green Beast creature token",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "1",
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "cards equal to the greatest power among creatures you control",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "create",
+      "object": "a 6/6 green Wurm creature token for each land you control",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "1",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "bf6029c9f0f7336a6fbf806097fbdfa399d21446b04dafeaec191c229ab42862"
+ },
+ "Blue Sun's Zenith": {
+  "source": {
+   "name": "Blue Sun's Zenith",
+   "typeLine": "Instant",
+   "oracleText": "Target player draws X cards. Shuffle Blue Sun's Zenith into its owner's library.",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 3,
+   "manaCost": "{X}{U}{U}{U}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "target player",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "X",
+      "optional": false
+     },
+     {
+      "verb": "shuffle",
+      "object": "Blue Sun's Zenith",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "82d3f022f751494f08c6d0923988d11b3a09a730b681ccec6aa4a98345937c94"
+ },
+ "Stroke of Genius": {
+  "source": {
+   "name": "Stroke of Genius",
+   "typeLine": "Instant",
+   "oracleText": "Target player draws X cards.",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 3,
+   "manaCost": "{X}{2}{U}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "target player",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "X",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "3d9054a398db3dcff4d36583d07e2bd9c5e9570cb63e237171ea795729a6087b"
+ },
+ "Damnable Pact": {
+  "source": {
+   "name": "Damnable Pact",
+   "typeLine": "Sorcery",
+   "oracleText": "Target player draws X cards and loses X life.",
+   "keywords": [],
+   "colors": [
+    "B"
+   ],
+   "colorIdentity": [
+    "B"
+   ],
+   "manaValue": 2,
+   "manaCost": "{X}{B}{B}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "target player",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "X",
+      "optional": false
+     },
+     {
+      "verb": "lose-life",
+      "object": "target player",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "X",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "fd124d9db39d1ebd2654a172e7a30f5e526fecea9b16378576869860409171da"
+ },
+ "Skyscribing": {
+  "source": {
+   "name": "Skyscribing",
+   "typeLine": "Sorcery",
+   "oracleText": "Each player draws X cards.\nForecast — {2}{U}, Reveal this card from your hand: Each player draws a card. (Activate only during your upkeep and only once each turn.)",
+   "keywords": [
+    "Forecast"
+   ],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 2,
+   "manaCost": "{X}{U}{U}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "each player",
+      "amount": "X",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "each player",
+      "amount": "1",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "0f64ecdc5d6559ecf275076f8be9dd7693f4b105a9aee87e1bc8cdcf9bece6e4"
+ },
+ "Prosperity": {
+  "source": {
+   "name": "Prosperity",
+   "typeLine": "Sorcery",
+   "oracleText": "Each player draws X cards.",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 1,
+   "manaCost": "{X}{U}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "each player",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "X",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "f0edb7a5e84cd18dd8a75827d4144f0235d58fc5e8bf3f3177e49f32d456af99"
+ },
+ "Dirgur Focusmage // Braingeyser": {
+  "source": {
+   "name": "Dirgur Focusmage // Braingeyser",
+   "typeLine": "Creature — Djinn Monk // Sorcery",
+   "oracleText": "Instant and sorcery spells you cast cost {1} less to cast.\nWhenever you cast an instant or sorcery spell with mana value 5 or greater from your hand, this creature becomes prepared.\n//\nTarget player draws X cards.",
+   "keywords": [
+    "Prepared"
+   ],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 3,
+   "manaCost": "{2}{U} // {X}{U}{U}",
+   "power": "1",
+   "toughness": "4",
+   "layout": "prepare"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "cost-modify",
+      "object": "Instant and sorcery spells you cast",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "-1",
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "cast",
+     "subject": "an instant or sorcery spell with mana value 5 or greater from your hand",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "prepare",
+      "object": "this creature",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "target player",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "X",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "74785b05860867ee44150f656a868c83c20331e922e8d2d8d3d56a1ca2860d20"
+ },
+ "Expansion // Explosion": {
+  "source": {
+   "name": "Expansion // Explosion",
+   "typeLine": "Instant // Instant",
+   "oracleText": "Copy target instant or sorcery spell with mana value 4 or less. You may choose new targets for the copy.\n//\nExplosion deals X damage to any target. Target player draws X cards.",
+   "keywords": [],
+   "colors": [
+    "R",
+    "U"
+   ],
+   "colorIdentity": [
+    "R",
+    "U"
+   ],
+   "manaValue": 6,
+   "manaCost": "{U/R}{U/R} // {X}{U}{U}{R}{R}",
+   "power": null,
+   "toughness": null,
+   "layout": "split"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "copy",
+      "object": "target instant or sorcery spell with mana value 4 or less",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "deal-damage",
+      "object": "any target",
+      "amount": "X",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     },
+     {
+      "verb": "draw",
+      "object": "target player",
+      "amount": "X",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "2f128fdaae1477bd8b76bf1fcd293a25f4f1146eeb4a3b90567e822e65a7a9ad"
+ },
+ "Commander's Insight": {
+  "source": {
+   "name": "Commander's Insight",
+   "typeLine": "Instant",
+   "oracleText": "Target player draws X cards plus an additional card for each time they've cast a commander from the command zone this game.",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 3,
+   "manaCost": "{X}{U}{U}{U}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "target player",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "X plus an additional card for each time they've cast a commander from the command zone this game",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "3311863f3086db2154f9010cbe1f16466d4ade4d82aa5beba6744e7464a2dde4"
+ },
+ "Channeled Force": {
+  "source": {
+   "name": "Channeled Force",
+   "typeLine": "Instant",
+   "oracleText": "As an additional cost to cast this spell, discard X cards.\nTarget player draws X cards. Channeled Force deals X damage to up to one target creature or planeswalker.",
+   "keywords": [],
+   "colors": [
+    "R",
+    "U"
+   ],
+   "colorIdentity": [
+    "R",
+    "U"
+   ],
+   "manaValue": 4,
+   "manaCost": "{2}{U}{R}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "discard",
+      "object": "X cards",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "target player",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "X",
+      "optional": false
+     },
+     {
+      "verb": "deal-damage",
+      "object": "up to one target creature or planeswalker",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "X",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "676948ed7c7d4ddb46ee565ddd6607d1bdc8b20877fc5a2c626e30753b24a1f4"
+ },
+ "Monumental Corruption": {
+  "source": {
+   "name": "Monumental Corruption",
+   "typeLine": "Sorcery",
+   "oracleText": "Target player draws X cards and loses X life, where X is the number of artifacts you control.",
+   "keywords": [],
+   "colors": [
+    "B"
+   ],
+   "colorIdentity": [
+    "B"
+   ],
+   "manaValue": 5,
+   "manaCost": "{3}{B}{B}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "target player",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "the number of artifacts you control",
+      "optional": false
+     },
+     {
+      "verb": "lose-life",
+      "object": "target player",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "the number of artifacts you control",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "856125b0af75b3ba3b2097a556c1687deac4c5f196068105b3bc1d379881cf75"
+ },
+ "Here Comes a New Hero!": {
+  "source": {
+   "name": "Here Comes a New Hero!",
+   "typeLine": "Sorcery",
+   "oracleText": "Target player draws X cards. Create a token that's a copy of up to one target creature with mana value X or less.",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 3,
+   "manaCost": "{X}{2}{U}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "target player",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "X",
+      "optional": false
+     },
+     {
+      "verb": "create",
+      "object": "a token that's a copy of up to one target creature with mana value X or less",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "1",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "b86739b66f1171a129b51df236cdb337c4cd0ba272486f352c3f6ed9825c55e8"
+ },
+ "Nin, the Pain Artist": {
+  "source": {
+   "name": "Nin, the Pain Artist",
+   "typeLine": "Legendary Creature — Vedalken Wizard",
+   "oracleText": "{X}{U}{R}, {T}: Nin deals X damage to target creature. That creature's controller draws X cards.",
+   "keywords": [],
+   "colors": [
+    "R",
+    "U"
+   ],
+   "colorIdentity": [
+    "R",
+    "U"
+   ],
+   "manaValue": 2,
+   "manaCost": "{U}{R}",
+   "power": "1",
+   "toughness": "1",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "deal-damage",
+      "object": "target creature",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "X",
+      "optional": false
+     },
+     {
+      "verb": "draw",
+      "object": "that creature's controller",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "X",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "63d5d2d60dbfab1e24603e00bd219d3a3cb44e7174b4507be2a5fac138a856a5"
  }
 }

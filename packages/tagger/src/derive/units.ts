@@ -16,7 +16,7 @@ import { mentionsSelf } from "./self-reference.js";
 import { additionalCostOf, unitCostOf } from "./payment.js";
 import { firstEachTurnOf, readLimits } from "./limits.js";
 import { landSearchOf } from "./land-search.js";
-import { ourShareOf } from "./our-share.js";
+import { drawingMode, ourShareOf } from "./our-share.js";
 import { triggerFormOf } from "./trigger-form.js";
 import { headerPrinted, headerReadWhole } from "./trigger-header.js";
 import { WHO_UNREAD, residueOf, type PartFacts, type ResidueFacts, type StepFact } from "./residue.js";
@@ -758,7 +758,9 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
     const header = formed !== undefined && residueOf({ ...residue, parts: [{ ...parts[0]!, text: formed.plain }], headerRead: true, triggerEvents: 1, selfTrigger: ofSelf, selfPlaced: residue.selfPlaced === true || ofSelf, foundPuts: foundPut }).every((r) => r === HEADER_READ) ? formed.form : undefined;
     // OUR SHARE OF A CLAUSE THAT NAMES OTHER PLAYERS (`our-share.ts`): its steps are made from the printed words, all of them, so what the records say of it (their order, an action nothing claimed) is not asked; every other reason still keeps it unread (each flag of the unit among them: a cost not settled, a clause no record was found for), and so does a header no reader holds.
     // A search for up to N basic lands in words of its own (`land-search.ts`) is read the same way, and so is a clause of ours alone with a counted number of cards.
-    const shared: (CountedReading & { plain: string }) | undefined = unread.length > 0 && clauses.length === 1 && kinds.length === 0 && m === undefined && (unitKind === "spell" || unitKind === "activated" || unitKind === "triggered") ? (unread.includes(WHO_UNREAD) ? ourShareOf(parts[0]!.text, unitKind, cardNames) : landSearchOf(parts[0]!.text, unitKind) ?? ourShareOf(parts[0]!.text, unitKind, cardNames)) : undefined;
+    const readable = unread.length > 0 && kinds.length === 0;
+    // Of a "choose one", the mode that draws by a number of our board, where one alone does.
+    const shared: (CountedReading & { plain: string }) | undefined = readable && m !== undefined ? drawingMode(m.choice, parts.slice(1).map((p) => p.text), unitKind, cardNames) : readable && clauses.length === 1 && (unitKind === "spell" || unitKind === "activated" || unitKind === "triggered") ? (unread.includes(WHO_UNREAD) ? ourShareOf(parts[0]!.text, unitKind, cardNames) : landSearchOf(parts[0]!.text, unitKind) ?? ourShareOf(parts[0]!.text, unitKind, cardNames)) : undefined;
     let counted: CountedReading | undefined;
     if (shared !== undefined) {
       const stepHeader = shared.header !== undefined, form = stepHeader || unitKind !== "triggered" || input.triggerVerbOf === undefined ? undefined : triggerFormOf(shared.plain, input.cardName ?? "", trigger, storedTriggers, input.triggerVerbOf);
@@ -769,7 +771,7 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
       });
       // A search's step holds the class the words give it, and its put takes the cards found: both are the one sentence `land-search.ts` read, so no record is asked for them.
       const objects = shared.steps[0]!.op === "search";
-      if (left.every((r) => r === HEADER_READ || (objects && r === NO_OBJECT))) { const h = shared.header ?? (form !== undefined && left.includes(HEADER_READ) && residue.headerRead !== true ? form.form : undefined); counted = { steps: shared.steps, ...(h === undefined ? {} : { header: h }), ...(shared.cost === undefined ? {} : { cost: shared.cost }), ...(shared.each === undefined ? {} : { each: true as const }) }; }
+      if (left.every((r) => r === HEADER_READ || (objects && r === NO_OBJECT))) { const h = shared.header ?? (form !== undefined && left.includes(HEADER_READ) && residue.headerRead !== true ? form.form : undefined); counted = { steps: shared.steps, ...(h === undefined ? {} : { header: h }), ...(shared.cost === undefined ? {} : { cost: shared.cost }), ...(shared.each === undefined ? {} : { each: true as const }), ...(shared.mode === undefined ? {} : { mode: shared.mode }) }; }
     }
     units.push({
       clause: d.clause, ...(face ? { face } : {}), kind: unitKind, ...(stack ? { functionsIn: ["stack" as const] } : {}), ...(trigger ? { trigger } : {}), ...(cost ? { cost } : {}), ...(additional ? { additional } : {}),
