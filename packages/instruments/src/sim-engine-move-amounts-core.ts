@@ -6,7 +6,7 @@
 import type { CardReading, ClauseReading } from "@edh-seer/matcher/sim-engine-legacy";
 
 /** The sha256 of the rules file, R1 to R7 of 2026-12-25. An approval that edits the file needs its new sum here. */
-export const RULES_SHA: string = "fbfd4a41cbfa1161fc6fd6fdcd59cb0ccb7f0400685e3e539e405acb5ada82d2";
+export const RULES_SHA: string = "730e60a8f5e84f6bb1a5b8bfc1d5cd15a1a3964861ac46cc7a0860a489b85120";
 /** The main R6 is asked against: the full commit the port bank was made at. */
 export const PORT_MAIN: string = "c1027bad7d9a0975c06e04c44f65b711993e95ee";
 /** The size the rules are written for. */
