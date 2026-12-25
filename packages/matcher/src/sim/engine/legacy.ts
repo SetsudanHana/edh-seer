@@ -47,6 +47,7 @@ import { deathsOf, type Deaths } from "./half-card.js";
 import { ownText, type Lowered } from "./own-text.js";
 import { askedOf, growsItself, hearing, raisesOthers, cardReader, type Asked } from "./more-triggers.js";
 import { createDispatcher, factsOfCard, type Dispatcher, type Sub } from "./dispatch.js";
+import { countCheck, tell } from "./counts.js";
 import { PROLIFERATE_KINDS, landsPutBy, runClause, type ExecEnv } from "./clause-exec.js";
 import { type ActionEventKind, EV_BEGIN_COMBAT, EV_CAST, EV_COUNTER_ADDED, EV_DIES, EV_DISCARD, EV_DRAW, EV_DRAW_STEP, EV_END_STEP, EV_FIRST_MAIN, EV_SECOND_MAIN, TURN_STEPS, EV_ENTERS, EV_GAIN_LIFE, EV_LEAVES, EV_LOSE_LIFE, EV_SACRIFICE, EV_UPKEEP } from "./events.js";
 import { objectSatisfies, type ObjectFacts } from "./object.js";
@@ -779,7 +780,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const a = d.activation;
       if (a === undefined) continue;
       const c = a.mana === undefined ? null : parseCost(a.mana), cost = c === null || c.total === 0 ? null : c, search = d.steps.find((x) => x.op === "search");
-      const draws = d.steps.reduce((n, x) => n + (x.op === "draw" ? (x.amount as { fixed: number }).fixed : 0), 0);
+      const draws = tell(d.steps).draws;
       // NEVER GIVE UP A MANA SOURCE for less than a land, but for A MANA ROCK THAT DRAWS (Mind Stone, Commander's Sphere), WITH AN EMPTY HAND (owner rulings 2026-12-21, item 2, and 2026-12-22, item 2). The ruling names rocks: a land that would draw (Fiery Islet) is kept, and so is a commander.
       const rock = source && a.sacrificeSelf && draws > 0 && !commander && !countsAsLand(dc.card);
       // TWO CARDS FOR ONE (Insolent Neonate discards a card and gives itself up to draw one) is card disadvantage while a card of the hand could be cast; with an empty hand it turns a spare land and the permanent into a card, as the rock's draw does.
@@ -877,11 +878,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
    *  its tutor (the library cards its search may find), and `plain` for a card with none of the three. Every card without one shares `PLAIN_FX`. */
   const slotFx = slotFxOf(deckDefs.of, marksOf);
   // E5b T4: THE POLICY'S CAST ORDER STAYS (a draw or tutor spell is cast ahead of the plain spells, rule 3b), but the record that says so is no extractor's: a library card whose run clauses draw, or search for a card to the hand, carries a marker with nothing to draw or find (the cast reads the record for the order only).
+  const netOf = (d: ClauseDef): number => { const n = tell(d.steps); return n.draws - n.discards; };
   for (const [slot, ds] of [...spellDefs, ...trigDefs]) {
     if (isExtra(slot)) continue;
     // A DRAW CARD IS ONE THAT DRAWS MORE THAN IT DISCARDS, as `drawOf` nets it (a loot is 0), and only for the events `drawOf` reads (a cast, the card's own enters, an upkeep or end step; a draw on dies or leaves does not make a draw card): the same classification, so a net-zero loot is a plain spell.
     // A clause that is paid for as it resolves (`ClauseDef.pay`): a discard counts as one, on the card's own enters alone (Bitter Reunion, two for one); a draw for mana is one the pilot may decline.
-    const draws = ds.some((d) => (d.pay === undefined || ("discard" in d.pay && d.self)) && (d.kind === "spell" || (d.self && d.listen.length === 1 && d.listen[0] === "enters") || d.listen.includes("upkeep") || d.listen.includes("end-step") || d.listen.some((v) => TURN_STEPS.has(v))) && d.steps.reduce((n, x) => n + (x.op === "draw" ? (x.amount as { fixed: number }).fixed : x.op === "discard" ? -(x.amount as { fixed: number }).fixed : 0), d.pay === undefined ? 0 : -1) > 0), finds = ds.some((d) => d.steps.some((x) => x.op === "search" && x.to === "hand"));
+    const draws = ds.some((d) => (d.pay === undefined || ("discard" in d.pay && d.self)) && (d.kind === "spell" || (d.self && d.listen.length === 1 && d.listen[0] === "enters") || d.listen.includes("upkeep") || d.listen.includes("end-step") || d.listen.some((v) => TURN_STEPS.has(v))) && netOf(d) > (d.pay === undefined ? 0 : 1)), finds = ds.some((d) => d.steps.some((x) => x.op === "search" && x.to === "hand"));
     if (!draws && !finds) continue;
     const r = slotFx.get(slot)!;
     slotFx.set(slot, { ...r, draw: draws ? r.draw ?? MARK_DRAW : r.draw, tutor: finds ? r.tutor ?? MARK_TUTOR : r.tutor, plain: false });
@@ -937,7 +939,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const laterDraw = (d: ClauseDef): boolean => d.pay === undefined && (d.listen.includes("begin-combat") || d.listen.includes("second-main") || (d.listen.includes("end-step") && d.asks !== undefined)) && d.steps.some((x) => x.op === "draw");
   let laterDrawOn = false;
   for (const [s, ds] of trigDefs) {
-    const later = ds.filter(laterDraw).map((def) => ({ def, n: def.steps.reduce((n, x) => n + (x.op === "draw" ? (x.amount as { fixed: number }).fixed : 0), 0) }));
+    const later = ds.filter(laterDraw).map((def) => ({ def, n: tell(def.steps).draws }));
     if (later.length > 0) { readOf(s).later = later; laterDrawOn = true; }
   }
   const disp: Dispatcher<DeckSlot> = createDispatcher<DeckSlot>({
@@ -1421,7 +1423,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // E5b T2: the permanent's triggered clauses subscribe as it enters, and the enters event is about it (CR 603.6a: the newcomer is checked for its own enters trigger too).
       if (p.card !== null) {
         const tl = trigDefs.get(p.card);
-        if (tl !== undefined) for (const d of tl) { disp.subscribe(d, p.card); if (d.listen.includes("end-step") && d.pay === undefined && d.asks === undefined) for (const x of d.steps) if (x.op === "draw") endDrawN += (x.amount as { fixed: number }).fixed; }
+        if (tl !== undefined) for (const d of tl) { disp.subscribe(d, p.card); if (d.listen.includes("end-step") && d.pay === undefined && d.asks === undefined) endDrawN += tell(d.steps).draws; }
         emit(EV_ENTERS, p.card);
       }
       if (p.land !== undefined) {
@@ -1499,7 +1501,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (d.pay !== undefined || !d.listen.some((v) => v === "dies" || v === "leaves" || v === "sacrifice")) continue;
         if (!d.self && d.filter !== undefined && !objectSatisfies(d.filter, f)) continue;
         if (!d.self && !d.listen.some((v) => v === "leaves" || v === "sacrifice") && (d.filter === undefined || (d.filter.type === undefined && d.filter.allTypes === undefined)) && !f.types.includes("creature")) continue;
-        for (const x of d.steps) if (x.op === "draw") n += (x.amount as { fixed: number }).fixed;
+        n += tell(d.steps).draws;
       }
       return n;
     };
@@ -1562,7 +1564,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       emit(EV_DIES, c);
       disp.unsubscribe(c);
       const tl = trigDefs.get(c);
-      if (tl !== undefined) for (const d of tl) if (d.listen.includes("end-step") && d.pay === undefined && d.asks === undefined) for (const x of d.steps) if (x.op === "draw") endDrawN -= (x.amount as { fixed: number }).fixed;
+      if (tl !== undefined) for (const d of tl) if (d.listen.includes("end-step") && d.pay === undefined && d.asks === undefined) endDrawN -= tell(d.steps).draws;
       // CR 903.9a: a commander put into a graveyard goes back to the command zone as a state-based action (its owner may; the policy always does), and is cast again from there. A commander the engine keeps in the hand for its mana returns to the hand, which is its stand-in for the command zone.
       // CEILING: the commander tax is not charged on the second cast (the engine charges none on any cast: CR 903.8 is prose in the rules ledger). Measured 2026-12-18 over the 277 decks: 0 cards run a sacrifice clause, so no commander is sacrificed; only a synthetic deck does.
       if (isExtra(c)) {
@@ -1868,11 +1870,25 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       step: (d, st): void => { if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "step", event: 0, card: st.op, clause: d.id, hand: game.hand.length }); },
     };
     if (sight !== undefined) { const put = execEnv.put; execEnv.put = (card, step) => { if (step.to !== "battlefield") sight({ trial: t, turn: game.turn, how: step.to === "hand" ? "found-hand" : "found-library", card: card.name }); put(card, step); }; }
+    /** `countCheck`: what the later steps of this turn are told to draw, as the main phase ends (-1: nothing was asked), and what they have drawn since. A clause with a condition is left out: the board may answer it otherwise by then (`laterDraws`). */
+    let lateTold = -1, lateDrew = 0;
+    const toldLater = (d: ClauseDef): boolean => d.kind === "triggered" && d.pay === undefined && d.asks?.if === undefined && d.listen.some((v) => v === "end-step" || v === "begin-combat" || v === "second-main");
+    /** A CLAUSE RUNS (`runClause`). */
+    const runDef = (d: ClauseDef, src: DeckSlot | null): void => {
+      if (!countCheck.on) { runClause(d, execEnv, src); return; }
+      const told = tell(d.steps), had = game.library.length, at = drawsNow;
+      runClause(d, execEnv, src);
+      const drew = drawsNow - at;
+      if (told.draws <= had && drew !== told.draws) throw new Error(`legacy: ${d.id} was told to draw ${told.draws} at T${game.turn} and drew ${drew}`);
+      countCheck.clauses++;
+      if (d.steps.some((x) => x.amount !== undefined && "count" in x.amount)) countCheck.counted++;
+      if (toldLater(d)) lateDrew += drew;
+    };
     /** A SPELL'S OWN CLAUSES run as it resolves, in printed order (CR 608.2c); what they trigger waits for the priority after (CR 603.3). */
     const runSpell = (c: DeckSlot): void => {
       const l = spellDefs.get(c);
       if (l === undefined) return;
-      for (let i = 0; i < l.length; i++) runClause(l[i]!, execEnv, c);
+      for (let i = 0; i < l.length; i++) runDef(l[i]!, c);
       // The extra land is played once the spell's own clauses have run (a land it draws can be the one), by the same chooser as the opening drop (CR 305.1: a land may be played in a main phase when the stack is empty, which the resolved spell has left).
       // CEILING: in the plain step the extra land is played when the step ends, not as the spell resolves, so a later spell of the same step cannot tap it. Measured 2026-12-19 over the 277 decks (554 runs x 100 games, flag on): 0 extra land plays are asked in the plain step (all 805 are in the main phase's draw and accelerant casts: Explore 641, Urban Evolution 164).
       if (extraLandAsked) { extraLandAsked = false; if (plainGone !== null) plainLater.push(dropExtra); else dropExtra(); }
@@ -1889,7 +1905,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           // CR 603.4: the condition is asked again, and an ability whose condition is false now does nothing. "Do this only once each turn" is spent as it is done: a payment refused spends nothing, and one done since this triggered leaves nothing to do.
           const asks = asksOn ? sub.def.asks : undefined;
           if (asks === undefined || ((asks.if === undefined || condHolds(sub.def, sub.card)) && (asks.doOnce !== true || sub.done !== turnNo))) {
-            if (fx === FX_CLAUSE || payFor(sub.def)) { if (asks?.doOnce === true) sub.done = turnNo; runClause(sub.def, execEnv, sub.card); }
+            if (fx === FX_CLAUSE || payFor(sub.def)) { if (asks?.doOnce === true) sub.done = turnNo; runDef(sub.def, sub.card); }
           }
           if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "resolve-end", event: 0, card: sub.card.name, clause: sub.def.id, hand: game.hand.length });
         }
@@ -1954,6 +1970,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       together(false);
     };
     hooks.handlers[Step.Cleanup] = (): void => {
+      if (lateTold >= 0) { if (lateDrew !== lateTold) throw new Error(`legacy: the later steps of T${game.turn} were told to draw ${lateTold} as the main phase ended and drew ${lateDrew}`); lateTold = -1; countCheck.turns++; }
       let real = game.hand.filter((c) => !isExtra(c));
       cutToSeven(real);
       // CEILING: the 514.3a loop discards in the cleanup's own order (`discardIndex`) and ends when the hand is at seven with nothing waiting, which a discard-then-draw trigger reaches only when the library is empty. Measured 2026-12-18: 0 cards of the 277 decks hold a discard-listening clause that draws.
@@ -3098,7 +3115,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         putOnStack(stk, OBJ_ABILITY, FX_NONE, p);
         if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
         resolveTop(stk, p);
-        runClause(s.def, execEnv, p.card);
+        runDef(s.def, p.card);
         if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
       };
       let actN = 0;
@@ -4161,7 +4178,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
        *  CEILING: the mana left at our upkeep, draw step and end step, and on another player's turn, pays for no trigger, and no card is discarded there. Measured 2026-12-24: 277 decks (39 with such a trigger), 200 games of 10 turns, both arms: 13 of 3,816 payments asked for. */
       payFor = (d): boolean => {
         const wasUnder = underTurn, wasSeen = heldSeen;
-        const why = payAt === PAY_NEVER || stubOn ? "not in our main phase" : d.steps.reduce((n, x) => n + (x.op === "draw" ? (x.amount as { fixed: number }).fixed : 0), 0) > game.library.length ? "the library is too small" : payNow(d);
+        const why = payAt === PAY_NEVER || stubOn ? "not in our main phase" : tell(d.steps).draws > game.library.length ? "the library is too small" : payNow(d);
         // A payment not made leaves no trace, nor does a card given up: the reserve was read to answer, and no mana was spent under it.
         if (why !== null || payCosts.get(d) === null) { underTurn = wasUnder; heldSeen = wasSeen; }
         if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "pay", event: why === null ? 1 : 0, card: why ?? payAhead.map((c) => c.name).join(" | "), clause: d.id, hand: game.hand.length });
@@ -4518,6 +4535,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (noting) note(code === 3 && dnSnap.other.length === 0 ? 4 : code);
           if (opts.doNothing === "perGame") { dnGames[turn - 1]!.push(code); dnPay[turn - 1]!.push(anyPayable ? 1 : 0); dnHeld[turn - 1]!.push(dnSnap.heldBits); }
         }
+        if (countCheck.on) {
+          let n = 0;
+          for (const p of game.battlefield) for (const d of (p.card === null ? undefined : trigDefs.get(p.card)) ?? []) if (toldLater(d)) n += tell(d.steps).draws;
+          lateTold = n <= game.library.length ? n : -1; lateDrew = 0;
+          if (endDrawN !== game.battlefield.reduce((k, p) => k + ((p.card === null ? undefined : trigDefs.get(p.card)) ?? []).reduce((m, d) => m + (d.listen.includes("end-step") && d.pay === undefined && d.asks === undefined ? tell(d.steps).draws : 0), 0), 0)) throw new Error(`legacy: ${endDrawN} cards are told for the end step of T${turn} and the board says otherwise`);
+        }
         // Asked once for both counters below: neither changes the game.
         const laterN = laterDrawOn && (hmOn || opts.cardsAvailable !== undefined) ? laterDraws() : 0;
         if (hmOn) {
@@ -4827,7 +4850,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       cmdCast = new Set<DeckSlot>();
       disp.reset(); endDrawN = 0;
       drawCarry = (t + 0.5) / trials;
-      hmPredicted = null;
+      hmPredicted = null; lateTold = -1;
       lands = [];
       policyEnv.lands = lands;
       landsReadAt = -1;

@@ -23,6 +23,7 @@
  *  CEILING: a `return` step runs only as the put of a search it follows (the found card goes to the hand or the battlefield); a return from the graveyard or the battlefield chooses among cards by a rule the engine has no policy for, so such a clause is not run. */
 import { BENEFIT_VERBS } from "./unit-gaps.js";
 import { EMITTED_KINDS, EVENT_OF_VERB, EV_SCRY, EV_SHUFFLE, EV_SURVEIL } from "./events.js";
+import { countable, numberOf } from "./counts.js";
 import type { ClauseDef, ClauseStep } from "./clauses.js";
 import type { SubjectFilter } from "@edh-seer/tagger";
 
@@ -91,7 +92,7 @@ export function unrunnable(def: ClauseDef): string | undefined {
       if (s.amount === undefined || !("fixed" in s.amount) || s.amount.fixed < 1 || s.object !== undefined || s.from !== undefined) return "amount: land-play";
     }
     if (s.op === "gain-life" || s.op === "lose-life" || s.op === "mill") {
-      if (s.amount === undefined || !("fixed" in s.amount) || s.amount.fixed < 0) return `amount: ${s.op}`;
+      if (!countable(s.amount) || (s.op === "mill" && !("fixed" in s.amount!))) return `amount: ${s.op}`;
       if (s.object !== undefined || s.from !== undefined) return `step: ${s.op} object`;
     }
     if (s.op === "sacrifice") {
@@ -112,7 +113,7 @@ export function unrunnable(def: ClauseDef): string | undefined {
       if (s.object === undefined || (s.object !== "self" && s.scope !== "each" && s.scope !== "all")) return "step: counter object";
       if (s.object !== "self" && s.object.control === "opp") return "step: counter object";
     }
-    if (s.op === "draw" || s.op === "discard") { if (s.amount === undefined || !("fixed" in s.amount)) return `amount: ${s.op}`; if (s.object !== undefined || s.from !== undefined) return `step: ${s.op} object`; }
+    if (s.op === "draw" || s.op === "discard") { if (!countable(s.amount)) return `amount: ${s.op}`; if (s.object !== undefined || s.from !== undefined) return `step: ${s.op} object`; }
     if (s.op === "search") {
       if (searched) return "step: two searches";
       searched = true;
@@ -225,8 +226,8 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
     if (skipping) continue;
     env.step(def, s);
     switch (s.op) {
-      case "draw": for (let k = (s.amount as { fixed: number }).fixed; k > 0; k--) env.draw(); break;
-      case "discard": env.together?.(true); for (let k = (s.amount as { fixed: number }).fixed; k > 0; k--) { if (s.random === true) env.discardRandom(); else env.discard(); } env.together?.(false); break;
+      case "draw": for (let k = numberOf(s.amount); k > 0; k--) env.draw(); break;
+      case "discard": env.together?.(true); for (let k = numberOf(s.amount); k > 0; k--) { if (s.random === true) env.discardRandom(); else env.discard(); } env.together?.(false); break;
       case "search": {
         splitAt = isSplitPut(s, def.steps.slice(i + 1).filter((x) => x.op === "put" || x.op === "return")) ? i : -1;
         const n = s.amount !== undefined && "fixed" in s.amount ? s.amount.fixed : 1;
@@ -255,8 +256,8 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
       }
       case "sacrifice": env.sacrifice(s, s.amount !== undefined && "all" in s.amount ? Infinity : s.amount === undefined ? 1 : (s.amount as { fixed: number }).fixed, src); break;
       case "add-counter": env.addCounter(s, (s.amount as { fixed: number }).fixed, src); break;
-      case "gain-life": env.life((s.amount as { fixed: number }).fixed, src); break;
-      case "lose-life": env.life(-(s.amount as { fixed: number }).fixed, src); break;
+      case "gain-life": env.life(numberOf(s.amount), src); break;
+      case "lose-life": env.life(-numberOf(s.amount), src); break;
       case "mill": env.mill((s.amount as { fixed: number }).fixed); break;
       case "proliferate": env.proliferate(); break;
       case "land-play": env.extraLand((s.amount as { fixed: number }).fixed); break;

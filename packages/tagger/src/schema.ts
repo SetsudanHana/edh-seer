@@ -2145,8 +2145,10 @@ export const OPS = [
   "add-counter", "remove-counter", "tap", "untap", "mill", "scry", "surveil", "shuffle", "pay", "reveal", "land-play", "proliferate", "other",
 ] as const;
 export type Op = (typeof OPS)[number];
+/** A NUMBER THE GAME IS ASKED FOR, by name: a closed list, each a printed phrase a reader of derive holds (`our-share.ts`). `opponents`: "the number of opponents you have". How true each is, is said where it is counted (matcher `sim/engine/counts.ts`). */
+export type CountName = "opponents";
 /** The amount a step moves, counts or sets (spec 2.9). `count` is read over the seats; from O2 only seats still in the game count an `opponents`. */
-export type Amount = { fixed: number } | { x: true } | { count: SubjectFilter | "opponents"; plus?: number } | { ref: "that-many"; step: number };
+export type Amount = { fixed: number } | { x: true } | { count: SubjectFilter | CountName; plus?: number } | { ref: "that-many"; step: number };
 /** What gates a step on another (spec 2.9). Absent on a step = a plain sequence ("then"). */
 export type Cond =
   | { kind: "if-did"; step: number; negate?: true; perPlayer?: true }

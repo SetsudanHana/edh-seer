@@ -1605,5 +1605,235 @@
    }
   ],
   "segmentHash": "ef2e0d59609805c30e0f1037a34907066f6a1fc717c419c1f7bee71f71d9be55"
+ },
+ "Syphon Mind": {
+  "source": {
+   "name": "Syphon Mind",
+   "typeLine": "Sorcery",
+   "oracleText": "Each other player discards a card. You draw a card for each card discarded this way.",
+   "keywords": [],
+   "colors": [
+    "B"
+   ],
+   "colorIdentity": [
+    "B"
+   ],
+   "manaValue": 4,
+   "manaCost": "{3}{B}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "discard",
+      "object": "a card",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "draw",
+      "object": "a card",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "for each card discarded this way",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "c8f6fd849a4bbeec9a1262aaf14f55aa1071665080ee2942ab70f20676a24197"
+ },
+ "Inspired Sphinx": {
+  "source": {
+   "name": "Inspired Sphinx",
+   "typeLine": "Creature — Sphinx",
+   "oracleText": "Flying\nWhen this creature enters, draw cards equal to the number of opponents you have.\n{3}{U}: Create a 1/1 colorless Thopter artifact creature token with flying.",
+   "keywords": [
+    "Flying"
+   ],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 7,
+   "manaCost": "{5}{U}{U}",
+   "power": "5",
+   "toughness": "5",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Flying",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "enters",
+     "subject": "this creature",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "cards equal to the number of opponents you have",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "create",
+      "object": "a 1/1 colorless Thopter artifact creature token with flying",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "1",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "28eb15c29cea78f28b3503f294c1619b71d9ff80b5a63eadd243d3492d79fbf1"
+ },
+ "Refurbished Familiar": {
+  "source": {
+   "name": "Refurbished Familiar",
+   "typeLine": "Artifact Creature — Zombie Rat",
+   "oracleText": "Affinity for artifacts (This spell costs {1} less to cast for each artifact you control.)\nFlying\nWhen this creature enters, each opponent discards a card. For each opponent who can't, you draw a card.",
+   "keywords": [
+    "Flying",
+    "Affinity"
+   ],
+   "colors": [
+    "B"
+   ],
+   "colorIdentity": [
+    "B"
+   ],
+   "manaValue": 4,
+   "manaCost": "{3}{B}",
+   "power": "2",
+   "toughness": "1",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Affinity for artifacts",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Flying",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "enters",
+     "subject": "this creature",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "discard",
+      "object": "a card",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "draw",
+      "object": "a card",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "e2afe42a36569b6321970fe5a9155fc302e50b8789d5d67d27acbe4cc0e62f5f"
+ },
+ "Voice of Many": {
+  "source": {
+   "name": "Voice of Many",
+   "typeLine": "Creature — Elf Druid",
+   "oracleText": "When this creature enters, draw a card for each opponent who controls fewer creatures than you.",
+   "keywords": [],
+   "colors": [
+    "G"
+   ],
+   "colorIdentity": [
+    "G"
+   ],
+   "manaValue": 4,
+   "manaCost": "{2}{G}{G}",
+   "power": "3",
+   "toughness": "3",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "enters",
+     "subject": "this creature",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "a card",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "1 for each opponent who controls fewer creatures than you",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "96f8f1e2410e5aae67765cf14f987f68ecd1bca13162aa669f25fb3a45f8ccb8"
  }
 }

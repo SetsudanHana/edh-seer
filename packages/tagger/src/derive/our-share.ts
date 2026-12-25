@@ -6,8 +6,10 @@
  *   - done by "each player" (us among them: each draws, we our own cards, CR 121.2c); by "target player", who is us (we choose the target, CR 115.1); by "that player", the one just targeted, or the one whose step it is; by us, beside one of those.
  *  "Target player" is us only where that player draws at least the cards it discards, or does nothing but gain life: "target player discards two cards", "loses 2 life" and "draws two cards, then discards four cards" are aimed at somebody else, so they stay unread. What a player is made to do in a clause that draws for them is always in the steps: Sign in Blood is two cards AND 2 life.
  *  "AT THE BEGINNING OF EACH PLAYER'S draw step / end step / upkeep" is read as that step of OUR turn (it triggers as each one's begins, CR 603.2b), its "if this artifact is untapped" as the condition it is (CR 603.4), and only where nothing but "that player" acts: what we or everybody would do on the other players' turns too (a life lost at each upkeep) is more than one step of ours, and stays unread.
- *  A clause in which only somebody else acts ("each opponent draws a card", "target opponent", "each other player") is on no list. */
-import type { Step, TriggerHeader } from "../schema.js";
+ *  A clause in which only somebody else acts ("each opponent draws a card", "target opponent", "each other player") is on no list.
+ *
+ *  A COUNTED NUMBER OF CARDS (`Amount.count`, a `CountName`) is read off a closed list of phrases (`COUNTED`), and any other leaves the clause unread with the words it had. Of what the other players do, one thing is read: each of them draws or discards ONE card, and we draw a card for each that did ("this way"); a clause that says no more of it is not read. A counted clause that names no other player ("draw cards equal to the number of opponents you have") is read here too. */
+import type { CountName, Op, Step, TriggerHeader } from "../schema.js";
 
 const N: Readonly<Record<string, number>> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 const numberOf = (w: string): number | undefined => (/^\d{1,2}$/.test(w) ? Number(w) : N[w.toLowerCase()]);
@@ -25,6 +27,16 @@ const actOf = (t: string): Step | undefined => {
   if (discard !== null) return { op: "discard", ...(discard[2] === undefined ? {} : { random: true as const }), amount: { fixed: n } };
   return { op: life![1]!.toLowerCase().startsWith("lose") ? "lose-life" : "gain-life", amount: { fixed: n } };
 };
+/** What each other player does, one card each. */
+const OTHERS = /^each (?:other player|opponent) (draws|discards) a card$/i;
+/** The counted numbers, whole; `of`: what the others must have done "this way" (`OTHERS`).
+ *  CEILING: every opponent is taken to have a card to discard and a library to draw from, so what "each other player" did, each did: Syphon Mind draws three. The seats are three (owner 2026-11-29) and their hands are assumed at three cards or more (`opponentHandSize`). Measured 2026-12-25 over the corpus: 2 cards count it so (Syphon Mind, Cut a Deal), 26 slots of the 277 decks. */
+const COUNTED: readonly { re: RegExp; op: Op; count: CountName; of?: "draws" | "discards" }[] = [
+  { re: /^draws? cards equal to the number of opponents you have$/i, op: "draw", count: "opponents" },
+  { re: /^draws? a card for each opponent you have$/i, op: "draw", count: "opponents" },
+  { re: /^draws? a card for each card discarded this way$/i, op: "draw", count: "opponents", of: "discards" },
+  { re: /^draws? a card for each (?:card drawn|opponent who drew a card) this way$/i, op: "draw", count: "opponents", of: "draws" },
+];
 const HOLDS = "each player who controls a permanent named ", DREW = "each player who drew a card this way ";
 /** "Draws two cards, loses 2 life, then discards a card": the acts of a sentence, in order. */
 const PARTS = /, then |, and |, | then | and /;
@@ -53,13 +65,15 @@ export function ourShareOf(text: string, kind: "spell" | "activated" | "triggere
   t = t.slice(step?.[0].length ?? printed.length);
   if (!t.endsWith(".")) return undefined;
   const steps: Step[] = [];
-  let whose: "each" | "target" | undefined, named = false;
+  let whose: "each" | "target" | undefined, named = false, others: "draws" | "discards" | undefined, asked = false;
   const aimed: Step[] = [];
   for (const sentence of t.slice(0, -1).split(". ")) {
     if (NOT_OURS.some((f) => f(sentence, step !== null))) { named = true; continue; }
     let who: "each" | "target" | "that" | "you" | undefined, may = false;
     for (const [i, part] of sentence.split(PARTS).entries()) {
       let act = i === 0 ? part.charAt(0).toLowerCase() + part.slice(1) : part, did = false;
+      const they = OTHERS.exec(act)?.[1]?.toLowerCase() as typeof others;
+      if (they !== undefined) { if (others !== undefined || steps.length > 0 || step !== null) return undefined; others = they; named = true; continue; }
       // The one who holds the card named: we do, for it is our permanent's ability.
       for (const n of names) if (n !== "" && act.startsWith(`${HOLDS}${n} `)) act = `each player ${act.slice(HOLDS.length + n.length + 1)}`;
       if (may && act.startsWith(DREW)) { act = `each player ${act.slice(DREW.length)}`; did = true; }
@@ -72,7 +86,10 @@ export function ourShareOf(text: string, kind: "spell" | "activated" | "triggere
       if (who === "that") { if (step === null && whose !== "target") return undefined; named = true; }
       const asks = act.startsWith("may ") && who === "each" && says !== undefined;
       if (asks) act = act.slice(4);
-      const s = actOf(act);
+      const by = COUNTED.find((x) => x.re.test(act));
+      if (by !== undefined && (who !== "you" || step !== null || by.of !== others)) return undefined;
+      if (by !== undefined) asked = true;
+      const s: Step | undefined = by === undefined ? actOf(act) : { op: by.op, amount: { count: by.count } };
       if (s === undefined) return undefined;
       // "Each player may draw a card, then each player who drew a card this way gains 1 life": the life is part of the same choice, and any other act after a "may" is not told apart from it.
       if (asks ? s.op !== "draw" : may && !did) return undefined;
@@ -82,9 +99,9 @@ export function ourShareOf(text: string, kind: "spell" | "activated" | "triggere
       if (whose === "target" && who !== "you") aimed.push(s);
     }
   }
-  if (!named || steps.length === 0) return undefined;
+  if (!(named || asked) || (others !== undefined && !asked) || steps.length === 0) return undefined;
   const cards = (op: string): number => aimed.reduce((n, s) => n + (s.op === op ? (s.amount as { fixed: number }).fixed : 0), 0);
   if (aimed.length > 0 && (cards("draw") === 0 || cards("discard") > cards("draw")) && !aimed.every((s) => s.op === "gain-life")) return undefined;
-  const words = steps.map((s) => { const n = (s.amount as { fixed: number }).fixed, own = s.op === "draw" ? `draw ${n} cards` : s.op === "discard" ? `discard ${n} cards${s.random === true ? " at random" : ""}` : `${s.op === "lose-life" ? "lose" : "gain"} ${n} life`; return s.may === true ? `you may ${own}` : own; });
+  const words = steps.map((s) => { const n = s.amount !== undefined && "fixed" in s.amount ? s.amount.fixed : 3, own = s.op === "draw" ? `draw ${n} cards` : s.op === "discard" ? `discard ${n} cards${s.random === true ? " at random" : ""}` : `${s.op === "lose-life" ? "lose" : "gain"} ${n} life`; return s.may === true ? `you may ${own}` : own; });
   return { steps, plain: `${step === null ? printed : "At the beginning of your upkeep, "}${words.join(", then ")}.`, ...(header === undefined ? {} : { header }) };
 }

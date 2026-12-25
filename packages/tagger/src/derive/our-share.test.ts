@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { deriveAsCorpus } from "../derive-worker.js";
 import type { ClauseRecord } from "../canonicalize.js";
-import type { Step, Unit } from "../schema.js";
+import type { CountName, Step, Unit } from "../schema.js";
 import { ourShareOf } from "./our-share.js";
 import fixtures from "./our-share.fixtures.json" with { type: "json" };
 
@@ -44,10 +44,45 @@ describe("our share of a real card's clause", () => {
   });
 });
 
+/** A number of cards the game is asked for, by name. */
+const counted = (op: Step["op"], count: CountName, plus?: number): Step => ({ op, amount: { count, ...(plus === undefined ? {} : { plus }) } });
+describe("a counted number of cards", () => {
+  test.each<[string, number, Step[]]>([
+    // One card each: as many as there are opponents.
+    ["Syphon Mind", 1, [counted("draw", "opponents")]],
+    ["Cut a Deal", 1, [counted("draw", "opponents")]],
+    ["Inspired Sphinx", 2, [counted("draw", "opponents")]],
+  ])("%s #%i", (name, clause, steps) => {
+    const u = units(name).find((x) => x.clause === clause)!;
+    expect(u.counted).toEqual({ steps });
+    expect(u.read.complete).toBe(false);
+    expect(u.read.unread).toContain("later: counted amount");
+  });
+  test.each([["Refurbished Familiar", 3], ["Voice of Many", 1]])("%s #%i counts what is on no list, and says what it said", (name, clause) => {
+    const u = units(name).find((x) => x.clause === clause)!;
+    expect(u.counted).toBeUndefined();
+    expect(u.read.unread).toContain("later: counted amount");
+  });
+  const read = (text: string, kind: "spell" | "triggered" = "spell"): unknown => ourShareOf(text, kind, ["Some Card"])?.steps;
+  test.each([
+    // What the others did is not what is counted, is done twice, or is not counted at all.
+    "Each opponent draws a card, then you draw a card for each card discarded this way.", "Each other player discards a card. You draw a card for each opponent who drew a card this way.", "Each other player discards two cards. You draw a card for each card discarded this way.",
+    "Each opponent discards a card and you draw a card.", "Each opponent draws a card.", "You draw a card for each card discarded this way.", "Each opponent discards a card. Each opponent draws a card, then you draw a card for each card drawn this way.",
+    // We are among those who discard, or somebody else draws.
+    "Each player discards a card. You draw a card for each card discarded this way.", "Each player draws a card for each opponent you have.", "Target player draws cards equal to the number of opponents you have.",
+    // Another number.
+    "Draw a card for each opponent who controls a creature.", "Draw two cards for each opponent you have.", "Draw cards equal to the number of opponents you have plus one.", "You may draw a card for each opponent you have.", "Draw a card for each opponent you have, then you lose life equal to the number of creatures you control.",
+  ])("not read: %s", (text) => expect(read(text)).toBeUndefined());
+  test("a fixed number beside it is read too", () => {
+    expect(read("Draw a card for each opponent you have, then you lose 2 life.")).toEqual([counted("draw", "opponents"), lose(2)]);
+    expect(read("At the beginning of each player's upkeep, draw a card for each opponent you have.", "triggered")).toBeUndefined();
+  });
+});
+
 describe("what stays unread, in the words it had", () => {
   test.each([
     // Somebody else draws, alone or with us.
-    "Cut a Deal", "Infernal Offering", "Bad Deal",
+    "Infernal Offering", "Bad Deal",
     // "Each other player's draw step"; "you draw" at each player's upkeep is four times a round, not one.
     "Well of Ideas", "Asylum Visitor",
     // Aimed at an opponent: no card, or fewer than it takes.

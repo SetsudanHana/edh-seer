@@ -17,7 +17,7 @@
  *  Pure and browser-safe (imports only the tagger's schema and segmenter). */
 import type { SubjectFilter } from "@edh-seer/tagger";
 import { segment } from "@edh-seer/tagger/segment";
-import type { Ability, Amount, Op, Payment, Step, Unit, Who, Zone } from "@edh-seer/tagger/schema";
+import type { Ability, Amount, CountName, Op, Payment, Step, Unit, Who, Zone } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
 import { activationExtra, engineUnits, spellCostOf, type ExtraCost, type SpellCost } from "./extra-cost.js";
 import { TURN_STEPS } from "./events.js";
@@ -25,6 +25,7 @@ import { E5B_TRIGGER_VERBS, asksOf, type TriggerAsks, chooseOne, engineReasons, 
 import { MODE_OPS, chooseMode, landsPutBy, unrunnable } from "./clause-exec.js";
 import { boardGateOf, type BoardGate } from "../../gate.js";
 import { filterGaps } from "./object.js";
+import { countable, tell } from "./counts.js";
 
 /** The actions a ClauseDef step may be (the ops of the brief's list, plus `shuffle`). */
 // CEILING: a `scry` or `surveil` step compiles and, when run, EMITS its event and leaves the library as it is (owner-approved, spec survey 2 S2-6; surveil gets a real policy before E7c). Measured 2026-12-17 over the 277 decks: 82 compiled clauses hold one (82 distinct cards).
@@ -37,7 +38,7 @@ const SEGMENT_RULES = new Set(["ability", "mode", "modal", "chapter", "granted",
 /** Trigger events whose subject is an object (a permanent or a spell); the others (upkeep, end-step, draw, discard, gain-life, lose-life, land-play) name a player or a step. */
 const TRIGGER_FIELDS_OK: ReadonlySet<string> = new Set(["verbs", "subject"]);
 
-export type ClauseAmount = { fixed: number } | { x: true } | { all: true } | { count: SubjectFilter | "opponents"; plus?: number };
+export type ClauseAmount = { fixed: number } | { x: true } | { all: true } | { count: SubjectFilter | CountName; plus?: number };
 export interface ClauseStep {
   op: Op;
   amount?: ClauseAmount;
@@ -128,7 +129,7 @@ function amountOf(a: Amount | undefined): ClauseAmount | string | undefined {
   if ("fixed" in a) return { fixed: a.fixed };
   if ("x" in a) return { x: true };
   if ("count" in a) {
-    if (a.count !== "opponents") { const g = filterGaps(a.count); if (g.length > 0) return g[0]!; }
+    if (typeof a.count !== "string") { const g = filterGaps(a.count); if (g.length > 0) return g[0]!; }
     return a.plus === undefined ? { count: a.count } : { count: a.count, plus: a.plus };
   }
   return "amount: that-many";
@@ -343,7 +344,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     if (def.activation !== undefined) { const f = def.steps.find((x) => x.op === "search")?.object; if (f !== undefined && f !== "self" && Array.isArray(f.subtype) && f.subtype.length > 1 && !subtypesOffered(f.subtype, text)) { skip("filter: subtypes named together"); continue; } }
     // A LOOT THAT COSTS CARDS (Bazaar of Baghdad: draw two, discard three) is no draw, and the pilot has no measure of when it is worth it.
     // CEILING: refused, so the card is not used at all, where a player with cards to spare would. Measured 2026-12-22 over the 32,606 tagged cards: 3 abilities, two of them on cards that would run (Bazaar of Baghdad, Magus of the Bazaar), in none of the 277 decks.
-    if (def.activation !== undefined) { const n = (op: string): number => def.steps.reduce((k, x) => k + (x.op === op && x.amount !== undefined && "fixed" in x.amount ? x.amount.fixed : 0), 0); if (n("discard") > n("draw")) { skip("step: discards more than it draws"); continue; } }
+    if (def.activation !== undefined) { const n = def.steps.every((x) => (x.op !== "draw" && x.op !== "discard") || countable(x.amount)) ? tell(def.steps) : undefined; if (n !== undefined && n.discards > n.draws) { skip("step: discards more than it draws"); continue; } }
     if (def.activation !== undefined) def.activation.landsPut = landsPutBy(def.steps);
     defs.push(def);
   }
