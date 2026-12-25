@@ -1205,6 +1205,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // `askOne`'s kept answers: per cost, the state it was last asked in and the answer. `askEra` counts the main phases and end-step looks of the run, so a state of an earlier one is never this one's.
   const askAt = new Float64Array(ASK_COSTS).fill(-1), askYes = new Uint8Array(ASK_COSTS);
   let askEra = 0;
+  /** The end-of-turn look at the held cards (`heldManaUp`): per cost, the look it was asked in and the answer (`hmEra * 2 + answer`; the first look is 1). */
+  const hmKept = new Int32Array(ASK_COSTS);
+  let hmEra = 0;
   const infoOf = (c: Cost): CostInfo => {
     let x = (c as TaggedCost)[COST_INFO];
     if (x === undefined || x.of !== costIds || opts.memoCheck) {
@@ -1262,9 +1265,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   let permsReal = 0;
   const gatesOn = boardGates.length > 0;
   // THE PRICED CARDS' CELLS, by index instead of by name: the rows of the three hit tables, the cost each is priced at, and its cost key as a small number.
-  const heldRow = priced.map((x) => heldHits.get(x.name)!);
-  const hitRow = priced.map((x) => byCardHits.get(x.name)!);
-  const castRow = priced.map((x) => byCardCastHits.get(x.name)!);
+  // SPEED (#1993): one flat table each, a row of `turns` cells a name (`rowAt`: where a card's row starts), written every turn for every card seen and copied into the maps once, as the run ends.
+  const rowNames = [...heldHits.keys()], rowOfName = new Map(rowNames.map((n, k) => [n, k * turns] as const));
+  const rowAt = Int32Array.from(priced, (x) => rowOfName.get(x.name)!);
+  const heldN = new Int32Array(rowNames.length * turns), hitN = new Int32Array(heldN.length), castN = new Int32Array(heldN.length);
+  const writeRows = (): void => { rowNames.forEach((n, k) => { for (const [map, from] of [[heldHits, heldN], [byCardHits, hitN], [byCardCastHits, castN]] as const) { const row = map.get(n)!; for (let i = 0; i < turns; i++) row[i]! += from[k * turns + i]!; } }); };
   const priceOf = priced.map((x) => x.cost?.total ?? x.manaValue);
   const costKeyIds = new Map<string, number>();
   const costKeyOf = priced.map((x) => { let id = costKeyIds.get(x.costKey); if (id === undefined) { id = costKeyIds.size; costKeyIds.set(x.costKey, id); } return id; });
@@ -4079,7 +4084,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const dropEvery = (): void => { while (lateDrop()) { /* every land play the turn still allows */ } };
       const boardStale = (): void => { boardOk = false; lvL = -1; helpsBf = -1; };
       // SPEED (#1993): the phase's maps and sets are one of each for the run, emptied where a phase used them: most are never written to in most phases. None is handed out of the phase.
-      const cast = new Set<number>(), castRituals = new Set<number>(), memoAt = new Map<number, boolean>();
+      const cast = new Set<number>(), castRituals = new Set<number>();
       /** The turn's ledger, empty, and what is kept of it. */
       const openLedger = (): void => {
         boardChanged = boardStale;
@@ -4954,11 +4959,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           const stepsKey = direct ? "" : ledgerSteps.map((x) => `${idOfBoard(x.board)}=${x.pips.join(".")}${x.taps === undefined ? "" : `@${x.taps.tapped.join(".")}`}`).join(";");
           const boardKey = direct ? 0 : idOfBoard(board);
           const reserve = HELD_PAYS_FROM_RESERVE ? 0 : holdUp;
-          if (memoAt.size !== 0) memoAt.clear();
+          hmEra++;
           let aIn = 0, pIn = 0, aPay = 0, pPay = 0;
           // THE HAND THE TURN ENDS WITH is the one AFTER THE CLEANUP DISCARD (CR 514.1): what you hold up through the opponents' turns. The end-step draw comes first, then the cut to seven in `bottomingIndex`'s order, exactly as the top of the next turn will make them; no card is moved here. THE PEEK DRAWS RANKS (`discardIndex`'s ranks, `policy.ts`, the policy stream) for the cards it considers, and the game stays untouched only because nothing else draws from the policy stream between the peek and the next cleanup, which reads the same ranks; a draw in between would shift every later pick of a game with `heldManaUp` on (pinned in streams.test.ts: heldManaUp on and off give one result).
-          const post: DeckSlot[] = [...game.hand, ...game.library.slice(0, pending)];
-          const real = post.filter((c) => !isExtra(c));
+          // SPEED (#1993): the hand itself where nothing is drawn, and no second list where nothing is cut: `post` is changed only by a cut.
+          let post: DeckSlot[] = pending === 0 ? game.hand : [...game.hand, ...game.library.slice(0, pending)];
+          let nReal = pending;
+          for (const c of game.hand) if (!isExtra(c)) nReal++;
+          const real = nReal > 7 ? post.filter((c) => !isExtra(c)) : [];
+          if (nReal > 7 && pending === 0) post = post.slice();
           while (real.length > 7) { const out = real.splice(choices.discardIndex(real), 1)[0]!; post.splice(post.indexOf(out), 1); }
           // A HELD CARD THAT WAS PAYABLE AT THE OPEN ON STANDING MANA and is still in the hand after the cleanup (per card: the cut may have taken another)
           const kept = dnSnap ? dnSnap.standingHeld.reduce((b, c) => (post.includes(c) ? b | (heldOf(c) === "answer" ? 1 : 2) : b), 0) : 0;
@@ -4974,12 +4983,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             if (cost.total <= 0 && cost.pips.length === 0) ok = true;
             else {
               const ck = infoOf(cost).id;
-              const known = memoAt.get(ck);
-              if (known !== undefined) ok = known;
+              const known = ck < ASK_COSTS ? hmKept[ck]! : 0;
+              if (known >> 1 === hmEra && !opts.memoCheck) ok = (known & 1) === 1;
               else if (direct) {
                 // THE HELD CARD IS PAID IN ANOTHER PHASE (phase 1), as below.
                 ok = payCheck([...ledgerSteps, { board, pips: infoOf(cost).pips, phase: 1 }], { board, mana: reserve });
-                memoAt.set(ck, ok);
               } else {
                 const key = `${keeperKey()}${stepsKey}|${boardKey}|${reserve}|${ck}`;
                 let m = hmMemo.get(key);
@@ -4991,9 +4999,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
                   if (was !== undefined) stale("held-mana-up", key, was, m);
                   hmMemo.set(key, m);
                 }
-                memoAt.set(ck, m);
                 ok = m;
               }
+              if (opts.memoCheck && known >> 1 === hmEra && ok !== ((known & 1) === 1)) stale("held-mana-up look", String(ck), !ok, ok);
+              if (ck < ASK_COSTS) hmKept[ck] = hmEra * 2 + (ok ? 1 : 0);
             }
             if (ok) {
               if (heldKind === "answer") aPay++; else pPay++;
@@ -5088,15 +5097,21 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (noting) { note(affordable); note(heldIdx.length); }
         castableNow.fill(0);
         for (const i of heldIdx) {
-          heldRow[i]![turn - 1]!++;
+          const cell = rowAt[i]! + turn - 1;
+          heldN[cell]!++;
           if (noting) note(i * 2);
           if (priceOf[i]! > made) continue;
-          hitRow[i]![turn - 1]!++;
+          hitN[cell]!++;
           const s = priced[i]!;
           if (s.cost === null) continue;
           let ok = castableNow[costKeyOf[i]!]!;
-          if (ok === 0) { ok = payable(untapped, s.cost) ? 1 : 2; castableNow[costKeyOf[i]!] = ok; }
-          if (ok === 1) { castRow[i]![turn - 1]!++; everPaid[i] = 1; if (noting) log[logN - 1] = i * 2 + 1; if (rec) e2.castableTurns[turn - 1] = hashOf(e2.castableTurns[turn - 1] ?? 0, `${s.name}*1`); }
+          if (ok === 0) {
+            // SPEED (#1993): with no tap bonus the board's own count (`canPayNow`, its colours read once a board) asks what `payable` asks: enough mana, and for every set of the cost's colours enough of it. `boardCheck` asks both.
+            const can = plainBoard ? canPayNow(infoOf(s.cost).pips, untapped as PaySource[]) : payable(untapped, s.cost);
+            if (boardCheck.on && plainBoard) { boardCheck.checked++; if (can !== payable(untapped, s.cost)) throw new Error(`legacy: ${s.name} is counted ${can ? "" : "un"}castable on the board of T${turn} and its sources say otherwise`); }
+            ok = can ? 1 : 2; castableNow[costKeyOf[i]!] = ok;
+          }
+          if (ok === 1) { castN[cell]!++; everPaid[i] = 1; if (noting) log[logN - 1] = i * 2 + 1; if (rec) e2.castableTurns[turn - 1] = hashOf(e2.castableTurns[turn - 1] ?? 0, `${s.name}*1`); }
         }
         payableShareAt[turn - 1]!.push(nonlands.length > 0 ? affordable / nonlands.length : 0);
         if (psbOn) { const n = nonlands.length, a20 = 20 * affordable; psBins[turn - 1]![n > 0 ? (a20 - (a20 % n)) / n : 0]!++; }
@@ -5124,9 +5139,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         for (let n = next(); n > 0; n--) {
           const x = next(), i = x >> 1;
           heldIdx.push(i);
-          heldRow[i]![k]!++;
-          if (priceOf[i]! <= made) hitRow[i]![k]!++;
-          if ((x & 1) === 1) { castRow[i]![k]!++; everPaid[i] = 1; }
+          const cell = rowAt[i]! + k;
+          heldN[cell]!++;
+          if (priceOf[i]! <= made) hitN[cell]!++;
+          if ((x & 1) === 1) { castN[cell]!++; everPaid[i] = 1; }
         }
         payableShareAt[k]!.push(nonlands.length > 0 ? affordable / nonlands.length : 0);
         if (psbOn) { const n = nonlands.length, a20 = 20 * affordable; psBins[k]![n > 0 ? (a20 - (a20 % n)) / n : 0]!++; }
@@ -5273,6 +5289,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
 
   if (trials > 0) flushE2(trials - 1);
   if (trials > 0) flushCc(trials - 1);
+  writeRows();
 
   // OVER THE TRIALS THAT HELD THE CARD, never over every trial. A zero denominator reads 0 and
   // `castability.ts` refuses it on the count rather than on the value.
