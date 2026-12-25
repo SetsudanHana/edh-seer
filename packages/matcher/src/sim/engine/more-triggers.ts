@@ -91,6 +91,8 @@ function askingUnit(u: Unit): { unit: AskingUnit; subject?: SubjectFilter } | un
   if (nth !== undefined) { if (events.length !== 1 || !COUNTED_EVENTS.has(events[0]!)) return undefined; asks.nth = nth; }
   if (h?.batch === true) asks.batch = true;
   if (h?.counter !== undefined) asks.counter = h.counter;
+  // Our untap step has untapped it before our upkeep and our draw step, and nothing taps it in between; later in the turn the engine does not know (a mana source is not marked tapped by a payment).
+  if (h?.if?.kind === "untapped" && !events.every((e) => e === "upkeep" || e === "draw-step")) return undefined;
   if (h?.if !== undefined) {
     const on: HeaderIf = h.if.kind === "cast" ? { ...h.if, subject: askable(["cast"], h.if.subject) } : h.if;
     if (on.kind === "cast" && filterGaps(on.subject).length > 0) return undefined;
@@ -104,6 +106,27 @@ function askingUnit(u: Unit): { unit: AskingUnit; subject?: SubjectFilter } | un
 }
 /** The names derive lists a refused trigger of these events under (`CardTags.unknownTriggers`). */
 const refusedAs = (events: readonly string[]): string[] => events.flatMap((e) => (e === "first-main" || e === "second-main" ? ["main-phase"] : [e])).flatMap((e) => [e, `if:${e}`, `narrowing:${e}`]);
+
+const countedMemo = new WeakMap<DeckCard, { tags: DeckCard["tags"]; card: DeckCard["card"]; out: DeckCard }>();
+/** THE CARD AS `countedAmounts` READS IT (#1993): each clause derive read for one seat (`Unit.counted`: "each player draws two cards", "target player draws two cards and loses 2 life"; CR 121.2c: each player performs their own draws) with that reading in place of its steps and of its reasons, made once per card. Without the option nobody asks this, the unit keeps the reasons it had and the card is refused in the same words. The result still has to go through `trustedCard`: a header is its to read. */
+export function countedCard(dc: DeckCard): DeckCard {
+  const units = dc.tags?.units as readonly Unit[] | undefined;
+  // A face that is not the card's own to cast is left as it was: a prepare spell is only ever a copy's (CR 723.3), a back face is what the permanent turns into. The halves of a split card are cast.
+  const ours = (u: Unit): boolean => u.counted !== undefined && ((u.face ?? 0) === 0 || dc.card.layout === "split");
+  if (units === undefined || !units.some(ours)) return dc;
+  const kept = countedMemo.get(dc);
+  if (kept !== undefined && kept.tags === dc.tags && kept.card === dc.card) return kept.out;
+  const next = units.map((u): Unit => {
+    if (!ours(u)) return u;
+    const { counted, header: _was, ...rest } = u, { steps, header } = counted!, unread = u.read.unread.filter((r) => r === HEADER_READ);
+    return { ...rest, ...(header === undefined ? {} : { header }), steps, read: { complete: unread.length === 0, unread } };
+  });
+  const out = { ...dc, tags: { ...dc.tags!, units: next } };
+  countedMemo.set(dc, { tags: dc.tags, card: dc.card, out });
+  return out;
+}
+/** The card as a run reads it: its trusted headers, and first, with `countedAmounts`, its clauses read for one seat. */
+export const cardReader = (counted: boolean): ((dc: DeckCard) => DeckCard) => (counted ? (dc) => trustedCard(countedCard(dc)) : (dc) => trustedCard(dc));
 
 /** The reasons `trustedCard` may take away. */
 const ASKED_FOR: ReadonlySet<string> = new Set([HEADER_READ, "link: if-did"]);

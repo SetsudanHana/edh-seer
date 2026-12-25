@@ -45,7 +45,7 @@ import type { ClauseDef } from "./clauses.js";
 import { planCard, WHOLE_CARD, type ClausePlan } from "./clause-plan.js";
 import { deathsOf, type Deaths } from "./half-card.js";
 import { ownText, type Lowered } from "./own-text.js";
-import { askedOf, growsItself, hearing, raisesOthers, trustedCard, type Asked } from "./more-triggers.js";
+import { askedOf, growsItself, hearing, raisesOthers, cardReader, type Asked } from "./more-triggers.js";
 import { createDispatcher, factsOfCard, type Dispatcher, type Sub } from "./dispatch.js";
 import { PROLIFERATE_KINDS, landsPutBy, runClause, type ExecEnv } from "./clause-exec.js";
 import { type ActionEventKind, EV_BEGIN_COMBAT, EV_CAST, EV_COUNTER_ADDED, EV_DIES, EV_DISCARD, EV_DRAW, EV_DRAW_STEP, EV_END_STEP, EV_FIRST_MAIN, EV_SECOND_MAIN, TURN_STEPS, EV_ENTERS, EV_GAIN_LIFE, EV_LEAVES, EV_LOSE_LIFE, EV_SACRIFICE, EV_UPKEEP } from "./events.js";
@@ -363,6 +363,8 @@ const MINOR_RANK = 1e6;
 const STUB_RAMP: readonly ActClass[] = ["ramp"], STUB_REST: readonly ActClass[] = ["draw", "tutor", "minor"];
 /** Why the pilot never uses an activation the engine can run: the reasons of the not-run list. */
 const DECLINED_SOURCE = "declined: gives up a mana source", DECLINED_MINOR = "declined: gives up the permanent for a minor effect";
+/** The ability does nothing for us but take life or cards. */
+const DECLINED_HARM = "declined: only costs us";
 /** Why a card or an ability with a sacrifice cost is never used in this deck: no other card of it is one the pilot would give up (`fodder`). */
 const DECLINED_FODDER = "declined: the deck holds nothing the pilot would sacrifice for it";
 /** The deck holds some of them, but fewer than one payment asks for (The Gold Saucer's two artifacts). */
@@ -422,6 +424,8 @@ export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   scalingLiteral?: boolean;
   /** TEST-ONLY: as every main phase opens, the first source of the board is tapped by a tap step (`tapStep`, commit.ts), as an ability's {T} would, so a test can have one stand before the payments of the turn. */
   tapAtOpen?: boolean;
+  /** #1993: clauses that count, or that name several players, are run where derive read them for our seat (`Unit.counted`, `countedCard`): "each player draws a card", "target player draws two cards and loses 2 life", "at the beginning of each player's draw step". Only our share is played. Default false: every such clause is refused in the words it had, and every game is what it was. */
+  countedAmounts?: boolean;
   /** L2 ATTRIBUTION HOOK (counting only): called at every payment step and when the turn's mana is counted with, for each literally read scaling source of the board that the payment could use and whose literal units differ from the old value, the trial, the turn, the card, its literal units and the old ones. */
   scalingTrace?: (e: { trial: number; turn: number; source: string; units: number; old: number; /** "pay": a payment TAPPED the source and its units differ from the old value; "board": the source stood on the battlefield when the turn's mana was counted (its units may or may not differ). */ kind: "pay" | "board" }) => void;
   /** ATTRIBUTION HOOK (counting only): the cards a player sees that no event of `clauseTrace` names: every card of each hand of seven the mulligans look at ("seven", before one is put on the bottom), and what a search found, by where it goes. `turn` is 0 before the first turn. Called before the card moves. A hook is wrapped around the engine's own function as the run is set up, so without it nothing is asked. */
@@ -443,7 +447,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // UNDER `castPlainSpells` AN UNREAD CARD IS VANILLA (`unreadVanilla`; unit 4.5d): the deck and the commanders this call reads are the vanilla readings. The frozen path reads the cards as they came.
   const vanillaUnread = opts.unreadAsPrinted !== true;
   // THE TRIGGER HEADERS (`more-triggers.ts`): the deck and the commanders with their trusted trigger headers read, once per card.
-  const readIn = deckIn.map(trustedCard), pricedIn = opts.alsoPrice?.map(trustedCard);
+  const readCard = cardReader(opts.countedAmounts === true), readIn = deckIn.map(readCard), pricedIn = opts.alsoPrice?.map(readCard);
   const read0: readonly DeckCard[] = vanillaUnread ? readIn.map(unreadVanilla) : readIn;
   const alsoPrice0: readonly DeckCard[] | undefined = vanillaUnread ? pricedIn?.map(unreadVanilla) : pricedIn;
   // UPKEEP AND END-STEP MANA IS LOST AT THE STEP'S END (E2, spec 2.7 A3a; CR 106.4: the pool empties at the end of each step and phase, 500.5). Under the pool a line "at the beginning of your upkeep / end step, add ..." is read as NO mana line: nothing in an upkeep or an end step is paid
@@ -786,6 +790,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const gives = runnable.filter((x) => x.kind === "triggered" && x.pay === undefined && x.listen.some((v) => v === "leaves" || v === "sacrifice" || (v === "dies" && (x.self || own.types.includes("creature")))) && (x.self || x.filter === undefined || objectSatisfies(x.filter, own))).flatMap((x) => x.steps);
         if (gives.some((x) => x.op === "draw")) cls = "draw"; else if (gives.some((x) => x.op === "search")) cls = "tutor"; else { decline(dc, d, DECLINED_MINOR); continue; }
       }
+      // What only costs us ("Each player loses 1 life", our share of it) is never used. A trigger or a spell with such an effect has it.
+      if (opts.countedAmounts === true && d.steps.every((x) => x.op === "lose-life" || x.op === "discard")) { decline(dc, d, DECLINED_HARM); continue; }
       if (a.extra?.life === "commander-colors" && commanderColours === undefined) { decline(dc, d, NO_COMMANDER); continue; }
       // CEILING: only the ability's own steps are read: a trigger that would draw as the victim dies or the card is discarded does not make a minor effect worth it. Measured 2026-12-23 over the 277 decks: no card with such an ability has a trigger of its own that runs and draws or finds a card.
       if (a.extra !== undefined && cls === "minor") { decline(dc, d, declinedMinor(a.extra)); continue; }
@@ -1285,8 +1291,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     };
     /** IS THE CONDITION TRUE NOW (`TriggerAsks.if`, CR 603.4)? Asked of the battlefield and the turn as they are.
      *  CEILING: a power is the printed one with the +1/+1 and -1/-1 counters our own clauses put; an anthem, an Equipment or a pump raises none, so "power 4 or greater" is said too seldom (a missing card). Beside a permanent of ours that makes our creatures smaller (`lowerers`) it is false, whichever creature that one reaches, and one that may leave by its own text (`leavers`) never counts; a creature such an effect would kill still does where no power is asked ("if you control a creature"). Tokens are not made, so they count for nothing. Measured 2026-12-24 over the 277 decks: 4 clauses in 20 slots ask a power, 62 decks hold a clause of this kind; over those 62 (200 games, both arms) the condition was asked 2,044 times at an upkeep or end step and was false 1,065 times, 148 of them with a permanent out that raises others. */
-    const condHolds = (d: ClauseDef): boolean => {
+    const condHolds = (d: ClauseDef, card: DeckSlot): boolean => {
       const on = d.asks!.if!;
+      if (on.kind === "untapped") return game.battlefield.some((p) => p.card === card && !p.tapped);
       if (on.kind === "commander") return game.battlefield.some((p) => p.card !== null && isExtra(p.card) && !leavers.has(p.card));
       if (on.kind === "control" && on.minPower !== undefined && lowered(on.minPower, -Infinity)) return false;
       const which = asked.get(d)!.cond!;
@@ -1310,7 +1317,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (n !== a.nth) return false;
       }
       if (a.counter !== undefined && (counterPut === null ? (game.battlefield.find((p) => p.card === sub.card)?.counters?.[a.counter] ?? 0) === 0 : counterPut !== a.counter)) return false;
-      if (a.if !== undefined && !condHolds(d)) return false;
+      if (a.if !== undefined && !condHolds(d, sub.card)) return false;
       // CR 603.2h: an ability whose action may be done once each turn triggers only while it has not been.
       if (a.doOnce === true && sub.done === turnNo) return false;
       if (a.batch === true) { if (sub.batch === batchNo) return false; sub.batch = batchNo; }
@@ -1323,7 +1330,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       let n = 0;
       for (const p of game.battlefield) {
         const later = p.card === null ? undefined : readOf(p.card).later;
-        if (later !== undefined) for (const { def, n: k } of later) if (def.asks?.if === undefined || condHolds(def)) n += k;
+        if (later !== undefined) for (const { def, n: k } of later) if (def.asks?.if === undefined || condHolds(def, p.card!)) n += k;
       }
       return n;
     };
@@ -1874,7 +1881,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           const sub = src as Sub<DeckSlot>;
           // CR 603.4: the condition is asked again, and an ability whose condition is false now does nothing. "Do this only once each turn" is spent as it is done: a payment refused spends nothing, and one done since this triggered leaves nothing to do.
           const asks = asksOn ? sub.def.asks : undefined;
-          if (asks === undefined || ((asks.if === undefined || condHolds(sub.def)) && (asks.doOnce !== true || sub.done !== turnNo))) {
+          if (asks === undefined || ((asks.if === undefined || condHolds(sub.def, sub.card)) && (asks.doOnce !== true || sub.done !== turnNo))) {
             if (fx === FX_CLAUSE || payFor(sub.def)) { if (asks?.doOnce === true) sub.done = turnNo; runClause(sub.def, execEnv, sub.card); }
           }
           if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "resolve-end", event: 0, card: sub.card.name, clause: sub.def.id, hand: game.hand.length });

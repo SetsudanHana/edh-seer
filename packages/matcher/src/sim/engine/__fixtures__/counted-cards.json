@@ -1,0 +1,3061 @@
+{
+ "Deep Analysis": {
+  "card": {
+   "name": "Deep Analysis",
+   "typeLine": "Sorcery",
+   "oracleText": "Target player draws two cards.\nFlashback—{1}{U}, Pay 3 life. (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+   "keywords": [
+    "Flashback"
+   ],
+   "colors": [
+    "U"
+   ],
+   "manaValue": 4,
+   "colorIdentity": [
+    "U"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{3}{U}"
+  },
+  "tags": {
+   "oracleId": "579cbd92-797f-4cdf-91ed-fca7a523eae5",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "sorcery"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "cmc": 4,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": [
+     "flashback"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "scope": "target"
+      }
+     },
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "scope": "target"
+       }
+      }
+     ],
+     "clause": 1,
+     "targets": [
+      {
+       "player": true
+      }
+     ],
+     "repeats": "once",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     }
+    },
+    {
+     "kind": "static",
+     "effect": {
+      "kind": ""
+     },
+     "amount": "3",
+     "emits": [
+      {
+       "verb": "lose-life",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "once",
+     "count": {
+      "floor": 3,
+      "ceiling": 3
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "counted": {
+      "steps": [
+       {
+        "op": "draw",
+        "amount": {
+         "fixed": 2
+        }
+       }
+      ]
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 2
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "who: another player performs"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "static",
+     "steps": [
+      {
+       "op": "lose-life",
+       "amount": {
+        "fixed": 3
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: marker",
+       "op: pay",
+       "keyword: flashback"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 642,
+   "normalizeVersion": 14,
+   "segmentHash": "3d9951fa7066b0afff75ec38501d2186bf5aeaa79c42217fe0db13b9e0215049",
+   "clauseSource": "grammar"
+  }
+ },
+ "Sign in Blood": {
+  "card": {
+   "name": "Sign in Blood",
+   "typeLine": "Sorcery",
+   "oracleText": "Target player draws two cards and loses 2 life.",
+   "keywords": [],
+   "colors": [
+    "B"
+   ],
+   "manaValue": 2,
+   "colorIdentity": [
+    "B"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{B}{B}"
+  },
+  "tags": {
+   "oracleId": "c6207f6a-a624-4754-88f5-dbe700c841ff",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "sorcery"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "B"
+    ],
+    "identity": [
+     "B"
+    ],
+    "cmc": 2,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "scope": "target"
+      }
+     },
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "scope": "target"
+       }
+      }
+     ],
+     "clause": 1,
+     "targets": [
+      {
+       "player": true
+      }
+     ],
+     "repeats": "once",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "player-life-loss",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "scope": "target"
+      }
+     },
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "lose-life",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "scope": "target"
+       }
+      }
+     ],
+     "clause": 1,
+     "targets": [
+      {
+       "player": true
+      }
+     ],
+     "repeats": "once",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "counted": {
+      "steps": [
+       {
+        "op": "draw",
+        "amount": {
+         "fixed": 2
+        }
+       },
+       {
+        "op": "lose-life",
+        "amount": {
+         "fixed": 2
+        }
+       }
+      ]
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 2
+       },
+       "abilities": [
+        0
+       ]
+      },
+      {
+       "op": "lose-life",
+       "amount": {
+        "fixed": 2
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "who: another player performs"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 642,
+   "normalizeVersion": 14,
+   "segmentHash": "d2f93ace666847a36ab20bb201ebb481571bc24c2a7523a5472836ebdcf7ece5",
+   "clauseSource": "grammar"
+  }
+ },
+ "Howling Mine": {
+  "card": {
+   "name": "Howling Mine",
+   "typeLine": "Artifact",
+   "oracleText": "At the beginning of each player's draw step, if this artifact is untapped, that player draws an additional card.",
+   "keywords": [],
+   "colors": [],
+   "manaValue": 2,
+   "colorIdentity": [],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{2}"
+  },
+  "tags": {
+   "oracleId": "d26b27db-a567-4631-b4b6-7294222fbdd1",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "artifact"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [],
+    "identity": [],
+    "cmc": 2,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "any",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "per-turn",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "counted": {
+      "steps": [
+       {
+        "op": "draw",
+        "amount": {
+         "fixed": 1
+        }
+       }
+      ],
+      "header": {
+       "events": [
+        "draw-step"
+       ],
+       "if": {
+        "kind": "untapped",
+        "text": "this artifact is untapped"
+       }
+      }
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: if",
+       "cond: trigger",
+       "who: another player performs",
+       "self: unplaced"
+      ]
+     }
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     }
+    }
+   ],
+   "unknownTriggers": [
+    "draw-step"
+   ],
+   "deriveVersion": 642,
+   "normalizeVersion": 12,
+   "segmentHash": "009557d0a5a327be762a060091dfd9d4e1a1620c9de19f93f2db7043369b20ab",
+   "clauseSource": "grammar"
+  }
+ },
+ "Faerie Mastermind": {
+  "card": {
+   "name": "Faerie Mastermind",
+   "typeLine": "Creature — Faerie Rogue",
+   "oracleText": "Flash\nFlying\nWhenever an opponent draws their second card each turn, you draw a card.\n{3}{U}: Each player draws a card.",
+   "keywords": [
+    "Flying",
+    "Flash"
+   ],
+   "colors": [
+    "U"
+   ],
+   "manaValue": 2,
+   "colorIdentity": [
+    "U"
+   ],
+   "power": "2",
+   "toughness": "1",
+   "layout": "normal",
+   "manaCost": "{1}{U}"
+  },
+  "tags": {
+   "oracleId": "a984db23-40ea-428d-829f-e944267280f8",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "faerie",
+     "rogue"
+    ],
+    "layout": "normal",
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "cmc": 2,
+    "power": "2",
+    "toughness": "1",
+    "token": false,
+    "keywords": [
+     "flying",
+     "flash"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 3,
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "scope": "each"
+      }
+     },
+     "cost": "{3}{U}",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "scope": "each"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 4,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{3}{U}"
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 3,
+     "kind": "triggered",
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     }
+    },
+    {
+     "clause": 4,
+     "kind": "activated",
+     "cost": {
+      "mana": "{3}{U}"
+     },
+     "counted": {
+      "steps": [
+       {
+        "op": "draw",
+        "amount": {
+         "fixed": 1
+        }
+       }
+      ]
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "who: another player performs"
+      ]
+     }
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     }
+    }
+   ],
+   "faces": [
+    {
+     "face": 0,
+     "keywords": [
+      {
+       "name": "flash"
+      }
+     ]
+    }
+   ],
+   "unknownTriggers": [
+    "narrowing:draw"
+   ],
+   "deriveVersion": 642,
+   "normalizeVersion": 12,
+   "segmentHash": "cb390c84ab19982f52f6e92926388f3c9870fb9d408c2139de9c13647ce75be3",
+   "clauseSource": "grammar"
+  }
+ },
+ "Cut a Deal": {
+  "card": {
+   "name": "Cut a Deal",
+   "typeLine": "Sorcery",
+   "oracleText": "Each opponent draws a card, then you draw a card for each opponent who drew a card this way.",
+   "keywords": [],
+   "colors": [
+    "W"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "W"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{2}{W}"
+  },
+  "tags": {
+   "oracleId": "8b5cffd5-5db3-4151-9275-d91387554412",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "sorcery"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "cmc": 3,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "opp",
+       "token": null,
+       "scope": "each"
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "opp",
+        "token": null,
+        "scope": "each"
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      },
+      "scaling": "per-opponent"
+     },
+     "amount": "for each opponent who drew a card this way",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 0,
+      "ceiling": null,
+      "scalesWith": {
+       "control": "opp",
+       "token": null
+      }
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "steps": [
+      {
+       "op": "draw",
+       "unread": [
+        "counted amount"
+       ],
+       "abilities": [
+        0
+       ]
+      },
+      {
+       "op": "draw",
+       "unread": [
+        "counted amount"
+       ],
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "link: for-each",
+       "bundle: duplicate step",
+       "who: another player performs",
+       "later: counted amount"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 642,
+   "normalizeVersion": 14,
+   "segmentHash": "4543566f058de0b5eadb8d497c5a37c520bf33536e599b143462bd14dfa732d6",
+   "clauseSource": "grammar"
+  }
+ },
+ "Temple Bell": {
+  "card": {
+   "name": "Temple Bell",
+   "typeLine": "Artifact",
+   "oracleText": "{T}: Each player draws a card.",
+   "keywords": [],
+   "colors": [],
+   "manaValue": 3,
+   "colorIdentity": [],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{3}"
+  },
+  "tags": {
+   "oracleId": "fc8032e9-c83a-4cf9-92e1-b1d2d9642695",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "artifact"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [],
+    "identity": [],
+    "cmc": 3,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "scope": "each"
+      }
+     },
+     "cost": "{T}",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "scope": "each"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "tap": true
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "cost": {
+      "tap": true
+     },
+     "counted": {
+      "steps": [
+       {
+        "op": "draw",
+        "amount": {
+         "fixed": 1
+        }
+       }
+      ]
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "who: another player performs"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 642,
+   "normalizeVersion": 14,
+   "segmentHash": "10d071c090dc73f44fa048aa729514720bf053fc276cf6807670eae8384f166c",
+   "clauseSource": "grammar"
+  }
+ },
+ "Fevered Visions": {
+  "card": {
+   "name": "Fevered Visions",
+   "typeLine": "Enchantment",
+   "oracleText": "At the beginning of each player's end step, that player draws a card. If the player is your opponent and has four or more cards in hand, this enchantment deals 2 damage to that player.",
+   "keywords": [],
+   "colors": [
+    "R",
+    "U"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "R",
+    "U"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{1}{U}{R}"
+  },
+  "tags": {
+   "oracleId": "70763549-4b4e-4cb8-8c02-0639ba18bb1a",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "enchantment"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "R",
+     "U"
+    ],
+    "identity": [
+     "R",
+     "U"
+    ],
+    "cmc": 3,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "end-step"
+      ],
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "any",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "per-turn",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "damage",
+      "subject": {
+       "control": "opp",
+       "token": null,
+       "player": true
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "end-step"
+      ],
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "non-combat-damage",
+       "subject": {
+        "control": "opp",
+        "token": null,
+        "player": true
+       },
+       "dealer": {
+        "control": "you",
+        "token": null,
+        "self": true
+       }
+      }
+     ],
+     "gate": {
+      "kind": "unknown",
+      "text": "the player is your opponent and has four or more cards in hand"
+     },
+     "clause": 1,
+     "repeats": "per-turn",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "end-step"
+      ],
+      "actor": "each-player"
+     },
+     "counted": {
+      "steps": [
+       {
+        "op": "draw",
+        "amount": {
+         "fixed": 1
+        }
+       }
+      ],
+      "header": {
+       "events": [
+        "end-step"
+       ]
+      }
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      },
+      {
+       "op": "damage",
+       "amount": {
+        "fixed": 2
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: if",
+       "cond: trigger (header read whole)",
+       "who: another player performs",
+       "self: unplaced",
+       "filter: player"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 642,
+   "normalizeVersion": 14,
+   "segmentHash": "e957df02a30c679ae150102704b7f76b68e9b6c5b6728d611010f54f7d7eb7d6",
+   "clauseSource": "grammar"
+  }
+ },
+ "Geier Reach Sanitarium": {
+  "card": {
+   "name": "Geier Reach Sanitarium",
+   "typeLine": "Legendary Land",
+   "oracleText": "{T}: Add {C}.\n{2}, {T}: Each player draws a card, then discards a card.",
+   "keywords": [],
+   "colors": [],
+   "manaValue": 0,
+   "colorIdentity": [],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "",
+   "producedMana": [
+    "C"
+   ]
+  },
+  "tags": {
+   "oracleId": "7b9fafe7-d26a-4ed5-b4c4-ce13763770b5",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "legendary",
+     "land"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [],
+    "identity": [],
+    "cmc": 0,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "mana-generation",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "cost": "{T}",
+     "amount": "1",
+     "clause": 1,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "tap": true
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "scope": "each"
+      }
+     },
+     "cost": "{2}, {T}",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "scope": "each"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 2,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{2}",
+      "tap": true
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "{2}, {T}",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "discard",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "scope": "each"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 2,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{2}",
+      "tap": true
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "cost": "{2}, {T}",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "any",
+        "token": null
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 2,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{2}",
+      "tap": true
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "{2}, {T}",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "discard",
+       "subject": {
+        "control": "any",
+        "token": null
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 2,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{2}",
+      "tap": true
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "cost": {
+      "tap": true
+     },
+     "mana": true,
+     "steps": [
+      {
+       "op": "add-mana",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "cost": {
+      "mana": "{2}",
+      "tap": true
+     },
+     "counted": {
+      "steps": [
+       {
+        "op": "draw",
+        "amount": {
+         "fixed": 1
+        }
+       },
+       {
+        "op": "discard",
+        "amount": {
+         "fixed": 1
+        }
+       }
+      ]
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      },
+      {
+       "op": "discard",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        2
+       ]
+      },
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        3
+       ]
+      },
+      {
+       "op": "discard",
+       "abilities": [
+        4
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "order: unverified",
+       "bundle: duplicate step",
+       "who: another player performs",
+       "later: counted amount"
+      ]
+     }
+    }
+   ],
+   "manaLines": [
+    {
+     "face": 0,
+     "source": "activated",
+     "repeats": "per-cycle",
+     "cost": {
+      "mana": 0,
+      "tap": true,
+      "sacrificeSelf": false,
+      "sacrificeOther": false,
+      "life": 0,
+      "counters": null,
+      "tapOther": false,
+      "loyalty": null,
+      "consumes": [],
+      "other": []
+     },
+     "colours": [],
+     "colourless": 1,
+     "anyColour": null,
+     "amount": {
+      "fixed": 1,
+      "scales": null
+     },
+     "unread": false,
+     "net": 1,
+     "gate": null,
+     "restriction": null,
+     "timing": "now",
+     "producesToken": null,
+     "trigger": null
+    }
+   ],
+   "deriveVersion": 642,
+   "normalizeVersion": 12,
+   "segmentHash": "f5f9b719c862e477fd8ef8c680e12b157951dd3303fa5747b0cea7833f13c6a7",
+   "clauseSource": "model"
+  }
+ },
+ "Spiteflame Witch": {
+  "card": {
+   "name": "Spiteflame Witch",
+   "typeLine": "Creature — Elemental Shaman",
+   "oracleText": "{B}{R}: Each player loses 1 life.",
+   "keywords": [],
+   "colors": [
+    "B",
+    "R"
+   ],
+   "manaValue": 2,
+   "colorIdentity": [
+    "B",
+    "R"
+   ],
+   "power": "2",
+   "toughness": "1",
+   "layout": "normal",
+   "manaCost": "{1}{B/R}"
+  },
+  "tags": {
+   "oracleId": "b4ab38e5-c446-4845-b509-4d6f4438949d",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "elemental",
+     "shaman"
+    ],
+    "layout": "normal",
+    "colors": [
+     "B",
+     "R"
+    ],
+    "identity": [
+     "B",
+     "R"
+    ],
+    "cmc": 2,
+    "power": "2",
+    "toughness": "1",
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "player-life-loss",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "scope": "each"
+      }
+     },
+     "cost": "{B}{R}",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "lose-life",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "scope": "each"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{B}{R}"
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "cost": {
+      "mana": "{B}{R}"
+     },
+     "counted": {
+      "steps": [
+       {
+        "op": "lose-life",
+        "amount": {
+         "fixed": 1
+        }
+       }
+      ]
+     },
+     "steps": [
+      {
+       "op": "lose-life",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "who: another player performs"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 642,
+   "normalizeVersion": 19,
+   "segmentHash": "850da6744fbc22da4e5dae7d0c8d3d16f1e34605b11b2b6d917325ac8d38dfec",
+   "clauseSource": "grammar"
+  }
+ },
+ "Orzhov Guildmage": {
+  "card": {
+   "name": "Orzhov Guildmage",
+   "typeLine": "Creature — Human Wizard",
+   "oracleText": "{2}{W}: Target player gains 1 life.\n{2}{B}: Each player loses 1 life.",
+   "keywords": [],
+   "colors": [
+    "B",
+    "W"
+   ],
+   "manaValue": 2,
+   "colorIdentity": [
+    "B",
+    "W"
+   ],
+   "power": "2",
+   "toughness": "2",
+   "layout": "normal",
+   "manaCost": "{W/B}{W/B}"
+  },
+  "tags": {
+   "oracleId": "877bfa3f-6e30-4cb3-831e-d56849b01334",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "human",
+     "wizard"
+    ],
+    "layout": "normal",
+    "colors": [
+     "B",
+     "W"
+    ],
+    "identity": [
+     "B",
+     "W"
+    ],
+    "cmc": 2,
+    "power": "2",
+    "toughness": "2",
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "lifegain",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "scope": "target"
+      }
+     },
+     "cost": "{2}{W}",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "gain-life",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "scope": "target"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "targets": [
+      {
+       "player": true
+      }
+     ],
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{2}{W}"
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "player-life-loss",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "scope": "each"
+      }
+     },
+     "cost": "{2}{B}",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "lose-life",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "scope": "each"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 2,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{2}{B}"
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "cost": {
+      "mana": "{2}{W}"
+     },
+     "counted": {
+      "steps": [
+       {
+        "op": "gain-life",
+        "amount": {
+         "fixed": 1
+        }
+       }
+      ]
+     },
+     "steps": [
+      {
+       "op": "gain-life",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "who: another player performs"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "cost": {
+      "mana": "{2}{B}"
+     },
+     "counted": {
+      "steps": [
+       {
+        "op": "lose-life",
+        "amount": {
+         "fixed": 1
+        }
+       }
+      ]
+     },
+     "steps": [
+      {
+       "op": "lose-life",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "who: another player performs"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 642,
+   "normalizeVersion": 19,
+   "segmentHash": "e8dc97a9b541817ac5b29e451b45d79d87a446e720d4a9aaeaa5ae7d421abbfd",
+   "clauseSource": "grammar"
+  }
+ },
+ "Seizan, Perverter of Truth": {
+  "card": {
+   "name": "Seizan, Perverter of Truth",
+   "typeLine": "Legendary Creature — Demon Spirit",
+   "oracleText": "At the beginning of each player's upkeep, that player loses 2 life and draws two cards.",
+   "keywords": [],
+   "colors": [
+    "B"
+   ],
+   "manaValue": 5,
+   "colorIdentity": [
+    "B"
+   ],
+   "power": "6",
+   "toughness": "5",
+   "layout": "normal",
+   "manaCost": "{3}{B}{B}"
+  },
+  "tags": {
+   "oracleId": "04d0d20f-720e-4cb6-a3ad-ea2b57bb7efa",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "legendary",
+     "creature"
+    ],
+    "subtypes": [
+     "demon",
+     "spirit"
+    ],
+    "layout": "normal",
+    "colors": [
+     "B"
+    ],
+    "identity": [
+     "B"
+    ],
+    "cmc": 5,
+    "power": "6",
+    "toughness": "5",
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "player-life-loss",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "upkeep"
+      ],
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "lose-life",
+       "subject": {
+        "control": "any",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "per-turn",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     }
+    },
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "upkeep"
+      ],
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "any",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "per-turn",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "upkeep"
+      ],
+      "actor": "each-player"
+     },
+     "counted": {
+      "steps": [
+       {
+        "op": "lose-life",
+        "amount": {
+         "fixed": 2
+        }
+       },
+       {
+        "op": "draw",
+        "amount": {
+         "fixed": 2
+        }
+       }
+      ],
+      "header": {
+       "events": [
+        "upkeep"
+       ]
+      }
+     },
+     "steps": [
+      {
+       "op": "lose-life",
+       "amount": {
+        "fixed": 2
+       },
+       "abilities": [
+        0
+       ]
+      },
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 2
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger (header read whole)",
+       "who: another player performs"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 642,
+   "normalizeVersion": 14,
+   "segmentHash": "32e523138ef81c50e673e46a3fb1f02535b310b7cd272ba4a3421da0fdbb5932",
+   "clauseSource": "grammar"
+  }
+ },
+ "Kwain, Itinerant Meddler": {
+  "card": {
+   "name": "Kwain, Itinerant Meddler",
+   "typeLine": "Legendary Creature — Rabbit Wizard",
+   "oracleText": "{T}: Each player may draw a card, then each player who drew a card this way gains 1 life.",
+   "keywords": [],
+   "colors": [
+    "U",
+    "W"
+   ],
+   "manaValue": 2,
+   "colorIdentity": [
+    "U",
+    "W"
+   ],
+   "power": "1",
+   "toughness": "3",
+   "layout": "normal",
+   "manaCost": "{W}{U}"
+  },
+  "tags": {
+   "oracleId": "ce6a85b5-e249-4582-a6be-ce200da5fd53",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "legendary",
+     "creature"
+    ],
+    "subtypes": [
+     "rabbit",
+     "wizard"
+    ],
+    "layout": "normal",
+    "colors": [
+     "U",
+     "W"
+    ],
+    "identity": [
+     "U",
+     "W"
+    ],
+    "cmc": 2,
+    "power": "1",
+    "toughness": "3",
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "scope": "each"
+      }
+     },
+     "cost": "{T}",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "scope": "each"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "tap": true
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "lifegain",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "scope": "each"
+      }
+     },
+     "cost": "{T}",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "gain-life",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "scope": "each"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "tap": true
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "cost": {
+      "tap": true
+     },
+     "counted": {
+      "steps": [
+       {
+        "op": "draw",
+        "amount": {
+         "fixed": 1
+        },
+        "may": true
+       },
+       {
+        "op": "gain-life",
+        "amount": {
+         "fixed": 1
+        },
+        "may": true
+       }
+      ]
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "may": true,
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      },
+      {
+       "op": "gain-life",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "who: another player performs"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 642,
+   "normalizeVersion": 14,
+   "segmentHash": "106a9626969fa4b6b55d50a26686ec72c8f800b5c871225a21aa96d6894b308a",
+   "clauseSource": "model"
+  }
+ },
+ "Well of Ideas": {
+  "card": {
+   "name": "Well of Ideas",
+   "typeLine": "Enchantment",
+   "oracleText": "When this enchantment enters, draw two cards.\nAt the beginning of each other player's draw step, that player draws an additional card.\nAt the beginning of your draw step, draw two additional cards.",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "manaValue": 6,
+   "colorIdentity": [
+    "U"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{5}{U}"
+  },
+  "tags": {
+   "oracleId": "1ed24fc6-b1d5-47f8-a1d1-3243372e0c9f",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "enchantment"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "cmc": 6,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "enters"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "enchantment",
+       "self": true
+      }
+     },
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     }
+    },
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "any",
+        "token": null
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "per-turn",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 3,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "enters"
+      ],
+      "self": true,
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 2
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger",
+       "who: another player performs"
+      ]
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "triggered",
+     "header": {
+      "events": [
+       "draw-step"
+      ]
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 2
+       },
+       "abilities": [
+        2
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     }
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     }
+    }
+   ],
+   "unknownTriggers": [
+    "draw-step",
+    "draw-step"
+   ],
+   "deriveVersion": 642,
+   "normalizeVersion": 14,
+   "segmentHash": "3d1e4f50dbead40d8f4266d89b73175f848d0b3dcc8810dc391ae21849cfc674",
+   "clauseSource": "grammar"
+  }
+ },
+ "Burning Inquiry": {
+  "card": {
+   "name": "Burning Inquiry",
+   "typeLine": "Sorcery",
+   "oracleText": "Each player draws three cards, then discards three cards at random.",
+   "keywords": [],
+   "colors": [
+    "R"
+   ],
+   "manaValue": 1,
+   "colorIdentity": [
+    "R"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{R}"
+  },
+  "tags": {
+   "oracleId": "af98156b-3064-4f16-940e-10039241f2b0",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "sorcery"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "R"
+    ],
+    "identity": [
+     "R"
+    ],
+    "cmc": 1,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "scope": "each"
+      }
+     },
+     "amount": "3",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "scope": "each"
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 3,
+      "ceiling": 3
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "amount": "3",
+     "emits": [
+      {
+       "verb": "discard",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "scope": "each"
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 3,
+      "ceiling": 3
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "counted": {
+      "steps": [
+       {
+        "op": "draw",
+        "amount": {
+         "fixed": 3
+        }
+       },
+       {
+        "op": "discard",
+        "random": true,
+        "amount": {
+         "fixed": 3
+        }
+       }
+      ]
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 3
+       },
+       "abilities": [
+        0
+       ]
+      },
+      {
+       "op": "discard",
+       "random": true,
+       "amount": {
+        "fixed": 3
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "who: another player performs"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 642,
+   "normalizeVersion": 12,
+   "segmentHash": "e8d9bc9e61074596d0f9cc54040c6252f2d8d164c9fdcb333f1f0cfbe1b36e9b",
+   "clauseSource": "grammar"
+  }
+ },
+ "Spiteful Visions": {
+  "card": {
+   "name": "Spiteful Visions",
+   "typeLine": "Enchantment",
+   "oracleText": "At the beginning of each player's draw step, that player draws an additional card.\nWhenever a player draws a card, this enchantment deals 1 damage to that player.",
+   "keywords": [],
+   "colors": [
+    "B",
+    "R"
+   ],
+   "manaValue": 4,
+   "colorIdentity": [
+    "B",
+    "R"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{2}{B/R}{B/R}"
+  },
+  "tags": {
+   "oracleId": "922cf963-2b1b-43ad-819e-6e49133e6aae",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "enchantment"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "B",
+     "R"
+    ],
+    "identity": [
+     "B",
+     "R"
+    ],
+    "cmc": 4,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "any",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "per-turn",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "damage",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "player": true
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "draw"
+      ],
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "non-combat-damage",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "player": true
+       },
+       "dealer": {
+        "control": "you",
+        "token": null,
+        "self": true
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "counted": {
+      "steps": [
+       {
+        "op": "draw",
+        "amount": {
+         "fixed": 1
+        }
+       }
+      ],
+      "header": {
+       "events": [
+        "draw-step"
+       ]
+      }
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger",
+       "who: another player performs"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "draw"
+      ],
+      "actor": "each-player"
+     },
+     "steps": [
+      {
+       "op": "damage",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "self: unplaced",
+       "filter: player",
+       "filter: no object"
+      ]
+     }
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     }
+    }
+   ],
+   "unknownTriggers": [
+    "draw-step"
+   ],
+   "deriveVersion": 642,
+   "normalizeVersion": 14,
+   "segmentHash": "26ec70a61db795fd7b17db901e002de5946fbd67b6d919a0bf27ef8a169a8d2a",
+   "clauseSource": "grammar"
+  }
+ },
+ "Night's Whisper": {
+  "card": {
+   "name": "Night's Whisper",
+   "typeLine": "Sorcery",
+   "oracleText": "You draw two cards and lose 2 life.",
+   "keywords": [],
+   "colors": [
+    "B"
+   ],
+   "manaValue": 2,
+   "colorIdentity": [
+    "B"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{1}{B}"
+  },
+  "tags": {
+   "oracleId": "7ffae8f8-3006-4969-a339-6d30678f87ea",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "sorcery"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "B"
+    ],
+    "identity": [
+     "B"
+    ],
+    "cmc": 2,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "lose-life",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 2
+       },
+       "abilities": [
+        0
+       ]
+      },
+      {
+       "op": "lose-life",
+       "amount": {
+        "fixed": 2
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 642,
+   "normalizeVersion": 14,
+   "segmentHash": "e31cd9bf32c2a941ae6703c062958b11e67350b2be67777eaed93e4316a01f92",
+   "clauseSource": "grammar"
+  }
+ },
+ "Defacing Duskmage // Vandal's Edit": {
+  "card": {
+   "name": "Defacing Duskmage // Vandal's Edit",
+   "typeLine": "Creature — Dog Warlock // Instant",
+   "oracleText": "Deathtouch\nWhenever an opponent draws their second card each turn, this creature becomes prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)\n//\nDraw two cards. Each player loses 2 life.",
+   "keywords": [
+    "Prepared",
+    "Deathtouch"
+   ],
+   "colors": [
+    "B",
+    "W"
+   ],
+   "manaValue": 2,
+   "colorIdentity": [
+    "B",
+    "W"
+   ],
+   "power": "2",
+   "toughness": "2",
+   "layout": "prepare",
+   "manaCost": "{W}{B} // {1}{W}{B}",
+   "faces": [
+    {
+     "name": "Defacing Duskmage",
+     "typeLine": "Creature — Dog Warlock",
+     "oracleText": "Deathtouch\nWhenever an opponent draws their second card each turn, this creature becomes prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)",
+     "colors": [],
+     "manaCost": "{W}{B}",
+     "power": "2",
+     "toughness": "2"
+    },
+    {
+     "name": "Vandal's Edit",
+     "typeLine": "Instant",
+     "oracleText": "Draw two cards. Each player loses 2 life.",
+     "colors": [],
+     "manaCost": "{1}{W}{B}"
+    }
+   ]
+  },
+  "tags": {
+   "oracleId": "27c366cf-00d7-47d4-9577-736bfc4a3b81",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature",
+     "instant"
+    ],
+    "subtypes": [
+     "dog",
+     "warlock"
+    ],
+    "faces": [
+     {
+      "types": [
+       "creature"
+      ],
+      "subtypes": [
+       "dog",
+       "warlock"
+      ]
+     },
+     {
+      "types": [
+       "instant"
+      ],
+      "subtypes": []
+     }
+    ],
+    "layout": "prepare",
+    "colors": [
+     "B",
+     "W"
+    ],
+    "identity": [
+     "B",
+     "W"
+    ],
+    "cmc": 2,
+    "power": "2",
+    "toughness": "2",
+    "token": false,
+    "keywords": [
+     "prepared",
+     "deathtouch"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "verb": "prepared",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "type": "creature",
+        "self": true
+       }
+      }
+     ],
+     "clause": 2,
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "instantSpeed": true
+      }
+     ],
+     "face": 1,
+     "clause": 3,
+     "repeats": "once",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "player-life-loss",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "scope": "each"
+      }
+     },
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "lose-life",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "scope": "each"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "face": 1,
+     "clause": 3,
+     "repeats": "once",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "steps": [
+      {
+       "op": "other",
+       "verb": "prepare",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger",
+       "op: prepare",
+       "self: unplaced"
+      ]
+     }
+    },
+    {
+     "clause": 3,
+     "face": 1,
+     "kind": "spell",
+     "counted": {
+      "steps": [
+       {
+        "op": "draw",
+        "amount": {
+         "fixed": 2
+        }
+       },
+       {
+        "op": "lose-life",
+        "amount": {
+         "fixed": 2
+        }
+       }
+      ]
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 2
+       },
+       "abilities": [
+        1
+       ]
+      },
+      {
+       "op": "lose-life",
+       "amount": {
+        "fixed": 2
+       },
+       "abilities": [
+        2
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "who: another player performs"
+      ]
+     }
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     }
+    }
+   ],
+   "unknownTriggers": [
+    "narrowing:draw"
+   ],
+   "deriveVersion": 642,
+   "normalizeVersion": 22,
+   "segmentHash": "0552360bdafd1a84306d97d2c95be99b6d515fe6f7513632772f735774441a8d",
+   "clauseSource": "grammar"
+  }
+ }
+}
