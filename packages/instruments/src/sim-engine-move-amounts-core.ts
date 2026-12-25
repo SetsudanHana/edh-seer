@@ -118,12 +118,20 @@ export const ASKS = {
   "wheel for a punisher": "wheel", "wheel for a bad hand": "wheel", "cards of a bad hand": "wheel",
   "held draw is three or more": "under", "X is three or more": "under",
   "lands that share a type": "share", "lands against the printed number": "more",
-  "play that waited": "planned", "other card at such a play": "planned", "engine: payment for a trigger, and the plan still paid (extraCheck)": "planned", "card drawn since the last cast or land, payable as an ability was used (may)": "planned",
+  "play that waited": "planned", "other card at such a play": "planned", "engine: payment for a trigger, and the plan still paid (extraCheck)": "planned", "castable and left: planned (may)": "planned", "castable and left: drawn after the turn's choice of spells (may)": "planned", "castable and left: no spell of the choice then, its cost not ready or a draw (may)": "planned", "castable and left: refused in every order then (may)": "planned", "castable and left: another order of the casts pays (may)": "planned",
   "game with its casts counted twice over": "casts",
   "engine: payment made whole (extraCheck)": "check", "engine: board counted from scratch (boardCheck)": "check", "engine: zones counted (zoneCheck)": "check", "engine: mana held up (heldUpCheck)": "check", "engine: clause told in advance (countCheck)": "check", "engine: counted clause (countCheck)": "check", "engine: hand counted from the other zones (countCheck)": "check", "engine: X spell (countCheck)": "check", "engine: card a wheel throws away (countCheck)": "check", "engine: later draws of the turn (countCheck)": "check",
 } as const satisfies Record<string, Fault>;
 export type Ask = keyof typeof ASKS;
 export type Asked = Record<Ask, number>;
+/** WHAT R3 LETS PASS AND ASKS TO BE COUNTED AND LISTED, every one of them. */
+export const ALLOWED = {
+  floor: "a number under the one counted again, of a count the engine declares a floor (`COUNTS`)",
+  unread: "a land its reader declares unread and leaves in the library (`filter: anyOf`, land-search.ts)",
+  order: "a spell that only another order of the turn's payments could pay beside the ones cast (on main too)",
+} as const;
+export type Allowed = Record<keyof typeof ALLOWED, string[]>;
+export const noAllowed = (): Allowed => ({ floor: [], unread: [], order: [] });
 export const noAsked = (): Asked => Object.fromEntries(Object.keys(ASKS).map((k) => [k, 0])) as Asked;
 
 /** What one clause of a touched card did in the ON arm: how often it ran. */
@@ -164,7 +172,7 @@ export const noReasons = (): Record<Reason, number> => Object.fromEntries(REASON
 export interface Unexplained { deck: string; play: Play; seed: number; trial: number; turn: number; off: string; on: string }
 /** One deck, greedy or hold-up, ON against OFF. `moved` and `reasons` are for the attribution; a dry run writes neither count. */
 export interface AmountsRow { deck: string; play: Play; games: number; moved: number; counterOnly: number; reasons: Record<Reason, number>; unexplained: number; firstUnexplained: Unexplained[]; identical: boolean; /** Absent in a dry run: it is not worked out. */ figures?: Figures }
-export interface AmountsDeck { deck: string; seed: number; touched: Touched[]; commanders: string[]; rows: AmountsRow[]; did: (Did & { play: Play })[]; faults: Broken; asked: Asked; /** Played with `heldUpCheck` off. */ heldUpOff: boolean; ms: number }
+export interface AmountsDeck { deck: string; seed: number; touched: Touched[]; commanders: string[]; rows: AmountsRow[]; did: (Did & { play: Play })[]; faults: Broken; asked: Asked; allowed: Allowed; /** Played with `heldUpCheck` off. */ heldUpOff: boolean; ms: number }
 
 // --- the verdict
 export interface Gate { rule: string; pass: boolean; detail: string }
@@ -255,8 +263,10 @@ export function attribution(decks: readonly AmountsDeck[], registered: boolean):
   });
 }
 /** Everything that may be written without the rules. No figure, and no count of moved games. */
-export function dryData(decks: readonly AmountsDeck[], full: boolean, registered: boolean): { gates: Gate[]; asked: Asked; kinds: ReturnType<typeof kindTable>; touched: ReturnType<typeof touchedList>; attribution: ReturnType<typeof attribution>; commanders: { deck: string; cards: string[] }[]; heldUpOff: string[]; unexplained: Unexplained[]; decks: { deck: string; seed: number; touched: Touched[]; ms: number }[] } {
-  return { gates: soundness(decks, full), asked: askedOver(decks), kinds: kindTable(decks), touched: touchedList(decks), attribution: attribution(decks, registered), commanders: decks.filter((d) => d.commanders.length > 0).map((d) => ({ deck: d.deck, cards: d.commanders })), heldUpOff: decks.filter((d) => d.heldUpOff).map((d) => d.deck), unexplained: decks.flatMap((d) => d.rows.flatMap((r) => r.firstUnexplained)), decks: decks.map(({ deck, seed, touched, ms }) => ({ deck, seed, touched, ms })) };
+/** What R3 lets pass, all of it, by what it is. */
+export const allowedOver = (decks: readonly AmountsDeck[]): Allowed => { const a = noAllowed(); for (const d of decks) for (const k of Object.keys(a) as (keyof Allowed)[]) for (const x of d.allowed[k]) a[k].push(`${d.deck} ${x}`); return a; };
+export function dryData(decks: readonly AmountsDeck[], full: boolean, registered: boolean): { gates: Gate[]; asked: Asked; allowed: Allowed; kinds: ReturnType<typeof kindTable>; touched: ReturnType<typeof touchedList>; attribution: ReturnType<typeof attribution>; commanders: { deck: string; cards: string[] }[]; heldUpOff: string[]; unexplained: Unexplained[]; decks: { deck: string; seed: number; touched: Touched[]; ms: number }[] } {
+  return { gates: soundness(decks, full), asked: askedOver(decks), allowed: allowedOver(decks), kinds: kindTable(decks), touched: touchedList(decks), attribution: attribution(decks, registered), commanders: decks.filter((d) => d.commanders.length > 0).map((d) => ({ deck: d.deck, cards: d.commanders })), heldUpOff: decks.filter((d) => d.heldUpOff).map((d) => d.deck), unexplained: decks.flatMap((d) => d.rows.flatMap((r) => r.firstUnexplained)), decks: decks.map(({ deck, seed, touched, ms }) => ({ deck, seed, touched, ms })) };
 }
 /** What the rules file asks to be said beside every result. */
 export const NOT_COVERED = "NOT COVERED. Counts are checked against the engine's board, which has no tokens and printed power only. Windfall rests on an assumed opponents' hand. What opponents gain when each player draws is in no figure. After a wheel, or while one only waits, the turn's plays are made again; what that adds is credited to the wheel.";
@@ -264,6 +274,7 @@ export function dryMarkdown(decks: readonly AmountsDeck[], full: boolean, regist
   const d = dryData(decks, full, registered);
   return ["## R1, R2 and R3", "", ...d.gates.map((g) => `- ${g.pass ? "PASS" : "FAIL"} ${g.rule}: ${g.detail}`), "",
     `Played with heldUpCheck off, for it throws there on main with the option off: ${d.heldUpOff.join(", ") || "none of these decks"}.`, "", NOT_COVERED, "",
+    "## Let pass by R3, counted and listed", "", ...(Object.keys(ALLOWED) as (keyof Allowed)[]).flatMap((k) => [`${d.allowed[k].length}: ${ALLOWED[k]}`, "", ...d.allowed[k].map((x) => `- ${x}`), ...(d.allowed[k].length === 0 ? [] : [""])]),
     registered ? `The explained games by the first thing that explains them, in whole percents (none with fewer than ${SHARES_MOVED} to round):` : `No shares: they are written only for the registered run (${REGISTERED.decks} decks, no --only or --skip, ${REGISTERED.trials} games an arm).`, "", ...heads(["play", ...REASONS, "unexplained games"]), ...d.attribution.map((a) => `| ${a.play} | ${REASONS.map((r) => (a.shares === undefined ? "-" : `${a.shares[r]}%`)).join(" | ")} | ${a.unexplained} |`), "",
     `Decks with a touched commander, where no game can be unexplained (${d.commanders.length}): ${d.commanders.map((x) => `${x.deck} (${x.cards.join(", ")})`).join("; ") || "none"}.`,
     ...(d.unexplained.length === 0 ? [] : ["", "## Unexplained games (the first of each deck)", "", ...heads(["deck", "play", "seed", "game", "turn", "off", "on"]), ...d.unexplained.map((u) => `| ${u.deck} | ${u.play} | ${u.seed} | ${u.trial} | ${u.turn} | ${u.off} | ${u.on} |`)]), "",

@@ -66,6 +66,18 @@ describe("the hooks of the comparison", () => {
       expect([e.why !== undefined, e.next.length > 0]).toEqual([e.how === "wheel", e.how === "wheel"]);
     }
     expect(told.flatMap((e) => e.hand).some((c) => c.kept === "held")).toBe(true);
+    expect(told.flatMap((e) => e.hand).every((c) => (c.kept === undefined) === (c.left !== undefined))).toBe(true);
+  });
+  test("a spell the turn could pay for and left says why: refused beside the chosen one in one order of the casts and paid in another, or drawn after the choice", () => {
+    // Two Islands among the lands; the blank with no colour is paid first and may take an Island, and then {1}{U}{U} is refused (the board of Mindcrank and Grazilaxx, #1993).
+    const blank = (name: string, manaCost: string, manaValue: number): DeckCard => ({ ...chief, card: { ...chief.card, name, typeLine: "Creature — Bear", manaCost, manaValue } }) as DeckCard;
+    const times = (n: number, d: DeckCard): DeckCard[] => Array.from({ length: n }, () => d);
+    const lib = [...times(18, blank("Plain", "{2}", 2)), ...times(18, blank("Blue", "{1}{U}{U}", 3)), ...times(12, acts["Mind Stone"] ?? at(counted["Temple Bell"]!)), ...times(12, counted["Faerie Mastermind"]!), ...times(14, basic("Island", "U")), ...times(26, basic("Swamp", "B"))];
+    const left = new Map<string, number>(), told: AfterPlay[] = [];
+    const c = legacyCallOf([chief], lib, pairArmOptions({ trials: 300, turns: 9, answers: new Set<string>(), protection: new Set<string>(), countedAmounts: true }, 0));
+    simulateLegacy(c.library, { ...c.options, afterTrace: (e) => told.push(e) });
+    for (const e of told) for (const x of e.hand) if (x.now && x.left !== undefined) left.set(`${x.left} ${x.card}`, (left.get(`${x.left} ${x.card}`) ?? 0) + 1);
+    expect([left.get("order Plain")! > 0, [...left.keys()].some((k) => k.startsWith("drawn")), [...left.keys()].some((k) => k.startsWith("planned"))]).toEqual([true, true, false]);
   });
   test("a tutor's choice is told with its pool and what it finds, and the draws between are the policy stream's", () => {
     type Tutor = Parameters<NonNullable<LegacyOptions["tutorTrace"]>>[0];

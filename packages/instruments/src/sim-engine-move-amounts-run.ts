@@ -1,17 +1,17 @@
 /** ONE DECK OF `sim-engine-move.ts --mode amounts` (#1993; what is touched, a fault and a figure are `sim-engine-move-amounts-core.ts`'s): the two arms played through the product call's own options with the engine's hooks and checks on, the games compared one by one, the ON arm's trace held to a count made here, and the same results asked of `simulatePair` with no hook. Runs in a worker; pure but for `node:crypto`. */
 import { createHash } from "node:crypto";
-import { countCheck } from "@edh-seer/matcher/sim-counts";
+import { countCheck, COUNTS } from "@edh-seer/matcher/sim-counts";
 import { boardCheck, extraCheck, simulateLegacy, zoneCheck, type AfterPlay, type CardReading, type ClauseReading, type LegacyOptions, type RawGame } from "@edh-seer/matcher/sim-engine-legacy";
 import { heldUpCheck } from "@edh-seer/matcher/sim-engine-support";
 import { EV_PUT, OBJ_SPELL } from "@edh-seer/matcher/sim-stack";
-import { EV_BEGIN_COMBAT, EV_CAST, EV_DISCARD, EV_DRAW, EV_DRAW_STEP, EV_END_STEP, EV_ENTERS, EV_FIRST_MAIN, EV_LAND_PLAY, EV_SECOND_MAIN } from "@edh-seer/matcher/sim-events";
+import { EV_BEGIN_COMBAT, EV_CAST, EV_DISCARD, EV_DRAW, EV_DRAW_STEP, EV_END_STEP, EV_ENTERS, EV_FIRST_MAIN, EV_SECOND_MAIN } from "@edh-seer/matcher/sim-events";
 import { legacyCallOf, pairArmOptions, simResultJson, simulatePair, type SimPairOptions } from "@edh-seer/matcher/sim-entry";
 import { refSym } from "@edh-seer/matcher/sim-pay-reference-board";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { segment } from "@edh-seer/tagger/segment";
 import { PORT_TURNS, type PortDeck } from "./sim-engine-port-core.js";
 import { compareRecords, type GameRecord } from "./sim-engine-move-core.js";
-import { addGame, broke, heldUpThrows, KINDS, MEASURES, noAsked, noFaults, noReasons, PLAY, touchedOf, type AmountsDeck, type AmountsRow, type Ask, type Asked, type Broken, type Did, type Figures, type Kind, type Measure, type Play, type Reason, type Touched } from "./sim-engine-move-amounts-core.js";
+import { addGame, type Allowed, broke, heldUpThrows, KINDS, MEASURES, noAllowed, noAsked, noFaults, noReasons, PLAY, touchedOf, type AmountsDeck, type AmountsRow, type Ask, type Asked, type Broken, type Did, type Figures, type Kind, type Measure, type Play, type Reason, type Touched } from "./sim-engine-move-amounts-core.js";
 
 type Trace = Parameters<NonNullable<LegacyOptions["clauseTrace"]>>[0];
 type Spend = Parameters<NonNullable<LegacyOptions["spendTrace"]>>[0];
@@ -63,20 +63,27 @@ export function punishes(p: Print, n: number, field: readonly Print[]): boolean 
   });
 }
 /** WHAT A SEARCH FOR LANDS SAYS: how many (undefined: a number counted, or X), which cards, and whether they must share a type. */
-export function landSearch(text: string): { most: number | undefined; is: (p: Print) => boolean; share: boolean } | undefined {
+export function landSearch(text: string): { most: number | undefined; is: (p: Print) => boolean; share: boolean; /** "basic land cards and/or <type> cards": `basic` says which are of the first half. */ other: boolean; basic: (p: Print) => boolean } | undefined {
   const m = /\bsearch your library for (?:up to )?(a|an|one|two|three|four|five|six|seven|x) (basic )?(\w+)(?: cards?)?(?: and\/or (\w+))? cards?\b/i.exec(text);
   if (m === null) return undefined;
   const one = m[3]!.toLowerCase(), other = m[4]?.toLowerCase(), n = m[1]!.toLowerCase();
-  return { most: n === "x" ? undefined : WORDS[n]!, is: (p) => p.types.has("land") && ((m[2] === undefined || p.types.has("basic")) && (one === "land" || p.types.has(one)) || (other !== undefined && p.types.has(other))), share: /\bshare a land type\b/i.test(text) };
+  return { most: n === "x" ? undefined : WORDS[n]!, is: (p) => p.types.has("land") && ((m[2] === undefined || p.types.has("basic")) && (one === "land" || p.types.has(one)) || (other !== undefined && p.types.has(other))), share: /\bshare a land type\b/i.test(text), other: m[2] !== undefined && other !== undefined, basic: (p) => p.types.has("land") && p.types.has("basic") };
 }
 
+/** DOES THE READER OF THIS CLAUSE DECLARE A FILTER IT LEAVES OUT: the reason the stored unit keeps beside its reading (`Unit.read.unread`; `land-search.ts`: of "basic land cards and/or Gate cards" the basics alone). */
+export function declaresUnread(d: DeckCard | undefined, clause: number): boolean {
+  const units = (d?.tags as { units?: { clause: number; read?: { unread?: readonly string[] }; counted?: unknown }[] } | null | undefined)?.units ?? [];
+  return units.some((u) => u.clause === clause && u.counted !== undefined && u.read?.unread?.includes("filter: anyOf") === true);
+}
+const LEFT: Readonly<Record<NonNullable<AfterPlay["hand"][number]["left"]>, Ask>> = { planned: "castable and left: planned (may)", drawn: "castable and left: drawn after the turn's choice of spells (may)", unasked: "castable and left: no spell of the choice then, its cost not ready or a draw (may)", refused: "castable and left: refused in every order then (may)", order: "castable and left: another order of the casts pays (may)" };
+
 // --- the watch over the ON arm
-export interface Watch { clause(e: Trace): void; sight(e: Sight): void; spend(e: Spend): void; act(e: Use): void; run(e: RunEvent): void; after(e: AfterPlay): void; /** The last game is over. */ end(): void; faults: Broken; asked: Asked; did: Map<string, Did> }
+export interface Watch { clause(e: Trace): void; sight(e: Sight): void; spend(e: Spend): void; act(e: Use): void; run(e: RunEvent): void; after(e: AfterPlay): void; /** The last game is over. */ end(): void; faults: Broken; asked: Asked; allowed: Allowed; did: Map<string, Did> }
 type Count = "opponents" | "hand" | "discarded" | "drawn" | "most-discarded" | "greatest-power" | "greatest-power-nonhuman" | "target-power" | "own-power" | "greatest-mana-value" | "greatest-mana-value-artifact" | "greatest-mana-value-historic" | "islands" | "commander-mana-value";
 const ASK_OF: Readonly<Record<Count, Ask>> = { opponents: "opponents", hand: "cards in hand", discarded: "cards thrown away", drawn: "cards drawn", "most-discarded": "the most thrown away", "greatest-power": "greatest power", "greatest-power-nonhuman": "greatest power, no Human", "target-power": "power of a target", "own-power": "its own power", "greatest-mana-value": "greatest mana value", "greatest-mana-value-artifact": "greatest mana value, artifact", "greatest-mana-value-historic": "greatest mana value, historic", islands: "Islands", "commander-mana-value": "mana value of a commander" };
 type Step = ClauseReading["steps"][number];
 interface Doing { s: Step; want: number | undefined; ask: Ask | undefined; of: string; lib: number; hand: number; life: number; draws: number; out: number }
-interface Frame { id: string; card: string; c: ClauseReading | undefined; text: string; at: number; now: Doing | undefined; x: { n: number; lib: number; lands: number } | undefined; hand: number; drawn: number; out: number; found: string[]; search: { want: number | undefined; there: number; byX: boolean } | undefined; bad: boolean }
+interface Frame { id: string; card: string; c: ClauseReading | undefined; text: string; at: number; now: Doing | undefined; x: { n: number; lib: number; lands: number } | undefined; hand: number; drawn: number; out: number; found: string[]; search: { want: number | undefined; there: number; basics: number; byX: boolean } | undefined; bad: boolean }
 /** THE ON ARM'S TRACE HELD TO A COUNT OF OUR OWN. It keeps the hand from the events (a hand of seven, drawn, found, cast, played, put, discarded), reads the raw zones the engine shows (`RawGame`: names and counters, no number of the engine's) and the printed cards (`Print`), and never asks `counts.ts`. For each clause of a touched card:
  *   - number: what each step moves against the number counted here as it begins: the seats, our hand, an opponent's by the owner's table, what the steps before threw away and drew, the greatest printed power (less -1/-1 counters) or mana value, Islands, a commander's mana value; as many as the library, or the hand, holds;
  *   - x: X is the mana paid less the rest of the printed cost, over the number of {X}; what moved is that many, or all the library had left where it ran out between the cast and the resolving;
@@ -84,16 +91,18 @@ interface Frame { id: string; card: string; c: ClauseReading | undefined; text: 
  *   - wheel: with a permanent out that works for us as opponents draw, when every player draws; or with a hand of which nothing can be paid for now or next turn (an answer held counts, a land does not; next turn's payment by the reference solver), and then no fewer cards after it than before; and never without the question;
  *   - under: three or more, for a draw held for the board and for X;
  *   - share, more: the found lands against the clause's own words;
- *   - planned: as an X spell, a wheel, a draw that waited or an ability is paid for, no other card of the hand and no commander could be. "Planned" is read strictly: a spell that could be paid for counts, whether or not the engine's own choice of the turn took it. One exception: a card drawn since the last cast or land play, as an ability is used, was in no choice; it is counted. A payment for a trigger is the engine's to check (`extraCheck`: the plan is still paid after it).
+ *   - planned: as an X spell, a wheel, a draw that waited or an ability is paid for, no other card of the hand and no commander could be by the engine's own payment check, whether the turn's choice of spells had it or not (`AfterPlay.left` says which). One is let pass and listed (`order`): refused beside the chosen spells, and paid beside them in another order of the same casts. A payment for a trigger is the engine's to check (`extraCheck`: the plan is still paid after it).
+ *   - number and skipped let two things pass, each listed: a number under ours of a count that `COUNTS` calls a floor (never over, and never under three where the draw is held for three), and lands not found that the reader of the clause declares unread (`declared`), where every basic land it may find was found.
  *  CEILING: "planned" and "could be paid now" are the engine's payment check asked again at that moment (`AfterPlay`), with the cards the turn does not cast by itself named by the engine; that check is held to the reference solver by its own tests. A ritual in a bad hand is not added to next turn's mana. What a scry counts moves nothing and is not seen (Ugin's Insight). A power is the printed one, as the rules say of the engine's board: where the engine takes less for a creature that may leave or shrink, the numbers differ and it is a fault here. */
-export function makeWatch(readings: readonly CardReading[], print: ReadonlyMap<string, Print>, touched: ReadonlyMap<string, Touched>, raw: () => RawGame, own: (id: string) => boolean = () => false): Watch {
-  const faults = noFaults(), asked = noAsked(), did = new Map<string, Did>(), read = new Map<string, { r: CardReading; c: ClauseReading }>(), by = new Map(readings.map((r) => [r.name, r])), commanders = new Set(readings.filter((r) => r.commander).map((r) => r.name));
+export function makeWatch(readings: readonly CardReading[], print: ReadonlyMap<string, Print>, touched: ReadonlyMap<string, Touched>, raw: () => RawGame, own: (id: string) => boolean = () => false, declared: (id: string) => boolean = () => false): Watch {
+  const faults = noFaults(), asked = noAsked(), allowed = noAllowed(), did = new Map<string, Did>(), read = new Map<string, { r: CardReading; c: ClauseReading }>(), by = new Map(readings.map((r) => [r.name, r])), commanders = new Set(readings.filter((r) => r.commander).map((r) => r.name));
   const kindsAt = (card: string, clause: number): Kind[] | undefined => touched.get(card)?.clauses.find((c) => c.clause === clause)?.kinds;
   for (const r of readings) for (const c of r.clauses) if (kindsAt(r.name, c.clause) !== undefined) read.set(`${r.name}#${c.clause}`, { r, c });
-  let game = -1, turn = 0, where = "", hand = 0, sevens = 0, fetched = 0, paid = 0, since: string[] = [], open: Frame[] = [];
+  let game = -1, turn = 0, where = "", hand = 0, sevens = 0, fetched = 0, paid = 0, open: Frame[] = [];
   let xs = new Map<string, { n: number; lib: number; lands: number }>(), wheels = new Map<string, boolean>();
-  const at = (e: { trial: number; turn: number }): void => { if (e.trial !== game) { game = e.trial; hand = 0; sevens = 0; fetched = 0; paid = 0; since = []; open = []; xs = new Map(); wheels = new Map(); } turn = e.turn; where = `game ${game} T${turn}`; };
+  const at = (e: { trial: number; turn: number }): void => { if (e.trial !== game) { game = e.trial; hand = 0; sevens = 0; fetched = 0; paid = 0; open = []; xs = new Map(); wheels = new Map(); } turn = e.turn; where = `game ${game} T${turn}`; };
   const bad = (k: Parameters<typeof broke>[1], id: string, what: string): void => broke(faults, k, `${where} ${id}: ${what}`);
+  const pass = (k: keyof Allowed, id: string, what: string): void => { allowed[k].push(`${where} ${id}: ${what}`); };
   /** The permanents as they are printed; a card on its land side is that land. */
   const field = (): { p: Print; name: string; minus: number }[] => raw().field.flatMap((q) => { const p = print.get(q.card); return p === undefined ? [] : [{ name: q.card, minus: q.counters["-1/-1"] ?? 0, p: q.land && !p.types.has("land") && p.behind !== undefined ? { ...p, types: p.behind, power: 0, mv: 0, text: "", symbols: [] } : p }]; });
   const most = (of: (p: Print) => boolean, n: (q: { p: Print; minus: number }) => number): { n: number; card: string } => field().filter((q) => of(q.p)).reduce((m, q) => (n(q) > m.n ? { n: n(q), card: q.name } : m), { n: 0, card: "nothing" });
@@ -128,6 +137,7 @@ export function makeWatch(readings: readonly CardReading[], print: ReadonlyMap<s
     return { want: Math.max(0, n.n + (a.plus ?? 0)), ask: ASK_OF[a.count as Count], of: n.card === undefined ? a.count : `${a.count} of ${n.card}` };
   };
   const lands = (text: string): number => { const s = landSearch(text); if (s === undefined) return 0; const there = raw().library.map((n) => print.get(n)).filter((p) => p !== undefined && s.is(p)) as Print[]; return s.share ? Math.max(0, ...LAND_TYPES.map((t) => there.filter((p) => p.types.has(t)).length)) : there.length; };
+  const basicsThere = (text: string): number => { const s = landSearch(text); return s === undefined ? 0 : raw().library.filter((n) => { const p = print.get(n); return p !== undefined && s.basic(p); }).length; };
   const close = (f: Frame): void => {
     const d = f.now;
     f.now = undefined;
@@ -140,7 +150,10 @@ export function makeWatch(readings: readonly CardReading[], print: ReadonlyMap<s
     const want = d.s.op === "draw" ? Math.min(d.want, d.lib) : d.s.op === "discard" ? Math.min(d.want, d.hand) : d.want;
     asked[d.ask]++;
     if (x && want < d.want) { asked["X with the library run out as it waited (may)"]++; if (f.x!.lib < d.want) bad("x", f.id, `X is ${d.want}, and the library held ${f.x!.lib} as it was cast`); }
-    if (moved !== want) bad(x ? "x" : "number", f.id, `${d.s.op} ${moved}, and the count (${d.of}) is ${want}`);
+    if (moved === want) return;
+    const says = `${d.s.op} ${moved}, and the count (${d.of}) is ${want}`;
+    if (moved > want || COUNTS[d.of.split(" ")[0] as keyof typeof COUNTS] !== "floor") bad(x ? "x" : "number", f.id, says);
+    else { pass("floor", f.id, says); if (f.c?.least === true && moved < Math.min(LEAST, d.lib)) bad("under", f.id, says); }
   };
   /** A draw or a search that is held until it moves three. */
   const under = (id: string, c: ClauseReading): void => {
@@ -151,7 +164,7 @@ export function makeWatch(readings: readonly CardReading[], print: ReadonlyMap<s
   /** Can it be paid next turn, from one of the boards of that turn? By the reference solver, which shares no code with the engine's. */
   const next = (e: AfterPlay, pips: readonly (number | "any")[]): boolean => e.next.some((b) => b.reduce((n, s) => n + s.mana + (s.bonus?.length ?? 0), 0) >= pips.length && refSym([{ board: b, pips }], { board: [], mana: 0 }, 1_000_000).ok === true);
   return {
-    faults, asked, did, end: () => at({ trial: -1, turn: 0 }),
+    faults, asked, allowed, did, end: () => at({ trial: -1, turn: 0 }),
     spend(e): void { at(e); paid = e.mana; },
     sight(e): void { at(e); if (e.how === "seven") { if (sevens++ % 7 === 0) hand = 7 - Math.max(0, Math.ceil(sevens / 7) - 2); } else { if (e.how === "found-hand") hand++; if (e.how === "found-battlefield") fetched++; open.at(-1)?.found.push(e.card); } },
     act(e): void { at(e); const id = `${e.card}#${e.clause}`, x = read.get(id); if (x?.c.least === true) under(id, x.c); },
@@ -180,7 +193,7 @@ export function makeWatch(readings: readonly CardReading[], print: ReadonlyMap<s
         }
         const all = Math.min(want ?? 0, there);
         if (byX) { asked["X against what moved"]++; if (want !== undefined && there < want) { asked["X with the library run out as it waited (may)"]++; if (f.x!.lands < want) bad("x", f.id, `X is ${want}, and ${f.x!.lands} lands were there as it was cast`); } if (n !== all) bad("x", f.id, `${n} lands are found for an X of ${want}`); }
-        else { asked["search against the lands there"]++; if (n !== all) bad("skipped", f.id, `${n} lands are found of the ${all} it may`); }
+        else { asked["search against the lands there"]++; if (n !== all) (declared(f.id) && s?.other === true && n === Math.min(want ?? 0, f.search.basics) && f.found.every((c) => s.basic(print.get(c)!)) ? pass("unread", f.id, `${n} lands are found of the ${all} it may, and ${f.search.basics} basic ones were there`) : bad("skipped", f.id, `${n} lands are found of the ${all} it may`)); }
       }
       if (f.c.wheel === true && f.bad && (hand < f.hand || f.drawn === 0)) bad("wheel", f.id, `a bad hand of ${f.hand} is thrown away for ${f.drawn}`);
     },
@@ -189,7 +202,7 @@ export function makeWatch(readings: readonly CardReading[], print: ReadonlyMap<s
       const id = e.clause === undefined ? e.card : `${e.card}#${e.clause}`;
       if (!touched.has(e.card) || (e.clause !== undefined && !read.has(id))) return;
       asked["play that waited"]++;
-      if (!e.late) for (const c of e.hand) if (c.kept === undefined || (e.how === "wheel" && c.kept === "x")) { asked["other card at such a play"]++; if (!c.now) continue; if (e.how === "act" && since.includes(c.card)) asked["card drawn since the last cast or land, payable as an ability was used (may)"]++; else bad("planned", id, `${c.card} could be cast`); }
+      if (!e.late) for (const c of e.hand) if (c.kept === undefined || (e.how === "wheel" && c.kept === "x")) { asked["other card at such a play"]++; if (!c.now) continue; const says = `${c.card} could be cast (${c.left ?? c.kept})`; if (c.left !== undefined) asked[LEFT[c.left]]++; if (c.left === "order") pass("order", id, says); else bad("planned", id, says); }
       if (e.how !== "wheel") return;
       const clause = e.clause ?? by.get(e.card)!.clauses.find((c) => c.wheel === true)!.clause, c = read.get(`${e.card}#${clause}`)!.c, text = print.get(e.card)!.clauses.get(clause) ?? "", ours = hand - (e.clause === undefined ? 1 : 0);
       wheels.set(e.card, e.why === "bad hand");
@@ -216,10 +229,8 @@ export function makeWatch(readings: readonly CardReading[], print: ReadonlyMap<s
       at(e);
       const f = open.at(-1);
       if (e.kind === "emit") {
-        if (e.event === EV_DRAW) { hand++; since.push(e.card); if (f?.now !== undefined) f.now.draws++; }
-        else if (e.event === EV_LAND_PLAY) since = [];
+        if (e.event === EV_DRAW) { hand++; if (f?.now !== undefined) f.now.draws++; }
         else if (e.event === EV_CAST) {
-          since = [];
           const r = by.get(e.card), p = print.get(e.card);
           if (!commanders.has(e.card)) hand--;
           if (r !== undefined && p !== undefined && touched.has(e.card)) {
@@ -245,7 +256,7 @@ export function makeWatch(readings: readonly CardReading[], print: ReadonlyMap<s
         const s = f.c.steps[f.at++], g = raw();
         if (s === undefined || s.op !== e.card) { bad("skipped", f.id, `${e.card} runs where it says ${s?.op ?? "nothing"}`); return; }
         const n = amount(s, f, f.id);
-        if (s.op === "search") { if (n.ask !== undefined && n.ask !== "X against what moved") asked[n.ask]++; f.search = { want: s.amount === undefined ? 1 : n.want, there: lands(f.text), byX: n.of === "X" }; }
+        if (s.op === "search") { if (n.ask !== undefined && n.ask !== "X against what moved") asked[n.ask]++; f.search = { want: s.amount === undefined ? 1 : n.want, there: lands(f.text), basics: basicsThere(f.text), byX: n.of === "X" }; }
         f.now = { s, ...n, lib: g.library.length, hand, life: g.life, draws: 0, out: 0 };
       }
       paid = 0;
@@ -431,7 +442,7 @@ const KEEP = 5;
 function countCasts(p: Played, g: number): number { let n = 0; for (const c of p.codes[g]!) if (emitted(c, EV_CAST)) n++; return n; }
 /** ONE DECK: the two arms, greedy then hold-up, ON against OFF. `measure`: the figures too; without it none is worked out. */
 export function amountsRun(deck: PortDeck, trials: number, measure: boolean, planted: Planted = {}): Omit<AmountsDeck, "deck"> {
-  const t0 = performance.now(), out: Omit<AmountsDeck, "deck"> = { seed: legacyCallOf(deck.commanders, deck.library, pairArmOptions(productOptions(deck, 1, "off"), 0)).seed, touched: [], commanders: [], rows: [], did: [], faults: noFaults(), asked: noAsked(), heldUpOff: heldUpThrows(deck.id), ms: 0 };
+  const t0 = performance.now(), out: Omit<AmountsDeck, "deck"> = { seed: legacyCallOf(deck.commanders, deck.library, pairArmOptions(productOptions(deck, 1, "off"), 0)).seed, touched: [], commanders: [], rows: [], did: [], faults: noFaults(), asked: noAsked(), allowed: noAllowed(), heldUpOff: heldUpThrows(deck.id), ms: 0 };
   const into = (b: Broken, play: string): void => { for (const k of Object.keys(b) as (keyof Broken)[]) { out.faults[k].n += b[k].n; for (const x of b[k].first) if (out.faults[k].first.length < KEEP) out.faults[k].first.push(`${play} ${x}`); } };
   const all = [...deck.library, ...deck.commanders], print = new Map(all.map((d) => [d.card.name, printOf(d)])), cards = new Map(all.map((d) => [d.card.name, d]));
   let at = "";
@@ -452,13 +463,14 @@ export function amountsRun(deck: PortDeck, trials: number, measure: boolean, pla
       const b = arm("on", (readings, raw) => {
         T = touchedOf(a.readings, readings, planted.blind, (card, clause) => ownPowered(cards.get(card), clause));
         if (play === "greedy") for (const r of readings) for (const c of r.clauses) if (T.touched.get(r.name)?.clauses.some((x) => x.clause === c.clause) === true) { out.asked["clause against derive's steps"]++; const no = readAsStored(cards.get(r.name)!, c); if (no !== undefined) broke(out.faults, "skipped", `${r.name}#${c.clause}: ${no}`); }
-        return makeWatch(readings, print, T.touched, raw, (id) => { const k = id.lastIndexOf("#"); return ownPowered(cards.get(id.slice(0, k)), Number(id.slice(k + 1))); });
+        return makeWatch(readings, print, T.touched, raw, (id) => { const k = id.lastIndexOf("#"); return ownPowered(cards.get(id.slice(0, k)), Number(id.slice(k + 1))); }, (id) => { const k = id.lastIndexOf("#"); return declaresUnread(cards.get(id.slice(0, k)), Number(id.slice(k + 1))); });
       });
       at = play;
       const touched = [...T.touched.values()];
       if (play === "greedy") { out.touched = touched; for (const x of T.outside) broke(out.faults, "outside", x); out.commanders = deck.commanders.map((d) => d.card.name).filter((n) => T.touched.has(n)); }
       else if (JSON.stringify(out.touched) !== JSON.stringify(touched)) throw new Error("the hold-up arm reads the cards otherwise than the greedy one");
       into(b.watch!.faults, play);
+      for (const k of Object.keys(out.allowed) as (keyof Allowed)[]) out.allowed[k].push(...b.watch!.allowed[k].map((x) => `${play} ${x}`));
       for (const k of Object.keys(out.asked) as Ask[]) out.asked[k] += b.watch!.asked[k];
       for (const d of b.watch!.did.values()) out.did.push({ ...d, play });
       out.rows.push(compare(deck, play, a, b, { touched: T.touched, movers: planted.still === true ? new Set() : tutorMovers(a.readings, b.readings, T.touched), names, trials, seed: out.seed, commanders: out.commanders, measure, unseen: planted.unseen === true }));
