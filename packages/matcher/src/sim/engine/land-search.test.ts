@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
+import { manaTags } from "../../mana-test-support.js";
 import { planCard } from "./clause-plan.js";
 import { EV_CAST, EV_ENTERS, EV_LEAVES, EV_SHUFFLE } from "./events.js";
 import { NOTHING_DIES } from "./half-card.js";
@@ -17,6 +18,8 @@ const COLOR: Record<string, string> = { Forest: "G", Island: "U", Swamp: "B" };
 const basic = (n: string) => (): DeckCard => ({ card: { name: n, typeLine: n === "Wastes" ? "Basic Land" : `Basic Land — ${n}`, oracleText: `({T}: Add {${COLOR[n] ?? "C"}}.)`, keywords: [], colors: [], colorIdentity: [], producedMana: [COLOR[n] ?? "C"], manaValue: 0, manaCost: "", layout: "normal" }, tags: null }) as unknown as DeckCard;
 const blank = (mv: number): DeckCard => ({ card: { name: `Vanilla ${mv}`, typeLine: "Creature — Bear", oracleText: "", keywords: [], colors: [], colorIdentity: [], manaValue: mv, manaCost: `{${mv}}`, power: "1", toughness: "1", layout: "normal" }, tags: null }) as unknown as DeckCard;
 
+/** An instant to hold up: read (it has tags), since a card with none is played as a blank and never held. */
+const answer = (manaCost: string) => (): DeckCard => { const b = blank(1); return { card: { ...b.card, name: "Answer", typeLine: "Instant", manaCost }, tags: manaTags([]) } as unknown as DeckCard; };
 type Trace = Parameters<NonNullable<LegacyOptions["clauseTrace"]>>[0];
 const play = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): Trace[] => {
   const ev: Trace[] = [];
@@ -141,13 +144,27 @@ describe("Springbloom Druid gives up a land that made its mana", () => {
     });
     expect(full).toBeGreaterThan(20);
   });
+  test("Urborg, the only land tapped, stays while a held answer is black through it alone; with nothing held it goes", () => {
+    const extra = JSON.parse(readFileSync(new URL("./__fixtures__/extra-cost-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
+    const urborg = (): DeckCard => structuredClone(extra["Urborg, Tomb of Yawgmoth"]) as DeckCard;
+    const run = (answers: string[]): Trace[] => play([...times(10, druid()), ...times(6, urborg), ...times(8, answer("{B}")), ...times(16, basic("Forest"))], { holdUp: "held", answers: new Set(answers), trials: 300, turns: 6 });
+    const held = run(["Answer"]), no = pays(held).filter((e) => e.card === "a held answer needs it");
+    expect(no.length).toBeGreaterThan(20);
+    // Refused whole: nothing is given up and nothing found.
+    for (const e of no) expect([e.event, held[held.indexOf(e) + 1]!.kind]).toEqual([0, "resolve-end"]);
+    const free = run([]);
+    expect(pays(free).filter((e) => e.card === "a held answer needs it")).toEqual([]);
+    expect(moves(free, "Springbloom Druid").some((x) => x.moved[0]!.startsWith("-Urborg"))).toBe(true);
+  });
   test("with a held answer, both arms and every check on", () => {
-    const answer = (): DeckCard => ({ ...blank(1), card: { ...blank(1).card, name: "Answer", typeLine: "Instant", manaCost: "{G}" } }) as DeckCard;
-    for (const holdUp of [0, "held"] as const) {
-      const ev = play([...times(6, druid({ manaCost: "{2}{G}", manaValue: 3 })), ...times(4, () => real("Myriad Landscape")), ...times(3, () => real("War Room")), ...times(4, answer), ...times(6, () => blank(1)), ...times(6, () => blank(2)), ...times(9, basic("Forest")), ...times(9, basic("Island"))], { holdUp, answers: new Set(["Answer"]), trials: 200, turns: 9 });
+    const arms = ([0, "held"] as const).map((holdUp) => {
+      const ev = play([...times(6, druid({ manaCost: "{2}{G}", manaValue: 3 })), ...times(4, () => real("Myriad Landscape")), ...times(3, () => real("War Room")), ...times(4, answer("{G}")), ...times(6, () => blank(1)), ...times(6, () => blank(2)), ...times(9, basic("Forest")), ...times(9, basic("Island"))], { holdUp, answers: new Set(["Answer"]), trials: 200, turns: 9 });
       expect(moves(ev, "Springbloom Druid").length).toBeGreaterThan(50);
       expect(moves(ev, "Myriad Landscape").length).toBeGreaterThan(50);
-    }
+      return JSON.stringify(ev);
+    });
+    // Mana is really kept for it: the arms play other games.
+    expect(arms[0]).not.toBe(arms[1]);
   });
 });
 

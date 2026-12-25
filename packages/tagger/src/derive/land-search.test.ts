@@ -33,6 +33,17 @@ describe("what is not read", () => {
   test.each(["Reach the Horizon", "Khalni Heart Expedition", "Ordeal of Nylea", "Larval Scoutlander", "Canoptek Wraith", "Peregrination", "Yuma, Proud Protector", "Blighted Woodland"])("%s", (name) => {
     expect(units(name).filter((u) => u.counted !== undefined)).toEqual([]);
   });
+  // Synthetic: Khalni Heart Expedition's cost, which derive does not settle (counters AND the card itself), over an effect that is on the closed list of `our-share.ts`.
+  test("a cost derive does not settle keeps the clause unread, whatever its effect says", () => {
+    const f = structuredClone(F["Khalni Heart Expedition"]!);
+    f.source.oracleText = f.source.oracleText.replace(/Search your library.*$/, "Target player draws three cards.");
+    delete f.segmentHash;
+    const r = f.canonical[1]!;
+    r.actions = [...r.actions!.slice(0, 2), { ...r.actions![2]!, verb: "draw", object: "cards", fromZone: null, amount: "three" }];
+    const u = units("Khalni Heart Expedition", f).find((x) => x.clause === 2)!;
+    expect(u.read.unread).toEqual(expect.arrayContaining(["cost: unsettled", "who: another player performs"]));
+    expect(u.counted).toBeUndefined();
+  });
   test("a word more, or a number that is not printed", () => {
     const say = (s: string) => landSearchOf(s, "spell"), base = "Search your library for up to two basic land cards that share a land type, put them onto the battlefield tapped, then shuffle.";
     expect(say(base)).toBeDefined();

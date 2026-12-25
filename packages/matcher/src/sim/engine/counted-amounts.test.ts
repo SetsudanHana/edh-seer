@@ -156,9 +156,16 @@ describe("a step of each player's turn is ours, once a round", () => {
     expect(steps(play(deckOf(bell(false))), 2)).toBeGreaterThan(100);
   });
   test("the condition is asked of the two steps right after our untap step only", () => {
-    const mine = real("Howling Mine"), u = mine.tags!.units![0]!;
-    u.counted = { ...u.counted!, header: { ...u.counted!.header!, events: ["end-step"] } };
-    expect(plan(mine).run).toEqual([]);
+    // The row as derive would write it for another step: the event of the header, and the same event in what the card's own row says is refused.
+    const at = (event: string): DeckCard => {
+      const mine = real("Howling Mine"), u = mine.tags!.units!.find((x) => x.clause === 1)!;
+      u.counted = { ...u.counted!, header: { ...u.counted!.header!, events: [event] } };
+      mine.tags!.unknownTriggers = [event];
+      expect(mine.tags!.units!.find((x) => x.clause === 0)!.read.unread).toEqual(["derive: unknownTriggers"]);
+      return mine;
+    };
+    for (const event of ["upkeep", "draw-step"]) expect(plan(at(event)).run.map((d) => d.listen), event).toEqual([[event]]);
+    for (const event of ["end-step", "second-main"]) expect(plan(at(event)).run, event).toEqual([]);
   });
 });
 
