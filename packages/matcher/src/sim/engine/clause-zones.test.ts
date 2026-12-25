@@ -15,10 +15,10 @@ import { answerNames } from "../held-answers.js";
 import { boardCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { boardMemoCheck } from "./legacy-support.js";
 import { createDispatcher } from "./dispatch.js";
+import { hearing } from "./more-triggers.js";
 import { compileClausesDetailed, type ClauseDef, type ClauseStep } from "./clauses.js";
 import { unrunnable } from "./clause-exec.js";
 import { EV_CAST, EV_COUNTER_ADDED, EV_DIES, EV_DISCARD, EV_DRAW, EV_ENTERS, EV_GAIN_LIFE, EV_LAND_PLAY, EV_LEAVES, EV_LOSE_LIFE, EV_SACRIFICE, EV_UPKEEP } from "./events.js";
-import { objectSatisfies, type ObjectFacts } from "./object.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/clause-zones-cards.json", import.meta.url), "utf8")) as Record<string, { card: Record<string, unknown>; tags: Record<string, any> }>;
 const real = (n: string): DeckCard => { const f = fx[n]; if (!f) throw new Error(`no fixture ${n}`); return structuredClone({ card: f.card, tags: f.tags }) as unknown as DeckCard; };
@@ -97,12 +97,12 @@ describe("SYN-DIES: a {0} 'when this creature dies, draw a card' creature and 'S
 });
 
 describe("the dispatcher: a leaving permanent's subscriptions are removed; an untyped 'dies' subject is a creature (VERB_IMPLIED_CLASS)", () => {
-  const facts = (types: string[]): ObjectFacts => ({ isSelf: false, controller: "you", types, subtypes: [], supertypes: [], token: false, manaValue: 0, colors: [], tapped: false });
+  const heardOf = (kinds: ReadonlyMap<string, string>) => (d: ClauseDef) => hearing([d], [...kinds].map(([name, typeLine]) => [name, { card: { name, typeLine, oracleText: "", keywords: [], colors: [], manaValue: 0, manaCost: "" }, tags: null } as unknown as DeckCard] as const)).get(d);
   const def = (over: Partial<ClauseDef>): ClauseDef => ({ id: "x#1", card: "x", clause: 1, kind: "triggered", listen: ["dies"], self: false, actor: "you", steps: [{ op: "draw", amount: { fixed: 1 } }], may: false, ...over });
   test("unsubscribe(card) takes the card's subscriptions out; another card's stay", () => {
-    const kinds = new Map<string, string[]>([["A", ["creature"]], ["B", ["creature"]], ["V", ["creature"]]]);
+    const kinds = new Map([["A", "Creature"], ["B", "Creature"], ["V", "Creature"]]);
     const fired: string[] = [];
-    const disp = createDispatcher<string>({ facts: (c) => facts(kinds.get(c)!), fire: (s) => fired.push(s.card) });
+    const disp = createDispatcher<string>({ heard: heardOf(kinds), fire: (s) => fired.push(s.card) });
     disp.subscribe(def({}), "A");
     disp.subscribe(def({}), "B");
     disp.emit(EV_DIES, "V");
@@ -113,9 +113,9 @@ describe("the dispatcher: a leaving permanent's subscriptions are removed; an un
     expect(fired).toEqual(["B"]);
   });
   test("a non-self 'dies' clause with no type of its own hears a creature die and not a land", () => {
-    const kinds = new Map<string, string[]>([["O", ["creature"]], ["C", ["creature"]], ["L", ["land"]]]);
+    const kinds = new Map([["O", "Creature"], ["C", "Creature"], ["L", "Land"]]);
     const fired: string[] = [];
-    const disp = createDispatcher<string>({ facts: (c) => facts(kinds.get(c)!), fire: (_s, _k, c) => fired.push(c!) });
+    const disp = createDispatcher<string>({ heard: heardOf(kinds), fire: (_s, _k, c) => fired.push(c!) });
     disp.subscribe(def({}), "O");
     disp.emit(EV_DIES, "C");
     disp.emit(EV_DIES, "L");
@@ -123,12 +123,11 @@ describe("the dispatcher: a leaving permanent's subscriptions are removed; an un
   });
   test("a clause that NAMES a type (an artifact dying) hears that type", () => {
     const fired: string[] = [];
-    const disp = createDispatcher<string>({ facts: (c) => facts(c === "T" ? ["artifact"] : ["creature"]), fire: (_s, _k, c) => fired.push(c!) });
+    const disp = createDispatcher<string>({ heard: heardOf(new Map([["O", "Creature"], ["T", "Artifact"], ["C", "Creature"]])), fire: (_s, _k, c) => fired.push(c!) });
     disp.subscribe(def({ filter: { ...subj, type: "artifact" } as never }), "O");
     disp.emit(EV_DIES, "T");
     disp.emit(EV_DIES, "C");
     expect(fired).toEqual(["T"]);
-    void objectSatisfies;
   });
 });
 

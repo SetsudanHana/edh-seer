@@ -1,0 +1,91 @@
+import { describe, expect, test } from "vitest";
+import { deriveAsCorpus } from "../derive-worker.js";
+import type { ClauseRecord } from "../canonicalize.js";
+import type { Step, Unit } from "../schema.js";
+import { ourShareOf } from "./our-share.js";
+import fixtures from "./our-share.fixtures.json" with { type: "json" };
+
+/** `Unit.counted` (#1993, "who draws"): a clause that names each player or target player, read for our seat. The cards are the corpus's own: printed text and stored clause record, dumped from Mongo 2026-12-25. */
+type Fx = { source: Record<string, unknown> & { oracleText: string }; canonical: ClauseRecord[]; segmentHash?: string };
+const F = fixtures as unknown as Record<string, Fx>;
+const units = (name: string, f: Fx = F[name]!): Unit[] => deriveAsCorpus({ doc: { oracleId: name, name, canonical: f.canonical, segmentHash: f.segmentHash } as never, source: f.source, isToken: false }).tags.units!;
+const draw = (fixed: number): Step => ({ op: "draw", amount: { fixed } }), discard = (fixed: number): Step => ({ op: "discard", amount: { fixed } });
+const lose = (fixed: number): Step => ({ op: "lose-life", amount: { fixed } }), gain = (fixed: number): Step => ({ op: "gain-life", amount: { fixed } });
+
+describe("our share of a real card's clause", () => {
+  test.each<[string, number, unknown]>([
+    ["Deep Analysis", 1, { steps: [draw(2)] }],
+    // The drawback is in the same clause and always comes with the cards.
+    ["Sign in Blood", 1, { steps: [draw(2), lose(2)] }],
+    ["Stormfist Crusader", 2, { steps: [draw(1), lose(1)] }],
+    ["Kiss of the Amesha", 1, { steps: [gain(7), draw(2)] }],
+    ["Heroes' Reunion", 1, { steps: [gain(7)] }],
+    ["Caustic Hound", 1, { steps: [lose(4)] }],
+    ["Faerie Mastermind", 4, { steps: [draw(1)] }],
+    // Stored twice over: the steps are the printed words', not the records'.
+    ["Geier Reach Sanitarium", 2, { steps: [draw(1), discard(1)] }],
+    ["Burning Inquiry", 1, { steps: [draw(3), { op: "discard", random: true, amount: { fixed: 3 } }] }],
+    // Stored draw first, printed life first.
+    ["Happily Ever After", 1, { steps: [gain(5), draw(1)] }],
+    ["Bonder's Ornament", 2, { steps: [draw(1)] }],
+    ["Kwain, Itinerant Meddler", 1, { steps: [{ ...draw(1), may: true }, { ...gain(1), may: true }] }],
+    ["The Second Doctor", 2, { steps: [{ ...draw(1), may: true }] }],
+    ["Stonespeaker Crystal", 2, { steps: [draw(1)] }],
+    // A step of each player's is ours on our turn.
+    ["Howling Mine", 1, { steps: [draw(1)], header: { events: ["draw-step"], if: { kind: "untapped", text: "this artifact is untapped" } } }],
+    ["Fevered Visions", 1, { steps: [draw(1)], header: { events: ["end-step"] } }],
+    ["Necrogen Mists", 1, { steps: [discard(1)], header: { events: ["upkeep"] } }],
+  ])("%s #%i", (name, clause, want) => {
+    const u = units(name).find((x) => x.clause === clause)!;
+    expect(u.counted).toEqual(want);
+    // The old reasons stay: a reader that does not ask refuses the unit as before.
+    expect(u.read).toMatchObject({ complete: false, unread: expect.arrayContaining(["who: another player performs"]) });
+    expect(u.header).toBeUndefined();
+  });
+});
+
+describe("what stays unread, in the words it had", () => {
+  test.each([
+    // Somebody else draws, alone or with us.
+    "Cut a Deal", "Infernal Offering", "Bad Deal",
+    // "Each other player's draw step"; "you draw" at each player's upkeep is four times a round, not one.
+    "Well of Ideas", "Asylum Visitor",
+    // Aimed at an opponent: no card, or fewer than it takes.
+    "Mind Rot", "Wistful Thinking",
+    // Words this reader has no step for.
+    "Caress of Phyrexia", "Atrocious Experiment", "Compulsive Research", "Academy Loremaster",
+    // The header (exploit) is read by no reader; the cost (counters named in full) is, and is the engine's to refuse.
+    "Fell Stinger",
+  ])("%s", (name) => {
+    const us = units(name);
+    expect(us.filter((u) => u.counted !== undefined)).toEqual([]);
+    expect(us.every((u) => u.read.complete)).toBe(false);
+  });
+  test("a cost keeps its place beside the reading", () => {
+    const u = units("Etched Oracle").find((x) => x.counted !== undefined)!;
+    expect(u.cost?.removeCounter).toBeDefined();
+    expect(u.counted).toEqual({ steps: [draw(3)] });
+  });
+});
+
+describe("the closed list of phrases", () => {
+  const read = (text: string, kind: "spell" | "triggered" = "spell"): unknown => ourShareOf(text, kind, ["Some Card"])?.steps;
+  test.each([
+    "Each opponent draws a card.", "Target opponent draws two cards.", "Each other player draws a card.", "Another target player draws a card.", "An opponent draws a card.",
+    "Target player draws two cards. Another target player draws a card.", "Target player draws a card. Target player loses 1 life.",
+    "Target player loses 2 life.", "Target player loses 2 life and you gain 2 life.", "Target player discards a card. You draw a card.",
+    "Target player draws X cards.", "Target player draws cards equal to the number of Islands you control.", "Each player draws a card for each creature they control.", "Each player draws seven cards, then discards their hand.",
+    "Each player may discard a card.", "Each player may draw two cards, then discards a card.", "Target player may draw a card.", "Each player who controls a creature draws a card.",
+    "That player draws a card.", "Draw two cards.", "You draw two cards and lose 2 life.", "Each player draws a card. Destroy target creature.",
+  ])("not ours: %s", (text) => expect(read(text)).toBeUndefined());
+  test.each([
+    "At the beginning of each player's upkeep, each player loses 1 life.", "At the beginning of each player's upkeep, you draw a card.", "At the beginning of each player's upkeep, target player draws a card.",
+    "At the beginning of each opponent's draw step, that player draws a card.", "At the beginning of each player's end step, that player draws a card. If the player is your opponent, you gain 1 life.",
+    "At the beginning of each player's draw step, if this artifact is tapped, that player draws a card.", "Whenever a player casts a spell, that player draws a card.",
+  ])("not our step: %s", (text) => expect(read(text, "triggered")).toBeUndefined());
+  test("who a part is said of carries over to the next, and a player named again is the same one", () => {
+    expect(read("Target player draws two cards. That player loses 2 life.")).toEqual([draw(2), lose(2)]);
+    expect(read("Each player draws two cards, discards three cards, then loses 4 life.")).toEqual([draw(2), discard(3), lose(4)]);
+    expect(read("Draw two cards. Each player loses 2 life.")).toEqual([draw(2), lose(2)]);
+  });
+});

@@ -202,10 +202,21 @@ describe("the answers are worked out before the game", () => {
   });
   test("a clause on its own card or another of a class hears itself, whatever the class says (CR 603.2)", () => {
     const union = { ...defOf(asks("enters", { type: "artifact" })), self: true }, fired: string[] = [];
-    const d = createDispatcher<string>({ facts: () => { throw new Error("asked at the event"); }, heard: (x) => hearing([x], [["me", bear()], ["rock", vanilla("Rock", "Artifact")], ["bear", bear()]]).get(x), fire: (_s, _k, c) => fired.push(c!) });
+    const d = createDispatcher<string>({ heard: (x) => hearing([x], [["me", bear()], ["rock", vanilla("Rock", "Artifact")], ["bear", bear()]]).get(x), fire: (_s, _k, c) => fired.push(c!) });
     d.subscribe(union, "me");
     for (const c of ["me", "rock", "bear"]) d.emit(EV_ENTERS, c);
     expect(fired).toEqual(["me", "rock"]);
+  });
+  test("a clause that asks what a card is and has no answer throws as it subscribes: it is never heard by everything, nor silent", () => {
+    const d = createDispatcher<string>({ heard: () => undefined, fire: () => {} });
+    expect(() => d.subscribe(defOf(asks("enters", { type: "artifact" })), "me")).toThrow(/asks what the card of a "enters" event is/);
+    // A death with no filter is a creature's: it asks too. The answer of another event is none.
+    expect(() => d.subscribe(defOf(asks("dies", {})), "me")).toThrow(/"dies"/);
+    const other = createDispatcher<string>({ heard: () => { const s: (ReadonlySet<string> | undefined)[] = []; s[EV_CAST] = new Set(["me"]); return s; }, fire: () => {} });
+    expect(() => other.subscribe(defOf(asks("enters", { type: "artifact" })), "me")).toThrow(/"enters"/);
+    // One that asks nothing of the card needs none.
+    d.subscribe(defOf(asks("enters", {})), "me");
+    d.subscribe({ ...defOf(asks("dies", {})), self: true }, "me");
   });
   test("`among` is any one of its filters, beside every other key, and its gaps are named", () => {
     const f = { control: "you", token: null, legendary: false, among: [{ type: "artifact" }, { subtype: "saga" }] } as EngineFilter as SubjectFilter;

@@ -51,15 +51,15 @@ export interface LandPolicyEnv<S extends PolicySlot> {
 export interface LandPolicy<S> {
   /** The index in the hand of the land to play, or -1 for none. */
   chooseLand(): number;
-  /** The land(s) a search finds: `bf` for the battlefield, `hand` the ones a split search sends to the hand first. Nothing is removed from the library. */
-  chooseFetched(names: ReadonlySet<string>, nToHand: number): { bf: S | undefined; hand: S[] };
+  /** The land(s) a search finds: `bf` for the battlefield, `hand` the ones a split search sends to the hand first. `typesOf`: the cards found must share a land type (Myriad Landscape), so as many as can are found and the need chooses among those. Nothing is removed from the library. */
+  chooseFetched(names: ReadonlySet<string>, nToHand: number, typesOf?: (card: S) => readonly string[]): { bf: S | undefined; hand: S[] };
   /** The activation to make of a permanent just entered: a fetchland's, at once; none for anything else. */
   chooseActivation(card: S): FetchActivation | null;
 }
 
 /** THE CARDS A SEARCH FOR UP TO `n` LANDS FINDS, in the policy's order (E5b-F2; CR 701.23a): `chooseFetched(names, n - 1)` is the call a split fetch spell makes (the card for the hand first, the battlefield card last), so a split fetch and a search for up to N lands choose through the same code. A pool of one finds that one card. */
-export function fetchedCards<S>(policy: { chooseFetched(names: ReadonlySet<string>, nToHand: number): { bf: S | undefined; hand: S[] } }, names: ReadonlySet<string>, n: number): S[] {
-  const r = policy.chooseFetched(names, n - 1);
+export function fetchedCards<S>(policy: { chooseFetched(names: ReadonlySet<string>, nToHand: number, typesOf?: (card: S) => readonly string[]): { bf: S | undefined; hand: S[] } }, names: ReadonlySet<string>, n: number, typesOf?: (card: S) => readonly string[]): S[] {
+  const r = policy.chooseFetched(names, n - 1, typesOf);
   return r.bf === undefined ? r.hand : [...r.hand, r.bf];
 }
 
@@ -105,7 +105,7 @@ export function makeLandPolicy<S extends PolicySlot>(env: LandPolicyEnv<S>): Lan
 
     // THE CHOICE OF A FETCH (owner rulings 2026-12-06): the pool is the library's lands the fetch's text can find; the hand lands (a split fetch) are chosen first, then the battlefield land; a pool of one gives the battlefield land and nothing to the hand. An exact tie is broken at random from the policy stream:
     // under "perGame" the pool is shuffled (the first tied card of a uniform order is a uniform pick), under "run" it is rotated by a random offset, as it always was. Nothing is removed from the library here.
-    chooseFetched(names: ReadonlySet<string>, nToHand: number): { bf: S | undefined; hand: S[] } {
+    chooseFetched(names: ReadonlySet<string>, nToHand: number, typesOf?: (card: S) => readonly string[]): { bf: S | undefined; hand: S[] } {
       const pool0 = game.library.filter((x) => x.isLand && names.has(x.name));
       // Under "run" the pool is rotated by one random offset (the old scheme, byte for byte; a rotation is NOT uniform over a tied subset). Under "perGame" the pool is in a uniformly random order, so the first of any tied set is a uniform pick from it.
       const rot = env.runStream && pool0.length > 0 ? Math.floor(env.rand() * pool0.length) : 0;
@@ -115,6 +115,17 @@ export function makeLandPolicy<S extends PolicySlot>(env: LandPolicyEnv<S>): Lan
       const demand = env.needPips();
       const choose = (): S => { const j = pickLand(cands.map((x) => ({ colors: env.manaOf(x).colors })), bc, demand, cands.map((x) => env.landWeight(x))); const [x] = cands.splice(j, 1); bc |= env.manaOf(x!).colors; return x!; };
       const toHand: S[] = [];
+      // THE CARDS SHARE A LAND TYPE (CR 205.3i): one type for all of them. The first is chosen among the lands of a type that has the most to give, up to the number asked for, so a lone Forest is no reason to leave two Islands; a card with no land type (Wastes) shares none and is found alone.
+      if (typesOf !== undefined) {
+        const count = new Map<string, number>();
+        for (const x of cands) for (const y of typesOf(x)) count.set(y, (count.get(y) ?? 0) + 1);
+        const most = Math.min(nToHand + 1, Math.max(0, ...count.values()));
+        let shared: readonly string[] | undefined = most < 2 ? undefined : [...count].filter(([, k]) => k >= most).map(([y]) => y);
+        const only = (): void => { if (shared !== undefined) cands.splice(0, cands.length, ...cands.filter((x) => typesOf(x).some((y) => shared!.includes(y)))); };
+        only();
+        while (toHand.length <= nToHand && cands.length > 0) { const x = choose(), had = shared; toHand.push(x); shared = typesOf(x).filter((y) => had === undefined || had.includes(y)); only(); }
+        return { bf: toHand.pop(), hand: toHand };
+      }
       for (let k = 0; k < Math.min(nToHand, Math.max(0, cands.length - 1)); k++) toHand.push(choose());
       return { bf: cands.length > 0 ? choose() : undefined, hand: toHand };
     },

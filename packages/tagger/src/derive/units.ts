@@ -7,7 +7,7 @@
  *
  *  EVERY UNIT CARRIES ITS RESIDUE CHECK (`read`, `residue.ts`): `complete` is true only when the printed clause says nothing the unit does not carry as structure, and `unread` names each thing it does not, in a fixed vocabulary. */
 import type { Action } from "../canonicalize.js";
-import type { Ability, Amount, FaceForm, Op, Payment, Step, SubjectFilter, Unit, UnitKind, Who } from "../schema.js";
+import type { Ability, Amount, CountedReading, FaceForm, Op, Payment, Step, SubjectFilter, Unit, UnitKind, Who } from "../schema.js";
 import { OPS } from "../schema.js";
 import type { ClauseKind } from "../segment.js";
 import { EMIT_ACTION, NO_ACTION, VERB_ALIAS, settleCostStrict } from "./action-verbs.js";
@@ -15,9 +15,11 @@ import { HEADER_READ, KEYWORD_PARAM, VERB_WORD } from "./census-shared.js";
 import { mentionsSelf } from "./self-reference.js";
 import { additionalCostOf, unitCostOf } from "./payment.js";
 import { firstEachTurnOf, readLimits } from "./limits.js";
+import { landSearchOf } from "./land-search.js";
+import { ourShareOf } from "./our-share.js";
 import { triggerFormOf } from "./trigger-form.js";
 import { headerPrinted, headerReadWhole } from "./trigger-header.js";
-import { residueOf, type PartFacts, type ResidueFacts, type StepFact } from "./residue.js";
+import { WHO_UNREAD, residueOf, type PartFacts, type ResidueFacts, type StepFact } from "./residue.js";
 
 /** One clause record as `deriveAbilities` read it: its id and its actions AFTER the grammar's reading and every rewrite, in record order. */
 export interface ReadEntry { id: number | string; actions: readonly Action[]; /** The grammar's reading of the clause (`ClauseRecord.reading`): the verbs it read and who performs them. Absent where it read nothing. */ reading?: readonly { verb: string; actor?: { scope?: string; control?: string } }[]; abilityType?: string; /** The record's trigger `control` ("you", "opponent", "any"): who the trigger's event names, for an unless-pays payer. Absent on a record with no trigger. */ triggerControl?: string }
@@ -754,12 +756,27 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
     const formed = unitKind === "triggered" && input.triggerVerbOf !== undefined && clauses.length === 1 && kinds.length === 0 && unread.some((r) => r === "cond: trigger" || r === "cond: if") ? triggerFormOf(parts[0]!.text, input.cardName ?? "", trigger, storedTriggers, input.triggerVerbOf) : undefined;
     const ofSelf = formed?.form.self === true;
     const header = formed !== undefined && residueOf({ ...residue, parts: [{ ...parts[0]!, text: formed.plain }], headerRead: true, triggerEvents: 1, selfTrigger: ofSelf, selfPlaced: residue.selfPlaced === true || ofSelf, foundPuts: foundPut }).every((r) => r === HEADER_READ) ? formed.form : undefined;
+    // OUR SHARE OF A CLAUSE THAT NAMES OTHER PLAYERS (`our-share.ts`): its steps are made from the printed words, all of them, so what the records say of it (their order, an action nothing claimed) is not asked; every other reason still keeps it unread (each flag of the unit among them: a cost not settled, a clause no record was found for), and so does a header no reader holds.
+    // A search for up to N basic lands in words of its own (`land-search.ts`) is read the same way.
+    const shared: (CountedReading & { plain: string }) | undefined = unread.length > 0 && clauses.length === 1 && kinds.length === 0 && m === undefined && (unitKind === "spell" || unitKind === "activated" || unitKind === "triggered") ? (unread.includes(WHO_UNREAD) ? ourShareOf(parts[0]!.text, unitKind, cardNames) : landSearchOf(parts[0]!.text, unitKind)) : undefined;
+    let counted: CountedReading | undefined;
+    if (shared !== undefined) {
+      const stepHeader = shared.header !== undefined, form = stepHeader || unitKind !== "triggered" || input.triggerVerbOf === undefined ? undefined : triggerFormOf(shared.plain, input.cardName ?? "", trigger, storedTriggers, input.triggerVerbOf);
+      const part: PartFacts = { ...parts[0]!, text: form?.plain ?? shared.plain, records: [] }, self = form === undefined ? residue.selfTrigger === true : form.form.self === true;
+      const left = residueOf({
+        ...residue, parts: [part], steps: shared.steps.map((step) => ({ step, made: [], own: false })), fromGrammar: true, derive: { unclaimed: false, refused: residue.derive.refused && !stepHeader, unknownTriggers: false },
+        ...(stepHeader || form !== undefined ? { headerRead: true, triggerEvents: 1, selfTrigger: self, selfPlaced: residue.selfPlaced === true || self, actorUnmapped: false } : {}),
+      });
+      // A search's step holds the class the words give it, and its put takes the cards found: both are the one sentence `land-search.ts` read, so no record is asked for them.
+      const objects = shared.steps[0]!.op === "search";
+      if (left.every((r) => r === HEADER_READ || (objects && r === NO_OBJECT))) { const h = shared.header ?? (form !== undefined && left.includes(HEADER_READ) && residue.headerRead !== true ? form.form : undefined); counted = { steps: shared.steps, ...(h === undefined ? {} : { header: h }), ...(shared.cost === undefined ? {} : { cost: shared.cost }) }; }
+    }
     units.push({
       clause: d.clause, ...(face ? { face } : {}), kind: unitKind, ...(stack ? { functionsIn: ["stack" as const] } : {}), ...(trigger ? { trigger } : {}), ...(cost ? { cost } : {}), ...(additional ? { additional } : {}),
       ...(costOf.length > 0 ? { costAbilities: [...costOf].sort((x, y) => x - y) } : {}),
       ...(headerAbilities.length > 0 ? { headerAbilities: [...new Set(headerAbilities)].sort((x, y) => x - y) } : {}),
       ...(mana ? { mana: true as const } : {}),
-      ...(limits ? { limits } : {}), ...(header ? { header } : {}),
+      ...(limits ? { limits } : {}), ...(header ? { header } : {}), ...(counted ? { counted } : {}),
       ...(modes ? { modes } : {}), steps: additional === undefined ? steps : [],
       read: { complete: readAs.length === 0, unread: readAs, ...(foundPut && additional === undefined ? { foundPut: true as const } : {}) },
     });
@@ -789,7 +806,7 @@ export function reindexUnits(units: readonly Unit[], before: readonly Ability[],
     return {
       clause: u.clause, ...(u.face ? { face: u.face } : {}), kind: u.kind, ...(u.functionsIn ? { functionsIn: u.functionsIn } : {}), ...(u.trigger ? { trigger: u.trigger } : {}), ...(u.cost ? { cost: u.cost } : {}), ...(u.additional ? { additional: u.additional } : {}),
       ...(cost.length > 0 ? { costAbilities: cost } : {}), ...(header.length > 0 ? { headerAbilities: header } : {}), ...(u.mana ? { mana: u.mana } : {}),
-      ...(u.limits ? { limits: u.limits } : {}), ...(u.header ? { header: u.header } : {}),
+      ...(u.limits ? { limits: u.limits } : {}), ...(u.header ? { header: u.header } : {}), ...(u.counted ? { counted: { ...u.counted, steps: u.counted.steps.map(step) } } : {}),
       ...(u.modes ? { modes: { ...u.modes, modes: u.modes.modes.map((m) => m.map(step)) } } : {}), steps: u.steps.map(step), read: u.read,
     };
   });

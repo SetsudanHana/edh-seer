@@ -274,6 +274,8 @@ export function mayRuns(steps: readonly { may?: boolean }[]): number {
 /** `link: may`, judged both ways. Each printed "may" covers one or more consecutive optional steps, so a reading is consistent iff runs <= tokens <= may steps. An optional step with no printed "may" (Thirst for Discovery's "unless you discard") leaves tokens < runs; a printed "may" no step carries leaves tokens > may steps. */
 export const mayLink = (tokens: number, mays: readonly boolean[]): boolean => tokens < mayRuns(mays.map((may) => ({ may }))) || tokens > mays.filter((m) => m).length;
 
+/** An act of the clause is another player's. The reason stays where `Unit.counted` holds our share of the clause. */
+export const WHO_UNREAD = "who: another player performs";
 export function residueOf(f: ResidueFacts): string[] {
   const out: string[] = [...f.kinds];
   if (f.afterLevel === true) out.push("kind: after-level");
@@ -361,7 +363,7 @@ export function residueOf(f: ResidueFacts): string[] {
   if (f.derive.unknownTriggers) out.push("derive: unknownTriggers");
 
   // 8. who
-  if (f.parts.some((p) => whoPerforms(p.text, p.abilityType, p.records.flatMap((r) => r.reading ?? []), false).step !== null || whoWords(p.text, p.abilityType))) out.push("who: another player performs");
+  if (f.parts.some((p) => whoPerforms(p.text, p.abilityType, p.records.flatMap((r) => r.reading ?? []), false).step !== null || whoWords(p.text, p.abilityType))) out.push(WHO_UNREAD);
 
   // 9. self: the EFFECT names the card (a trigger's head is the trigger's), and nothing took it
   // A quoted grant's "this creature" is the grantee (its unit is already `kind: granted`); an additional cost's "this spell" only says what the cost is paid for.

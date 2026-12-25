@@ -2163,6 +2163,8 @@ export interface Step {
   chooser?: Who;
   object?: SubjectFilter | { ref: "trigger" } | { ref: "step"; index: number } | "self";
   target?: true; upTo?: true;
+  /** What the cards a search finds have in common (#1993): "that share a land type" (CR 205.3i). Written only in a `CountedReading`. */
+  share?: "land-type";
   /** A discard whose card is picked at random (E5b-F6, CR 701.9b: "discard a card at random"): the game's RNG chooses, never the discarder. Written only on a `discard` step whose sentence says "at random". */
   random?: true;
   amount?: Amount;
@@ -2195,14 +2197,17 @@ export interface UnitRead {
   /** #1993: a put of the unit repeats the words of the search right before it where the text prints "them", and is read as the put of the cards found (Harrow, Skyshroud Claim). Written only where `filter: no object` would be a reason without that reading. */
   foundPut?: true;
 }
-/** The condition right after a trigger's event (CR 603.4: checked as the ability triggers and again as it resolves): `control`: we control `need` permanents of one of the kinds (`nouns`: card types and subtypes, lower case), each of power `minPower` or more; `commander`: we control a commander of ours; `cast`: we have cast `need` spells of the kind this turn. */
+/** The condition right after a trigger's event (CR 603.4: checked as the ability triggers and again as it resolves): `control`: we control `need` permanents of one of the kinds (`nouns`: card types and subtypes, lower case), each of power `minPower` or more; `commander`: we control a commander of ours; `untapped`: the permanent itself is untapped (Howling Mine); `cast`: we have cast `need` spells of the kind this turn. */
 export type HeaderIf =
   | { kind: "control"; need: number; nouns: string[]; minPower?: number; text: string }
   | { kind: "commander"; text: string }
+  | { kind: "untapped"; text: string }
   | { kind: "cast"; need: number; subject: SubjectFilter; text: string };
 /** #1993: a trigger of ours read whole where `Unit.trigger` cannot hold it (`derive/trigger-form.ts`). `events` are trigger verbs, or a step of our turn that is no verb: `first-main`, `second-main` (both for "each of your main phases"), `draw-step`, `begin-combat`. `self`: the card's own event; else `subject`, absent when the event names no object.
  *  `nth`: the Nth such spell or card of a turn. `batch`: "one or more", one trigger for what happens at the same time (CR 603.2c). `counter`: the kind of counter put on the card. The limits stay where they were (`trigger.oncePerTurn`, `trigger.firstEachTurn`, `limits.doOnce`). */
 export interface TriggerHeader { events: string[]; self?: true; subject?: SubjectFilter; nth?: number; batch?: true; counter?: string; if?: HeaderIf }
+/** #1993: WHAT AN UNREAD CLAUSE DOES TO US, where every word of it is on a closed list (`derive/our-share.ts`: "each player draws two cards", "target player draws two cards and loses 2 life"): the steps that take the place of `Unit.steps`, and the trigger where it is a step of each player's turn, read as ours. What other players draw, discard or lose is in neither. `derive/land-search.ts` writes a search for up to N basic lands the same way; `cost` is then what the ability asks for as it resolves ("you may sacrifice a land. If you do, ..."; CR 118.12). Written only when nothing else of the clause is unread. */
+export interface CountedReading { steps: Step[]; header?: TriggerHeader; cost?: Payment }
 /** ONE PRINTED RULES CLAUSE AS ONE RESOLUTION (spec 2.9): the segmenter's clause, its steps in record order. `CardTags.abilities` stay the edge records; this is the record the engine compiles from.
  *  CEILING: written so far: `clause`, `face`, `kind`, `steps` (op, may, fixed / X / opponents amounts, a stored unless-pays, `from` / `to` for a put from or into the hand), `cost`, `mana` (activated only: a triggered mana ability, CR 605.1b, is not marked), `modes`, `functionsIn` (stack only: a self-cast trigger and an own-cost modifier; other zones wait for CF3), `trigger`, `Step.object: "self"`, `read`; the residue check is the next CF1 task. */
 export interface Unit {
@@ -2240,6 +2245,8 @@ export interface Unit {
   limits?: UnitLimits;
   /** #1993: the header read whole where `trigger` does not hold it. Written only when nothing else of the clause is unread; `read.unread` keeps the reasons it had, so a reader that does not ask for this refuses the unit. */
   header?: TriggerHeader;
+  /** #1993: the clause read for a reader that plays one seat and asks for it (the simulator's `countedAmounts`): see `CountedReading`. `read` keeps the reasons it had, so any other reader refuses the unit as before. */
+  counted?: CountedReading;
   steps: Step[];
   read: UnitRead;
 }
