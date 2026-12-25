@@ -44,6 +44,8 @@ const TESTED: Record<string, string> = {
   "701.23b": "sim/engine/clause-search-n.test.ts — a search may find fewer: a library with one basic finds one, with none finds none (E5b-F2)",
   "603.2": "sim/engine/timings.test.ts — a tap bonus (Nissa) triggers from the turn it enters; landfall counting after the source enters is measured by sim-engine-move --mode timings, not asserted here (E4b); sim/engine/clause-union-trigger.test.ts — \"whenever this creature or another enchantment you control enters\" (Eidolon of Blossoms) fires on the card itself AND on another enchantment, never on a non-enchantment (E5b-F7)",
   "723.3": "sim/engine/counted-amounts.test.ts — a prepare spell is never cast from the card: Defacing Duskmage as cast draws nothing (#1993)",
+  "608.2h": "sim/engine/counted-amounts.test.ts — a number a clause counts is worked out once, as its step is applied (#1993)",
+  "107.1b": "sim/engine/counted-amounts.test.ts — a count that would be negative is zero (#1993)",
   "121.2c": "sim/engine/counted-amounts.test.ts — of \"each player draws\" and \"target player draws\" the simulator plays our own cards, with the option `countedAmounts` (#1993)",
   "121.2": "sim/engine/clause-run.test.ts — SYN-DRAWBACK: 'draw two cards' is two draws, each its own `draw` event (draw, draw, discard)",
   "514.3a": "sim/engine/clause-run.test.ts — SYN-DRAWBACK: a trigger a cleanup discard sets off gets priority and the cleanup repeats (the one-turn caveat in that fixture)",

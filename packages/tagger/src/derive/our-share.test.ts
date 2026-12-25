@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { deriveAsCorpus } from "../derive-worker.js";
 import type { ClauseRecord } from "../canonicalize.js";
-import type { Step, Unit } from "../schema.js";
+import type { CountName, Step, Unit } from "../schema.js";
 import { ourShareOf } from "./our-share.js";
 import fixtures from "./our-share.fixtures.json" with { type: "json" };
 
@@ -44,10 +44,76 @@ describe("our share of a real card's clause", () => {
   });
 });
 
+/** A number of cards the game is asked for, by name. */
+const counted = (op: Step["op"], count: CountName, plus?: number): Step => ({ op, amount: { count, ...(plus === undefined ? {} : { plus }) } });
+describe("a counted number of cards", () => {
+  test.each<[string, number, Step[]]>([
+    // One card each: as many as there are opponents.
+    ["Syphon Mind", 1, [counted("draw", "opponents")]],
+    ["Cut a Deal", 1, [counted("draw", "opponents")]],
+    ["Inspired Sphinx", 2, [counted("draw", "opponents")]],
+    ["Castle Locthwain", 3, [draw(1), counted("lose-life", "hand")]],
+    ["Vislor Turlough", 2, [draw(1), counted("lose-life", "hand")]],
+    ["Ancient Excavation", 1, [counted("draw", "hand"), counted("discard", "drawn")]],
+    // Our hand alone is thrown away.
+    ["Decaying Time Loop", 1, [counted("discard", "hand"), counted("draw", "discarded")]],
+    ["Drastic Revelation", 1, [counted("discard", "hand"), draw(7), { op: "discard", random: true, amount: { fixed: 3 } }]],
+  ])("%s #%i", (name, clause, steps) => {
+    const u = units(name).find((x) => x.clause === clause)!;
+    expect(u.counted).toEqual({ steps });
+    expect(u.read.complete).toBe(false);
+    expect(u.read.unread).toContain("later: counted amount");
+  });
+  test.each<[string, number, Step[]]>([
+    ["Windfall", 1, [counted("discard", "hand"), counted("draw", "most-discarded")]],
+    ["Magus of the Wheel", 1, [counted("discard", "hand"), draw(7)]],
+    ["Dark Deal", 1, [counted("discard", "hand"), counted("draw", "discarded", -1)]],
+    // What it does to the opponents who took the offer is not ours.
+    ["Snort", 1, [{ ...counted("discard", "hand"), may: true }, { ...draw(5), may: true }]],
+  ])("%s #%i: every player throws their hand away", (name, clause, steps) => {
+    const u = units(name).find((x) => x.clause === clause)!;
+    expect(u.counted).toEqual({ steps, each: true });
+    expect(u.read.unread).toEqual(expect.arrayContaining(["who: another player performs", "later: counted amount"]));
+  });
+  test.each([["Refurbished Familiar", 3], ["Voice of Many", 1], ["Celes, Rune Knight", 1], ["Forgotten Creation", 2], ["Imposing Grandeur", 1]])("%s #%i counts what is on no list, and says what it said", (name, clause) => {
+    const u = units(name).find((x) => x.clause === clause)!;
+    expect(u.counted).toBeUndefined();
+    expect(u.read.unread).toContain("later: counted amount");
+  });
+  const read = (text: string, kind: "spell" | "triggered" = "spell"): unknown => ourShareOf(text, kind, ["Some Card"])?.steps;
+  test.each([
+    // What the others did is not what is counted, is done twice, or is not counted at all.
+    "Each opponent draws a card, then you draw a card for each card discarded this way.", "Each other player discards a card. You draw a card for each opponent who drew a card this way.", "Each other player discards two cards. You draw a card for each card discarded this way.",
+    "Each opponent discards a card and you draw a card.", "Each opponent draws a card.", "You draw a card for each card discarded this way.", "Each opponent discards a card. Each opponent draws a card, then you draw a card for each card drawn this way.",
+    // We are among those who discard, or somebody else draws.
+    "Each player discards a card. You draw a card for each card discarded this way.", "Each player draws a card for each opponent you have.", "Target player draws cards equal to the number of opponents you have.",
+    // Another number.
+    "Draw a card for each opponent who controls a creature.", "Draw two cards for each opponent you have.", "Draw cards equal to the number of opponents you have plus one.", "You may draw a card for each opponent you have.", "Draw a card for each opponent you have, then you lose life equal to the number of creatures you control.",
+  ])("not read: %s", (text) => expect(read(text)).toBeUndefined());
+  test.each([
+    // Nothing is drawn, or nothing was thrown away before; another player's hand; the choice made as a trigger resolves.
+    "Discard your hand.", "Each player discards their hand.", "Draw that many cards.", "Discard a card, then draw that many cards.", "Draw a card, then discard your hand.", "Target player discards their hand, then draws seven cards.",
+    "Each player discards their hand, then draws a card for each card in your hand.", "Each player discards your hand, then draws seven cards.", "Discard their hand, then draw seven cards.", "Discard your hand, then draw cards equal to the greatest number of cards a player discarded this way.",
+    "Each player may discard their hand, then draws seven cards.", "You may discard your hand and draw five cards.", "Each opponent discards their hand, then draws seven cards.", "Discard your hand, then draw that many cards plus three.",
+    "Draw a card, then you lose 2 life for each card in your hand.", "Discard your hand, then draw a card for each creature you control.", "Each player draws a card, then discards a card for each card drawn this turn.",
+  ])("not read either: %s", (text) => expect(read(text)).toBeUndefined());
+  test("the offer to throw a hand away is a spell's or an activated ability's to make", () => {
+    const may = "each player may discard their hand and draw seven cards.";
+    expect(ourShareOf(`E${may.slice(1)}`, "activated", [])).toMatchObject({ steps: [{ may: true }, { may: true }], each: true });
+    expect(ourShareOf(`When this creature dies, ${may}`, "triggered", [])).toBeUndefined();
+    expect(ourShareOf("When this creature dies, each player discards their hand, then draws seven cards.", "triggered", [])).toMatchObject({ each: true });
+    expect(ourShareOf("At the beginning of each player's upkeep, that player discards their hand, then draws that many cards.", "triggered", [])).toBeUndefined();
+  });
+  test("a fixed number beside it is read too", () => {
+    expect(read("Draw a card for each opponent you have, then you lose 2 life.")).toEqual([counted("draw", "opponents"), lose(2)]);
+    expect(read("At the beginning of each player's upkeep, draw a card for each opponent you have.", "triggered")).toBeUndefined();
+  });
+});
+
 describe("what stays unread, in the words it had", () => {
   test.each([
     // Somebody else draws, alone or with us.
-    "Cut a Deal", "Infernal Offering", "Bad Deal",
+    "Infernal Offering", "Bad Deal",
     // "Each other player's draw step"; "you draw" at each player's upkeep is four times a round, not one.
     "Well of Ideas", "Asylum Visitor",
     // Aimed at an opponent: no card, or fewer than it takes.

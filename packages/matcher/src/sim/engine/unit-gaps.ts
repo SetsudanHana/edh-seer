@@ -35,6 +35,8 @@ export const E5B_COVERAGE_CLAUSES: ReadonlySet<string> = new Set([...E5B_COVERAG
  *  THE THREE LIMITS ARE THREE RULES (owner ruling 2026-12-21): "for the first time each turn" is part of the event, so it is `nth: 1`; `oncePerTurn` ("this ability triggers only once each turn") is spent when it triggers; `doOnce` ("do this only once each turn", CR 603.2h) is spent when it is done. The last two are kept per permanent. */
 export interface TriggerAsks { nth?: number; batch?: true; counter?: string; if?: HeaderIf; oncePerTurn?: true; doOnce?: true }
 export type AskingUnit = Unit & { asks?: TriggerAsks };
+/** `CountedReading.each`, carried by the unit it was read into (`countedCard`). */
+export type SharedUnit = Unit & { each?: true };
 export const asksOf = (u: Unit): TriggerAsks | undefined => (u as AskingUnit).asks;
 /** E5b's trigger verbs (section 4 row E5b). */
 export const E5B_TRIGGER_VERBS: ReadonlySet<string> = new Set(["enters", "dies", "leaves", "cast", "land-play", "draw", "discard", "upkeep", "end-step", "taps", "create-token", "sacrifice", "counter-added", "gain-life", "lose-life"]);

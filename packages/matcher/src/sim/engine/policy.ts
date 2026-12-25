@@ -172,7 +172,9 @@ export function markDeck(deck: readonly DeckCard[], isLand: (i: number) => boole
  *  and the policy's marks (E4f): `accel` and `held`. `plain` is a card with none of the first four. Every card with none of the six shares `PLAIN_FX`. */
 export interface SlotFx<S> { fixer: boolean; ritual: AddManaEffect | undefined; tutor: ReadonlySet<S> | undefined; draw: DrawFx | undefined; plain: boolean; accel: Accelerant | null; held: HeldKind | undefined;
   /** EXTRA COSTS (`extra-cost.ts`): the additional cost paid as the card is cast, asked before its mana; null: the card is never cast (`SpellCost.waits`). Such a card is never `plain`. */
-  extra?: ExtraCost | null }
+  extra?: ExtraCost | null;
+  /** #1993: cast after the turn's other plays and by no other step (`castAfter`, `legacy.ts`): `wheel` throws our hand away (`wheels.ts`), `loot` draws as many cards as the hand holds and discards as many. */
+  after?: "wheel" | "loot" }
 export const PLAIN_FX: SlotFx<never> = { fixer: false, ritual: undefined, tutor: undefined, draw: undefined, plain: true, accel: null, held: undefined };
 
 /** The record of every card of the compiled deck: its def's effects and its marks (`marks` is read per slot, a slot absent from it has none). */

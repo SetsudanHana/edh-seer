@@ -1,9 +1,10 @@
-/** `countedAmounts` (#1993): clauses that name several players, run for our seat alone. Real rows from Mongo at DERIVE 642 (`__fixtures__/counted-cards.json`), some with another cost so that a small deck casts them; what is synthetic says so. */
+/** `countedAmounts` (#1993): clauses that name several players, run for our seat alone. Real rows from Mongo at DERIVE 642 and later (`__fixtures__/counted-cards.json`), some with another cost so that a small deck casts them; what is synthetic says so. */
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { legacyCallOf, pairArmOptions, simulatePair } from "../entry.js";
 import { planCard } from "./clause-plan.js";
+import { COUNTS, TYPICAL, countCheck, numberOf, tell } from "./counts.js";
 import { EV_DISCARD, EV_DRAW, EV_DRAW_STEP, EV_END_STEP, EV_ENTERS, EV_LOSE_LIFE, EV_UPKEEP } from "./events.js";
 import { NOTHING_DIES } from "./half-card.js";
 import { boardCheck, extraCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
@@ -40,8 +41,8 @@ const resolutions = (ev: Trace[], id: string): Trace[][] => {
 };
 const kinds = (r: Trace[]): number[] => r.map((e) => e.event);
 
-beforeAll(() => { extraCheck.on = true; boardCheck.on = true; zoneCheck.on = true; });
-afterAll(() => { extraCheck.on = false; boardCheck.on = false; zoneCheck.on = false; });
+beforeAll(() => { countCheck.on = true; extraCheck.on = true; boardCheck.on = true; zoneCheck.on = true; });
+afterAll(() => { countCheck.on = false; extraCheck.on = false; boardCheck.on = false; zoneCheck.on = false; });
 
 describe("which clauses run", () => {
   test.each<[string, number, unknown[]]>([
@@ -57,12 +58,13 @@ describe("which clauses run", () => {
     expect(off.reasons.get(clause)).toBeDefined();
   });
   test("somebody else's draw stays refused, in the same words", () => {
-    for (const name of ["Cut a Deal", "Well of Ideas"]) {
+    for (const name of ["Refurbished Familiar", "Well of Ideas"]) {
       expect(plan(real(name)).run, name).toEqual([]);
       expect([...plan(real(name)).reasons]).toEqual([...plan(real(name), false).reasons]);
       expect(countedCard(real(name)).tags!.units, name).toEqual(real(name).tags!.units);
     }
-    expect(plan(real("Cut a Deal")).reasons.get(1)).toBe("link: for-each");
+    // "For each opponent who can't": a count that is on no list, refused with the words it had.
+    expect(plan(real("Refurbished Familiar")).reasons.get(3)).toBe("link: for-each");
     // The step is ours, but the card's other trigger is on every player's draw and is not read.
     expect(plan(real("Spiteful Visions")).run).toEqual([]);
   });
@@ -99,9 +101,32 @@ describe("played", () => {
     expect(steps).toBeGreaterThan(20);
     expect(resolutions(ev, "Faerie Mastermind#4").flatMap(kinds)).toEqual(Array(steps).fill(EV_DRAW));
   });
-  test("Cut a Deal draws nothing", () => {
-    const ev = play(deckOf(() => cheap("Cut a Deal")));
-    expect(ev.filter((e) => e.kind === "step")).toEqual([]);
+  test.each([["Syphon Mind", 1, "B"], ["Cut a Deal", 1, "W"], ["Inspired Sphinx", 2, "U"]] as const)("%s draws a card for each of three opponents, and does it before the plain spells", (name, clause, color) => {
+    const d = plan(real(name)).run.find((x) => x.clause === clause)!;
+    expect(d.steps).toEqual([{ op: "draw", amount: { count: "opponents" } }]);
+    expect(COUNTS.opponents).toBe("exact");
+    const deck = deckOf(() => cheap(name), color), id = `${name}#${clause}`, before = countCheck.counted, r = resolutions(play(deck), id);
+    expect(r.length).toBeGreaterThan(40);
+    for (const x of r) expect(kinds(x)).toEqual([EV_DRAW, EV_DRAW, EV_DRAW]);
+    // Each was told what it would draw.
+    expect(countCheck.counted - before).toBeGreaterThanOrEqual(r.length);
+    // It is a draw card, as the same card with a printed three is: the same games.
+    const three = (): DeckCard => { const x = cheap(name), u = x.tags!.units!.find((y) => y.clause === clause)!; u.counted = { steps: [{ op: "draw", amount: { fixed: 3 } }] }; return x; };
+    const rows = (e: Trace[]): unknown[] => e.map((y) => [y.trial, y.turn, y.kind, y.event, y.card, y.hand]);
+    expect(rows(play(deck))).toEqual(rows(play(deckOf(three, color))));
+    expect(play(deck, { countedAmounts: false }).filter((e) => e.kind === "step" && e.clause === id)).toEqual([]);
+  });
+  test("told in advance: an end step that counts the opponents is in the cards of the turn, as the same step with a printed three is (synthetic: Inspired Sphinx's draw at our end step, and at our second main phase)", () => {
+    for (const event of ["end-step", "second-main"]) {
+      const at = (amount: unknown) => (): DeckCard => { const x = cheap("Inspired Sphinx"), u = x.tags!.units!.find((y) => y.clause === 2)! as unknown as Record<string, unknown>; u.trigger = { events: [event], actor: "you" }; u.steps = [{ op: "draw", amount }]; delete u.counted; if (event === "second-main") u.asks = {}; u.read = { complete: true, unread: [] }; const a = x.tags!.abilities.find((y) => y.clause === 2 && y.trigger !== undefined)!; a.trigger = { verbs: [event], subject: { control: "you", token: null } } as never; return x; };
+      const run = (amount: unknown) => simulateLegacy(deckOf(at(amount)), { answers: new Set<string>(), protection: new Set<string>(), trials: 40, turns: 7, seed: 5, holdUp: 0, countedAmounts: true, cardsAvailable: "perGame", heldManaUp: "perGame" });
+      const turns = countCheck.turns, counted = countCheck.counted, r = run({ count: "opponents" });
+      // Every turn but those that would draw more than the library holds.
+      expect(countCheck.turns - turns, event).toBeGreaterThan(150);
+      expect(countCheck.counted - counted, event).toBeGreaterThan(100);
+      expect(r, event).toEqual(run({ fixed: 3 }));
+      expect(r.cardsAvailable, event).not.toEqual(run({ fixed: 1 }).cardsAvailable);
+    }
   });
   test("Burning Inquiry: three cards, then three at random", () => {
     const r = resolutions(play(deckOf(() => cheap("Burning Inquiry"))), "Burning Inquiry#1");
@@ -125,6 +150,14 @@ const atStep = (ev: Trace[], kind: number, name: string): { turn: number; out: n
   });
   return rows;
 };
+
+describe("the evaluator", () => {
+  test("a number that would be negative is none, and a count it does not know throws", () => {
+    expect(numberOf({ count: "opponents", plus: -4 }, TYPICAL)).toBe(0);
+    expect(tell([{ op: "draw", amount: { count: "opponents", plus: 1 } }, { op: "discard", amount: { fixed: 2 } }, { op: "lose-life", amount: { count: "opponents" } }])).toEqual({ draws: 4, discards: 2, loses: 3, hand: 6 });
+    for (const a of [undefined, { x: true as const }, { count: { type: "creature" } as never }]) expect(() => numberOf(a, TYPICAL)).toThrow("is no number a step can move");
+  });
+});
 
 describe("a step of each player's turn is ours, once a round", () => {
   test.each<[string, number, number[]]>([["Howling Mine", EV_DRAW_STEP, [EV_DRAW]], ["Fevered Visions", EV_END_STEP, [EV_DRAW]], ["Seizan, Perverter of Truth", EV_UPKEEP, [EV_LOSE_LIFE, EV_DRAW, EV_DRAW]]])("%s", (name, kind, does) => {
