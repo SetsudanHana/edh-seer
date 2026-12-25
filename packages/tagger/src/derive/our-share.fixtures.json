@@ -3439,5 +3439,577 @@
    }
   ],
   "segmentHash": "bf6029c9f0f7336a6fbf806097fbdfa399d21446b04dafeaec191c229ab42862"
+ },
+ "Blue Sun's Zenith": {
+  "source": {
+   "name": "Blue Sun's Zenith",
+   "typeLine": "Instant",
+   "oracleText": "Target player draws X cards. Shuffle Blue Sun's Zenith into its owner's library.",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 3,
+   "manaCost": "{X}{U}{U}{U}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "target player",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "X",
+      "optional": false
+     },
+     {
+      "verb": "shuffle",
+      "object": "Blue Sun's Zenith",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "82d3f022f751494f08c6d0923988d11b3a09a730b681ccec6aa4a98345937c94"
+ },
+ "Stroke of Genius": {
+  "source": {
+   "name": "Stroke of Genius",
+   "typeLine": "Instant",
+   "oracleText": "Target player draws X cards.",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 3,
+   "manaCost": "{X}{2}{U}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "target player",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "X",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "3d9054a398db3dcff4d36583d07e2bd9c5e9570cb63e237171ea795729a6087b"
+ },
+ "Damnable Pact": {
+  "source": {
+   "name": "Damnable Pact",
+   "typeLine": "Sorcery",
+   "oracleText": "Target player draws X cards and loses X life.",
+   "keywords": [],
+   "colors": [
+    "B"
+   ],
+   "colorIdentity": [
+    "B"
+   ],
+   "manaValue": 2,
+   "manaCost": "{X}{B}{B}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "target player",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "X",
+      "optional": false
+     },
+     {
+      "verb": "lose-life",
+      "object": "target player",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "X",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "fd124d9db39d1ebd2654a172e7a30f5e526fecea9b16378576869860409171da"
+ },
+ "Skyscribing": {
+  "source": {
+   "name": "Skyscribing",
+   "typeLine": "Sorcery",
+   "oracleText": "Each player draws X cards.\nForecast — {2}{U}, Reveal this card from your hand: Each player draws a card. (Activate only during your upkeep and only once each turn.)",
+   "keywords": [
+    "Forecast"
+   ],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 2,
+   "manaCost": "{X}{U}{U}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "each player",
+      "amount": "X",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "each player",
+      "amount": "1",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "0f64ecdc5d6559ecf275076f8be9dd7693f4b105a9aee87e1bc8cdcf9bece6e4"
+ },
+ "Prosperity": {
+  "source": {
+   "name": "Prosperity",
+   "typeLine": "Sorcery",
+   "oracleText": "Each player draws X cards.",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 1,
+   "manaCost": "{X}{U}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "each player",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "X",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "f0edb7a5e84cd18dd8a75827d4144f0235d58fc5e8bf3f3177e49f32d456af99"
+ },
+ "Dirgur Focusmage // Braingeyser": {
+  "source": {
+   "name": "Dirgur Focusmage // Braingeyser",
+   "typeLine": "Creature — Djinn Monk // Sorcery",
+   "oracleText": "Instant and sorcery spells you cast cost {1} less to cast.\nWhenever you cast an instant or sorcery spell with mana value 5 or greater from your hand, this creature becomes prepared.\n//\nTarget player draws X cards.",
+   "keywords": [
+    "Prepared"
+   ],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 3,
+   "manaCost": "{2}{U} // {X}{U}{U}",
+   "power": "1",
+   "toughness": "4",
+   "layout": "prepare"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "cost-modify",
+      "object": "Instant and sorcery spells you cast",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "-1",
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "cast",
+     "subject": "an instant or sorcery spell with mana value 5 or greater from your hand",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "prepare",
+      "object": "this creature",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "target player",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "X",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "74785b05860867ee44150f656a868c83c20331e922e8d2d8d3d56a1ca2860d20"
+ },
+ "Expansion // Explosion": {
+  "source": {
+   "name": "Expansion // Explosion",
+   "typeLine": "Instant // Instant",
+   "oracleText": "Copy target instant or sorcery spell with mana value 4 or less. You may choose new targets for the copy.\n//\nExplosion deals X damage to any target. Target player draws X cards.",
+   "keywords": [],
+   "colors": [
+    "R",
+    "U"
+   ],
+   "colorIdentity": [
+    "R",
+    "U"
+   ],
+   "manaValue": 6,
+   "manaCost": "{U/R}{U/R} // {X}{U}{U}{R}{R}",
+   "power": null,
+   "toughness": null,
+   "layout": "split"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "copy",
+      "object": "target instant or sorcery spell with mana value 4 or less",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "deal-damage",
+      "object": "any target",
+      "amount": "X",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     },
+     {
+      "verb": "draw",
+      "object": "target player",
+      "amount": "X",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "2f128fdaae1477bd8b76bf1fcd293a25f4f1146eeb4a3b90567e822e65a7a9ad"
+ },
+ "Commander's Insight": {
+  "source": {
+   "name": "Commander's Insight",
+   "typeLine": "Instant",
+   "oracleText": "Target player draws X cards plus an additional card for each time they've cast a commander from the command zone this game.",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 3,
+   "manaCost": "{X}{U}{U}{U}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "target player",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "X plus an additional card for each time they've cast a commander from the command zone this game",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "3311863f3086db2154f9010cbe1f16466d4ade4d82aa5beba6744e7464a2dde4"
+ },
+ "Channeled Force": {
+  "source": {
+   "name": "Channeled Force",
+   "typeLine": "Instant",
+   "oracleText": "As an additional cost to cast this spell, discard X cards.\nTarget player draws X cards. Channeled Force deals X damage to up to one target creature or planeswalker.",
+   "keywords": [],
+   "colors": [
+    "R",
+    "U"
+   ],
+   "colorIdentity": [
+    "R",
+    "U"
+   ],
+   "manaValue": 4,
+   "manaCost": "{2}{U}{R}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "discard",
+      "object": "X cards",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "target player",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "X",
+      "optional": false
+     },
+     {
+      "verb": "deal-damage",
+      "object": "up to one target creature or planeswalker",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "X",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "676948ed7c7d4ddb46ee565ddd6607d1bdc8b20877fc5a2c626e30753b24a1f4"
+ },
+ "Monumental Corruption": {
+  "source": {
+   "name": "Monumental Corruption",
+   "typeLine": "Sorcery",
+   "oracleText": "Target player draws X cards and loses X life, where X is the number of artifacts you control.",
+   "keywords": [],
+   "colors": [
+    "B"
+   ],
+   "colorIdentity": [
+    "B"
+   ],
+   "manaValue": 5,
+   "manaCost": "{3}{B}{B}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "target player",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "the number of artifacts you control",
+      "optional": false
+     },
+     {
+      "verb": "lose-life",
+      "object": "target player",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "the number of artifacts you control",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "856125b0af75b3ba3b2097a556c1687deac4c5f196068105b3bc1d379881cf75"
+ },
+ "Here Comes a New Hero!": {
+  "source": {
+   "name": "Here Comes a New Hero!",
+   "typeLine": "Sorcery",
+   "oracleText": "Target player draws X cards. Create a token that's a copy of up to one target creature with mana value X or less.",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 3,
+   "manaCost": "{X}{2}{U}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "target player",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "X",
+      "optional": false
+     },
+     {
+      "verb": "create",
+      "object": "a token that's a copy of up to one target creature with mana value X or less",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "1",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "b86739b66f1171a129b51df236cdb337c4cd0ba272486f352c3f6ed9825c55e8"
+ },
+ "Nin, the Pain Artist": {
+  "source": {
+   "name": "Nin, the Pain Artist",
+   "typeLine": "Legendary Creature — Vedalken Wizard",
+   "oracleText": "{X}{U}{R}, {T}: Nin deals X damage to target creature. That creature's controller draws X cards.",
+   "keywords": [],
+   "colors": [
+    "R",
+    "U"
+   ],
+   "colorIdentity": [
+    "R",
+    "U"
+   ],
+   "manaValue": 2,
+   "manaCost": "{U}{R}",
+   "power": "1",
+   "toughness": "1",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "deal-damage",
+      "object": "target creature",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "X",
+      "optional": false
+     },
+     {
+      "verb": "draw",
+      "object": "that creature's controller",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "X",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "63d5d2d60dbfab1e24603e00bd219d3a3cb44e7174b4507be2a5fac138a856a5"
  }
 }

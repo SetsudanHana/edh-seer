@@ -29,6 +29,17 @@ describe("a search for up to N basic lands", () => {
     expect(u.read).toMatchObject({ complete: false, unread: ["later: counted amount"] });
     for (const t of ["Search your library for up to X basic land cards, where X is the number of lands you control. Put those cards onto the battlefield tapped, then shuffle.", "Search your library for up to X basic land cards, where X is the greatest power among creatures you control. Reveal those cards, put them into your hand, then shuffle."]) expect(landSearchOf(t, "spell")).toBeUndefined();
   });
+  test("up to X, the X the spell was cast for: of a spell, or as the creature it became enters (Sporocyst)", () => {
+    const want = [{ op: "search", upTo: true, amount: { x: true }, object: BASIC }, { op: "put", state: { tapped: true } }, { op: "shuffle" }];
+    const u = units("Sporocyst").find((x) => x.clause === 3)!;
+    expect(u.counted).toEqual({ steps: want });
+    expect(u.read).toMatchObject({ complete: false, unread: ["later: counted amount"] });
+    const text = "Search your library for up to X basic land cards, put them onto the battlefield tapped, then shuffle.", low = text.charAt(0).toLowerCase() + text.slice(1);
+    expect(landSearchOf(text, "spell")?.steps).toEqual(want);
+    expect(landSearchOf(text, "activated")).toBeUndefined();
+    for (const h of ["When this creature dies, ", "Whenever this creature attacks, ", "Whenever another creature you control enters, "]) expect(landSearchOf(h + low, "triggered")).toBeUndefined();
+    expect(units("New Frontiers").filter((x) => x.counted !== undefined)).toEqual([]);
+  });
   test("Myriad Landscape's cost is the unit's own: two mana, its tap and the land itself", () => {
     expect(units("Myriad Landscape").find((x) => x.clause === 3)!.cost).toEqual({ mana: "{2}", tap: true, sacrifice: [{ amount: "1", subject: { self: true } }] });
   });

@@ -3,6 +3,7 @@
  *   - "basic land cards and/or Gate cards" (Circuitous Route), read as the basic lands alone;
  *   - "you may sacrifice a land. If you do, ..." (Springbloom Druid): a payment made as the ability resolves (CR 118.12), written as the reading's `cost`.
  *   - "up to X basic land cards, where X is the greatest power among creatures you control. Put those cards onto the battlefield tapped" (Traverse the Outlands): the phrases of `our-share.ts` (`BOARD`), in the same words.
+ *   - "up to X basic land cards", X the one the spell was cast for (CR 107.3a): of a spell, or as the creature it became enters (Sporocyst; CR 107.3m).
  *  The whole effect is one sentence of this file, onto the battlefield tapped and then a shuffle, or it is not read: "with different names", a number counted from the board, a card for the hand and any sentence more leave the clause as it was. The steps carry the class themselves (`object`), so no stored record is asked for it. */
 import { BOARD } from "./our-share.js";
 import type { Amount, CountedReading, Step } from "../schema.js";
@@ -12,6 +13,7 @@ const N: Readonly<Record<string, number>> = { two: 2, three: 3, four: 4 };
 const SEARCH = /^(you may sacrifice a land\. If you do, )?search your library for up to (two|three|four) basic land cards( that share a land type| and\/or (?:Gate|Desert) cards)?, put them onto the battlefield tapped, then shuffle\.$/i;
 /** The same for a number of our board. */
 const BOARD_SEARCH = BOARD.map(([phrase, count]) => ({ re: new RegExp(`^search your library for up to X basic land cards, where X is ${phrase}\\. Put those cards onto the battlefield tapped, then shuffle\\.$`, "i"), count }));
+const X_SEARCH = /^search your library for up to X basic land cards, put them onto the battlefield tapped, then shuffle\.$/i, ENTERS = /^When this creature enters, $/i;
 const basics = (amount: Amount, share = false): Step[] => [{ op: "search", upTo: true, amount, object: { control: "you", token: null, type: "land", basic: true }, ...(share ? { share: "land-type" as const } : {}) }, { op: "put", state: { tapped: true } }, { op: "shuffle" }];
 const plainly = (head: string, n: string): string => `${head}Search your library for up to ${n} basic land cards, put them onto the battlefield tapped, then shuffle.`;
 const HEADER = /^(?:when|whenever|at) [^,]*, /i;
@@ -22,6 +24,7 @@ export function landSearchOf(text: string, kind: "spell" | "activated" | "trigge
   if (head === undefined) return undefined;
   const said = t.slice(head.length), board = BOARD_SEARCH.find((x) => x.re.test(said));
   if (board !== undefined) return { steps: basics({ count: board.count }), plain: plainly(head, "three") };
+  if (X_SEARCH.test(said) && (kind === "spell" || (kind === "triggered" && ENTERS.test(head)))) return { steps: basics({ x: true }), plain: plainly(head, "three") };
   const m = SEARCH.exec(said);
   // A payment as it resolves is a trigger's here: a spell or an ability that asks for one has no reader.
   if (m === null || (m[1] ?? m[3]) === undefined || (m[1] !== undefined && kind !== "triggered")) return undefined;

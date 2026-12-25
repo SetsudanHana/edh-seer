@@ -10,6 +10,7 @@
  *
  *  A COUNTED NUMBER OF CARDS (`Amount.count`, a `CountName`) is read off a closed list of phrases (`COUNTED`), and any other leaves the clause unread with the words it had. Of what the other players do, one thing is read: each of them draws or discards ONE card, and we draw a card for each that did ("this way"); a clause that says no more of it is not read. A counted clause that names no other player ("draw cards equal to the number of opponents you have", "discard your hand, then draw three cards") is read here too.
  *  A NUMBER OF OUR BOARD (`BOARD`) is a phrase too, after "cards equal to" or as what X is ("you draw X cards and you lose X life, where X is ..."). It is ours alone to count, so a clause that has another player draw by it is not read.
+ *  X, OF A SPELL (`Amount.x`): "target player draws X cards and loses X life" with no word of what X is means the one its caster chose for the cost (CR 107.3a). Whether the card's cost has an {X} is the reader's to ask. An ability's X is not read here: a trigger has none of its own, and an activation's is its cost's.
  *  THE HAND: thrown away whole, counted, or counted by what was discarded or drawn before ("that many cards", "this way"). Only a clause that draws is read so. "May discard their hand and draw five cards" is read of a spell or an activated ability alone: there the choice is made as it is cast; as a trigger resolves nobody here says when it is worth it. */
 import type { BoardCount, CountName, Op, Step, TriggerHeader } from "../schema.js";
 
@@ -21,9 +22,11 @@ const WHO: readonly (readonly [RegExp, "each" | "target" | "that" | "you"])[] = 
 /** One act of one player, with the verb in the third person or not: nothing may stand after it. */
 const DRAWS = /^draws? (\w+?)(?: additional)? cards?$/i;
 const DISCARDS = /^discards? (\w+) cards?( at random)?$/i;
-const LIFE = /^(loses?|gains?) (\d+) life$/i;
-const actOf = (t: string): Step | undefined => {
-  const draw = DRAWS.exec(t), discard = DISCARDS.exec(t), life = LIFE.exec(t), n = numberOf((draw ?? discard)?.[1] ?? life?.[2] ?? "");
+const LIFE = /^(loses?|gains?) (\d+|X) life$/i;
+/** `x`: the X of the spell's own cost may be the number of cards drawn and of life. */
+const actOf = (t: string, x: boolean): Step | undefined => {
+  const draw = DRAWS.exec(t), discard = DISCARDS.exec(t), life = LIFE.exec(t), said = (draw ?? discard)?.[1] ?? life?.[2] ?? "", n = numberOf(said);
+  if (x && said === "X" && discard === null) return { op: draw !== null ? "draw" : life![1]!.toLowerCase().startsWith("lose") ? "lose-life" : "gain-life", amount: { x: true } };
   if (n === undefined || n === 0) return undefined;
   if (draw !== null) return { op: "draw", amount: { fixed: n } };
   if (discard !== null) return { op: "discard", ...(discard[2] === undefined ? {} : { random: true as const }), amount: { fixed: n } };
@@ -102,10 +105,13 @@ export function ourShareOf(text: string, kind: "spell" | "activated" | "triggere
   t = t.slice(step?.[0].length ?? printed.length);
   if (!t.endsWith(".")) return undefined;
   const steps: Step[] = [];
-  let whose: "each" | "target" | undefined, named = false, others: "draws" | "discards" | undefined, asked = false;
+  let whose: "each" | "target" | undefined, named = false, others: "draws" | "discards" | undefined, asked = false, again = "";
   const aimed: Step[] = [];
   for (const said of t.slice(0, -1).split(". ")) {
     if (NOT_OURS.some((f) => f(said, step !== null))) { named = true; continue; }
+    // Blue Sun's Zenith: the spell itself, once what it does is done.
+    if (kind === "spell" && steps.length > 0 && names.some((n) => said === `Shuffle ${n} into its owner's library`)) { steps.push({ op: "shuffle", object: "self", to: "library" }); again = `${said}.`; continue; }
+    if (again !== "") return undefined;
     // What the offer of our own power brings: "You may draw cards equal to its power. If you do, discard two cards."
     const paid = /^If you do, (?!you )/.test(said) && steps.length === 1 && steps[0]!.may === true && counts(steps[0]!) === "own-power", x = WHERE.find((w) => w.re.test(said));
     const sentence = (paid ? said.slice(11) : said).replace(x?.re ?? /$^/, "");
@@ -139,7 +145,7 @@ export function ourShareOf(text: string, kind: "spell" | "activated" | "triggere
         asked = true;
       }
       const m = xAct === undefined ? by?.re.exec(act) : undefined, plus = m?.[1] === undefined ? undefined : numberOf(m[2]!)! * (m[1].toLowerCase() === "minus" ? -1 : 1);
-      const s: Step | undefined = by === undefined ? actOf(act) : { op: by.op, amount: { count: by.count, ...(plus === undefined ? {} : { plus }) } };
+      const s: Step | undefined = by === undefined ? actOf(act, kind === "spell" && x === undefined) : { op: by.op, amount: { count: by.count, ...(plus === undefined ? {} : { plus }) } };
       if (s === undefined) return undefined;
       // "Each player may draw a card, then each player who drew a card this way gains 1 life": the life is part of the same choice, and any other act after a "may" is not told apart from it.
       // "May discard their hand and draw five cards" is one offer: the verb of its second half is the bare one.
@@ -154,10 +160,10 @@ export function ourShareOf(text: string, kind: "spell" | "activated" | "triggere
   // A hand thrown away for nothing, or life for what is in it, is no clause of cards; what ends with an offer half made is none either.
   if (asked && !steps.some((s) => s.op === "draw")) return undefined;
   if (!(named || asked) || (others !== undefined && !asked) || steps.length === 0) return undefined;
-  const cards = (op: string): number => aimed.reduce((n, s) => n + (s.op === op ? (s.amount as { fixed: number }).fixed : 0), 0);
+  const cards = (op: string): number => aimed.reduce((n, s) => n + (s.op === op ? (s.amount !== undefined && "fixed" in s.amount ? s.amount.fixed : 3) : 0), 0);
   if (aimed.length > 0 && (cards("draw") === 0 || cards("discard") > cards("draw")) && !aimed.every((s) => s.op === "gain-life")) return undefined;
-  const words = steps.map((s) => { const n = s.amount !== undefined && "fixed" in s.amount ? s.amount.fixed : 3, own = s.op === "draw" ? `draw ${n} cards` : s.op === "scry" ? `scry ${n}` : s.op === "discard" ? `discard ${n} cards${s.random === true ? " at random" : ""}` : `${s.op === "lose-life" ? "lose" : "gain"} ${n} life`; return s.may === true ? `you may ${own}` : own; });
-  return { steps, plain: `${step === null ? printed : "At the beginning of your upkeep, "}${words.join(", then ")}.`, ...(header === undefined ? {} : { header }), ...(whose === "each" && steps.some((s) => s.op === "discard" && counts(s) === "hand") ? { each: true as const } : {}) };
+  const words = steps.filter((s) => s.op !== "shuffle").map((s) => { const n = s.amount !== undefined && "fixed" in s.amount ? s.amount.fixed : 3, own = s.op === "draw" ? `draw ${n} cards` : s.op === "scry" ? `scry ${n}` : s.op === "discard" ? `discard ${n} cards${s.random === true ? " at random" : ""}` : `${s.op === "lose-life" ? "lose" : "gain"} ${n} life`; return s.may === true ? `you may ${own}` : own; });
+  return { steps, plain: `${step === null ? printed : "At the beginning of your upkeep, "}${words.join(", then ")}.${again === "" ? "" : ` ${again}`}`, ...(header === undefined ? {} : { header }), ...(whose === "each" && steps.some((s) => s.op === "discard" && counts(s) === "hand") ? { each: true as const } : {}) };
 }
 
 /** THE MODE OF A "CHOOSE ONE" THAT DRAWS BY A NUMBER OF OUR BOARD ("Choose one — Draw cards equal to the greatest power among non-Human creatures you control. / ... get +3/+3"): its reading and its place among the modes, or undefined when none or more than one does. The mode is ours to choose (CR 700.2a), and the one that draws is taken (owner 2026-12-25), so the others need not be read. A spell or an activated ability alone; a fixed number is the modes' own to say. */

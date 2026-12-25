@@ -36,7 +36,7 @@ export const E5B_COVERAGE_CLAUSES: ReadonlySet<string> = new Set([...E5B_COVERAG
 export interface TriggerAsks { nth?: number; batch?: true; counter?: string; if?: HeaderIf; oncePerTurn?: true; doOnce?: true }
 export type AskingUnit = Unit & { asks?: TriggerAsks };
 /** `CountedReading.each`, carried by the unit it was read into (`countedCard`). */
-export type SharedUnit = Unit & { each?: true; /** The place of the mode taken of a "choose one" whose steps these are (`CountedReading.mode`). */ mode?: number };
+export type SharedUnit = Unit & { each?: true; /** The place of the mode taken of a "choose one" whose steps these are (`CountedReading.mode`). */ mode?: number; /** How many {X} the spell's cost has, where the clause draws or finds lands by the X paid (`paidX`). */ x?: number };
 export const asksOf = (u: Unit): TriggerAsks | undefined => (u as AskingUnit).asks;
 /** E5b's trigger verbs (section 4 row E5b). */
 export const E5B_TRIGGER_VERBS: ReadonlySet<string> = new Set(["enters", "dies", "leaves", "cast", "land-play", "draw", "discard", "upkeep", "end-step", "taps", "create-token", "sacrifice", "counter-added", "gain-life", "lose-life"]);
@@ -69,6 +69,8 @@ export function stepVerb(s: Step, text: string, clauses = false): string | null 
   if (v === "deal-damage" && SELF_DAMAGE_TEXT.test(text)) return "deal-damage:self";
   // E5b-F5: a put into the library with a position stated (cards from the hand, the top cards put back, a tutor's found card on top) is a plain `put` ONLY to the clause path (`clauses`: the executor places it, CR 401.4). The flag-off engine runs none of them (its tutor puts the card in the hand), so its report keeps `put:library` and calls the clause not handled.
   if ((v === "put" || v === "return") && s.to !== undefined && s.to !== "hand" && s.to !== "battlefield" && !(clauses && v === "put" && s.to === "library" && s.position !== undefined)) return `${v}:${s.to}`;
+  // The spell itself, shuffled in (`Unit.counted`: "Shuffle Blue Sun's Zenith into its owner's library"), is a move the executor makes.
+  if (v === "shuffle" && s.to === "library" && s.object === "self") return v;
   if (v === "shuffle" && INTO_LIBRARY.test(text)) return "put:library";
   if (v === "cost-modify") return /\bcosts? (?:\{[^{}]+\})+ less\b/i.test(text) && !/\bopponents?\b/i.test(text) ? v : "cost-modify:tax";
   return v;

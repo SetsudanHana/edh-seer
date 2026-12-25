@@ -835,7 +835,8 @@ import { castClassFromPrint, castIsOnlyACondition, castsYourOwnCard } from "./ca
 // 644: #1993 -- clauses that count our opponents are read beside their old reasons (`Unit.counted`): Syphon Mind, Cut a Deal, Inspired Sphinx; nothing else moves
 // 645: #1993 -- a hand thrown away, counted, or counted by what was discarded or drawn before is read for one seat beside the clause's old reasons (`Unit.counted`): Windfall, Magus of the Wheel, Castle Locthwain, Ancient Excavation; nothing else moves
 // 646: #1993 -- our share: the greatest power or mana value of our board, Islands, a creature's own power, and the mode that draws (Unit.counted)
-export const DERIVE_VERSION = 646;
+// 647: #1993 -- our share: the X of a spell's own cost, in cards drawn and basic lands found (Unit.counted)
+export const DERIVE_VERSION = 647;
 
 /** "a nonland card from target opponent's graveyard or hand" (#1592): the object of a stored hand-or-graveyard pick. */
 const GRAVEYARD_OR_HAND_PICK = /\bfrom (?:target opponent|target player|that player|that opponent|an opponent)'s (?:graveyard or hand|hand or graveyard)$/i;

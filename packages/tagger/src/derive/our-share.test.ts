@@ -148,6 +148,30 @@ describe("a number read off our board", () => {
   });
 });
 
+describe("the X of the spell's own cost", () => {
+  const x = (op: string) => ({ op, amount: { x: true } });
+  test.each<[string, number, unknown]>([
+    // The card goes back into the library: a step of its own, never left out.
+    ["Blue Sun's Zenith", 1, { steps: [x("draw"), { op: "shuffle", object: "self", to: "library" }] }],
+    ["Stroke of Genius", 1, { steps: [x("draw")] }],
+    ["Damnable Pact", 1, { steps: [x("draw"), x("lose-life")] }],
+    ["Skyscribing", 1, { steps: [x("draw")] }],
+    ["Prosperity", 1, { steps: [x("draw")] }],
+    ["Dirgur Focusmage // Braingeyser", 3, { steps: [x("draw")] }],
+  ])("%s #%i", (name, clause, want) => {
+    const u = units(name).find((y) => y.clause === clause)!;
+    expect(u.counted).toEqual(want);
+    expect(u.read.unread).toEqual(["who: another player performs"]);
+  });
+  // X said by the text, a second effect, damage beside it, and an ability, whose X is its own.
+  test.each(["Expansion // Explosion", "Commander's Insight", "Channeled Force", "Monumental Corruption", "Here Comes a New Hero!", "Nin, the Pain Artist"])("%s stays unread", (name) => expect(units(name).filter((u) => u.counted !== undefined)).toEqual([]));
+  test.each<[string, "spell" | "activated" | "triggered"]>([
+    ["Target player draws X cards.", "activated"], ["When this creature enters, target player draws X cards.", "triggered"], ["Target player draws half X cards.", "spell"], ["Target player draws twice X cards.", "spell"], ["Target player draws X cards minus one.", "spell"],
+    ["Target player draws X cards, where X is the number of Islands you control.", "spell"], ["Target player loses X life.", "spell"], ["Target player discards X cards.", "spell"], ["Target player draws X cards. Shuffle Another Card into its owner's library.", "spell"], ["Shuffle Some Card into its owner's library.", "spell"],
+    ["Target player draws X cards. If X is 5 or more, you gain 5 life.", "spell"],
+  ])("not read: %s (%s)", (text, kind) => expect(ourShareOf(text, kind, ["Some Card"])).toBeUndefined());
+});
+
 describe("what stays unread, in the words it had", () => {
   test.each([
     // Somebody else draws, alone or with us.
@@ -178,7 +202,7 @@ describe("the closed list of phrases", () => {
     "Each opponent draws a card.", "Target opponent draws two cards.", "Each other player draws a card.", "Another target player draws a card.", "An opponent draws a card.",
     "Target player draws two cards. Another target player draws a card.", "Target player draws a card. Target player loses 1 life.",
     "Target player loses 2 life.", "Target player loses 2 life and you gain 2 life.", "Target player discards a card. You draw a card.",
-    "Target player draws X cards.", "Target player draws cards equal to the number of Islands you control.", "Each player draws a card for each creature they control.", "Each player draws seven cards, then discards their hand.",
+    "Target player draws cards equal to the number of Islands you control.", "Each player draws a card for each creature they control.", "Each player draws seven cards, then discards their hand.",
     "Each player may discard a card.", "Each player may draw two cards, then discards a card.", "Target player may draw a card.", "Each player who controls a creature draws a card.",
     "That player draws a card.", "Draw two cards.", "You draw two cards and lose 2 life.", "Each player draws a card. Destroy target creature.",
   ])("not ours: %s", (text) => expect(read(text)).toBeUndefined());

@@ -114,6 +114,8 @@ export interface ClauseDef {
   moves?: true;
   /** It draws, or finds lands, by a number of our board: held until that is `LEAST` where it costs mana (`counts.ts`). */
   least?: true;
+  /** Its X is the one its spell is cast for, and the cost has this many {X}: the spell is cast last, for as much as is left (`xFor`, `legacy.ts`). */
+  x?: number;
   /** It throws our hand away (`wheels.ts`); `each`: and so does every other player theirs, and draws. */
   wheel?: true;
   each?: true;
@@ -358,6 +360,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     // CEILING: refused, so the card is not used at all, where a player with cards to spare would. Measured 2026-12-22 over the 32,606 tagged cards: 3 abilities, two of them on cards that would run (Bazaar of Baghdad, Magus of the Bazaar), in none of the 277 decks.
     if (def.activation !== undefined) { const n = def.steps.every((x) => (x.op !== "draw" && x.op !== "discard") || countable(x.amount)) ? tell(def.steps) : undefined; if (n !== undefined && n.discards > n.draws && !def.steps.some(throwsHand)) { skip("step: discards more than it draws"); continue; } }
     if (def.activation !== undefined) def.activation.landsPut = landsPutBy(def.steps);
+    if ((u as SharedUnit).x !== undefined) { def.x = (u as SharedUnit).x!; def.counted = true; }
     for (const x of def.steps) {
       if (x.amount === undefined || !("count" in x.amount) || typeof x.amount.count !== "string") continue;
       def.counted = true;

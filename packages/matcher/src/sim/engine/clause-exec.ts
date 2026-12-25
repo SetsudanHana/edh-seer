@@ -76,6 +76,7 @@ export function landsPutBy(steps: readonly ClauseStep[]): number {
 
 /** Why a clause is NOT run in T2 (the first reason), or undefined when it is. An activated clause that compiled is asked for its steps alone: its cost and limits are ones the engine keeps (`ClauseDef.activation`). */
 export function unrunnable(def: ClauseDef): string | undefined {
+  const x = def.x !== undefined;
   // A modal def runs the steps of its CHOSEN mode (`modes.chosen`, CR 700.2b); one with no choice made has nothing to run.
   if (def.modes !== undefined && def.modes.chosen === undefined) return "kind: modal";
   if (def.kind === "triggered") {
@@ -96,7 +97,7 @@ export function unrunnable(def: ClauseDef): string | undefined {
       if (s.amount === undefined || !("fixed" in s.amount) || s.amount.fixed < 1 || s.object !== undefined || s.from !== undefined) return "amount: land-play";
     }
     if (s.op === "gain-life" || s.op === "lose-life" || s.op === "mill") {
-      if (!countable(s.amount) || (s.op === "mill" && !("fixed" in s.amount!))) return `amount: ${s.op}`;
+      if (!countable(s.amount, x) || (s.op === "mill" && !("fixed" in s.amount!))) return `amount: ${s.op}`;
       if (s.object !== undefined || s.from !== undefined) return `step: ${s.op} object`;
     }
     if (s.op === "sacrifice") {
@@ -117,13 +118,13 @@ export function unrunnable(def: ClauseDef): string | undefined {
       if (s.object === undefined || (s.object !== "self" && s.scope !== "each" && s.scope !== "all")) return "step: counter object";
       if (s.object !== "self" && s.object.control === "opp") return "step: counter object";
     }
-    if (s.op === "draw" || s.op === "discard") { if (!countable(s.amount)) return `amount: ${s.op}`; if (s.object !== undefined || s.from !== undefined) return `step: ${s.op} object`; }
+    if (s.op === "draw" || s.op === "discard") { if (!countable(s.amount, x)) return `amount: ${s.op}`; if (s.object !== undefined || s.from !== undefined) return `step: ${s.op} object`; }
     if (s.op === "search") {
       if (searched) return "step: two searches";
       searched = true;
       // CR 701.23a: a search for up to N cards finds up to N (701.23b: fewer is legal). CEILING: more than one card only for LANDS (the land policy, `chooseFetched`, is the one choice the engine has for several cards); a tutor for several nonland cards is not run.
       // A counted number of lands is one more way to say N.
-      if (s.amount !== undefined && !("count" in s.amount && countable(s.amount) && s.object !== undefined && s.object !== "self" && landOnly(s.object)) && !("fixed" in s.amount && (s.amount.fixed === 1 || (s.amount.fixed > 1 && s.object !== undefined && s.object !== "self" && landOnly(s.object))))) return "amount: search";
+      if (s.amount !== undefined && !(!("fixed" in s.amount) && countable(s.amount, x) && s.object !== undefined && s.object !== "self" && landOnly(s.object)) && !("fixed" in s.amount && (s.amount.fixed === 1 || (s.amount.fixed > 1 && s.object !== undefined && s.object !== "self" && landOnly(s.object))))) return "amount: search";
       if (s.object === undefined || s.object === "self") return "step: search object";
       if (s.to !== "hand" && s.to !== "battlefield" && s.to !== "library") return `zone: search to ${s.to}`;
       // CEILING: a search that puts onto the battlefield runs only for lands (the land policy is the one choice the engine has for it); any other filter is not run. Measured 2026-12-18 over the 277 decks: 0 cards hold a compiled clause this refuses.
@@ -193,6 +194,10 @@ export interface ExecEnv<S> {
   oppHand(): number;
   /** A number of our board now (`BoardCount`). Asked only by a clause that counts one. */
   board?(n: BoardCount): number;
+  /** The X of the spell that is being cast, 0 with none. Asked only by a clause that counts it (`ClauseDef.x`). */
+  x?(): number;
+  /** The spell that is resolving goes into our library, and that is shuffled. */
+  shuffleIn?(card: S): void;
   discardHand(): void;
   /** DISCARD AT RANDOM (CR 701.9b): the game's RNG picks the card, not the discarder: one of the cards of the hand the plain step does not need, drawn from the game stream; emits `discard`. Nothing when the hand has no card to give. */
   discardRandom(): void;
@@ -233,7 +238,7 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
   let splitAt = -1;
   let skipping = false;
   /** What the counted numbers are asked of (CR 608.2h: each once, as its step is applied, by `ask`), and what the steps so far did to the hand. Only a counted clause looks. */
-  const f: Facts | undefined = def.counted === true ? { hand: 0, oppHand: env.oppHand(), discarded: 0, drawn: 0, ...(env.board === undefined ? {} : { board: env.board }) } : undefined;
+  const f: Facts | undefined = def.counted === true ? { hand: 0, oppHand: env.oppHand(), discarded: 0, drawn: 0, ...(env.board === undefined ? {} : { board: env.board }), ...(env.x === undefined ? {} : { x: env.x() }) } : undefined;
   for (let i = 0; i < def.steps.length; i++) {
     const s = def.steps[i]!;
     if (s.may === true && (i === 0 || def.steps[i - 1]!.may !== true)) {
@@ -281,7 +286,7 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
       case "mill": env.mill((s.amount as { fixed: number }).fixed); break;
       case "proliferate": env.proliferate(); break;
       case "land-play": env.extraLand((s.amount as { fixed: number }).fixed); break;
-      case "shuffle": env.emit(EV_SHUFFLE); break;
+      case "shuffle": if (s.to === "library" && src !== null) env.shuffleIn?.(src); env.emit(EV_SHUFFLE); break;
       case "scry": env.emit(EV_SCRY); break;
       case "surveil": env.emit(EV_SURVEIL); break;
       default: break; // reveal: no event (CEILING in clauses.ts)

@@ -10,6 +10,7 @@ import { HEADER_READ } from "@edh-seer/tagger/census-shared";
 import type { BoardCount, HeaderIf, Step, Unit } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
 import { countsAsLand } from "../../typeline.js";
+import { castableManaCost } from "../../split-cost.js";
 import { CREATURE_SUBTYPES } from "@edh-seer/tagger/subtypes";
 import { isEveryCreatureType } from "@edh-seer/tagger/characteristics";
 import { parseCost } from "../../goldfish.js";
@@ -132,6 +133,10 @@ export function worthOf(n: BoardCount, dc: DeckCard): number | undefined {
   return at.by === "one" ? 1 : at.by === "power" ? f.power ?? 0 : f.manaValue;
 }
 
+/** X PAID (#1993, owner ruling 2026-12-25): the unit draws as many cards, or finds as many lands, as the X its spell is cast for: a clause of the spell itself, or what the creature it becomes does as it enters (CR 107.3m). The front face alone: a cost is read off that one. An activated ability's X is its own cost's, which the pilot does not choose, and a tutor for "mana value X or less" is not this. */
+const paidX = (u: Unit): boolean => (u.face ?? 0) === 0 && (u.kind === "spell" || (u.kind === "triggered" && (u.header ?? u.trigger)?.self === true && (u.header ?? u.trigger)!.events.join() === "enters")) && u.steps.some((s) => (s.op === "draw" || (s.op === "search" && typeof s.object === "object" && "type" in s.object && s.object.type === "land")) && s.amount !== undefined && "x" in s.amount);
+/** How many {X} the card's cost has. */
+export const xInCost = (dc: DeckCard): number => (castableManaCost(dc.card) ?? "").split("{X}").length - 1;
 const ALTERNATIVE = "later: alternative-cost", FREE_SPELL = /^You may cast an? [^.]*\bfrom your hand without paying its mana cost\.$/;
 const countedMemo = new WeakMap<DeckCard, { tags: DeckCard["tags"]; card: DeckCard["card"]; out: DeckCard }>();
 /** THE CARD AS `countedAmounts` READS IT (#1993): each clause derive read for one seat (`Unit.counted`: "each player draws two cards", "target player draws two cards and loses 2 life"; CR 121.2c: each player performs their own draws) and each search for up to N basic lands in words of its own ("that share a land type"), with that reading in place of its steps and of its reasons, made once per card. Without the option nobody asks this, the unit keeps the reasons it had and the card is refused in the same words. The result still has to go through `trustedCard`: a header is its to read. */
@@ -139,17 +144,18 @@ export function countedCard(dc: DeckCard): DeckCard {
   const units = dc.tags?.units as readonly Unit[] | undefined;
   // A face that is not the card's own to cast is left as it was: a prepare spell is only ever a copy's (CR 723.3), a back face is what the permanent turns into. The halves of a split card are cast.
   const ours = (u: Unit): boolean => u.counted !== undefined && ((u.face ?? 0) === 0 || dc.card.layout === "split");
-  if (units === undefined || !units.some(ours)) return dc;
+  if (units === undefined || !units.some((u) => ours(u) || paidX(u))) return dc;
   const kept = countedMemo.get(dc);
   if (kept !== undefined && kept.tags === dc.tags && kept.card === dc.card) return kept.out;
   // The cost nobody pays is another spell's, not this one's: such a sibling is no additional or alternative cost of the card, and stays unread for what it does (Rishkar's Expertise: the draw runs, the free spell is left out).
   const free = !units.some((u) => u.read.unread.includes(ALTERNATIVE)) ? undefined : new Set(segment(dc.card.oracleText ?? "", [...(dc.card.keywords ?? [])], dc.card.typeLine ?? "").filter((g) => FREE_SPELL.test(g.text.trim())).map((g) => g.id));
-  const next = units.map((u): Unit => {
+  const readOne = (u: Unit): Unit => {
     if (!ours(u)) return free?.has(u.clause) !== true ? u : { ...u, read: { ...u.read, unread: u.read.unread.filter((r) => r !== ALTERNATIVE) } };
     const { counted, header: _was, ...kept } = u, { steps, header, cost, each, mode } = counted!, unread = u.read.unread.filter((r) => r === HEADER_READ);
     const { modes: _modes, ...one } = kept, rest = mode === undefined ? kept : one;
     return { ...rest, ...(header === undefined ? {} : { header }), ...(cost === undefined ? {} : { cost }), ...(each === undefined ? {} : { each }), ...(mode === undefined ? {} : { mode }), steps: withOwnPower(dc, steps), read: { complete: unread.length === 0, unread } } as Unit;
-  });
+  };
+  const k = xInCost(dc), next = units.map((was): Unit => { const u = readOne(was); return k > 0 && u.read.complete && paidX(u) ? { ...u, x: k } as Unit : u; });
   const out = { ...dc, tags: { ...dc.tags!, units: next } };
   countedMemo.set(dc, { tags: dc.tags, card: dc.card, out });
   return out;
