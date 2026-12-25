@@ -4643,5 +4643,119 @@
    "segmentHash": "c5296fd89f239de47d2fb25d87fc5fb8d7462cb627915f6fb70e45e86e51cdf1",
    "clauseSource": "grammar"
   }
+ },
+ "Evermind": {
+  "card": {
+   "name": "Evermind",
+   "typeLine": "Instant — Arcane",
+   "oracleText": "(Nonexistent mana costs can't be paid.)\nDraw a card.\nSplice onto Arcane {1}{U} (As you cast an Arcane spell, you may reveal this card from your hand and pay its splice cost. If you do, add this card's effects to that spell.)",
+   "keywords": [
+    "Splice"
+   ],
+   "colors": [
+    "U"
+   ],
+   "manaValue": 0,
+   "colorIdentity": [
+    "U"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": ""
+  },
+  "tags": {
+   "oracleId": "14e23074-95b8-4477-b981-6231c19bacdc",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "instant"
+    ],
+    "subtypes": [
+     "arcane"
+    ],
+    "layout": "normal",
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "cmc": 0,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": [
+     "splice"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 2,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "spell",
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "keyword: splice"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 647,
+   "normalizeVersion": 19,
+   "segmentHash": "9f251e34e904cb7cea1aaa14d6935e160c6965f9896bb2949d51bd026a8a4167",
+   "clauseSource": "grammar"
+  }
  }
 }

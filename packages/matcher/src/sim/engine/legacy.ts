@@ -4739,14 +4739,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       /** SPEED (#1993): WOULD A PASS OF `settle` PLAY NOTHING? Yes when every card a step of it could cast costs more than the most one payment can be now (`roomNow`): whatever set or order is tried, its first payment is one of those. Not said where something but a spell could be played or bring mana first: a land to play, a ritual in hand, an ability on the board, a trigger that asks for a payment. `memoCheck` makes the pass all the same and throws if it played. */
       const nothingLeft = (): boolean => {
         if (!counts || payOn || acts.length !== 0) return false;
-        const most = roomNow(), land = game.landsPlayed < game.landsAllowed;
+        // The price `canAfford` asks (`costOf`): a card with no mana cost (Evermind) is priced at its mana value, and what costs nothing needs no room.
+        const most = Math.max(0, roomNow()), land = game.landsPlayed < game.landsAllowed, couldPay = (c: DeckSlot): boolean => costOf(c.manaValue, c.cost).total <= most;
         for (const c of game.hand) {
           if (c.isLand) { if (land) return false; continue; }
           const f = fxOf(c);
           if (f.ritual !== undefined) return false;
-          if (c.cost !== null && f.held === undefined && f.after === undefined && c.cost.total <= most) return false;
+          if (f.held === undefined && f.after === undefined && couldPay(c)) return false;
         }
-        for (const e of liveCommanders()) if (e.cost !== null && fxRaw(e).after === undefined && e.cost.total <= most) return false;
+        for (const e of liveCommanders()) if (fxRaw(e).after === undefined && couldPay(e)) return false;
         return true;
       };
       /** What such a pass leaves behind: the plain step's lists and the reserve it reads, and the ranks it draws from the policy stream before it finds nothing to cast. */
