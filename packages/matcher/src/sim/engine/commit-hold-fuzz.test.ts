@@ -425,3 +425,75 @@ describe("#1993: a payment and its reserve, counted together", () => {
     for (const n of Object.values(said)) expect(n).toBeGreaterThan(1000);
   });
 });
+
+/** SPEED (#1993): the pre-check is left out where the kept frames hold the state after every bare step (`resumesAtLast`) and where every step keeps its taps (`lastOnly`). The verdict of record is asked with nothing kept, where bare steps still go through the pre-check; `pipsCheck` asks the pre-check beside the short way and throws on a difference. */
+describe("#1993: no pre-check where the earlier steps are settled", () => {
+  for (const checked of [false, true]) test(`a turn that grows step by step, asked with its frames kept and with none, 6000 turns, ${checked ? "with" : "without"} the check`, () => {
+    const r = rng(0x19931), g = gen(r), was = pipsCheck.on;
+    let yes = 0, no = 0, kept = 0;
+    pipsCheck.on = checked;
+    try {
+      for (let t = 0; t < 6000; t++) {
+        const { board, hold } = scene(r, g);
+        const steps: PoolStep[] = [], asked: { steps: PoolStep[]; spec: HoldSpec; got: boolean }[] = [];
+        const mana = r() < 0.6 ? 0 : 1 + Math.floor(r() * 2), stamped = r() < 0.2;
+        releaseCommitted();
+        for (let n = 1 + Math.floor(r() * 5); n > 0; n--) {
+          // Now and then the last payment is taken back and another made, so the kept frames are of another turn.
+          if (r() < 0.25) { const pips = g.pips(3); if (steps.pop() !== undefined && !stamped && pips.length > 0) steps.push({ board, pips }); }
+          for (let q = 1 + Math.floor(r() * 3); q > 0; q--) {
+            const pips = g.pips(3), hb = r() < 0.5 ? hold : hold.slice(1), all = [...steps, { board, pips }];
+            const spec: HoldSpec = stamped ? { board: hb, costs: g.costs() } : { board: hb, mana };
+            asked.push({ steps: all, spec, got: committedPayableCounted(all, spec) });
+            if (steps.length > 1 && !stamped) kept++;
+            if (stamped) asked.push({ steps: steps.slice(), spec, got: committedPayable(steps, spec) });
+            if (asked[asked.length - 1]!.got && pips.length > 0 && r() < 0.6) { const st = stamped ? stampStep(steps as HeldStep[], board, pips, hb, []) : { board, pips }; if (!stamped || (st as HeldStep).taps !== undefined) steps.push(st); }
+          }
+        }
+        for (const a of asked) {
+          releaseCommitted();
+          expect(a.got, `turn ${t}`).toBe(committedPayable(a.steps, a.spec));
+          if (a.got) yes++; else no++;
+        }
+      }
+    } finally { pipsCheck.on = was; }
+    expect(yes).toBeGreaterThan(2000);
+    expect(no).toBeGreaterThan(2000);
+    expect(kept).toBeGreaterThan(2000);
+  }, 180_000);
+  for (const checked of [false, true]) test(`bare steps and stamped ones in any order, asked with the frames kept and with none, 12000 turns, ${checked ? "with" : "without"} the check`, () => {
+    // OUT OF CONTRACT, as above: a stamp decided on the stamped steps before it alone may tap what a bare step before it needs, and then the pool refuses turns the search from the kept frames accepts. That refusal is the verdict of record.
+    const r = rng(0x19932), g = gen(r), was = pipsCheck.on;
+    let yes = 0, no = 0, mixed = 0, refused = 0;
+    pipsCheck.on = checked;
+    try {
+      for (let t = 0; t < 12_000; t++) {
+        const { board, hold } = scene(r, g);
+        const steps: PoolStep[] = [], asked: { steps: PoolStep[]; spec: HoldSpec; got: boolean; mix: boolean }[] = [], mana = r() < 0.7 ? 0 : 1;
+        releaseCommitted();
+        for (let n = 2 + Math.floor(r() * 4); n > 0; n--) {
+          for (let q = 1 + Math.floor(r() * 3); q > 0; q--) {
+            const all = [...steps, { board, pips: g.pips(3) }], spec: HoldSpec = { board: hold, mana };
+            let bare = false, mix = false;
+            for (const st of steps) if (st.pips.length > 0) { if ((st as HeldStep).taps === undefined) bare = true; else if (bare) mix = true; }
+            asked.push({ steps: all, spec, got: (r() < 0.5 ? committedPayable : committedPayableCounted)(all, spec), mix });
+          }
+          const pips = g.pips(2);
+          const st = r() < 0.5 ? stampStep(steps.filter((x) => (x as HeldStep).taps !== undefined), board, pips, hold, []) : { board, pips };
+          steps.push(st);
+        }
+        for (const a of asked) {
+          releaseCommitted();
+          const want = committedPayable(a.steps, a.spec);
+          expect(a.got, `turn ${t}`).toBe(want);
+          if (want) yes++; else no++;
+          if (a.mix) { mixed++; if (!want) refused++; }
+        }
+      }
+    } finally { pipsCheck.on = was; }
+    expect(yes).toBeGreaterThan(5000);
+    expect(no).toBeGreaterThan(5000);
+    expect(mixed).toBeGreaterThan(5000);
+    expect(refused).toBeGreaterThan(2000);
+  }, 180_000);
+});
