@@ -53,7 +53,7 @@ export function factsOfCard(dc: DeckCard): ObjectFacts {
 export interface DispatchEnv<S> {
   /** The facts of a card in an event of `kind`; the caller keeps them per slot and sets `isSelf`. */
   facts(card: S, isSelf: boolean, kind: number): ObjectFacts;
-  /** The answers already worked out for a clause (`moreTriggers`): one set per event kind, in the place of a filter test per event. */
+  /** The answers already worked out for a clause (`hearing`): one set per event kind, in the place of a filter test per event. */
   heard?: ((def: ClauseDef) => Heard<S> | undefined) | undefined;
   /** A subscription matched: queue its trigger. */
   fire(sub: Sub<S>, kind: number, card: S | null): void;

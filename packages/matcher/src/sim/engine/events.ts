@@ -39,7 +39,7 @@ export const EV_SHUFFLE = 17;
 export const EV_SCRY = 18;
 /** A player surveils (CR 701.25). A step's own event; no trigger verb listens to it. */
 export const EV_SURVEIL = 19;
-/** The beginning of our first main phase, of our second, of our draw step and of combat on our turn (CR 603.2b, 505.1a). No trigger verb of `E5B_TRIGGER_VERBS` names one: only a clause read under `moreTriggers` listens, and the engine emits one only for a deck that holds such a clause. */
+/** The beginning of our first main phase, of our second, of our draw step and of combat on our turn (CR 603.2b, 505.1a). No trigger verb of `E5B_TRIGGER_VERBS` names one: only a clause `trustedCard` read (`more-triggers.ts`) listens, and the engine emits one only for a deck that holds such a clause. */
 export const EV_FIRST_MAIN = 20;
 export const EV_SECOND_MAIN = 21;
 export const EV_DRAW_STEP = 22;

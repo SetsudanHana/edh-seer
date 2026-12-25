@@ -2231,9 +2231,9 @@ export interface Unit {
    *  (`you`, `each-opponent` for an opponent's event, `each-player` for anyone's). Written only on a triggered unit. CEILING: a unit whose abilities differ in subject, or whose record names no actor, writes no `self` / `actor`; a mixed-kind unit is read as its first ability's kind (`kindOf`). */
   trigger?: {
     events: string[]; self?: true; /** E5b-F7 T11 (CR 603.2): the trigger hears the card itself OR another object of the class its non-self ability names ("this creature or another enchantment you control"); `self` stays absent (not every ability watches the card). */ union?: true; actor?: Who;
-    /** CF3a: "This ability triggers only once each turn": the TRIGGER fires at most once a turn, whatever the number of events. Printed riders only. The simulator honours it only under `moreTriggers`; else a unit carrying it is refused. */
+    /** CF3a: "This ability triggers only once each turn": the TRIGGER fires at most once a turn, whatever the number of events. Printed riders only. The simulator honours it on a unit whose header it reads whole (matcher `askingUnit`), and refuses the unit otherwise. */
     oncePerTurn?: true;
-    /** CF3a: "... for the first time each turn": part of the trigger EVENT (the grammar's `TriggerReading.oncePerTurn`): only the first such event of the turn triggers it. Read off the printed header. The simulator honours it only under `moreTriggers`; else a unit carrying it is refused. */
+    /** CF3a: "... for the first time each turn": part of the trigger EVENT (the grammar's `TriggerReading.oncePerTurn`): only the first such event of the turn triggers it. Read off the printed header. The simulator honours it on a unit whose header it reads whole (matcher `askingUnit`), and refuses the unit otherwise. */
     firstEachTurn?: true;
   };
   /** CF3a (CR 602.5, 606.3, 603.2h): when and how often the unit's ability may be used, read once from the printed restriction sentence. Absent = none printed. The engine honours an activation's sorcery and your-turn timing, a count a turn and a board-count condition, and refuses a unit carrying any other (matcher `activationReasons`, `limitReasons`). See `derive/limits.ts`. */

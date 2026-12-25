@@ -1,4 +1,4 @@
-/** WHAT A TRIGGER'S HEADER ASKS OF THE OBJECT (#1993, T3; `moreTriggers`, off by default): spells named by a colour, a subtype, legendary or historic, lists of kinds, "or less". Real rows from Mongo at DERIVE 640 (`__fixtures__/trigger-filter-cards.json`), some with their cost changed so the games reach them. Every game runs with the engine's checks on. */
+/** WHAT A TRIGGER'S HEADER ASKS OF THE OBJECT (#1993, T3): spells named by a colour, a subtype, legendary or historic, lists of kinds, "or less". Real rows from Mongo at DERIVE 640 (`__fixtures__/trigger-filter-cards.json`), some with their cost changed so the games reach them. Every game runs with the engine's checks on. */
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { SubjectFilter } from "@edh-seer/tagger";
@@ -27,7 +27,7 @@ const KINDS = (): DeckCard[] => [bear(), vanilla("Rock", "Artifact"), vanilla("L
 type Trace = Parameters<NonNullable<LegacyOptions["clauseTrace"]>>[0];
 const play = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): Trace[] => {
   const ev: Trace[] = [];
-  simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 60, turns: 8, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, moreTriggers: true, clauseTrace: (e) => ev.push(e), ...extra } as LegacyOptions);
+  simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 60, turns: 8, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, clauseTrace: (e) => ev.push(e), ...extra } as LegacyOptions);
   return ev;
 };
 const heard = (ev: Trace[], id: string): string[] => [...new Set(ev.filter((e) => e.kind === "fire" && e.clause === id).map((e) => e.card))].sort();
@@ -65,7 +65,7 @@ describe("the named cards, played", () => {
     // A second copy is another one.
     expect(heard(play([...times(6, () => cheap("Canoptek Spyder")), ...times(12, forest)]), id)).toEqual(["Canoptek Spyder"]);
   });
-  test("with the option off none of them runs, and each keeps the reason it had", () => {
+  test("the stored row alone runs none of them, and says why", () => {
     for (const [n, why] of [["Jhoira, Weatherlight Captain", "cond: trigger"], ["Sram, Senior Edificer", "cond: trigger"], ["Canoptek Spyder", "cond: trigger"], ["Inexorable Tide", "filter: type spell"]] as const) {
       const p = planCard(real(n), false, undefined, NOTHING_DIES);
       expect([p.run.length, [...p.reasons.values()]]).toEqual([0, [why]]);

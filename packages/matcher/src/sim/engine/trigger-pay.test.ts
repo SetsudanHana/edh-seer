@@ -1,4 +1,4 @@
-/** TRIGGERS THAT ASK FOR A PAYMENT AS THEY RESOLVE (#1993, T2; `moreTriggers`, off by default): "you may pay {1}. If you do, ..." and "you may discard a card. If you do, ...". Real rows from Mongo at DERIVE 640 (`__fixtures__/trigger-pay-cards.json`), some with their cost changed so the games reach them. Every game runs with the engine's checks on. */
+/** TRIGGERS THAT ASK FOR A PAYMENT AS THEY RESOLVE (#1993, T2): "you may pay {1}. If you do, ..." and "you may discard a card. If you do, ...". Real rows from Mongo at DERIVE 640 (`__fixtures__/trigger-pay-cards.json`), some with their cost changed so the games reach them. Every game runs with the engine's checks on. */
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
@@ -23,7 +23,7 @@ const small = (mv = 1): DeckCard => vanilla("Small", "Creature — Bear", mv, "2
 type Trace = Parameters<NonNullable<LegacyOptions["clauseTrace"]>>[0];
 const play = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): { ev: Trace[]; phases: HoldTurn[]; res: ReturnType<typeof simulateLegacy> } => {
   const ev: Trace[] = [], phases: HoldTurn[] = [];
-  const res = simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 60, turns: 8, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, moreTriggers: true, reportUnhandled: true, clauseTrace: (e) => ev.push(e), holdTrace: (h) => phases.push(h), ...extra } as LegacyOptions);
+  const res = simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 60, turns: 8, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, reportUnhandled: true, clauseTrace: (e) => ev.push(e), holdTrace: (h) => phases.push(h), ...extra } as LegacyOptions);
   return { ev, phases, res };
 };
 const plan = (dc: DeckCard, on = true) => planCard(on ? trustedCard(dc) : dc, false, undefined, NOTHING_DIES);
@@ -68,13 +68,13 @@ beforeAll(() => { extraCheck.on = true; boardCheck.on = true; zoneCheck.on = tru
 afterAll(() => { extraCheck.on = false; boardCheck.on = false; zoneCheck.on = false; });
 
 describe("which clauses run", () => {
-  test.each([["Mentor of the Meek", 1, { mana: "{1}" }], ["Seer's Sundial", 1, { mana: "{2}" }], ["Lifecrafter's Bestiary", 2, { mana: "{G}" }], ["Nihil Spellbomb", 2, { mana: "{B}" }], ["Dawn of Hope", 1, { mana: "{2}" }], ["Lunar Mystic", 1, { mana: "{1}" }], ["Hazoret's Monument", 2, { discard: 1 }], ["Quicksmith Genius", 1, { discard: 1 }], ["Bitter Reunion", 1, { discard: 1 }]])("%s asks for its payment, and is refused by its own reason with the option off", (name, clause, pay) => {
-    const on = plan(real(name)).run.find((d) => d.clause === clause)!;
-    expect(on.pay).toEqual(pay);
-    expect(on.steps.map((s) => [s.op, s.may])).toEqual([["draw", undefined]]);
-    const off = plan(real(name), false);
-    expect(off.run.some((d) => d.clause === clause)).toBe(false);
-    expect(off.reasons.get(clause)).toMatch(/^(?:link: if-did|skipped, )/);
+  test.each([["Mentor of the Meek", 1, { mana: "{1}" }], ["Seer's Sundial", 1, { mana: "{2}" }], ["Lifecrafter's Bestiary", 2, { mana: "{G}" }], ["Nihil Spellbomb", 2, { mana: "{B}" }], ["Dawn of Hope", 1, { mana: "{2}" }], ["Lunar Mystic", 1, { mana: "{1}" }], ["Hazoret's Monument", 2, { discard: 1 }], ["Quicksmith Genius", 1, { discard: 1 }], ["Bitter Reunion", 1, { discard: 1 }]])("%s asks for its payment, and its stored row alone is refused by its own reason", (name, clause, pay) => {
+    const def = plan(real(name)).run.find((d) => d.clause === clause)!;
+    expect(def.pay).toEqual(pay);
+    expect(def.steps.map((s) => [s.op, s.may])).toEqual([["draw", undefined]]);
+    const stored = plan(real(name), false);
+    expect(stored.run.some((d) => d.clause === clause)).toBe(false);
+    expect(stored.reasons.get(clause)).toMatch(/^(?:link: if-did|skipped, )/);
   });
   test("Lifecrafter's Bestiary: its scry runs beside it", () => {
     expect(plan(real("Lifecrafter's Bestiary")).run.map((d) => [d.clause, d.steps[0]!.op])).toEqual([[1, "scry"], [2, "draw"]]);
@@ -567,9 +567,12 @@ describe("a draw that is paid for is no draw the engine counts on", () => {
   const words = "When this artifact is put into a graveyard from the battlefield, you may pay {B}. If you do, draw a card.";
   test("the end step: one that waits there adds nothing to the cards to come", () => {
     const d = (): DeckCard => altered("Dawn of Hope", 1, "Whenever you gain life, you may pay {2}. If you do, draw a card.", { trigger: { events: ["end-step"], actor: "you" } }), deck = [...times(12, () => { const x = d(); (x.tags as unknown as { abilities: { trigger: unknown }[] }).abilities.forEach((a) => { a.trigger = { verbs: ["end-step"], subject: { control: "you", token: null } }; }); return x; }), ...times(20, forest)];
-    const on = play(deck, { cardsAvailable: "perGame" }), off = play(deck, { cardsAvailable: "perGame", moreTriggers: false });
-    expect([...why(on.ev, "Dawn of Hope#1")]).toEqual(["not in our main phase"]);
-    expect(on.res.cardsAvailable).toEqual(off.res.cardsAvailable);
+    // The same deck with the trigger's effect unread: it never triggers, so it is what "no card to come" is.
+    const silent = deck.map((x) => { const c = structuredClone(x); for (const u of (c.tags?.units ?? []) as unknown as { read: { unread: string[] } }[]) u.read.unread.push("op: other"); return c; });
+    const asks = play(deck, { cardsAvailable: "perGame" }), none = play(silent, { cardsAvailable: "perGame" });
+    expect([...why(asks.ev, "Dawn of Hope#1")]).toEqual(["not in our main phase"]);
+    expect(none.ev.some((e) => e.kind === "fire")).toBe(false);
+    expect(asks.res.cardsAvailable).toEqual(none.res.cardsAvailable);
   });
   test("Nihil Spellbomb is not given up for its own draw", () => {
     const { ev } = play([...times(12, () => real("Nihil Spellbomb")), ...times(20, swamp)]);
@@ -641,10 +644,4 @@ describe("random decks", () => {
     }
     expect(paid).toBeGreaterThan(300);
   });
-});
-
-test("off, a deck of them plays as it did and names each as not run", () => {
-  const { ev, res } = play([...times(6, () => cheap("Mentor of the Meek")), ...times(6, () => cheap("Hazoret's Monument")), ...times(10, () => small()), ...times(24, forest)], { moreTriggers: false });
-  expect(ev.filter((e) => e.kind === "pay")).toEqual([]);
-  expect(res.unhandled!.map((u) => u.card)).toEqual(expect.arrayContaining(["Mentor of the Meek", "Hazoret's Monument"]));
 });

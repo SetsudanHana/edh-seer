@@ -8,7 +8,7 @@ import lands2 from "../../fixtures/e5c2-lands.json" with { type: "json" };
 import type { DeckCard } from "../../types.js";
 import { simulatePair } from "../entry.js";
 import { segment } from "@edh-seer/tagger/segment";
-import { sentenceCount } from "./unit-gaps.js";
+import { engineReasons, sentenceCount } from "./unit-gaps.js";
 import { simulateLegacy, type LegacyOptions } from "./legacy.js";
 import { planCard } from "./clause-plan.js";
 import { NOTHING_DIES } from "./half-card.js";
@@ -43,14 +43,20 @@ describe("E5c: unhandled and needsOpponents", () => {
     expect(strip(read, ...FIELDS, "unread")).toBe(strip(vanilla, ...FIELDS, "unread"));
   });
 
-  test("the reading gap comes first: Pitiless Plunderer's unit is not read.complete, so its reason is the unit's own first unread reason, not an engine reason", () => {
+  test("the reading gap comes first: a mode of Eldrazi Confluence is not read.complete, so its reason is the unit's own first unread reason, not an engine reason", () => {
+    const confluence = real("Eldrazi Confluence");
+    const u = confluence.tags!.units!.find((x) => x.clause === 3)!;
+    expect(u.read.unread[0]).toBe("kind: modal");
+    // The engine has a reason of its own too, and the row does not say it.
+    expect(engineReasons(u, "")).toEqual(["action: exile, tap"]);
+    const r = simulateLegacy(deckWith(confluence), { ...base, reportUnhandled: true });
+    expect(r.unhandled!.find((x) => x.clause === 3)).toMatchObject({ card: "Eldrazi Confluence", reason: "kind: modal" });
+  });
+  test("a header derive read whole is no reading gap: Pitiless Plunderer's reason is what the engine does not do, make the Treasure", () => {
     const plunderer = real("Pitiless Plunderer");
-    const u = plunderer.tags!.units!.find((x) => x.clause === 1)!;
-    expect(u.read.complete).toBe(false);
+    expect(plunderer.tags!.units!.find((x) => x.clause === 1)!.read).toEqual({ complete: false, unread: ["cond: trigger (header read whole)"] });
     const r = simulateLegacy(deckWith(plunderer), { ...base, reportUnhandled: true });
-    expect(r.unhandled).toEqual([{ card: "Pitiless Plunderer", clause: 1, sentence: expect.stringContaining("create a Treasure token"), sentenceCount: expect.any(Number), reason: "cond: trigger", class: "benefit" }]);
-    // Its header is read, but not trusted without `moreTriggers`: the report names it as it always did.
-    expect(u.read.unread[0]).toBe("cond: trigger (header read whole)");
+    expect(r.unhandled).toEqual([{ card: "Pitiless Plunderer", clause: 1, sentence: expect.stringContaining("create a Treasure token"), sentenceCount: expect.any(Number), reason: "action: create (E7a)", class: "benefit" }]);
   });
 
   test("the join: Sol Ring's add-mana clause is handled (no row); a read.complete mana clause no path runs is the plan's `mana: mana line`", () => {

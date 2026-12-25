@@ -1,4 +1,4 @@
-/** TRIGGERS THAT ASK MORE THAN AN EVENT AND A FILTER (#1993, T4 and T5; `moreTriggers`, off by default): the steps of our turn, the Nth spell or card of a turn, the condition right after the event, one trigger for a batch, and the three limits. Real rows from Mongo at DERIVE 641 (`__fixtures__/trigger-asks-cards.json`), some with another cost so that a small deck casts them; what is synthetic says so. */
+/** TRIGGERS THAT ASK MORE THAN AN EVENT AND A FILTER (#1993, T4 and T5): the steps of our turn, the Nth spell or card of a turn, the condition right after the event, one trigger for a batch, and the three limits. Real rows from Mongo at DERIVE 641 (`__fixtures__/trigger-asks-cards.json`), some with another cost so that a small deck casts them; what is synthetic says so. */
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
@@ -23,7 +23,7 @@ const small = (): DeckCard => vanilla("Small", "Creature — Bear", 1, "2"), big
 type Trace = Parameters<NonNullable<LegacyOptions["clauseTrace"]>>[0];
 const play = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): Trace[] => {
   const ev: Trace[] = [];
-  simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 60, turns: 8, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, moreTriggers: true, reportUnhandled: true, clauseTrace: (e) => ev.push(e), ...extra });
+  simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 60, turns: 8, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, reportUnhandled: true, clauseTrace: (e) => ev.push(e), ...extra });
   return ev;
 };
 const plan = (dc: DeckCard, on = true) => planCard(on ? trustedCard(dc) : dc, false, undefined, NOTHING_DIES);
@@ -520,10 +520,6 @@ describe("ONE FOR A BATCH, and the three limits, each its own rule", () => {
 
 describe("the same games however they are asked", () => {
   const deck = (): DeckCard[] => [...times(3, () => cheap("Colossal Majesty")), ...times(3, () => cheap("Alphinaud Leveilleur")), ...times(3, () => cheap("Welcoming Vampire")), ...times(3, () => cheap("Faerie Vandal")), ...times(3, () => cheap("Overbeing of Myth")), ...times(3, () => cheap("Drumhunter")), ...times(6, big), ...times(8, small), ...times(24, forest)];
-  test("off, none of it is played", () => {
-    const off = play(deck(), { moreTriggers: false });
-    expect(off.some((e) => e.kind === "fire")).toBe(false);
-  });
   test("the hand at the end of the turn is the one counted in the main phase: the draws of combat, the second main and the end step are in it", async () => {
     const { heldUpCheck } = await import("./legacy-support.js");
     heldUpCheck.on = true;
