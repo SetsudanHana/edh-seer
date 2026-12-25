@@ -833,7 +833,8 @@ import { castClassFromPrint, castIsOnlyACondition, castsYourOwnCard } from "./ca
 // 642: #1993 -- Unit.counted: a clause that names each player or target player (cards drawn, cards discarded, life) and each player's draw step, end step or upkeep is read for one seat beside its old reasons, and nothing else of the row moves
 // 643: #1993 -- A search for up to N basic lands that share a land type, with Gate or Desert cards named beside them, or for a land given up as the ability resolves is read for the simulator beside its old reasons, and nothing else of the row moves
 // 644: #1993 -- clauses that count our opponents are read beside their old reasons (`Unit.counted`): Syphon Mind, Cut a Deal, Inspired Sphinx; nothing else moves
-export const DERIVE_VERSION = 644;
+// 645: #1993 -- a hand thrown away, counted, or counted by what was discarded or drawn before is read for one seat beside the clause's old reasons (`Unit.counted`): Windfall, Magus of the Wheel, Castle Locthwain, Ancient Excavation; nothing else moves
+export const DERIVE_VERSION = 645;
 
 /** "a nonland card from target opponent's graveyard or hand" (#1592): the object of a stored hand-or-graveyard pick. */
 const GRAVEYARD_OR_HAND_PICK = /\bfrom (?:target opponent|target player|that player|that opponent|an opponent)'s (?:graveyard or hand|hand or graveyard)$/i;

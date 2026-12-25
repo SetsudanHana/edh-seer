@@ -769,7 +769,7 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
       });
       // A search's step holds the class the words give it, and its put takes the cards found: both are the one sentence `land-search.ts` read, so no record is asked for them.
       const objects = shared.steps[0]!.op === "search";
-      if (left.every((r) => r === HEADER_READ || (objects && r === NO_OBJECT))) { const h = shared.header ?? (form !== undefined && left.includes(HEADER_READ) && residue.headerRead !== true ? form.form : undefined); counted = { steps: shared.steps, ...(h === undefined ? {} : { header: h }), ...(shared.cost === undefined ? {} : { cost: shared.cost }) }; }
+      if (left.every((r) => r === HEADER_READ || (objects && r === NO_OBJECT))) { const h = shared.header ?? (form !== undefined && left.includes(HEADER_READ) && residue.headerRead !== true ? form.form : undefined); counted = { steps: shared.steps, ...(h === undefined ? {} : { header: h }), ...(shared.cost === undefined ? {} : { cost: shared.cost }), ...(shared.each === undefined ? {} : { each: true as const }) }; }
     }
     units.push({
       clause: d.clause, ...(face ? { face } : {}), kind: unitKind, ...(stack ? { functionsIn: ["stack" as const] } : {}), ...(trigger ? { trigger } : {}), ...(cost ? { cost } : {}), ...(additional ? { additional } : {}),

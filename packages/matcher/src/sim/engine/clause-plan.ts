@@ -32,6 +32,8 @@ export const OPPONENT_ACTOR = "trigger: actor each-opponent";
 export const NO_UNIT = "unit: no unit";
 /** A fetchland's read-complete activation: the land path cracks the land (`compile.ts` `FetchActivation`), so it registers no clause activation beside that. */
 export const FETCHLAND_KEPT = "kind: activated (a fetchland)";
+/** Such a commander would be cast with the plain spells, and its trigger would take the hand they are cast from. */
+export const COMMANDER_WHEEL = "wheel: a commander that throws the hand away as it enters";
 export const COMMANDER_SPELL = "kind: spell (a commander is a permanent)";
 
 /** R1: the ops of a continuous modification that moves nothing a goldfish measures: what a unit made only of these does is give a creature an ability, a stat change or a restriction. */
@@ -162,7 +164,7 @@ function planOf(dc: DeckCard, commander: boolean, landTemplate: string | undefin
   if (det.cost?.waits !== undefined) own.set(det.cost.clause, det.cost.waits);
   const unrunnableOf = new Map<number, string>();
   for (const d of det.defs) {
-    const u = commander && d.kind === "spell" ? COMMANDER_SPELL : unrunnable(d) ?? (fetchland && d.kind === "activated" ? FETCHLAND_KEPT : undefined);
+    const u = commander && d.kind === "spell" ? COMMANDER_SPELL : commander && d.wheel === true && d.kind === "triggered" ? COMMANDER_WHEEL : unrunnable(d) ?? (fetchland && d.kind === "activated" ? FETCHLAND_KEPT : undefined);
     if (u !== undefined) { unrunnableOf.set(d.clause, u); own.set(d.clause, u); }
   }
   if (det.defs.length === 0) return { ...NO_PLAN, reasons: new Map([...manaSkip, ...[...own].filter(([c]) => !opponents.has(c))]), opponents, ...(det.cost === undefined ? {} : { cost: det.cost, refusal: [...own].find(([c]) => !opponents.has(c) && c !== det.cost!.clause)?.[1] ?? det.cost.waits }) };

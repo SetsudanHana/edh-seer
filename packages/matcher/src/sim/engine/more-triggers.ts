@@ -118,8 +118,8 @@ export function countedCard(dc: DeckCard): DeckCard {
   if (kept !== undefined && kept.tags === dc.tags && kept.card === dc.card) return kept.out;
   const next = units.map((u): Unit => {
     if (!ours(u)) return u;
-    const { counted, header: _was, ...rest } = u, { steps, header, cost } = counted!, unread = u.read.unread.filter((r) => r === HEADER_READ);
-    return { ...rest, ...(header === undefined ? {} : { header }), ...(cost === undefined ? {} : { cost }), steps, read: { complete: unread.length === 0, unread } };
+    const { counted, header: _was, ...rest } = u, { steps, header, cost, each } = counted!, unread = u.read.unread.filter((r) => r === HEADER_READ);
+    return { ...rest, ...(header === undefined ? {} : { header }), ...(cost === undefined ? {} : { cost }), ...(each === undefined ? {} : { each }), steps, read: { complete: unread.length === 0, unread } } as Unit;
   });
   const out = { ...dc, tags: { ...dc.tags!, units: next } };
   countedMemo.set(dc, { tags: dc.tags, card: dc.card, out });

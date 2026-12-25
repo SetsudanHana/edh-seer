@@ -21,11 +21,12 @@ import type { Ability, Amount, CountName, Op, Payment, Step, Unit, Who, Zone } f
 import type { DeckCard } from "../../types.js";
 import { activationExtra, engineUnits, spellCostOf, type ExtraCost, type SpellCost } from "./extra-cost.js";
 import { TURN_STEPS } from "./events.js";
-import { E5B_TRIGGER_VERBS, asksOf, type TriggerAsks, chooseOne, engineReasons, stepVerb, stepsOf } from "./unit-gaps.js";
+import { E5B_TRIGGER_VERBS, asksOf, type SharedUnit, type TriggerAsks, chooseOne, engineReasons, stepVerb, stepsOf } from "./unit-gaps.js";
 import { MODE_OPS, chooseMode, landsPutBy, unrunnable } from "./clause-exec.js";
 import { boardGateOf, type BoardGate } from "../../gate.js";
 import { filterGaps } from "./object.js";
-import { countable, tell } from "./counts.js";
+import { ASSUMES_HANDS, COUNTS, countable, tell } from "./counts.js";
+import { throwsHand } from "./wheels.js";
 
 /** The actions a ClauseDef step may be (the ops of the brief's list, plus `shuffle`). */
 // CEILING: a `scry` or `surveil` step compiles and, when run, EMITS its event and leaves the library as it is (owner-approved, spec survey 2 S2-6; surveil gets a real policy before E7c). Measured 2026-12-17 over the 277 decks: 82 compiled clauses hold one (82 distinct cards).
@@ -107,6 +108,15 @@ export interface ClauseDef {
   pay?: { mana: string } | { discard: 1 } | { sacrifice: SubjectFilter };
   /** What the trigger asks beside its event and its filter (`more-triggers.ts`): a count, a batch, a condition, a limit. Absent when nothing. */
   asks?: TriggerAsks;
+  /** #1993: some step moves a counted number (`counts.ts`). */
+  counted?: true;
+  /** What it draws depends on the hand of the moment, so it is told only then. */
+  moves?: true;
+  /** It throws our hand away (`wheels.ts`); `each`: and so does every other player theirs, and draws. */
+  wheel?: true;
+  each?: true;
+  /** What a counted number of it assumes of the opponents. */
+  assumes?: string;
   /** CF1's `modes` (E5b-F7 T13, CR 700.2): a plain "choose one" the engine can run. `modes` are the modes whose steps COMPILE (a mode with a step outside the list, a token for one, is not in it), in printed order; `chosen` is the one the policy takes (`chooseMode`, clause-exec.ts), and `steps` IS that mode's steps, so every reader of `steps` sees what runs. Choose two, "one or more", escalate, entwine and spree are never filled. */
   modes?: { choose: number; upTo?: true; min?: 1; modes: ClauseStep[][]; chosen?: number };
 }
@@ -344,8 +354,15 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     if (def.activation !== undefined) { const f = def.steps.find((x) => x.op === "search")?.object; if (f !== undefined && f !== "self" && Array.isArray(f.subtype) && f.subtype.length > 1 && !subtypesOffered(f.subtype, text)) { skip("filter: subtypes named together"); continue; } }
     // A LOOT THAT COSTS CARDS (Bazaar of Baghdad: draw two, discard three) is no draw, and the pilot has no measure of when it is worth it.
     // CEILING: refused, so the card is not used at all, where a player with cards to spare would. Measured 2026-12-22 over the 32,606 tagged cards: 3 abilities, two of them on cards that would run (Bazaar of Baghdad, Magus of the Bazaar), in none of the 277 decks.
-    if (def.activation !== undefined) { const n = def.steps.every((x) => (x.op !== "draw" && x.op !== "discard") || countable(x.amount)) ? tell(def.steps) : undefined; if (n !== undefined && n.discards > n.draws) { skip("step: discards more than it draws"); continue; } }
+    if (def.activation !== undefined) { const n = def.steps.every((x) => (x.op !== "draw" && x.op !== "discard") || countable(x.amount)) ? tell(def.steps) : undefined; if (n !== undefined && n.discards > n.draws && !def.steps.some(throwsHand)) { skip("step: discards more than it draws"); continue; } }
     if (def.activation !== undefined) def.activation.landsPut = landsPutBy(def.steps);
+    for (const x of def.steps) {
+      if (x.amount === undefined || !("count" in x.amount) || typeof x.amount.count !== "string") continue;
+      def.counted = true;
+      if (x.op === "draw" && x.amount.count !== "opponents") def.moves = true;
+      if (COUNTS[x.amount.count] === "assumed") def.assumes = ASSUMES_HANDS;
+      if (throwsHand(x)) { def.wheel = true; if ((u as SharedUnit).each === true) def.each = true; }
+    }
     defs.push(def);
   }
   // AN ADDITIONAL OR ALTERNATIVE COST IS A SIBLING CLAUSE ("As an additional cost to cast this spell, discard a card." is clause 1, the effect clause 2): the unit that prints the cost cannot compile (`later: additional-cost`), and the

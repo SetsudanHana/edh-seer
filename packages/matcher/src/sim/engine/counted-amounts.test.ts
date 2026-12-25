@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { legacyCallOf, pairArmOptions, simulatePair } from "../entry.js";
 import { planCard } from "./clause-plan.js";
-import { COUNTS, countCheck, numberOf, tell } from "./counts.js";
+import { COUNTS, TYPICAL, countCheck, numberOf, tell } from "./counts.js";
 import { EV_DISCARD, EV_DRAW, EV_DRAW_STEP, EV_END_STEP, EV_ENTERS, EV_LOSE_LIFE, EV_UPKEEP } from "./events.js";
 import { NOTHING_DIES } from "./half-card.js";
 import { boardCheck, extraCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
@@ -153,9 +153,9 @@ const atStep = (ev: Trace[], kind: number, name: string): { turn: number; out: n
 
 describe("the evaluator", () => {
   test("a number that would be negative is none, and a count it does not know throws", () => {
-    expect(numberOf({ count: "opponents", plus: -4 })).toBe(0);
-    expect(tell([{ op: "draw", amount: { count: "opponents", plus: 1 } }, { op: "discard", amount: { fixed: 2 } }, { op: "lose-life", amount: { count: "opponents" } }])).toEqual({ draws: 4, discards: 2, loses: 3 });
-    for (const a of [undefined, { x: true as const }, { count: { type: "creature" } as never }]) expect(() => numberOf(a)).toThrow("is no number a step can move");
+    expect(numberOf({ count: "opponents", plus: -4 }, TYPICAL)).toBe(0);
+    expect(tell([{ op: "draw", amount: { count: "opponents", plus: 1 } }, { op: "discard", amount: { fixed: 2 } }, { op: "lose-life", amount: { count: "opponents" } }])).toEqual({ draws: 4, discards: 2, loses: 3, hand: 6 });
+    for (const a of [undefined, { x: true as const }, { count: { type: "creature" } as never }]) expect(() => numberOf(a, TYPICAL)).toThrow("is no number a step can move");
   });
 });
 

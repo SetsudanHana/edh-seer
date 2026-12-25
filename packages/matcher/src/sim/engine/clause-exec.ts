@@ -23,7 +23,8 @@
  *  CEILING: a `return` step runs only as the put of a search it follows (the found card goes to the hand or the battlefield); a return from the graveyard or the battlefield chooses among cards by a rule the engine has no policy for, so such a clause is not run. */
 import { BENEFIT_VERBS } from "./unit-gaps.js";
 import { EMITTED_KINDS, EVENT_OF_VERB, EV_SCRY, EV_SHUFFLE, EV_SURVEIL } from "./events.js";
-import { countable, numberOf } from "./counts.js";
+import { countable, numberOf, type Facts } from "./counts.js";
+import { asItIsCast, throwsHand } from "./wheels.js";
 import type { ClauseDef, ClauseStep } from "./clauses.js";
 import type { SubjectFilter } from "@edh-seer/tagger";
 
@@ -82,10 +83,12 @@ export function unrunnable(def: ClauseDef): string | undefined {
     if (def.functionsIn !== undefined && def.functionsIn.some((z) => z !== "battlefield")) return `zone: functions ${def.functionsIn.join(", ")}`;
     if (def.actor !== undefined && def.actor !== "you") return `trigger: actor ${def.actor}`;
   }
+  // THE HAND THROWN AWAY: when we do it is a choice the turn makes (`wheels.ts`), of a card it casts or an ability it uses. A trigger of any other kind would take it when nobody asked.
+  if (def.wheel === true && def.kind !== "activated" && !asItIsCast(def)) return "wheel: a trigger that throws the hand away";
   let searched = false;
   for (const s of def.steps) {
     if (!RUN_OPS.has(s.op)) return HELD_BACK[s.op] ?? `action: ${s.op}`;
-    if (s.may === true && s.op !== "reveal" && !BENEFIT_VERBS.has(s.op)) return "step: may";
+    if (s.may === true && s.op !== "reveal" && !BENEFIT_VERBS.has(s.op) && !(def.wheel === true && def.kind !== "triggered" && throwsHand(s))) return "step: may";
     if (s.op === "land-play") {
       // CR 305.2: an extra land play. A spell's only: the drop it allows is made at the priority after the spell resolves, which a trigger resolving mid-priority has no place for.
       if (def.kind !== "spell") return `step: land-play in ${def.kind === "activated" ? "an activation" : "a trigger"}`;
@@ -183,6 +186,10 @@ export interface ExecEnv<S> {
   draw(): void;
   /** Discard one card of the hand by the cleanup's choice (CR 701.9a); emits `discard`. Nothing when the hand has no card to give. */
   discard(): void;
+  /** The cards really in our hand now; an opponent's assumed hand this turn; and the hand thrown away, all of it. Asked only by a clause that counts. */
+  hand(): number;
+  oppHand(): number;
+  discardHand(): void;
   /** DISCARD AT RANDOM (CR 701.9b): the game's RNG picks the card, not the discarder: one of the cards of the hand the plain step does not need, drawn from the game stream; emits `discard`. Nothing when the hand has no card to give. */
   discardRandom(): void;
   /** Choose the card a search finds, or undefined (CR 701.23b: it may find nothing). Moves nothing. */
@@ -207,6 +214,12 @@ export interface ExecEnv<S> {
   step(def: ClauseDef, step: ClauseStep): void;
 }
 
+/** The number a step moves, the hand counted first for a clause that counts. (No closure: it is asked at every step run.) */
+function ask<S>(s: ClauseStep, f: Facts | undefined, env: ExecEnv<S>): number {
+  if (f === undefined) return (s.amount as { fixed: number }).fixed;
+  f.hand = env.hand();
+  return numberOf(s.amount, f);
+}
 const NONE: readonly never[] = [];
 /** Run the clause. `src` is the card the clause belongs to: the permanent whose trigger it is, or the spell being resolved. */
 export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): void {
@@ -215,6 +228,8 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
   /** The index of the search whose two puts are a split put, or -1. */
   let splitAt = -1;
   let skipping = false;
+  /** What the counted numbers are asked of (CR 608.2h: each once, as its step is applied, by `ask`), and what the steps so far did to the hand. Only a counted clause looks. */
+  const f: Facts | undefined = def.counted === true ? { hand: 0, oppHand: env.oppHand(), discarded: 0, drawn: 0 } : undefined;
   for (let i = 0; i < def.steps.length; i++) {
     const s = def.steps[i]!;
     if (s.may === true && (i === 0 || def.steps[i - 1]!.may !== true)) {
@@ -226,8 +241,8 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
     if (skipping) continue;
     env.step(def, s);
     switch (s.op) {
-      case "draw": for (let k = numberOf(s.amount); k > 0; k--) env.draw(); break;
-      case "discard": env.together?.(true); for (let k = numberOf(s.amount); k > 0; k--) { if (s.random === true) env.discardRandom(); else env.discard(); } env.together?.(false); break;
+      case "draw": for (let k = ask(s, f, env); k > 0; k--) env.draw(); if (f !== undefined) f.drawn += env.hand() - f.hand; break;
+      case "discard": env.together?.(true); if (throwsHand(s)) { ask(s, f, env); env.discardHand(); } else for (let k = ask(s, f, env); k > 0; k--) { if (s.random === true) env.discardRandom(); else env.discard(); } env.together?.(false); if (f !== undefined) f.discarded += f.hand - env.hand(); break;
       case "search": {
         splitAt = isSplitPut(s, def.steps.slice(i + 1).filter((x) => x.op === "put" || x.op === "return")) ? i : -1;
         const n = s.amount !== undefined && "fixed" in s.amount ? s.amount.fixed : 1;
@@ -256,8 +271,8 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
       }
       case "sacrifice": env.sacrifice(s, s.amount !== undefined && "all" in s.amount ? Infinity : s.amount === undefined ? 1 : (s.amount as { fixed: number }).fixed, src); break;
       case "add-counter": env.addCounter(s, (s.amount as { fixed: number }).fixed, src); break;
-      case "gain-life": env.life(numberOf(s.amount), src); break;
-      case "lose-life": env.life(-numberOf(s.amount), src); break;
+      case "gain-life": env.life(ask(s, f, env), src); break;
+      case "lose-life": env.life(-ask(s, f, env), src); break;
       case "mill": env.mill((s.amount as { fixed: number }).fixed); break;
       case "proliferate": env.proliferate(); break;
       case "land-play": env.extraLand((s.amount as { fixed: number }).fixed); break;
