@@ -11,10 +11,9 @@ import { planCard } from "./clause-plan.js";
 import { NOTHING_DIES } from "./half-card.js";
 import { unrunnable } from "./clause-exec.js";
 import { createDispatcher } from "./dispatch.js";
-import { trustedCard } from "./more-triggers.js";
+import { hearing, trustedCard } from "./more-triggers.js";
 import { EV_DIES, EV_ENTERS } from "./events.js";
 import type { ClauseDef } from "./clauses.js";
-import type { ObjectFacts } from "./object.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/clause-union-cards.json", import.meta.url), "utf8")) as Record<string, { card: Record<string, unknown>; tags: Record<string, any> }>;
 const real = (n: string): DeckCard => structuredClone({ card: fx[n]!.card, tags: fx[n]!.tags }) as unknown as DeckCard;
@@ -48,11 +47,11 @@ describe("the real row is read and compiled", () => {
 });
 
 describe("the dispatcher: the card itself, another object of the class, an object outside it", () => {
-  const facts = (types: string[]): ObjectFacts => ({ isSelf: false, controller: "you", types, subtypes: [], supertypes: [], token: false, manaValue: 0, colors: [], tapped: false });
-  const kinds = new Map<string, string[]>([["Eidolon", ["enchantment", "creature"]], ["Aura", ["enchantment"]], ["Elf", ["creature"]], ["Forest", ["land"]]]);
+  const cards = [["Eidolon", "Enchantment Creature"], ["Aura", "Enchantment"], ["Elf", "Creature"], ["Forest", "Land"]].map(([name, typeLine]) => [name!, plain(name!, typeLine!)] as const);
+  const heard = (d: ClauseDef) => hearing([d], cards).get(d);
   const setup = (): { fired: string[]; disp: ReturnType<typeof createDispatcher<string>> } => {
     const fired: string[] = [];
-    const disp = createDispatcher<string>({ facts: (c, isSelf) => ({ ...facts(kinds.get(c)!), isSelf }), fire: (_s, _k, c) => fired.push(c!) });
+    const disp = createDispatcher<string>({ heard, fire: (_s, _k, c) => fired.push(c!) });
     disp.subscribe(runOf("Eidolon of Blossoms")[0]!, "Eidolon");
     return { fired, disp };
   };
@@ -80,7 +79,7 @@ describe("the dispatcher: the card itself, another object of the class, an objec
   });
   test("another copy's subscription hears the first copy: each subscription fires once per event", () => {
     const fired: string[] = [];
-    const disp = createDispatcher<string>({ facts: (c, isSelf) => ({ ...facts(kinds.get(c)!), isSelf }), fire: (s, _k, c) => fired.push(`${s.card}<-${c}`) });
+    const disp = createDispatcher<string>({ heard, fire: (s, _k, c) => fired.push(`${s.card}<-${c}`) });
     disp.subscribe(runOf("Eidolon of Blossoms")[0]!, "Eidolon");
     disp.subscribe(runOf("Eidolon of Blossoms")[0]!, "Aura");
     disp.emit(EV_ENTERS, "Eidolon");

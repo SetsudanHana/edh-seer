@@ -16,7 +16,7 @@ import { parseCost } from "../../goldfish.js";
 import { UPKEEP_KEYWORDS } from "./clause-plan.js";
 import { TOKENS_ONLY } from "./half-card.js";
 import type { ClauseDef } from "./clauses.js";
-import { factsOfCard, namesType, type Heard } from "./dispatch.js";
+import { asksCard, factsOfCard, namesType, type Heard } from "./dispatch.js";
 import { perCard } from "./per-card.js";
 import { EVENT_OF_VERB, EV_CAST, EV_DIES, EV_DISCARD } from "./events.js";
 import { filterGaps, objectSatisfies, type EngineFilter, type ObjectFacts } from "./object.js";
@@ -217,7 +217,7 @@ export function askedOf<S>(d: ClauseDef, cards: readonly (readonly [S, DeckCard]
   }
   return out;
 }
-/** WHICH CARDS EACH CLAUSE HEARS, by event kind: the filter asked once of every card of the run (`cards`, the commanders too), of the spell for a cast, of the card for a discard, of the permanent for any other event. A death a clause names no type for is a creature's (`dispatch.ts`). The clause's own card is judged as another would be; `self` and `other` are the dispatcher's. */
+/** WHICH CARDS EACH CLAUSE HEARS, by event kind: the filter asked once of every card of the run (`cards`, the commanders too), of the spell for a cast, of the card for a discard, of the permanent for any other event. A death a clause names no type for is a creature's. The dispatcher throws where it needs an answer and has none (`asksCard`). The clause's own card is judged as another would be; `self` and `other` are the dispatcher's. */
 export function hearing<S>(defs: Iterable<ClauseDef>, cards: readonly (readonly [S, DeckCard])[]): Map<ClauseDef, Heard<S>> {
   const out = new Map<ClauseDef, Heard<S>>();
   const kept: (ObjectFacts[][] | undefined)[] = [];
@@ -226,7 +226,7 @@ export function hearing<S>(defs: Iterable<ClauseDef>, cards: readonly (readonly 
     const sets: (ReadonlySet<S> | undefined)[] = [];
     for (const verb of d.listen) {
       const kind = EVENT_OF_VERB[verb], implied = kind === EV_DIES && !namesType(d.filter);
-      if (kind === undefined || (d.filter === undefined && (!implied || d.self))) continue;
+      if (kind === undefined || !asksCard(d, kind)) continue;
       sets[kind] = new Set(cards.filter((_, i) => factsAt(kind)[i]!.every((f) => (d.filter === undefined || objectSatisfies(d.filter, f)) && (!implied || f.types.includes("creature")))).map(([s]) => s));
     }
     if (sets.length > 0) out.set(d, sets);

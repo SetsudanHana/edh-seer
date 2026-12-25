@@ -930,8 +930,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     if (later.length > 0) { readOf(s).later = later; laterDrawOn = true; }
   }
   const disp: Dispatcher<DeckSlot> = createDispatcher<DeckSlot>({
-    facts: (c, isSelf) => { const f = slotFacts.get(c)!; f.isSelf = isSelf; return f; },
-    heard: heardBy === undefined ? undefined : (d) => heardBy.get(d),
+    heard: (d) => heardBy?.get(d),
     fire: (sub, kind, card) => fireHook(sub, kind, card),
   });
   /** E4f: the marks. A commander may be an accelerant (it is cast from the hand it starts in then, `extras`); none is ever held. */

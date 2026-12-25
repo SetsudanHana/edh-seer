@@ -7,8 +7,8 @@ import type { DeckCard } from "../../types.js";
 import { answerNames } from "../held-answers.js";
 import { simulateLegacy, type LegacyOptions } from "./legacy.js";
 import { createDispatcher } from "./dispatch.js";
+import { hearing } from "./more-triggers.js";
 import type { ClauseDef } from "./clauses.js";
-import type { ObjectFacts } from "./object.js";
 import { EV_DIES, EV_DRAW, EV_UPKEEP } from "./events.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/clause-run-cards.json", import.meta.url), "utf8")) as Record<string, { card: Record<string, unknown>; tags: Record<string, any> }>;
@@ -84,11 +84,11 @@ describe("one card object at two slots of a deck is planned once per slot (`plan
 });
 
 describe("the dispatcher's reset (a new game): nothing is subscribed, whichever lists were in use", () => {
-  const facts = (): ObjectFacts => ({ isSelf: false, controller: "you", types: ["creature"], subtypes: [], supertypes: [], token: false, manaValue: 0, colors: [], tapped: false });
+  const creature = { card: { name: "V", typeLine: "Creature", oracleText: "", keywords: [], colors: [], manaValue: 0, manaCost: "" }, tags: null } as unknown as DeckCard;
   const def = (listen: string[]): ClauseDef => ({ id: "x#1", card: "x", clause: 1, kind: "triggered", listen, self: false, actor: "you", steps: [{ op: "draw", amount: { fixed: 1 } }], may: false });
   test("after reset no subscription of the game before fires, and a new one does", () => {
     const fired: string[] = [];
-    const disp = createDispatcher<string>({ facts, fire: (s, k) => fired.push(`${s.card}:${k}`) });
+    const disp = createDispatcher<string>({ heard: (d) => hearing([d], ["A", "B", "C", "V"].map((c) => [c, creature] as const)).get(d), fire: (s, k) => fired.push(`${s.card}:${k}`) });
     disp.subscribe(def(["dies"]), "A");
     disp.subscribe(def(["draw", "upkeep"]), "B");
     disp.emit(EV_DIES, "V"); disp.emit(EV_DRAW, "V"); disp.emit(EV_UPKEEP, null);
