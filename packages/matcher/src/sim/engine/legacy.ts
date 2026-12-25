@@ -2667,6 +2667,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const resIds: number[] = [];
       let resN = 0, resBoard: readonly PaySource[] | null = null, resSteps: readonly PayStep[] = [], resAt = 0, resLast: PayStep | undefined, resKept: HeldReserve = NO_RESERVE;
       const holdsNow = (): boolean => { for (const c of game.hand) if (readOf(c).inst) { if (heldSeen === 0) heldSeen = turn; return true; } return false; };
+      /** Can `pips` be kept on the hold board `hb` beside the steps the turn has made? SPEED (#1993): before the first step the board's own count is the whole answer. `boardCheck` asks both. */
+      const keepable = (pips: readonly (number | "any")[], hb: readonly PaySource[]): boolean => {
+        if (!canPayNow(pips, hb)) return false;
+        if (ledgerSteps.length === 0 && !boardCheck.on) return true;
+        const ok = committedProbe(ledgerSteps, { board: hb, costs: [pips] });
+        if (boardCheck.on) { boardCheck.checked++; if (ledgerSteps.length === 0 && !ok) throw new Error(`legacy: a cost of ${pips.length} the board pays alone at T${turn} is not kept before the first step`); }
+        return ok;
+      };
       const reserveNow = (): Reserve => {
         if (!heldMode) return holdUp;
         // At the end step before our turn nothing is kept back: every untapped source may be spent (owner 2026-12-07), and our untap follows.
@@ -2703,7 +2711,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             // CEILING: a held instant is reserved at its PRINTED mana cost, {X} at 1; alternative costs (CR 118.9: Fierce Guardianship, Force of Will) and cost reducers are not read, so the reserve can be larger than what the player would pay. Waits for CF3.
             const info = infoOf(c.cost);
             // A cost counts only if the turn's committed steps and it are payable TOGETHER (the Island a {U} step tapped cannot also be the reserve): the spec reads R off the board the steps leave. The whole board paying it alone is the quick no.
-            if (c.cost.total > low || !canPayNow(info.pips, hb) || !committedProbe(ledgerSteps, { board: hb, costs: [info.pips] })) continue;
+            if (c.cost.total > low || !keepable(info.pips, hb)) continue;
             if (c.cost.total < low) { low = c.cost.total; costs.length = 0; seen.length = 0; }
             if (!seen.includes(info.id)) { seen.push(info.id); costs.push(info.pips); }
           }
@@ -2712,7 +2720,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (saves !== undefined) for (const a of saves) {
             const info = infoOf(a.spec.cost!);
             const sum = also === undefined ? info.pips : [...also, ...info.pips];
-            if (!canPayNow(sum, hb) || !committedProbe(ledgerSteps, { board: hb, costs: [sum] })) break;
+            if (!keepable(sum, hb)) break;
             also = sum; alsoText += `+${info.id}`;
           }
           if (costs.length === 0 && also === undefined) r = key === "" ? NO_RESERVE : UNDER_RESERVE;
