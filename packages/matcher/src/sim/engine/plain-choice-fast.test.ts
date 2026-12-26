@@ -27,6 +27,9 @@ describe("the plain choice with no ritual", () => {
       const a: Choice = choosePlain(spells, [], mana, logged(pay, la), rank);
       const b = choosePlainFast(spells, mana, logged(pay, lb), rank);
       expect(b).toEqual(a);
+      // With a floor: the same choice when it is worth more, else no spell and the floor.
+      const floor = Math.floor(r() * (a.total + 3));
+      expect(choosePlainFast(spells, mana, pay, rank, floor)).toEqual(a.total > floor ? a : { rituals: [], spells: [], total: floor });
       const fits = spells.filter((s) => s.mv <= mana).length;
       // One spell that fits is asked once where the frozen search asks it again in its second phase.
       expect(lb).toEqual(fits === 1 ? la.slice(0, 1) : la);

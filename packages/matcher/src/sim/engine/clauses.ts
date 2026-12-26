@@ -27,6 +27,7 @@ import { boardGateOf, type BoardGate } from "../../gate.js";
 import { filterGaps } from "./object.js";
 import { ASSUMES_HANDS, COUNTS, countable, ofBoard, tell } from "./counts.js";
 import { throwsHand } from "./wheels.js";
+import type { TokenKind, TokenStep } from "./tokens.js";
 
 /** The actions a ClauseDef step may be (the ops of the brief's list, plus `shuffle`). */
 // CEILING: a `scry` or `surveil` step compiles and, when run, EMITS its event and leaves the library as it is (owner-approved, spec survey 2 S2-6; surveil gets a real policy before E7c). Measured 2026-12-17 over the 277 decks: 82 compiled clauses hold one (82 distinct cards).
@@ -64,6 +65,8 @@ export interface ClauseStep {
   scope?: "target" | "each" | "all";
   /** The kind of counter an add-counter step puts ("+1/+1", "charge", "loyalty"), read off the step's `counter-added` emit. */
   counter?: string;
+  /** The kind of token a `create` makes: only of a card read for tokens (`withTokens`). */
+  token?: TokenKind;
 }
 /** WHAT AN ACTIVATED CLAUSE NEEDS OF THE PILOT AND THE LEDGER (the "activations run" unit, #1993): made only for a unit whose whole cost and every limit the engine can pay and honour (`activationReasons`, unit-gaps.ts), so a def that carries one is an activation that may run. */
 export interface ActivationFacts {
@@ -149,14 +152,21 @@ function amountOf(a: Amount | undefined): ClauseAmount | string | undefined {
   return "amount: that-many";
 }
 
+/** The kind a `create` of a card read for tokens makes (`tokens.ts`). */
+const tokenOf = (s: Step): TokenKind | undefined => (s as TokenStep).token;
+/** The first of `verbs`, the ones of `list`, that is no op a clause carries. A `create` is one where every one of the list has its kind. */
+const outsideOf = (list: readonly Step[], verbs: readonly string[]): string | undefined => verbs.find((v) => !(CLAUSE_OPS as ReadonlySet<string>).has(v) && !(v === "create" && list.every((s) => s.op !== "create" || tokenOf(s) !== undefined)));
+
 /** One step as a ClauseStep, or the reason it is not carried. */
 function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | string {
-  if (!CLAUSE_OPS.has(s.op)) return `action: ${stepVerb(s, text, true) ?? s.op}`;
+  const token = tokenOf(s);
+  if (!CLAUSE_OPS.has(s.op) && token === undefined) return `action: ${stepVerb(s, text, true) ?? s.op}`;
   // CEILING: an add-mana step in a unit that is no mana ability has no colours or amount in the card form (Rapturous Moment's "Add {U}{U}{R}{R}{R}"), so such a unit is refused rather than run as a free spell. Measured 2 clauses over the 31,295 derived cards (2026-12-17).
   if (s.op === "add-mana") return "step: mana unread";
   for (const f of ["who", "chooser", "when", "duration"] as const) if (s[f] !== undefined && !(f === "duration" && s.op === "land-play" && s.duration === "end-of-turn")) return `step: ${f}`;
   if (s.unread !== undefined && s.unread.length > 0) return `step: unread ${s.unread[0]}`;
   const out: ClauseStep = { op: s.op };
+  if (token !== undefined) out.token = token;
   const amt = amountOf(s.amount);
   if (typeof amt === "string") return amt;
   if (amt !== undefined) out.amount = amt;
@@ -295,7 +305,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     if (eng !== undefined) { skip(eng); continue; }
     if (u.steps.length === 0 && u.modes === undefined) { skip("unit: no step"); continue; }
     // A modal unit's verbs are its modes' (one is chosen, so the others need not be on the list): each mode is judged below.
-    const outside = u.modes !== undefined ? undefined : verbs.find((v) => !(CLAUSE_OPS as ReadonlySet<string>).has(v));
+    const outside = u.modes !== undefined ? undefined : outsideOf(u.steps, verbs);
     if (outside !== undefined) { skip(outside === "create" ? "action: create (E7a)" : `action: ${outside} (not in T1)`); continue; }
     if (u.kind === "triggered" && u.trigger !== undefined && u.trigger.events.some((e) => !E5B_TRIGGER_VERBS.has(e) && !(asksOf(u) !== undefined && TURN_STEPS.has(e)))) { skip(`trigger: ${u.trigger.events.join(", ")}`); continue; }
     if (u.kind === "triggered" && u.trigger?.actor !== undefined && u.trigger.actor !== "you") { skip(`trigger: actor ${u.trigger.actor}`); continue; }
@@ -341,7 +351,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
       let why: string | undefined;
       for (const m of u.modes.modes) {
         const mv = m.map((x) => stepVerb(x, text, true)).filter((v): v is string => v !== null);
-        const out = mv.find((v) => !(CLAUSE_OPS as ReadonlySet<string>).has(v));
+        const out = outsideOf(m, mv);
         const r: ClauseStep[] | string = out !== undefined ? (out === "create" ? "action: create (E7a)" : `action: ${out} (not in T1)`) : m.length === 0 ? "unit: no step" : compileSteps(m);
         if (typeof r === "string") { why ??= r; continue; }
         const probe = unrunnable({ ...def, steps: r });
