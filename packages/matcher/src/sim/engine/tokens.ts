@@ -2,6 +2,7 @@
  *  ONE KIND, MADE ONCE A RUN; THE GAME HOLDS ROWS (`Game.tokens`): one row for each `create` that resolved, so thirteen tokens are one row. They stand BESIDE the battlefield list, never in it: the engine walks that list for cards of the deck in many places.
  *  A token is in no other zone: one that leaves sends its sacrifice, leave and die events and is gone (CR 111.7, 704.5d), so it is in no graveyard and no count of cards.
  *  THE READING IS A MARK ON THE CARD (`withTokens`): the step carries the kind it makes, and everything that reads a clause (the plan, the deaths, the not-run list) follows the mark. With the option off nobody makes it, and `create` is held back as it always was.
+ *  WHAT THE CARDS MAKE (Mongo at DERIVE 647, every clause that runs): Treasure, Clue, Food, Blood, and Map in no deck of the 277; no clause that runs makes Gold or a Powerstone, which stand here because the same words would. A token an opponent makes is on no board of ours and is not modelled: no clause that makes one runs, and the not-run list names it (Generous Plunderer: "target opponent creates a tapped Treasure token", for which the whole card is not run).
  *  Only what the words say whole is marked: one of the kinds below, for us, untapped, with no text of its own, a printed number or a count of `counts.ts`. A `create` of X is refused by `unrunnable` (no ruling on when to cast one).
  *  CEILING: a token is not counted by what counts permanents for mana (a scaling tap, `scaling.ts`; "activate only if you control three artifacts", `BoardGate`), so such a source makes too little beside tokens, never too much.
  *  Pure and browser-safe. */
@@ -24,6 +25,15 @@ export const MANA_KINDS: ReadonlySet<TokenKind> = new Set<TokenKind>(["treasure"
 export interface TokenRow { kind: TokenKind; n: number; first: number }
 /** A step of a card read for tokens: the kind it makes. */
 export type TokenStep = Step & { token?: TokenKind };
+
+/** What each says (CR 111.10a-c, f-h, s), for the not-run list. */
+export const TOKEN_TEXT: Readonly<Record<TokenKind, string>> = {
+  treasure: "{T}, Sacrifice this token: Add one mana of any color.", gold: "Sacrifice this token: Add one mana of any color.",
+  clue: "{2}, Sacrifice this token: Draw a card.", food: "{2}, {T}, Sacrifice this token: You gain 3 life.", blood: "{1}, {T}, Discard a card, Sacrifice this token: Draw a card.",
+  map: "{1}, {T}, Sacrifice this token: Target creature you control explores. Activate only as a sorcery.", powerstone: "{T}: Add {C}. This mana can't be spent to cast a nonartifact spell.",
+};
+/** Why the ability of a made token is in that list. */
+export const TOKEN_IDLE = "token: ability not played";
 
 /** The token as a card the readers of cards can ask (CR 111.4: its name is its subtype and the word "Token"). It is in no zone of cards. */
 export const tokenCardOf = (kind: TokenKind): DeckCard => {
@@ -80,25 +90,26 @@ export function withTokens(cards: readonly DeckCard[]): DeckCard[] {
   return kinds.length === 0 ? [...cards] : cards.map((dc) => hears(marked(dc), kinds));
 }
 
-/** Mana one source gives in `payableExactly`: `mana` units, each of any colour of `colors`; whether it may pay, and whether it may be held back. */
-export interface ExactSource { mana: number; colors: number; pay: boolean; hold: boolean }
-/** CAN `pips` BE PAID AND ONE OF `holds` BE KEPT (`[]`: nothing is), no source doing both? THE TESTS' OWN ANSWER, by matching pips to units with nothing of the engine's payment code: it says whether a Treasure less would have done. A source of several units is given to one side or the other in every way there is; past ten of them it does not say (undefined). */
-export function payableExactly(from: readonly ExactSource[], pips: readonly (number | "any")[], holds: readonly (readonly (number | "any")[])[]): boolean | undefined {
-  const wide = holds.length === 0 ? [] : from.filter((x) => x.mana > 1 && x.pay && x.hold);
+/** Mana one source gives in `payableExactly`: `mana` units, each of any colour of `colors`; the first payment it may be tapped for (`Infinity`: none), and whether it may be held back. */
+export interface ExactSource { mana: number; colors: number; pay: number; hold: boolean }
+/** CAN `payments` BE MADE, in their order and from one pool, AND ONE OF `holds` BE KEPT (`[]`: nothing is), no source doing both? THE TESTS' OWN ANSWER, by matching pips to units with nothing of the engine's payment code: it says whether a Treasure less would have done, and whether one would cast a card. A source of several units is given to one side or the other in every way there is; past ten of them it does not say (undefined). */
+export function payableExactly(from: readonly ExactSource[], payments: readonly (readonly (number | "any")[])[], holds: readonly (readonly (number | "any")[])[]): boolean | undefined {
+  const wide = holds.length === 0 ? [] : from.filter((x) => x.mana > 1 && x.pay !== Infinity && x.hold);
   if (wide.length > 10) return undefined;
   const asks = holds.length === 0 ? [[]] : holds;
   for (let side = 0; side < 1 << wide.length; side++) {
     const units = from.flatMap((x) => {
-      const w = wide.indexOf(x), pay = x.pay && (w < 0 || (side & (1 << w)) !== 0), hold = x.hold && (w < 0 || !pay);
-      return Array.from({ length: x.mana }, () => ({ colors: x.colors, pay, hold }));
+      const w = wide.indexOf(x), pays = w < 0 || (side & (1 << w)) !== 0;
+      return Array.from({ length: x.mana }, () => ({ colors: x.colors, pay: pays ? x.pay : Infinity, hold: x.hold && (w < 0 || !pays) }));
     });
     for (const held of asks) {
-      const want = [...pips.map((p) => ({ p, held: false })), ...held.map((p) => ({ p, held: true }))];
+      // `at`: the payment a pip belongs to; -1, what is held back.
+      const want = [...payments.flatMap((ps, at) => ps.map((p) => ({ p, at }))), ...held.map((p) => ({ p, at: -1 }))];
       if (want.length > units.length) continue;
       const taken = new Array<number>(units.length).fill(-1);
       const place = (i: number, seen: Set<number>): boolean => units.some((u, j) => {
         const w = want[i]!;
-        if (seen.has(j) || !(w.held ? u.hold : u.pay) || (w.p !== "any" && (u.colors & w.p) === 0)) return false;
+        if (seen.has(j) || !(w.at < 0 ? u.hold : u.pay <= w.at) || (w.p !== "any" && (u.colors & w.p) === 0)) return false;
         seen.add(j);
         if (taken[j]! >= 0 && !place(taken[j]!, seen)) return false;
         taken[j] = i;

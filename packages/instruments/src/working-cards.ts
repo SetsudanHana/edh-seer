@@ -4,7 +4,7 @@
  *  The snapshot is `packages/instruments/working-cards.json`, stamped with DERIVE_VERSION. Exit 1 when a job's working total FALLS, and when it RISES (or any count moves) and is not banked, as `engine-handled.ts` does. `--bank` rewrites it. About half a minute.
  *
  *  Usage: npx tsx packages/instruments/src/working-cards.ts [--bank] [--trials N] [--decks] [--unlisted] [--tokens]
- *  `--tokens`: the same count with the engine's option `tokens` on (`sim/engine/tokens.ts`), printed beside the bank and never banked; the fired share is not printed.
+ *  `--tokens`: the same count with the engine's option `tokens` on (`sim/engine/tokens.ts`), printed beside the bank and never banked; the fired share is not printed. A Clue or a Food does not count while its own ability is not played.
  *  Every run prints how many clauses do not read, have no row and name no job; `--unlisted` lists them.
  *  A card that needs a creature of ours to give up counts as one that can fire where its clause runs (`stateOf`), and stays under `gone` where it does not. */
 import { readFileSync, writeFileSync } from "node:fs";
@@ -19,7 +19,7 @@ import { resolveDeck } from "@edh-seer/matcher/orchestrate";
 import { planCard } from "@edh-seer/matcher/sim-clause-plan";
 import { deathsOf } from "@edh-seer/matcher/sim-half-card";
 import { readCard } from "@edh-seer/matcher/sim-more-triggers";
-import { withTokens } from "@edh-seer/matcher/sim-tokens";
+import { MANA_KINDS, withTokens } from "@edh-seer/matcher/sim-tokens";
 import { simulateLegacy } from "@edh-seer/matcher/sim-engine-legacy";
 import { legacyCallOf, pairArmOptions } from "@edh-seer/matcher/sim-entry";
 import { EV_SACRIFICE } from "@edh-seer/matcher/sim-events";
@@ -93,7 +93,7 @@ for (const d of loaded) {
       held: isHeld.has(name),
       declined: (c) => reason(c)?.startsWith("declined:") === true,
       // The steps that RUN must do the job: a "choose one" runs one mode, and it may be another one.
-      runs: (c, job) => { if (reason(c) !== undefined) return false; const def = defs.find((x) => x.clause === c); return def === undefined ? fetch && job === "ramp" : def.modes === undefined || def.steps.some((x) => DOES[x.op]?.includes(job) === true && (job !== "ramp" || x.to === "battlefield")); },
+      runs: (c, job) => { if (reason(c) !== undefined) return false; const def = defs.find((x) => x.clause === c); if (job === "clueFood" && def?.steps.some((x) => x.token !== undefined && !MANA_KINDS.has(x.token)) === true) return false; return def === undefined ? fetch && job === "ramp" : def.modes === undefined || def.steps.some((x) => DOES[x.op]?.includes(job) === true && (job !== "ramp" || x.to === "battlefield")); },
     };
     for (const job of JOBS) {
       const s = stateOf(clauses, job, run);
