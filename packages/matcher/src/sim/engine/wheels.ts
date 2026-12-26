@@ -1,4 +1,4 @@
-/** WHEELS (#1993, `countedAmounts`): cards that throw our hand away and draw a new one, and when we use one.
+/** WHEELS (#1993): cards that throw our hand away and draw a new one, and when we use one.
  *  Owner, 2026-12-25: "Wheels are better if we have either punishment for opponents for drawing or we do not have anything useful aka our hand is bad". The turn asks (`legacy.ts`, after its other plays); what is read off the cards once is here.
  *  Pure and browser-safe. */
 import { segment } from "@edh-seer/tagger/segment";

@@ -38,19 +38,6 @@ export function tapBonusMana(sources: readonly { kind: "land" | "rock" | "dork";
   return bonuses.reduce((n, b) => n + sources.filter((x) => adds(b, x)).length, 0);
 }
 
-type Said = "planned" | "order" | "reserve" | "cost" | "few" | "refused";
-/** WHY THE TURN LEFT A CARD IT COULD PAY FOR NOW (`AfterPlay.left`). `had`: it was there at the choice; `said`: what the choice said of it; `couldPay`: whether it could be paid for then beside what was chosen, undefined where that was not asked; `keptLess`: less mana is kept for the held cards now; `heldGone`: one of them has left the hand; `moreMana`: the turn makes more. Only a card that could not be paid for then waited for the mana. */
-export function whyLeft(x: { had: boolean; said: Said | undefined; couldPay: boolean | undefined; keptLess: boolean; heldGone: boolean; moreMana: boolean }): Said | "drawn" | "cheaper" | "mana" | "payable" | "unasked" {
-  if (!x.had) return "drawn";
-  if (x.said === "reserve" && x.keptLess) return x.heldGone ? "reserve" : x.moreMana ? "mana" : "cheaper";
-  if (x.said === undefined || x.said === "refused" || x.said === "reserve") {
-    if (x.couldPay === true) return "payable";
-    if (x.couldPay === false && x.moreMana) return "mana";
-    return x.said === undefined ? "unasked" : "refused";
-  }
-  return x.said;
-}
-
 /** WHICH MANA A HELD CARD MAY BE PAID FROM (spec D1 3.4; owner ruling 2026-11-29, Q3 option A; confirmed by the owner 2026-12-05, "answers can use the reserve"): the reserve is held FOR a held answer or protection spell, so it is payable from every untapped source and the hold-up does not apply to it. A card that is not held is payable only from what the hold-up leaves.
  *  Flip to `false` to make a held card obey the hold-up as well. This is the one place the reading lives. */
 export const HELD_PAYS_FROM_RESERVE = true;

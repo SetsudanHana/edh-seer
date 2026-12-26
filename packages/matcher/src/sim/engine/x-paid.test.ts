@@ -1,4 +1,4 @@
-/** X PAID under `countedAmounts` (#1993; owner ruling 2026-12-25): an X spell that draws cards or finds lands is cast last in the turn, for all the mana that is left, once X is 3 or more; every other X spell is cast at X = 1 as before. Real rows from Mongo at DERIVE 647 (`__fixtures__/x-paid-cards.json`), some with another cost so that a small deck casts them; what is synthetic says so. */
+/** X PAID (#1993; owner ruling 2026-12-25): an X spell that draws cards or finds lands is cast last in the turn, for all the mana that is left, once X is 3 or more; every other X spell is cast at X = 1 as before. Real rows from Mongo at DERIVE 647 (`__fixtures__/x-paid-cards.json`), some with another cost so that a small deck casts them; what is synthetic says so. */
 import { readFileSync } from "node:fs";
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
@@ -8,7 +8,7 @@ import { EV_CAST, EV_DISCARD, EV_DRAW, EV_ENTERS, EV_LOSE_LIFE } from "./events.
 import { NOTHING_DIES } from "./half-card.js";
 import { boardCheck, extraCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { heldUpCheck } from "./legacy-support.js";
-import { cardReader, xInCost } from "./more-triggers.js";
+import { readCard, trustedCard, xInCost } from "./more-triggers.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/x-paid-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
@@ -25,10 +25,11 @@ const dear = blank(60, "Dear");
 type Trace = Parameters<NonNullable<LegacyOptions["clauseTrace"]>>[0];
 const play = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): { ev: Trace[]; r: ReturnType<typeof simulateLegacy> } => {
   const ev: Trace[] = [];
-  const r = simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 60, turns: 9, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, reportUnhandled: true, countedAmounts: true, clauseTrace: (e) => ev.push(e), ...extra });
+  const r = simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 60, turns: 9, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, reportUnhandled: true, clauseTrace: (e) => ev.push(e), ...extra });
   return { ev, r };
 };
-const plan = (dc: DeckCard, on = true) => planCard(cardReader(on)(dc), false, undefined, NOTHING_DIES);
+/** `seat`: with the clauses read for our seat, as a run reads them; without it, as derive stored them. */
+const plan = (dc: DeckCard, seat = true) => planCard((seat ? readCard : trustedCard)(dc), false, undefined, NOTHING_DIES);
 interface Run { trial: number; turn: number; draws: number; discards: number; life: number; at: number; lands: number }
 /** Each run of the one clause: what it drew and discarded, and the lands on the battlefield. */
 const runs = (ev: Trace[], id: string): Run[] => {
@@ -149,19 +150,18 @@ describe("all the mana that is left, for three or more", () => {
     expect(new Set(r.map((x) => x.trial)).size).toBeLessThan(r.length);
   });
   test("an X spell that neither draws nor finds lands still goes at X = 1", () => {
-    for (const name of ["Whir of Invention", "Green Sun's Zenith"]) {
-      const cast = (on: boolean): string[] => play(deckOf(() => real(name), name === "Whir of Invention" ? "Island" : "Forest", blank(3)), { countedAmounts: on }).ev.map((e) => `${e.trial}.${e.turn}.${e.kind}.${e.event}.${e.card}`);
-      expect(cast(true), name).toEqual(cast(false));
-      expect(cast(true).length).toBeGreaterThan(0);
+    // The land drops alone pay {X}{U}{U}{U} on turn 4 and {X}{G} on turn 2, at X = 1.
+    for (const [name, basic, turn] of [["Whir of Invention", "Island", 4], ["Green Sun's Zenith", "Forest", 2]] as const) {
+      const byRule = countCheck.x.casts, turns = play(deckOf(() => real(name), basic, blank(3))).ev.filter((e) => e.kind === "emit" && e.event === EV_CAST && e.card === name).map((e) => e.turn);
+      expect(countCheck.x.casts, name).toBe(byRule);
+      expect(turns.length, name).toBeGreaterThan(20);
+      expect(Math.min(...turns), name).toBe(turn);
     }
   });
   test("the turn goes on after it: a land it drew is played if the turn has had none", () => {
     const { ev } = play([...times(10, () => real("Pull from Tomorrow", { manaCost: "{X}{U}" })), ...times(12, () => real("Sol Ring")), ...times(14, () => land("Island")), ...times(24, dear)]);
     const after = runs(ev, "Pull from Tomorrow#1").filter((x) => ofTurn(ev, x).some((e) => ev.indexOf(e) > x.at && e.kind === "emit" && e.event === EV_ENTERS && e.card === "Island"));
     expect(after.length).toBeGreaterThan(5);
-  });
-  test("without the option the spell is what it was", () => {
-    expect(runs(play(deckOf(() => real("Pull from Tomorrow"), "Island"), { countedAmounts: false }).ev, "Pull from Tomorrow#1")).toEqual([]);
   });
 });
 
@@ -219,7 +219,6 @@ describe("a commander with an X (Gadwick, the Wizened)", () => {
     expect(held.into).toBe(0);
     expect(greedy.into).toBeGreaterThan(5);
   });
-  test("without the option it is cast as before", () => expect(runs(play([...times(30, () => land("Island")), ...times(30, dear)], { ...boss(), countedAmounts: false }).ev, GADWICK)).toEqual([]));
 });
 
 describe("no more lands than the library still holds", () => {
@@ -356,12 +355,11 @@ describe("the end step before our turn", () => {
 describe("the rough mana count of the turn", () => {
   test("an X spell cast at X = 1 costs its {X} too", () => {
     // Synthetic: a draw of two with an {X} nobody reads, cast in the draw step at X = 1, the step the count is read after.
-    const two = (): DeckCard => real("Counsel of the Soratami", { manaCost: "{X}{U}", manaValue: 1 });
-    const pools = (on: boolean): number[] => { const out: number[] = []; play([...times(20, two), ...times(28, () => land("Island")), ...times(12, dear)], { countedAmounts: on, trials: 20, turns: 6, observe: (o: { pool: number; made: number; landsOnBoard: number; hand: readonly { name: string }[] }) => out.push(o.pool) } as unknown as Partial<LegacyOptions>); return out; };
-    const on = pools(true), off = pools(false);
-    expect(on.every((n) => n >= 0)).toBe(true);
-    expect(on.length).toBe(off.length);
-    expect(on.some((n, i) => n < off[i]!)).toBe(true);
-    expect(on.every((n, i) => n <= off[i]!)).toBe(true);
+    const two = (manaCost: string, manaValue: number) => (): DeckCard => real("Counsel of the Soratami", { manaCost, manaValue });
+    const pools = (card: () => DeckCard): number[] => { const out: number[] = []; play([...times(20, card), ...times(28, () => land("Island")), ...times(12, dear)], { trials: 20, turns: 6, observe: (o: { pool: number; made: number; landsOnBoard: number; hand: readonly { name: string }[] }) => out.push(o.pool) } as unknown as Partial<LegacyOptions>); return out; };
+    const x = pools(two("{X}{U}", 1)), one = pools(two("{1}{U}", 2));
+    expect(x.every((n) => n >= 0)).toBe(true);
+    // The same card with a printed {1} in its place leaves the same mana.
+    expect(x).toEqual(one);
   });
 });

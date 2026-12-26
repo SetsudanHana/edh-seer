@@ -48,7 +48,7 @@ const TESTED: Record<string, string> = {
   "107.3a": "sim/engine/x-paid.test.ts — an X spell that draws cards is cast for the X its caster chooses: all the mana that is left (#1993)",
   "107.3m": "sim/engine/x-paid.test.ts — the creature an X spell becomes finds lands for the X it was cast for (Sporocyst, #1993)",
   "107.1b": "sim/engine/counted-amounts.test.ts — a count that would be negative is zero (#1993)",
-  "121.2c": "sim/engine/counted-amounts.test.ts — of \"each player draws\" and \"target player draws\" the simulator plays our own cards, with the option `countedAmounts` (#1993)",
+  "121.2c": "sim/engine/counted-amounts.test.ts — of \"each player draws\" and \"target player draws\" the simulator plays our own cards (#1993)",
   "121.2": "sim/engine/clause-run.test.ts — SYN-DRAWBACK: 'draw two cards' is two draws, each its own `draw` event (draw, draw, discard)",
   "514.3a": "sim/engine/clause-run.test.ts — SYN-DRAWBACK: a trigger a cleanup discard sets off gets priority and the cleanup repeats (the one-turn caveat in that fixture)",
   "701.24": "sim/engine/clause-run.test.ts — Wood Elves: the search's shuffle step emits its event (a no-op on the library, CEILING in clause-exec.ts)",

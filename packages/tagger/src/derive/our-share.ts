@@ -1,5 +1,5 @@
 /** WHAT A CLAUSE THAT NAMES OTHER PLAYERS DOES TO US (#1993, "who draws"; `Unit.counted`): "Each player draws two cards", "Target player draws two cards and loses 2 life", "At the beginning of each player's draw step, that player draws an additional card".
- *  The residue check says `who: another player performs` of every such clause, and that stays: this reading is written BESIDE it, for a reader that plays one seat and asks for it (the simulator under `countedAmounts`). It is our share alone: what the other players draw, discard or lose is not in it.
+ *  The residue check says `who: another player performs` of every such clause, and that stays: this reading is written BESIDE it, for a reader that plays one seat and asks for it (the simulator). It is our share alone: what the other players draw, discard or lose is not in it.
  *
  *  THE WHOLE EFFECT IS READ HERE OR NONE OF IT. The steps are made from the printed words, never from the stored records, so a sentence that is not on this file's list leaves the clause unread, with the words it had. The list:
  *   - a FIXED number of cards drawn, of cards discarded (at random too), of life lost or gained, in printed order;

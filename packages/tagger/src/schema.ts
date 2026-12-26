@@ -2250,7 +2250,7 @@ export interface Unit {
   limits?: UnitLimits;
   /** #1993: the header read whole where `trigger` does not hold it. Written only when nothing else of the clause is unread; `read.unread` keeps the reasons it had, so a reader that does not ask for this refuses the unit. */
   header?: TriggerHeader;
-  /** #1993: the clause read for a reader that plays one seat and asks for it (the simulator's `countedAmounts`): see `CountedReading`. `read` keeps the reasons it had, so any other reader refuses the unit as before. */
+  /** #1993: the clause read for a reader that plays one seat and asks for it (the simulator): see `CountedReading`. `read` keeps the reasons it had, so any other reader refuses the unit as before. */
   counted?: CountedReading;
   steps: Step[];
   read: UnitRead;

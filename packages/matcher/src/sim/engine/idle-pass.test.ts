@@ -19,7 +19,7 @@ const text = (r: unknown): string => JSON.stringify(r, (_k, v: unknown) => (v in
 type Trace = Parameters<NonNullable<LegacyOptions["clauseTrace"]>>[0];
 const game = (deck: DeckCard[], memoCheck: boolean, extra: Partial<LegacyOptions>): { ev: Trace[]; r: string } => {
   const ev: Trace[] = [];
-  const r = simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 150, turns: 9, seed: 5, holdUp: 0, mulligan: false, countedAmounts: true, cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame", memoCheck, clauseTrace: (e) => ev.push(e), ...extra } as LegacyOptions);
+  const r = simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 150, turns: 9, seed: 5, holdUp: 0, mulligan: false, cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame", memoCheck, clauseTrace: (e) => ev.push(e), ...extra } as LegacyOptions);
   return { ev, r: text(r) };
 };
 /** Both ways, compared; the events of the game. */
