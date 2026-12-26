@@ -1,4 +1,4 @@
-/** HAND COUNTS AND WHEELS under `countedAmounts` (#1993; owner ruling 2026-12-25). Real rows from Mongo at DERIVE 645 (`__fixtures__/wheel-cards.json`), some with another cost so that a small deck casts them; what is synthetic says so. */
+/** HAND COUNTS AND WHEELS (#1993; owner ruling 2026-12-25). Real rows from Mongo at DERIVE 645 (`__fixtures__/wheel-cards.json`), some with another cost so that a small deck casts them; what is synthetic says so. */
 import { readFileSync } from "node:fs";
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
@@ -9,7 +9,7 @@ import { EV_DISCARD, EV_DRAW, EV_ENTERS, EV_GAIN_LIFE, EV_LOSE_LIFE } from "./ev
 import { NOTHING_DIES } from "./half-card.js";
 import { boardCheck, extraCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { heldUpCheck } from "./legacy-support.js";
-import { cardReader } from "./more-triggers.js";
+import { readCard, trustedCard } from "./more-triggers.js";
 import { profitsFromDraws, type Punisher } from "./wheels.js";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -29,12 +29,12 @@ interface Played { ev: Trace[]; uses: Use[] }
 const play = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): Played => {
   const ev: Trace[] = [], uses: Use[] = [];
   countCheck.seen = (w) => uses.push(w);
-  simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 60, turns: 8, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, reportUnhandled: true, countedAmounts: true, clauseTrace: (e) => ev.push(e), ...extra });
+  simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 60, turns: 8, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, reportUnhandled: true, clauseTrace: (e) => ev.push(e), ...extra });
   countCheck.seen = null;
   return { ev, uses };
 };
 /** A land's own "enters tapped unless ..." is the land path's, so it is no clause that refuses the card. */
-const plan = (dc: DeckCard, commander = false) => planCard(cardReader(true)(dc), commander, dc.card.typeLine === "Land" ? "check" : undefined, NOTHING_DIES);
+const plan = (dc: DeckCard, commander = false) => planCard(readCard(dc), commander, dc.card.typeLine === "Land" ? "check" : undefined, NOTHING_DIES);
 /** Each run of a clause: its first step's trace, what it discarded, drew and did to our life. */
 const runs = (ev: Trace[], id: string): { at: Trace; discards: number; draws: number; events: Trace[] }[] => {
   const out: { at: Trace; discards: number; draws: number; events: Trace[] }[] = [];
@@ -73,7 +73,7 @@ describe("which clauses run", () => {
     expect(d.steps).toEqual(steps);
     expect(d.counted).toBe(true);
     expect({ wheel: d.wheel, each: d.each, assumes: d.assumes, may: d.may }).toEqual({ wheel: undefined, each: undefined, assumes: undefined, may: false, ...flags });
-    expect(planCard(cardReader(false)(real(name)), false, undefined, NOTHING_DIES).run.some((x) => x.clause === clause)).toBe(false);
+    expect(planCard(trustedCard(real(name)), false, undefined, NOTHING_DIES).run.some((x) => x.clause === clause)).toBe(false);
   });
   test("how many we would throw away, or when, is a choice nobody has ruled on: refused in the words it had", () => {
     expect(plan(real("Celes, Rune Knight")).run.some((d) => d.clause === 1)).toBe(false);
@@ -379,7 +379,7 @@ describe("a turn that keeps its wheel, in the do-nothing series", () => {
   const series = (deck: DeckCard[], holdUp: 0 | "held"): Series & { ev: Trace[]; played: boolean[][] } => {
     const ev: Trace[] = [], played = times(8, () => times(60, () => false as never) as never) as unknown as boolean[][];
     countCheck.seen = (w) => { played[w.turn - 1]![w.trial] = true; };
-    const r = simulateLegacy(deck, { clauseTrace: (e) => ev.push(e), answers: new Set(["Murder"]), protection: new Set<string>(), trials: 60, turns: 8, seed: 5, holdUp, mulligan: false, memoCheck: true, countedAmounts: true, doNothing: "perGame", landsInHand: "perGame" } as LegacyOptions) as unknown as Series;
+    const r = simulateLegacy(deck, { clauseTrace: (e) => ev.push(e), answers: new Set(["Murder"]), protection: new Set<string>(), trials: 60, turns: 8, seed: 5, holdUp, mulligan: false, memoCheck: true, doNothing: "perGame", landsInHand: "perGame" } as LegacyOptions) as unknown as Series;
     countCheck.seen = null;
     for (const e of ev) if (e.kind === "emit" && e.card !== "" && COLOUR[e.card] === undefined && e.event !== EV_DRAW && e.event !== EV_DISCARD) played[e.turn - 1]![e.trial] = true;
     return { ...r, ev, played };

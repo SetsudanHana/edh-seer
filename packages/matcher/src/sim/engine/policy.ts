@@ -39,8 +39,6 @@ export interface LandPolicyEnv<S extends PolicySlot> {
   needPips: () => number[];
   /** The card is never cast (`SlotFx.extra` null), so its colours are wanted by nobody. */
   waits?(card: S): boolean;
-  /** A search for N lands finds N of a pool that holds them, however small it is (`countedAmounts`). */
-  wholeSearch?: boolean;
   /** `runStream`: the one-stream scheme (`streams: "run"`), where a tie falls to hand order and a pool is rotated by a random offset. */
   runStream: boolean;
   /** The policy stream's next number. */
@@ -128,9 +126,9 @@ export function makeLandPolicy<S extends PolicySlot>(env: LandPolicyEnv<S>): Lan
         while (toHand.length <= nToHand && cands.length > 0) { const x = choose(), had = shared; toHand.push(x); shared = typesOf(x).filter((y) => had === undefined || had.includes(y)); only(); }
         return { bf: toHand.pop(), hand: toHand };
       }
-      // The bound is read again as the pool shrinks, so of a pool hardly larger than N not every card is found (three asked of three: two). Under `countedAmounts` it is read once (`wholeSearch`); without it the search stays as it was.
+      // The bound is read once, before the pool shrinks, so a search for N finds N of a pool that holds them.
       const most = Math.min(nToHand, Math.max(0, cands.length - 1));
-      for (let k = 0; k < (env.wholeSearch === true ? most : Math.min(nToHand, Math.max(0, cands.length - 1))); k++) toHand.push(choose());
+      for (let k = 0; k < most; k++) toHand.push(choose());
       return { bf: cands.length > 0 ? choose() : undefined, hand: toHand };
     },
 

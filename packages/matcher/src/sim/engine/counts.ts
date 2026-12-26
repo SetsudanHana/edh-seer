@@ -1,4 +1,4 @@
-/** COUNTED AMOUNTS (#1993, `countedAmounts`): what a step moves when its clause counts it, by the name derive gave the printed phrase (`CountName`, `derive/our-share.ts`).
+/** COUNTED AMOUNTS (#1993): what a step moves when its clause counts it, by the name derive gave the printed phrase (`CountName`, `derive/our-share.ts`).
  *  ONE EVALUATOR (`numberOf`) answers for every reader: the clause as its step runs, once (CR 608.2h: the answer is determined only once, when the effect is applied), and everybody who asks in advance what a clause will draw (`tell`).
  *  Pure and browser-safe. */
 import type { BoardCount, CountName } from "@edh-seer/tagger/schema";

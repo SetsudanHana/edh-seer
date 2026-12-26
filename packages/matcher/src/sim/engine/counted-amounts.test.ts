@@ -1,4 +1,4 @@
-/** `countedAmounts` (#1993): clauses that name several players, run for our seat alone. Real rows from Mongo at DERIVE 642 and later (`__fixtures__/counted-cards.json`), some with another cost so that a small deck casts them; what is synthetic says so. */
+/** COUNTED AMOUNTS (#1993): clauses that name several players, run for our seat alone. Real rows from Mongo at DERIVE 642 and later (`__fixtures__/counted-cards.json`), some with another cost so that a small deck casts them; what is synthetic says so. */
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
@@ -8,7 +8,7 @@ import { COUNTS, TYPICAL, countCheck, numberOf, tell } from "./counts.js";
 import { EV_DISCARD, EV_DRAW, EV_DRAW_STEP, EV_END_STEP, EV_ENTERS, EV_LOSE_LIFE, EV_UPKEEP } from "./events.js";
 import { NOTHING_DIES } from "./half-card.js";
 import { boardCheck, extraCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
-import { cardReader, countedCard } from "./more-triggers.js";
+import { countedCard, readCard, trustedCard } from "./more-triggers.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/counted-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
@@ -23,10 +23,11 @@ const deckOf = (dc: () => DeckCard, color = "U"): DeckCard[] => [...times(8, dc)
 type Trace = Parameters<NonNullable<LegacyOptions["clauseTrace"]>>[0];
 const play = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): Trace[] => {
   const ev: Trace[] = [];
-  simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 60, turns: 8, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, reportUnhandled: true, countedAmounts: true, clauseTrace: (e) => ev.push(e), ...extra });
+  simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 60, turns: 8, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, reportUnhandled: true, clauseTrace: (e) => ev.push(e), ...extra });
   return ev;
 };
-const plan = (dc: DeckCard, on = true) => planCard(cardReader(on)(dc), false, undefined, NOTHING_DIES);
+/** `seat`: with the clauses read for our seat, as a run reads them; without it, as derive stored them. */
+const plan = (dc: DeckCard, seat = true) => planCard((seat ? readCard : trustedCard)(dc), false, undefined, NOTHING_DIES);
 /** Per resolution of the clause: the events emitted by its steps, one after another. */
 const resolutions = (ev: Trace[], id: string): Trace[][] => {
   const out: Trace[][] = [];
@@ -52,10 +53,10 @@ describe("which clauses run", () => {
   ])("%s #%i", (name, clause, want) => {
     const d = plan(real(name)).run.find((x) => x.clause === clause);
     expect(d?.steps.map((s) => [s.op, (s.amount as { fixed: number }).fixed])).toEqual(want);
-    // Without the option the clause is refused, and the reason is the one derive always gave.
-    const off = plan(real(name), false);
-    expect(off.run.some((x) => x.clause === clause)).toBe(false);
-    expect(off.reasons.get(clause)).toBeDefined();
+    // As it is stored the clause is refused, and the reason is the one derive always gave.
+    const stored = plan(real(name), false);
+    expect(stored.run.some((x) => x.clause === clause)).toBe(false);
+    expect(stored.reasons.get(clause)).toBeDefined();
   });
   test("somebody else's draw stays refused, in the same words", () => {
     for (const name of ["Refurbished Familiar", "Well of Ideas"]) {
@@ -77,8 +78,8 @@ describe("which clauses run", () => {
   test("a card with nothing to read is itself, and one that is read is read once", () => {
     const plain = real("Night's Whisper"), dc = real("Deep Analysis");
     expect(countedCard(plain)).toBe(plain);
-    expect(cardReader(true)(dc)).toBe(cardReader(true)(dc));
-    expect(cardReader(false)(dc)).toBe(dc);
+    expect(readCard(dc)).toBe(readCard(dc));
+    expect(trustedCard(dc)).toBe(dc);
   });
 });
 
@@ -114,12 +115,11 @@ describe("played", () => {
     const three = (): DeckCard => { const x = cheap(name), u = x.tags!.units!.find((y) => y.clause === clause)!; u.counted = { steps: [{ op: "draw", amount: { fixed: 3 } }] }; return x; };
     const rows = (e: Trace[]): unknown[] => e.map((y) => [y.trial, y.turn, y.kind, y.event, y.card, y.hand]);
     expect(rows(play(deck))).toEqual(rows(play(deckOf(three, color))));
-    expect(play(deck, { countedAmounts: false }).filter((e) => e.kind === "step" && e.clause === id)).toEqual([]);
   });
   test("told in advance: an end step that counts the opponents is in the cards of the turn, as the same step with a printed three is (synthetic: Inspired Sphinx's draw at our end step, and at our second main phase)", () => {
     for (const event of ["end-step", "second-main"]) {
       const at = (amount: unknown) => (): DeckCard => { const x = cheap("Inspired Sphinx"), u = x.tags!.units!.find((y) => y.clause === 2)! as unknown as Record<string, unknown>; u.trigger = { events: [event], actor: "you" }; u.steps = [{ op: "draw", amount }]; delete u.counted; if (event === "second-main") u.asks = {}; u.read = { complete: true, unread: [] }; const a = x.tags!.abilities.find((y) => y.clause === 2 && y.trigger !== undefined)!; a.trigger = { verbs: [event], subject: { control: "you", token: null } } as never; return x; };
-      const run = (amount: unknown) => simulateLegacy(deckOf(at(amount)), { answers: new Set<string>(), protection: new Set<string>(), trials: 40, turns: 7, seed: 5, holdUp: 0, countedAmounts: true, cardsAvailable: "perGame", heldManaUp: "perGame" });
+      const run = (amount: unknown) => simulateLegacy(deckOf(at(amount)), { answers: new Set<string>(), protection: new Set<string>(), trials: 40, turns: 7, seed: 5, holdUp: 0, cardsAvailable: "perGame", heldManaUp: "perGame" });
       const turns = countCheck.turns, counted = countCheck.counted, r = run({ count: "opponents" });
       // Every turn but those that would draw more than the library holds.
       expect(countCheck.turns - turns, event).toBeGreaterThan(150);
@@ -209,20 +209,30 @@ describe("the pilot does not use an ability that only costs us", () => {
     for (const [name, clause] of [["Spiteflame Witch", 1], ["Orzhov Guildmage", 2]] as const) {
       const d = deckOf(() => cheap(name, { manaCost: "{B}" }), "B");
       expect(play(d).filter((e) => e.kind === "step" && e.clause === `${name}#${clause}`)).toEqual([]);
-      const r = simulateLegacy(d, { answers: new Set<string>(), protection: new Set<string>(), trials: 2, turns: 3, seed: 5, holdUp: 0, reportUnhandled: true, countedAmounts: true });
+      const r = simulateLegacy(d, { answers: new Set<string>(), protection: new Set<string>(), trials: 2, turns: 3, seed: 5, holdUp: 0, reportUnhandled: true });
       expect(r.unhandled!.find((x) => x.card === name && x.clause === clause)?.reason).toBe("declined: only costs us");
     }
   });
 });
 
-describe("the option", () => {
-  test("off, absent or in the pair, it changes nothing; on, it reaches both arms", () => {
-    const d = deckOf(() => cheap("Deep Analysis")), base = { trials: 30, turns: 6, answers: new Set<string>(), protection: new Set<string>(), reportUnhandled: true };
-    expect(simulatePair([], d, { ...base, countedAmounts: false })).toEqual(simulatePair([], d, base));
-    for (const hold of [0, "held"] as const) expect(legacyCallOf([], d, pairArmOptions({ ...base, countedAmounts: true }, hold)).options.countedAmounts).toBe(true);
-    expect(legacyCallOf([], d, pairArmOptions(base, 0)).options.countedAmounts).toBeUndefined();
-    const off = simulatePair([], d, base), on = simulatePair([], d, { ...base, countedAmounts: true });
-    expect(off.greedy.unhandled!.map((x) => x.reason)).toContain("who: another player performs");
-    expect(on.greedy.unhandled!.map((x) => x.reason)).not.toContain("who: another player performs");
+describe("the plain call", () => {
+  const file = (n: string): Record<string, DeckCard> => JSON.parse(readFileSync(new URL(`./__fixtures__/${n}-cards.json`, import.meta.url), "utf8")) as Record<string, DeckCard>;
+  const plain = { trials: 40, turns: 9, answers: new Set<string>(), protection: new Set<string>(), reportUnhandled: true };
+  test.each<[string, string, string, Record<string, unknown>]>([
+    ["an X draw", "x-paid", "Pull from Tomorrow", { manaCost: "{X}{U}" }], ["a wheel", "wheel", "Windfall", { manaCost: "{1}", manaValue: 1 }],
+    ["a draw for the greatest power", "board-count", "Rishkar's Expertise", { manaCost: "{2}", manaValue: 2 }], ["a draw that counts the opponents", "counted", "Syphon Mind", { manaCost: "{1}", manaValue: 1 }],
+  ])("%s runs in both arms with nothing asked for", (_what, from, name, over) => {
+    const card = file(from)[name]!, bear = { card: { name: "Bear", typeLine: "Creature — Bear", oracleText: "", keywords: [], colors: [], colorIdentity: [], manaValue: 2, manaCost: "{2}", power: "4", toughness: "4", layout: "normal" }, tags: null } as unknown as DeckCard;
+    const deck = [...times(8, () => ({ ...card, card: { ...card.card, ...over } }) as DeckCard), ...times(10, () => bear), ...times(28, () => land("Island", "U")), ...times(14, dear)];
+    const pair = simulatePair([], deck, plain);
+    for (const [hold, arm] of [[0, pair.greedy], ["held", pair.holdUp]] as const) {
+      const c = legacyCallOf([], deck, pairArmOptions(plain, hold));
+      let steps = 0;
+      const r = simulateLegacy(c.library, { ...c.options, clauseTrace: (e) => { if (e.kind === "step" && e.card === "draw" && e.clause === `${name}#1`) steps++; } });
+      expect(steps, String(hold)).toBeGreaterThan(20);
+      // The pair plays those very games, and refuses nothing of the card.
+      expect(arm.cardsAvailable, String(hold)).toEqual(r.cardsAvailable);
+      expect(arm.unhandled!.filter((x) => x.card === name && x.clause === 1), String(hold)).toEqual([]);
+    }
   });
 });

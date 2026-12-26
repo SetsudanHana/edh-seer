@@ -139,7 +139,7 @@ const paidX = (u: Unit): boolean => (u.face ?? 0) === 0 && (u.kind === "spell" |
 export const xInCost = (dc: DeckCard): number => (castableManaCost(dc.card) ?? "").split("{X}").length - 1;
 const ALTERNATIVE = "later: alternative-cost", FREE_SPELL = /^You may cast an? [^.]*\bfrom your hand without paying its mana cost\.$/;
 const countedMemo = new WeakMap<DeckCard, { tags: DeckCard["tags"]; card: DeckCard["card"]; out: DeckCard }>();
-/** THE CARD AS `countedAmounts` READS IT (#1993): each clause derive read for one seat (`Unit.counted`: "each player draws two cards", "target player draws two cards and loses 2 life"; CR 121.2c: each player performs their own draws) and each search for up to N basic lands in words of its own ("that share a land type"), with that reading in place of its steps and of its reasons, made once per card. Without the option nobody asks this, the unit keeps the reasons it had and the card is refused in the same words. The result still has to go through `trustedCard`: a header is its to read. */
+/** THE CARD WITH ITS CLAUSES READ FOR ONE SEAT (#1993): each clause derive read for one seat (`Unit.counted`: "each player draws two cards", "target player draws two cards and loses 2 life"; CR 121.2c: each player performs their own draws) and each search for up to N basic lands in words of its own ("that share a land type"), with that reading in place of its steps and of its reasons, made once per card. The stored unit keeps the reasons it had, for any reader that does not ask this. The result still has to go through `trustedCard`: a header is its to read. */
 export function countedCard(dc: DeckCard): DeckCard {
   const units = dc.tags?.units as readonly Unit[] | undefined;
   // A face that is not the card's own to cast is left as it was: a prepare spell is only ever a copy's (CR 723.3), a back face is what the permanent turns into. The halves of a split card are cast.
@@ -160,8 +160,8 @@ export function countedCard(dc: DeckCard): DeckCard {
   countedMemo.set(dc, { tags: dc.tags, card: dc.card, out });
   return out;
 }
-/** The card as a run reads it: its trusted headers, and first, with `countedAmounts`, its clauses read for one seat. */
-export const cardReader = (counted: boolean): ((dc: DeckCard) => DeckCard) => (counted ? (dc) => trustedCard(countedCard(dc)) : (dc) => trustedCard(dc));
+/** The card as a run reads it: first its clauses read for one seat, then its trusted headers. */
+export const readCard = (dc: DeckCard): DeckCard => trustedCard(countedCard(dc));
 
 /** The reasons `trustedCard` may take away. */
 const ASKED_FOR: ReadonlySet<string> = new Set([HEADER_READ, "link: if-did"]);

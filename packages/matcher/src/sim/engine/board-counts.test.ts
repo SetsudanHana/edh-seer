@@ -1,4 +1,4 @@
-/** DRAWS BY A NUMBER OF OUR BOARD under `countedAmounts` (#1993; owner ruling 2026-12-25: "3 or more"): the greatest power or mana value, Islands. Real rows from Mongo at DERIVE 646 (`__fixtures__/board-count-cards.json`), some with another cost so that a small deck casts them; what is synthetic says so. */
+/** DRAWS BY A NUMBER OF OUR BOARD (#1993; owner ruling 2026-12-25: "3 or more"): the greatest power or mana value, Islands. Real rows from Mongo at DERIVE 646 (`__fixtures__/board-count-cards.json`), some with another cost so that a small deck casts them; what is synthetic says so. */
 import { readFileSync } from "node:fs";
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
@@ -8,7 +8,7 @@ import { EV_CAST, EV_DISCARD, EV_DRAW, EV_ENTERS, EV_LOSE_LIFE } from "./events.
 import { NOTHING_DIES } from "./half-card.js";
 import { boardCheck, extraCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { heldUpCheck } from "./legacy-support.js";
-import { cardReader, worthOf } from "./more-triggers.js";
+import { readCard, trustedCard, worthOf } from "./more-triggers.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/board-count-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
@@ -25,10 +25,11 @@ const dear = blank(15, "Dear");
 type Trace = Parameters<NonNullable<LegacyOptions["clauseTrace"]>>[0];
 const play = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): { ev: Trace[]; r: ReturnType<typeof simulateLegacy> } => {
   const ev: Trace[] = [];
-  const r = simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 60, turns: 8, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, reportUnhandled: true, countedAmounts: true, clauseTrace: (e) => ev.push(e), ...extra });
+  const r = simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 60, turns: 8, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, reportUnhandled: true, clauseTrace: (e) => ev.push(e), ...extra });
   return { ev, r };
 };
-const plan = (dc: DeckCard, on = true) => planCard(cardReader(on)(dc), false, undefined, NOTHING_DIES);
+/** `seat`: with the clauses read for our seat, as a run reads them; without it, as derive stored them. */
+const plan = (dc: DeckCard, seat = true) => planCard((seat ? readCard : trustedCard)(dc), false, undefined, NOTHING_DIES);
 /** Each run of the one clause: how many cards it drew and discarded, and what it took of our life. */
 const runs = (ev: Trace[], id: string): { trial: number; turn: number; draws: number; discards: number; life: number }[] => {
   const out: { trial: number; turn: number; draws: number; discards: number; life: number }[] = [], n = plan(real(id.split("#")[0]!)).run.find((d) => d.id === id)!.steps.length;

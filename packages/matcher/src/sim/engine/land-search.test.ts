@@ -1,4 +1,4 @@
-/** A SEARCH FOR UP TO N BASIC LANDS under `countedAmounts` (#1993): "that share a land type", "and/or Gate cards", and a land given up for it as a trigger resolves. Real rows from Mongo at DERIVE 643 (`__fixtures__/land-search-cards.json`), some with another cost so that a small deck casts them. */
+/** A SEARCH FOR UP TO N BASIC LANDS (#1993): "that share a land type", "and/or Gate cards", and a land given up for it as a trigger resolves. Real rows from Mongo at DERIVE 643 (`__fixtures__/land-search-cards.json`), some with another cost so that a small deck casts them. */
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
@@ -7,7 +7,7 @@ import { planCard } from "./clause-plan.js";
 import { EV_CAST, EV_ENTERS, EV_LEAVES, EV_SHUFFLE } from "./events.js";
 import { NOTHING_DIES } from "./half-card.js";
 import { boardCheck, extraCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
-import { cardReader } from "./more-triggers.js";
+import { readCard, trustedCard } from "./more-triggers.js";
 import { fetchedCards, makeLandPolicy, type LandPolicyEnv } from "./policy.js";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -23,7 +23,7 @@ const answer = (manaCost: string) => (): DeckCard => { const b = blank(1); retur
 type Trace = Parameters<NonNullable<LegacyOptions["clauseTrace"]>>[0];
 const play = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): Trace[] => {
   const ev: Trace[] = [];
-  simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 80, turns: 8, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, countedAmounts: true, clauseTrace: (e) => ev.push(e), ...extra });
+  simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 80, turns: 8, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, clauseTrace: (e) => ev.push(e), ...extra });
   return ev;
 };
 /** The lands that moved for each resolution of a search of `card`: what it gave up and what it found, to the shuffle that ends it. */
@@ -40,7 +40,8 @@ const moves = (ev: Trace[], card: string): { trial: number; moved: string[] }[] 
   return out;
 };
 const pays = (ev: Trace[]): Trace[] => ev.filter((e) => e.kind === "pay");
-const plan = (n: string, on = true) => planCard(cardReader(on)(real(n)), false, n === "Myriad Landscape" ? "tapped" : undefined, NOTHING_DIES);
+/** `seat`: with the clauses read for our seat, as a run reads them; without it, as derive stored them. */
+const plan = (n: string, seat = true) => planCard((seat ? readCard : trustedCard)(real(n)), false, n === "Myriad Landscape" ? "tapped" : undefined, NOTHING_DIES);
 
 beforeAll(() => { extraCheck.on = true; boardCheck.on = true; zoneCheck.on = true; });
 afterAll(() => { extraCheck.on = false; boardCheck.on = false; zoneCheck.on = false; });
