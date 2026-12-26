@@ -83,7 +83,7 @@ describe("the hooks of the comparison", () => {
     const blank = (name: string, manaCost: string, manaValue: number): DeckCard => ({ ...chief, card: { ...chief.card, name, typeLine: "Creature — Bear", manaCost, manaValue } }) as DeckCard;
     const times = (n: number, d: DeckCard): DeckCard[] => Array.from({ length: n }, () => d), murder = wheel["Murder"]!;
     const left = (lib: DeckCard[], holdUp: 0 | "held"): Record<string, string[]> => {
-      const by: Record<string, string[]> = {}, c = legacyCallOf([chief], lib, pairArmOptions({ trials: 300, turns: 9, answers: new Set(["Murder"]), protection: new Set<string>() }, holdUp));
+      const by: Record<string, string[]> = {}, c = legacyCallOf([chief], lib, pairArmOptions({ trials: 300, turns: 9, answers: new Set(["Murder", "Quick"]), protection: new Set<string>() }, holdUp));
       simulateLegacy(c.library, { ...c.options, afterTrace: (e) => { if (!e.late) for (const x of e.hand) if (x.now && x.left !== undefined) (by[x.left] ??= []).push(x.card); } });
       return by;
     };
@@ -93,6 +93,10 @@ describe("the hooks of the comparison", () => {
     // Nivix Guildmage ({1}{U}{R}: draw a card, then discard a card) throws the held instant away, and the mana kept for it is free.
     const held = [...times(20, at(file("amounts")["Nivix Guildmage"]!, "{2}", 2)), ...times(6, { ...murder, card: { ...murder.card, manaCost: "{3}{B}{B}", manaValue: 5 } } as DeckCard), ...times(28, blank("Mid", "{4}", 4)), ...times(14, basic("Swamp", "B")), ...times(16, basic("Island", "U")), ...times(10, basic("Mountain", "R"))];
     expect([left(held, "held")["reserve"]!.length > 5, left(held, 0)["reserve"]]).toEqual([true, undefined]);
+    // Greed finds a cheaper instant: less mana is kept, and the first one never left the hand. That is another cause, and it is told as one.
+    const instant = (name: string, manaCost: string, manaValue: number): DeckCard => ({ ...murder, card: { ...murder.card, name, manaCost, manaValue } }) as DeckCard;
+    const cheaper = left([...times(20, at(acts["Greed"]!)), ...times(10, instant("Murder", "{3}{B}{B}", 5)), ...times(12, instant("Quick", "{B}", 1)), ...times(24, blank("Mid", "{4}", 4)), ...times(34, basic("Swamp", "B"))], "held");
+    expect([cheaper["cheaper"]!.length > 0, cheaper["reserve"], cheaper["refused"]]).toEqual([true, undefined, undefined]);
   });
   test("a spell whose other cost cannot be given up beside the turn's payments is not payable, and an accelerant that wanted a later land says so", () => {
     const blank = (name: string, manaCost: string, manaValue: number): DeckCard => ({ ...chief, card: { ...chief.card, name, typeLine: "Creature — Bear", manaCost, manaValue } }) as DeckCard;

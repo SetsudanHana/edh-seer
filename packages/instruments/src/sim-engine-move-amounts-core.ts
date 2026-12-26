@@ -6,7 +6,7 @@
 import type { CardReading, ClauseReading } from "@edh-seer/matcher/sim-engine-legacy";
 
 /** The sha256 of the rules file, R1 to R7 of 2026-12-25. An approval that edits the file needs its new sum here. */
-export const RULES_SHA: string = "90f48131b8baeebe34f2cd8427871c545c7a8f9e30559982cc026e81088124ff";
+export const RULES_SHA: string = "e61f3bb49306cacd740db15aa6fb32d5e40c0c62dfb411055221574c064310be";
 /** The main R6 is asked against: the full commit the port bank was made at. */
 export const PORT_MAIN: string = "43a69e149c604ecbf4fc60aacc943e6b3343d0d5";
 /** The size the rules are written for. */
@@ -121,17 +121,21 @@ export const ASKS = {
 } as const satisfies Record<string, Fault>;
 export type Ask = keyof typeof ASKS;
 export type Asked = Record<Ask, number>;
-/** WHAT IS COUNTED AND LISTED, every one of them, and is no failure. `drawn`, `cost` and `order` are of both arms, of any card or ability that waited for the turn's other plays: the engine chooses its spells once a turn. */
+/** WHAT IS COUNTED AND LISTED, every one of them, and is no failure. `CAUSES` are of any card or ability that waited for the turn's other plays: the engine chooses its spells once a turn. All are of both arms but `few`, which only the option can bring about. */
 export const ALLOWED = {
   floor: "a number under the one counted again, of a count the engine declares a floor (`COUNTS`)",
   unread: "a land its reader declares unread and leaves in the library (`filter: anyOf`, land-search.ts)",
   drawn: "a spell left that could be paid for: drawn after the turn's choice",
   cost: "a spell left that could be paid for: its other cost was not ready at the choice",
   order: "a spell left that could be paid for: only another order of the payments pays it beside the chosen ones (#2090)",
+  mana: "a spell left that could be paid for: the turn made more mana after the choice",
+  reserve: "a spell left that could be paid for: the held instant its mana was kept for has left the hand",
+  few: "a spell left that could be paid for: a draw held for moving too few cards came to move three later in the turn",
+  board: "a play and arm played again with `boardCheck` alone off, for that check throws there without `memoCheck` (#2090; measured run only)",
   memo: "an arm that `memoCheck` plays otherwise than the product (#2090)",
 } as const;
 export type Allowed = Record<keyof typeof ALLOWED, string[]>;
-export const noAllowed = (): Allowed => ({ floor: [], unread: [], drawn: [], cost: [], order: [], memo: [] });
+export const noAllowed = (): Allowed => ({ floor: [], unread: [], drawn: [], cost: [], order: [], mana: [], reserve: [], few: [], board: [], memo: [] });
 export const noAsked = (): Asked => Object.fromEntries(Object.keys(ASKS).map((k) => [k, 0])) as Asked;
 
 /** What one clause of a touched card did in the ON arm: how often it ran. */
@@ -262,7 +266,9 @@ export function attribution(decks: readonly AmountsDeck[], registered: boolean):
   });
 }
 /** Everything that may be written without the rules. No figure, and no count of moved games. */
-const BY_DECK: readonly (keyof Allowed)[] = ["drawn", "cost", "order"];
+/** Why a spell was left that could be paid for, as the rules name it. */
+export const CAUSES = ["drawn", "cost", "order", "mana", "reserve", "few"] as const satisfies readonly (keyof Allowed)[];
+const isCause = (k: string): boolean => (CAUSES as readonly string[]).includes(k), ofArm = (l: readonly string[], arm: "off" | "on", at: number): string[] => l.filter((x) => x.split(" ")[at] === arm);
 /** What R3 lets pass, all of it, by what it is. */
 export const allowedOver = (decks: readonly AmountsDeck[]): Allowed => { const a = noAllowed(); for (const d of decks) for (const k of Object.keys(a) as (keyof Allowed)[]) for (const x of d.allowed[k]) a[k].push(`${d.deck} ${x}`); return a; };
 export function dryData(decks: readonly AmountsDeck[], full: boolean, registered: boolean): { gates: Gate[]; asked: Asked; allowed: Allowed; kinds: ReturnType<typeof kindTable>; touched: ReturnType<typeof touchedList>; attribution: ReturnType<typeof attribution>; commanders: { deck: string; cards: string[] }[]; heldUpOff: { deck: string; says: string[] }[]; unexplained: Unexplained[]; decks: { deck: string; seed: number; touched: Touched[]; ms: number }[] } {
@@ -273,9 +279,11 @@ export const NOT_COVERED = "NOT COVERED. Counts are checked against the engine's
 export function dryMarkdown(decks: readonly AmountsDeck[], full: boolean, registered: boolean): string[] {
   const d = dryData(decks, full, registered);
   return ["## R1, R2 and R3", "", ...d.gates.map((g) => `- ${g.pass ? "PASS" : "FAIL"} ${g.rule}: ${g.detail}`), "",
-    `Played with heldUpCheck off, for it throws there with the option off, which is main (R6), in as many games (${d.heldUpOff.length} decks):`, "", ...d.heldUpOff.flatMap((x) => x.says.map((y) => `- ${x.deck} ${y}`)), "", NOT_COVERED, "",
-    "## Counted and listed, no failure", "", ...(Object.keys(ALLOWED) as (keyof Allowed)[]).filter((k) => !BY_DECK.includes(k)).flatMap((k) => [`${d.allowed[k].length}: ${ALLOWED[k]}`, "", ...d.allowed[k].map((x) => `- ${x}`), ...(d.allowed[k].length === 0 ? [] : [""])]),
-    ...BY_DECK.map((k) => `${d.allowed[k].length}: ${ALLOWED[k]}`), "", "By deck, option off and on (each case is in the JSON):", "", ...heads(["deck", ...BY_DECK.flatMap((k) => [`${k}, off`, `${k}, on`])]), ...decks.flatMap((x) => { const n = BY_DECK.flatMap((k) => ["off", "on"].map((arm) => x.allowed[k].filter((y) => y.split(" ")[1] === arm).length)); return n.some((v) => v > 0) ? [`| ${x.deck} | ${n.join(" | ")} |`] : []; }), "",
+    `Played with heldUpCheck off, for it throws there with the option off, which is main (R6), in as many games: it leaves out what a tap bonus adds, #2107 (${d.heldUpOff.length} decks):`, "", ...d.heldUpOff.flatMap((x) => x.says.map((y) => `- ${x.deck} ${y}`)), "", NOT_COVERED, "",
+    "## Counted and listed, no failure", "", ...(Object.keys(ALLOWED) as (keyof Allowed)[]).filter((k) => !isCause(k)).flatMap((k) => [`${d.allowed[k].length}: ${ALLOWED[k]}`, "", ...d.allowed[k].map((x) => `- ${x}`), ...(d.allowed[k].length === 0 ? [] : [""])]),
+    "A spell left in hand that could be paid for, by cause: cases, and decks in brackets.", "", ...heads(["cause", "what it is", "option off", "option on"]), ...CAUSES.map((k) => `| ${k} | ${ALLOWED[k]} | ${(["off", "on"] as const).map((arm) => `${ofArm(d.allowed[k], arm, 2).length} (${decks.filter((x) => ofArm(x.allowed[k], arm, 1).length > 0).length})`).join(" | ")} |`), "",
+    "Examples (every case is in the JSON):", "", ...CAUSES.flatMap((k) => (["off", "on"] as const).flatMap((arm) => ofArm(d.allowed[k], arm, 2).slice(0, 3).map((x) => `- ${k}: ${x}`))), "",
+    "By deck, option off and on:", "", ...heads(["deck", ...CAUSES.flatMap((k) => [`${k}, off`, `${k}, on`])]), ...decks.flatMap((x) => { const n = CAUSES.flatMap((k) => (["off", "on"] as const).map((arm) => ofArm(x.allowed[k], arm, 1).length)); return n.some((v) => v > 0) ? [`| ${x.deck} | ${n.join(" | ")} |`] : []; }), "",
     registered ? `The explained games by the first thing that explains them, in whole percents (none with fewer than ${SHARES_MOVED} to round):` : `No shares: they are written only for the registered run (${REGISTERED.decks} decks, no --only or --skip, ${REGISTERED.trials} games an arm).`, "", ...heads(["play", ...REASONS, "unexplained games"]), ...d.attribution.map((a) => `| ${a.play} | ${REASONS.map((r) => (a.shares === undefined ? "-" : `${a.shares[r]}%`)).join(" | ")} | ${a.unexplained} |`), "",
     `Decks with a touched commander, where no game can be unexplained (${d.commanders.length}): ${d.commanders.map((x) => `${x.deck} (${x.cards.join(", ")})`).join("; ") || "none"}.`,
     ...(d.unexplained.length === 0 ? [] : ["", "## Unexplained games (the first of each deck)", "", ...heads(["deck", "play", "seed", "game", "turn", "off", "on"]), ...d.unexplained.map((u) => `| ${u.deck} | ${u.play} | ${u.seed} | ${u.trial} | ${u.turn} | ${u.off} | ${u.on} |`)]), "",

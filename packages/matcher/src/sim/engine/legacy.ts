@@ -407,8 +407,8 @@ export interface CardReading {
 export interface RawGame { field: { card: string; land: boolean; counters: Readonly<Record<string, number>> }[]; hand: string[]; library: string[]; life: number }
 /** A CARD OR AN ABILITY THAT WAITED FOR THE TURN'S OTHER PLAYS, as it is about to be cast or used (`LegacyOptions.afterTrace`); `act`: any other ability that costs mana and is used after the spells. `late`: at the end step before our turn, when the reserve is spent too.
  *  `hand`: every other nonland card of the hand and every commander still to cast: could the turn pay for it now, the pips it costs, and why the turn leaves it (`kept`; absent: it is a card the turn would cast). `next`: the mana of our next turn, one board for each land the hand could play then.
- *  `left`, of a card with no `kept`: what the turn's choice of plain spells (made once) said of it. `planned`: chosen; `order`: refused beside the chosen ones, though another order of the same casts is paid; `drawn`: it was not there yet; `cost`: its additional cost was not ready (or was no longer beside the mana); `few`: a draw held because it would have moved too few cards; `reserve`: only the mana kept for the held instants stood in its way; `mana`: no order was paid (or it is no plain spell and its own step, before the choice, could not pay it), and there is more mana now; `refused`: neither; `unasked`: it was there, is no plain spell, and there is no more mana. */
-export interface AfterPlay { trial: number; turn: number; card: string; clause?: number; how: "x" | "wheel" | "loot" | "act"; late: boolean; why?: "punisher" | "bad hand"; hand: { card: string; kept?: "held" | "wheel" | "loot" | "x" | "too few" | "cost" | "ritual"; left?: "planned" | "order" | "drawn" | "cost" | "few" | "reserve" | "mana" | "refused" | "unasked"; now: boolean; pips: readonly (number | "any")[] }[]; next: readonly (readonly PaySource[])[] }
+ *  `left`, of a card with no `kept`: what the turn's choice of plain spells (made once) said of it. `planned`: chosen; `order`: refused beside the chosen ones, though another order of the same casts is paid; `drawn`: it was not there yet; `cost`: its additional cost was not ready (or was no longer beside the mana); `few`: a draw held because it would have moved too few cards; `reserve`: only the mana kept for the held instants stood in its way, and one of them has left the hand since and less is kept; `cheaper`: less is kept though none left (a cheaper one was drawn); `mana`: no order was paid (or it is no plain spell and its own step, before the choice, could not pay it), and there is more mana now; `refused`: neither; `unasked`: it was there, is no plain spell, and there is no more mana. */
+export interface AfterPlay { trial: number; turn: number; card: string; clause?: number; how: "x" | "wheel" | "loot" | "act"; late: boolean; why?: "punisher" | "bad hand"; hand: { card: string; kept?: "held" | "wheel" | "loot" | "x" | "too few" | "cost" | "ritual"; left?: "planned" | "order" | "drawn" | "cost" | "few" | "reserve" | "cheaper" | "mana" | "refused" | "unasked"; now: boolean; pips: readonly (number | "any")[] }[]; next: readonly (readonly PaySource[])[] }
 
 export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   /** THE HOLD-UP (spec 2.7). A number: that many generic units are kept makeable from whole untapped sources (0 greedy, 2 the product's OLD arm). `"held"` (H1; only with `pay: "pool"` and committed taps): at each main-phase decision the reserve is the set R of the cheapest held instants in hand the untapped board can pay (`reserveNow`), and a payment is allowed iff untapped whole sources can still pay one of them.
@@ -4685,19 +4685,19 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       };
       /** `afterTrace`: what the turn's one choice of plain spells said of each card it was asked of (`AfterPlay.left`), which cards were there to be asked of, and the mana it was made with. `order`: the chosen set with this card was refused, and the same payment check pays it in another order of the same casts, from the board as it stood (a permanent of the set can only add to it). */
       const choiceSaid = new Map<DeckSlot, "planned" | "order" | "reserve" | "cost" | "few" | "refused">(), choiceHad = new Set<DeckSlot>();
-      let choiceUnits = 0;
+      let choiceUnits = 0, choiceKept = 0, choiceHeld: DeckSlot[] = [];
       const unitsNow = (): number => ledgerBoard().reduce((n, x) => n + x.mana + (x.bonus?.length ?? 0), 0);
       const noteChoice = (rest: readonly number[], pick: { rituals: readonly number[]; spells: readonly number[] }): void => {
         choiceSaid.clear();
-        choiceUnits = unitsNow();
+        choiceUnits = unitsNow(); choiceKept = countOf(PR); choiceHeld = game.hand.filter((c) => fxOf(c).held !== undefined);
         const board = ledgerBoard(), hold = holdArg(heldBoard(board, true), PR);
         // A card with another cost, and one of an earlier step (an accelerant, a draw): what stood in its way as that step was over. A land is given up only once the turn has tapped it (`landsPaid`), so that cost may be ready later in the turn.
         for (const c of game.hand) {
           const f = fxOf(c);
           if (c.cost === null) continue;
-          if (f.extra !== undefined && !(extraReady(c, f.extra) && staysPayable(c, f.extra!))) choiceSaid.set(c, "cost");
+          if (f.extra !== undefined && (!extraReady(c, f.extra) || (canAfford(c.manaValue, c.cost) && !staysPayable(c, f.extra!)))) choiceSaid.set(c, "cost");
           else if (f.least !== undefined && !enough(c)) choiceSaid.set(c, "few");
-          else if ((f.accel || f.draw) && !canAfford(c.manaValue, c.cost) && payCheck([...ledgerSteps, { board, pips: infoOf(c.cost).pips }], NO_HOLD)) choiceSaid.set(c, "reserve");
+          else if ((f.accel || f.draw || f.extra !== undefined) && !canAfford(c.manaValue, c.cost) && payCheck([...ledgerSteps, { board, pips: infoOf(c.cost).pips }], NO_HOLD)) choiceSaid.set(c, "reserve");
         }
         const pays = (order: readonly number[], h: HoldSpec): boolean => payCheck([...ledgerSteps, ...order.map((i) => ({ board, pips: infoOf(slotAt(i).cost!).pips }))], h);
         const some = (left: readonly number[], h: HoldSpec, done: readonly number[] = []): boolean => (left.length === 0 ? pays(done, h) : left.some((i) => some(left.filter((j) => j !== i), h, [...done, i])));
@@ -4707,7 +4707,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         }
       };
       /** Why the turn left a card it could pay for now. */
-      const leftOf = (c: DeckSlot): NonNullable<AfterPlay["hand"][number]["left"]> => { const said = choiceSaid.get(c); return !choiceHad.has(c) ? "drawn" : (said === undefined || said === "refused") && unitsNow() > choiceUnits ? "mana" : said ?? "unasked"; };
+      const leftOf = (c: DeckSlot): NonNullable<AfterPlay["hand"][number]["left"]> => { 
+        const said = choiceSaid.get(c);
+        if (!choiceHad.has(c)) return "drawn";
+        // The mana kept stood in the way: is less of it kept now, and has a card it was kept for left the hand?
+        const less = said === "reserve" && countOf(reserveNow()) < choiceKept;
+        if (less && choiceHeld.some((h) => !game.hand.includes(h))) return "reserve";
+        if ((said === undefined || said === "refused" || said === "reserve") && unitsNow() > choiceUnits) return "mana";
+        return less ? "cheaper" : said === "reserve" ? "refused" : said ?? "unasked";
+      };
       /** The plain step and the spells with an additional cost after it; the rituals of the hand as it opened. */
       const plainStep = (): DeckSlot[] => {
         if (cast.size !== 0) cast.clear();
