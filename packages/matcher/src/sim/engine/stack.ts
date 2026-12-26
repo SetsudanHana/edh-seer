@@ -57,6 +57,14 @@ export interface Stack {
   /** `SBA_*` bits: what has happened since the last check that a check must read. Zero when nothing has. */
   sbaDirty: number;
   sink: StackSink;
+  /** The most objects it holds, and the most triggers that wait: 64; more in a deck that makes tokens, where one effect can set off a trigger for each of many. */
+  capacity: number;
+  /** The most triggers one priority resolves. */
+  bound: number;
+  /** The triggers the priority under way has resolved; 0 outside one. */
+  resolved: number;
+  /** How many priorities have resolved something or checked something: the number of the one under way. */
+  run: number;
 }
 
 /** What the caller supplies for the two things a priority does besides moving objects. Built once per run. */
@@ -67,8 +75,8 @@ export interface StackHooks {
   sba(bits: number): void;
 }
 
-export function newStack(): Stack {
-  return { kind: new Int32Array(CAPACITY), fx: new Int32Array(CAPACITY), src: new Array<unknown>(CAPACITY).fill(null), depth: 0, pendFx: new Int32Array(CAPACITY), pendSrc: new Array<unknown>(CAPACITY).fill(null), pendN: 0, paying: false, sbaDirty: 0, sink: null };
+export function newStack(capacity = CAPACITY, bound = TRIGGER_BOUND): Stack {
+  return { kind: new Int32Array(capacity), fx: new Int32Array(capacity), src: new Array<unknown>(capacity).fill(null), depth: 0, pendFx: new Int32Array(capacity), pendSrc: new Array<unknown>(capacity).fill(null), pendN: 0, paying: false, sbaDirty: 0, sink: null, capacity, bound, resolved: 0, run: 0 };
 }
 
 /** Back to an empty stack with nothing waiting, in place (per trial). The sink stays. */
@@ -77,12 +85,13 @@ export function resetStack(s: Stack): void {
   s.pendN = 0;
   s.paying = false;
   s.sbaDirty = 0;
+  s.resolved = 0;
 }
 
 /** CR 405.2: the object goes on top of everything already there. A spell is put on the stack as it is cast (CR 601.2a), an ability as it is activated or as it goes on the stack from the queue (CR 602.2, 603.3). */
 export function putOnStack(s: Stack, kind: number, fx: number, src: unknown): void {
   const d = s.depth;
-  if (d === CAPACITY) throw new Error("stack: more than 64 objects on the stack");
+  if (d === s.capacity) throw new Error(`stack: more than ${s.capacity} objects on the stack`);
   s.kind[d] = kind;
   s.fx[d] = fx;
   s.src[d] = src;
@@ -101,7 +110,7 @@ export function resolveTop(s: Stack, src: unknown): void {
 /** CR 603.2: the ability triggers, and does nothing else yet (CR 603.3: it goes on the stack the next time a player would receive priority). */
 export function queueTrigger(s: Stack, fx: number, src: unknown): void {
   const n = s.pendN;
-  if (n === CAPACITY) throw new Error("stack: more than 64 triggers waiting");
+  if (n === s.capacity) throw new Error(`stack: more than ${s.capacity} triggers waiting`);
   s.pendFx[n] = fx;
   s.pendSrc[n] = src;
   s.pendN = n + 1;
@@ -118,7 +127,8 @@ export const TRIGGER_BOUND = 1000;
 /** CR 117.5: the state-based actions as a single event, repeated until none is performed; then the triggers go on the stack; then the top resolves and the player gets priority again. Objects below the one the caller has on the stack (a spell with its cast triggers above it) are left alone. */
 function runPriority(s: Stack, h: StackHooks): void {
   const floor = s.depth;
-  let resolved = 0;
+  s.run++;
+  s.resolved = 0;
   for (;;) {
     while (s.sbaDirty !== 0) {
       const bits = s.sbaDirty;
@@ -137,11 +147,11 @@ function runPriority(s: Stack, h: StackHooks): void {
       s.pendN = 0;
     }
     const d = s.depth - 1;
-    if (d < floor) return;
+    if (d < floor) { s.resolved = 0; return; }
     const fx = s.fx[d]!;
     const src = s.src[d];
     s.depth = d;
-    if (++resolved > TRIGGER_BOUND) throw new Error(`stack: more than ${TRIGGER_BOUND} triggers resolved in one priority`);
+    if (++s.resolved > s.bound) throw new Error(`stack: more than ${s.bound} triggers resolved in one priority`);
     if (s.sink !== null) s.sink(EV_RESOLVE, OBJ_TRIGGER, fx, src);
     h.trigger(fx, src);
   }

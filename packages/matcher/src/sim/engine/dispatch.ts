@@ -26,6 +26,8 @@ export interface Dispatcher<S> {
   subscribe(def: ClauseDef, card: S): void;
   /** An event of `kind` about `card` (null: no object, a step). Every matching subscription is passed to `fire`, in subscription order. */
   emit(kind: number, card: S | null): void;
+  /** How many subscriptions an event of `kind` about `card` would set off, those `may` refuses left out. Nothing is fired. */
+  wouldFire(kind: number, card: S, may: (sub: Sub<S>) => boolean): number;
   /** The card left the battlefield: every subscription of it goes (E5b T3). Emit the leave's events first (CR 603.10a). */
   unsubscribe(card: S): void;
   /** A new game: nothing is subscribed. */
@@ -65,6 +67,15 @@ export const namesType = (f: ClauseDef["filter"]): boolean => f !== undefined &&
 /** Does the clause ask what the card of an event of `kind` is: by its filter, or as a death it names no type for (a creature's)? One that hears its own card alone asks nothing. */
 export const asksCard = (d: ClauseDef, kind: number): boolean => d.filter !== undefined || (kind === EV_DIES && !d.self);
 
+/** Does the subscription hear an event of `kind` about `card`? */
+function hears<S>(sub: Sub<S>, kind: number, card: S | null): boolean {
+  const d = sub.def, heard = sub.heard === undefined ? undefined : sub.heard[kind];
+  // A UNION (`self` and a filter: "this creature or another enchantment you control enters", CR 603.2) hears the card itself or another object that satisfies the filter; the subscription is ONE, so an event fires it once (CR 603.2c).
+  if (heard !== undefined) return card !== null && (card === sub.card ? d.self || (d.filter?.other !== true && heard.has(card)) : heard.has(card));
+  // Our events only (the seats do nothing yet): an actor other than us is refused at compile (`clauses.ts`). A clause that asks nothing of the card hears its own card alone (`self`), or every event.
+  return !d.self || card === sub.card;
+}
+
 export function createDispatcher<S>(env: DispatchEnv<S>): Dispatcher<S> {
   dispatchCounters.created++;
   const subs: Sub<S>[][] = Array.from({ length: EV_KINDS }, () => []);
@@ -83,20 +94,12 @@ export function createDispatcher<S>(env: DispatchEnv<S>): Dispatcher<S> {
       const list = subs[kind]!;
       for (let i = 0; i < list.length; i++) {
         const sub = list[i]!;
-        const d = sub.def, heard = sub.heard === undefined ? undefined : sub.heard[kind];
-        // A UNION (`self` and a filter: "this creature or another enchantment you control enters", CR 603.2) hears the card itself or another object that satisfies the filter; the subscription is ONE, so an event fires it once (CR 603.2c).
-        if (heard !== undefined) {
-          if (card === null || (card === sub.card ? !d.self && (d.filter?.other === true || !heard.has(card)) : !heard.has(card))) continue;
-          dispatchCounters.fired++;
-          env.fire(sub, kind, card);
-          continue;
-        }
-        // Our events only (the seats do nothing yet): an actor other than us is refused at compile (`clauses.ts`). A clause that asks nothing of the card hears its own card alone (`self`), or every event.
-        if (d.self && card !== sub.card) continue;
+        if (!hears(sub, kind, card)) continue;
         dispatchCounters.fired++;
         env.fire(sub, kind, card);
       }
     },
+    wouldFire: (kind, card, may) => subs[kind]!.reduce((n, s) => n + (hears(s, kind, card) && may(s) ? 1 : 0), 0),
     unsubscribe(card): void {
       for (const l of subs) for (let i = l.length - 1; i >= 0; i--) if (l[i]!.card === card) l.splice(i, 1);
     },

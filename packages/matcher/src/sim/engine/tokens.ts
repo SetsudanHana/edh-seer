@@ -6,7 +6,10 @@
  *  Only what the words say whole is marked: one of the kinds below or a creature (`creatureOf`), for us, untapped, with no text of its own, a printed number or a count of `counts.ts`. A `create` of X is refused by `unrunnable` (no ruling on when to cast one). What is not marked keeps the reason it had without the option ("action: create (E7a)"), so the not-run list names it.
  *  A CREATURE TOKEN IS A KIND OF ITS OWN for each set of types, subtypes, colours, power, toughness and keywords; the kind says them all, and nothing else is kept of it. To the triggers, the conditions, the numbers of our board and the sacrifices it is a creature like a card's, which is given up before any card (owner ruling 2026-12-26). Nobody attacks, so its keywords do nothing but be asked for.
  *  CEILING: a Treasure or a Gold is not counted by what counts permanents for mana (a scaling tap, `scaling.ts`; "activate only if you control three artifacts", `BoardGate`), every other token is: such a source makes too little beside Treasures, never too much. The Treasure that pays leaves in the payment the count is read for.
- *  CEILING: of the tokens a cost may take, the oldest goes, whatever its size or type: a 4/4 before the 1/1 made after it.
+ *  WHAT ANOTHER FACE MAKES is not marked (`Unit.face`): the card is played as its front, and Clay-Fired Bricks makes no Gnomes until it is Cosmium Kiln.
+ *  THE ORDER THEY ARE GIVEN UP IN, at every sacrifice (`spareToken` in legacy.ts): by the payoffs (owner ruling 2026-12-26), a Treasure or a Gold after every other token and a card after them all. First the token that sets off the most triggers of ours as it goes; among equals one that nothing we have reads (a scaling mana source, an "if you control", a number our cards count); then Food, a creature by its power, the smallest first and counters counted, a Clue or another artifact, the oldest among equals.
+ *  CEILING: a trigger is a trigger: one that draws counts as much as one that gains a life, and one that hears a whole batch once counts for each token of it.
+ *  CEILING: where giving up the first of them would leave the held answer unpayable, the next kind is not tried and the cost is not paid (`holdAfter`): the choice is made again where it is paid, and would have to be handed on.
  *  Pure and browser-safe. */
 import type { SubjectFilter } from "@edh-seer/tagger";
 import type { Step, Unit } from "@edh-seer/tagger/schema";
@@ -20,7 +23,7 @@ import { objectSatisfies, type ObjectFacts } from "./object.js";
 import { perCard } from "./per-card.js";
 import { CREATURE, TOKEN_KINDS, specOf, type ArtifactKind, type CreatureSpec, type TokenKind } from "./token-kinds.js";
 
-export { MANA_KINDS, TOKEN_KINDS, isArtifactKind, type ArtifactKind, type TokenKind, type TokenRow } from "./token-kinds.js";
+export { MANA_KINDS, TOKEN_KINDS, diesAsMade, isArtifactKind, type ArtifactKind, type TokenKind, type TokenRow } from "./token-kinds.js";
 
 /** A step of a card read for tokens: the kind it makes. */
 export type TokenStep = Step & { token?: TokenKind };
@@ -80,7 +83,7 @@ const marked = perCard((dc): DeckCard => {
   if (units === undefined) return dc;
   let any = false;
   const mark = (s: Step): Step => { const token = kindOf(dc, s); if (token === undefined) return s; any = true; return { ...s, token } as TokenStep; };
-  const next = units.map((u): Unit => (u.steps.some((s) => putsOnIt(dc, s)) ? u : { ...u, steps: u.steps.map(mark), ...(u.modes === undefined ? {} : { modes: { ...u.modes, modes: u.modes.modes.map((m) => m.map(mark)) } }) }));
+  const next = units.map((u): Unit => ((u.face ?? 0) > 0 || u.steps.some((s) => putsOnIt(dc, s)) ? u : { ...u, steps: u.steps.map(mark), ...(u.modes === undefined ? {} : { modes: { ...u.modes, modes: u.modes.modes.map((m) => m.map(mark)) } }) }));
   return any ? { ...dc, tags: { ...dc.tags!, units: next } } : dc;
 });
 /** The kinds the clauses make. */

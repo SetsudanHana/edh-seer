@@ -7,7 +7,7 @@ import { planCard } from "./clause-plan.js";
 import { countCheck } from "./counts.js";
 import { EV_CAST, EV_COUNTER_ADDED, EV_CREATE_TOKEN, EV_DIES, EV_DRAW, EV_ENTERS, EV_LEAVES, EV_SACRIFICE } from "./events.js";
 import { NOTHING_DIES, SKIPPED_DEATH, deathsOf, type Deaths } from "./half-card.js";
-import { boardCheck, extraCheck, simulateLegacy, tokenCheck, zoneCheck, type LegacyOptions } from "./legacy.js";
+import { LATE_TOKEN, TOKEN_BOARD, TOKEN_RUN, TOKEN_STACK, boardCheck, extraCheck, simulateLegacy, tokenCheck, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { heldUpCheck } from "./legacy-support.js";
 import { readCard } from "./more-triggers.js";
 import { tokenUses } from "./token-uses.js";
@@ -51,6 +51,8 @@ beforeAll(() => { countCheck.on = true; extraCheck.on = true; boardCheck.on = tr
 afterAll(() => { countCheck.on = false; extraCheck.on = false; boardCheck.on = false; zoneCheck.on = false; heldUpCheck.on = false; tokenCheck.on = false; });
 
 describe("a creature token is made as its clause says it", () => {
+  /** The second record of the token the test below adds to the step, the same as the first. */
+  const twice = new Set<object>();
   const made = (name: string, clause: number): { n: unknown; card: DeckCard["card"] } => { const s = plan(real(name)).run.find((d) => d.clause === clause)?.steps.find((x) => x.op === "create"); return { n: s?.amount, card: tokenCardOf(s!.token!).card }; };
   test.each<[string, number, unknown, Partial<DeckCard["card"]>]>([
     ["Whirler Rogue", 1, { fixed: 2 }, { name: THOPTER, typeLine: "Artifact Creature — Thopter", colors: [], power: "1", toughness: "1", keywords: ["flying"] }],
@@ -65,10 +67,11 @@ describe("a creature token is made as its clause says it", () => {
   });
   test.each<[string, (s: Record<string, unknown>) => void]>([
     ["a keyword the engine does not know", (s) => { s.keyword = ["flying", "decayed"]; }], ["a token of an opponent", (s) => { s.control = "opp"; }], ["no power said", (s) => { s.stats = [{ metric: "toughness", op: "eq", value: 1 }]; }],
+    ["two different tokens for one step", (s) => { if ((s.subtype as string) === "thopter" && twice.has(s)) s.colors = ["U"]; }],
     ["a legendary one", (s) => { s.supertypes = ["legendary"]; }], ["one of two types", (s) => { delete s.allTypes; s.type = ["artifact", "creature"]; }],
   ])("not where its record says %s", (_what, change) => {
     const dc = real("Whirler Rogue");
-    for (const a of dc.tags!.abilities as never as { emits?: { verb: string; subject?: Record<string, unknown> }[] }[]) for (const e of a.emits ?? []) if (e.verb === "create-token" && e.subject !== undefined) change(e.subject);
+    for (const a of dc.tags!.abilities as never as { emits?: { verb: string; subject?: Record<string, unknown> }[] }[]) for (const e of [...(a.emits ?? [])]) if (e.verb === "create-token" && e.subject !== undefined) { const other = structuredClone(e); twice.add(other.subject!); a.emits!.push(other); change(e.subject); change(other.subject!); }
     expect(plan(dc).reasons.get(1)).toBe("action: create (E7a)");
   });
   test("Whirler Rogue enters: two Thopters, each made and each entering; none without the option", () => {
@@ -230,23 +233,267 @@ describe("a token is given up before a card", () => {
   });
 });
 
+describe("the order tokens are given up in", () => {
+  /** What each Deadly Dispute was paid with (an artifact or a creature), and what was out before. */
+  const sacs = (deck: DeckCard[], see: (took: string, out: (n: string) => number) => void): void => {
+    const ev = play([...deck, ...times(10, () => cheap("Deadly Dispute")), ...swamps(20)], { trials: 200, scalingLiteral: true });
+    // The cost is paid as the spell is cast: its cast event is the next one but the death's own. A Treasure that pays mana is none of them.
+    walk(ev, (e, out, at) => { if (e.kind === "emit" && e.event === EV_SACRIFICE && ev.slice(at + 1).find((x) => x.kind === "emit" && x.event !== EV_LEAVES && x.event !== EV_DIES)?.card === "Deadly Dispute") see(e.card, out); });
+  };
+  test("where no payoff reads or hears them: Food, then a creature token, then a Clue, then a Treasure, then a card", () => {
+    const order = ["Food Token", THOPTER, "Clue Token", "Treasure Token"], seen = new Map<string, number>();
+    sacs([...times(4, () => cheap("Killer Service")), ...times(4, () => cheap("Whirler Rogue")), ...times(6, () => cheap("Thraben Inspector")), ...times(5, () => cheap("Rapacious Dragon"))], (took, out) => {
+      const first = order.find((n) => out(n) > 0);
+      if (first !== undefined) expect(took).toBe(first); else expect(took).not.toMatch(/Token$/);
+      // The next in the order was there to be taken: each step of it is seen.
+      for (const [i, n] of order.entries()) if (took === n && order.slice(i + 1).some((k) => out(k) > 0)) seen.set(n, (seen.get(n) ?? 0) + 1);
+      if (first === undefined) seen.set("card", (seen.get("card") ?? 0) + 1);
+    });
+    for (const n of ["Food Token", THOPTER, "Clue Token", "card"]) expect(seen.get(n) ?? 0, n).toBeGreaterThan(5);
+  });
+  test("of creature tokens the smallest, though it is the younger; its counters count", () => {
+    let small = 0;
+    const big = (): DeckCard[] => [...times(8, () => real("Rampaging Baloths", { manaCost: "{1}", manaValue: 1, typeLine: "Enchantment" })), ...times(8, () => real("Whirler Rogue", { manaCost: "{1}", manaValue: 1, typeLine: "Enchantment" }))];
+    sacs(big(), (took, out) => { if (out(THOPTER) > 0 && out("Beast Token") > 0) { small++; expect(took).toBe(THOPTER); } });
+    expect(small).toBeGreaterThan(20);
+    // With Cathars' Crusade a Thopter can outgrow a Beast that came later, and then the Beast goes; `extraCheck` holds each choice to the powers of that moment.
+    let grown = 0;
+    sacs([...big(), ...times(6, () => cheap("Cathars' Crusade"))], (took, out) => { if (out(THOPTER) > 0 && out("Beast Token") > 0 && took === "Beast Token") grown++; });
+    expect(grown).toBeGreaterThan(5);
+  });
+  const food = (): DeckCard[] => times(5, () => cheap("Killer Service")), thopters = (): DeckCard[] => times(6, () => cheap("Whirler Rogue"));
+  test("a payoff first: with Moldervine Reclamation out (a creature dies) a Thopter goes before a Food, and without it the Food", () => {
+    const seen = { payoff: 0, none: 0 };
+    sacs([...food(), ...thopters(), ...times(4, () => cheap("Moldervine Reclamation"))], (took, out) => {
+      if (out("Food Token") === 0 || out(THOPTER) === 0) return;
+      const pays = out("Moldervine Reclamation") > 0;
+      expect(took).toBe(pays ? THOPTER : "Food Token");
+      seen[pays ? "payoff" : "none"]++;
+    });
+    expect(Math.min(seen.payoff, seen.none), JSON.stringify(seen)).toBeGreaterThan(5);
+  });
+  test("a payoff that is spent for the turn is none: Thopter Shop (once each turn)", () => {
+    const seen = { open: 0, spent: 0 };
+    let turn = "", fires = 0;
+    const ev = play([...food(), ...thopters(), ...times(4, () => cheap("Thopter Shop")), ...times(12, () => cheap("Deadly Dispute")), ...swamps(20)], { trials: 200 });
+    walk(ev, (e, out, at) => {
+      if (`${e.trial}|${e.turn}` !== turn) { turn = `${e.trial}|${e.turn}`; fires = 0; }
+      if (e.kind === "fire" && e.clause!.startsWith("Thopter Shop#")) fires++;
+      if (e.kind !== "emit" || e.event !== EV_SACRIFICE || ev.slice(at + 1).find((x) => x.kind === "emit" && x.event !== EV_LEAVES && x.event !== EV_DIES)?.card !== "Deadly Dispute" || out("Food Token") === 0 || out(THOPTER) === 0 || out("Thopter Shop") !== 1) return;
+      expect(e.card).toBe(fires === 0 ? THOPTER : "Food Token");
+      seen[fires === 0 ? "open" : "spent"]++;
+    });
+    expect(Math.min(seen.open, seen.spent), JSON.stringify(seen)).toBeGreaterThan(5);
+  });
+  const quietly = (n: string): DeckCard => real(n, { manaCost: "{1}", manaValue: 1, typeLine: "Enchantment" });
+  test("then what is read stays: the 4/4 Beast goes before the 1/1 Elf beside Elvish Archdruid, and after it without", () => {
+    const seen = { druid: 0, none: 0 };
+    sacs([...times(6, () => quietly("Rampaging Baloths")), ...times(6, () => cheap("Imperious Perfect")), ...times(3, () => cheap("Elvish Archdruid")), ...forests(10)], (took, out) => {
+      if (out("Beast Token") === 0 || out("Elf Warrior Token") === 0) return;
+      const druid = out("Elvish Archdruid") > 0;
+      expect(took).toBe(druid ? "Beast Token" : "Elf Warrior Token");
+      seen[druid ? "druid" : "none"]++;
+    });
+    expect(Math.min(seen.druid, seen.none), JSON.stringify(seen)).toBeGreaterThan(5);
+  });
+  test("the one token a condition needs stays: Colossal Majesty keeps the only 4/4, and not one of two", () => {
+    const seen = { only: 0, spare: 0, none: 0 };
+    sacs([...times(4, () => quietly("Rampaging Baloths")), ...times(8, () => cheap("Thraben Inspector")), ...times(4, () => cheap("Colossal Majesty"))], (took, out) => {
+      const beasts = out("Beast Token");
+      if (beasts === 0 || out("Clue Token") === 0) return;
+      const which = out("Colossal Majesty") === 0 ? "none" : beasts === 1 ? "only" : "spare";
+      expect(took).toBe(which === "only" ? "Clue Token" : "Beast Token");
+      seen[which]++;
+    });
+    expect(Math.min(seen.only, seen.spare, seen.none), JSON.stringify(seen)).toBeGreaterThan(5);
+  });
+  test("and the greatest power, while a card in the hand counts it: Rishkar's Expertise", () => {
+    const drawn = { held: 0 };
+    let t = -1, held = false;
+    const ev = play([...times(4, () => quietly("Rampaging Baloths")), ...times(8, () => cheap("Thraben Inspector")), ...times(4, () => cheap("Rishkar's Expertise", 9)), ...times(10, () => cheap("Deadly Dispute")), ...swamps(20)], { trials: 200, turns: 7 });
+    walk(ev, (e, out, at) => {
+      if (e.trial !== t) { t = e.trial; held = false; }
+      if (e.kind === "emit" && e.event === EV_DRAW && e.card === "Rishkar's Expertise") held = true;
+      if (e.card === "Rishkar's Expertise" && (e.kind === "discard" || (e.kind === "emit" && e.event !== EV_DRAW))) held = false;
+      if (!held || e.kind !== "emit" || e.event !== EV_SACRIFICE || ev.slice(at + 1).find((x) => x.kind === "emit" && x.event !== EV_LEAVES && x.event !== EV_DIES)?.card !== "Deadly Dispute" || out("Beast Token") !== 1 || out("Clue Token") === 0) return;
+      drawn.held++;
+      expect(e.card).toBe("Clue Token");
+    });
+    expect(drawn.held).toBeGreaterThan(5);
+  });
+});
+
+test("among tokens of one power the oldest goes, whatever its name: Thopters and Soldiers", () => {
+  const queue: string[] = [], seen = new Map<string, number>();
+  let t = -1;
+  const ev = play([...times(6, () => real("Whirler Rogue", { manaCost: "{1}", manaValue: 1, typeLine: "Enchantment" })), ...times(6, () => cheap("Raise the Alarm")), ...times(10, () => cheap("Deadly Dispute")), ...swamps(20)], { trials: 200 });
+  walk(ev, (e) => {
+    if (e.trial !== t) { t = e.trial; queue.length = 0; }
+    if (e.kind !== "emit" || (e.card !== THOPTER && e.card !== "Soldier Token")) return;
+    if (e.event === EV_ENTERS) queue.push(e.card);
+    if (e.event !== EV_SACRIFICE) return;
+    if (new Set(queue).size === 2) seen.set(e.card, (seen.get(e.card) ?? 0) + 1);
+    expect(e.card).toBe(queue.shift());
+  });
+  expect(Math.min(seen.get(THOPTER) ?? 0, seen.get("Soldier Token") ?? 0)).toBeGreaterThan(5);
+});
+
+describe("a loop ends", () => {
+  const alarm = (more: DeckCard[]): DeckCard[] => [...more, ...times(8, () => cheap("Raise the Alarm")), ...dear(8), ...forests(24)];
+  const loop = (more: DeckCard[]): { ev: Trace[]; declined: number } => { const was = tokenCheck.declined; Object.assign(tokenCheck.most, { run: 0, board: 0 }); const ev = play(alarm(more)); return { ev, declined: tokenCheck.declined - was }; };
+  test.each<[string, () => DeckCard[]]>([
+    ["Cathars' Crusade and Scurry Oak", () => [...times(6, () => cheap("Cathars' Crusade")), ...times(6, () => cheap("Scurry Oak"))]],
+    ["Cathars' Crusade and Herd Baloth", () => [...times(6, () => cheap("Cathars' Crusade")), ...times(6, () => cheap("Herd Baloth"))]],
+    ["both, one of each", () => [cheap("Cathars' Crusade"), cheap("Scurry Oak"), cheap("Herd Baloth")]],
+    ["through life: Ajani's Welcome, Archangel of Thune and Scurry Oak", () => [...times(6, () => cheap("Ajani's Welcome")), ...times(6, () => cheap("Archangel of Thune")), ...times(6, () => cheap("Scurry Oak"))]],
+  ])("%s", (_what, more) => {
+    const { ev, declined } = loop(more());
+    expect(declined).toBeGreaterThan(5);
+    expect(tokenCheck.most.run).toBeLessThan(TOKEN_RUN + 5);
+    expect(tokenCheck.most.board).toBeLessThan(TOKEN_BOARD + 5);
+    // It ran for a while before it was stopped, and the game went on after.
+    const by = new Map<string, number>();
+    for (const e of of(ev, EV_CREATE_TOKEN)) by.set(`${e.trial}|${e.turn}`, (by.get(`${e.trial}|${e.turn}`) ?? 0) + 1);
+    const [at] = [...by].find(([, n]) => n > 20)!, [trial, turn] = at.split("|").map(Number);
+    expect(turn === 8 || ev.some((e) => e.trial === trial && e.turn > turn!)).toBe(true);
+  });
+  test("an ordinary turn is not stopped: many makers and no loop", () => {
+    const { ev, declined } = loop([...times(8, () => cheap("Whirler Rogue")), ...times(6, () => cheap("Cathars' Crusade"))]);
+    expect(of(ev, EV_CREATE_TOKEN).length).toBeGreaterThan(200);
+    expect(declined).toBe(0);
+  });
+  test("and the count begins again with each priority: a game may make more than one priority may", () => {
+    const was = tokenCheck.declined, ev = play([...times(5, () => cheap("Kinbinding")), ...dear(8), ...forests(34)], { turns: 34, trials: 20 });
+    const made = new Map<number, number>();
+    for (const e of of(ev, EV_CREATE_TOKEN)) made.set(e.trial, (made.get(e.trial) ?? 0) + 1);
+    expect([...made.values()].filter((n) => n > TOKEN_RUN).length).toBeGreaterThan(3);
+    expect(tokenCheck.declined).toBe(was);
+  });
+  test("a hundred tokens may die together: each sets a trigger off, more than the 64 a deck without tokens has room for", () => {
+    const deck = alarm([...times(4, () => cheap("Cathars' Crusade")), ...times(4, () => cheap("Scurry Oak")), ...times(8, () => cheap("Moldervine Reclamation")), ...times(4, shrink)]);
+    expect(TOKEN_STACK).toBeGreaterThan(5 * TOKEN_RUN);
+    expect(() => play(deck, { trials: 60 })).not.toThrow();
+  });
+});
+
+/** Cathars' Crusade with the other counter. */
+function shrink(): DeckCard { const d = cheap("Cathars' Crusade"); for (const a of d.tags!.abilities as never as { emits: { subject: { counter: string } }[] }[]) for (const e of a.emits) e.subject.counter = "-1/-1"; d.card = { ...d.card, name: "Shrinking Crusade" } as never; return d; }
+
+describe("the numbers of a token move with its counters", () => {
+  /** The Majesties that drew at an upkeep and those that did not, with a token out and its counters. */
+  const upkeeps = (deck: DeckCard[], name: string, see: (drew: boolean, plus: number, n: number) => void): void => {
+    const ev = play(deck, { trials: 200 });
+    let t = -1, plus = 0;
+    walk(ev, (e, out, at) => {
+      if (e.trial !== t) { t = e.trial; plus = 0; }
+      if (e.kind === "emit" && e.event === EV_COUNTER_ADDED && e.card === name) plus++;
+      if (e.kind === "emit" && e.card === "" && out("Colossal Majesty") > 0 && ev[at + 1] !== undefined && ev[at - 1]?.turn !== e.turn) see(ev[at + 1]!.kind === "fire" && ev[at + 1]!.clause === "Colossal Majesty#1", plus, out(name));
+    });
+  };
+  const quiet = (n: string): DeckCard => real(n, { manaCost: "{1}", manaValue: 1, typeLine: "Enchantment" });
+  test("+1/+1: a Thopter that has grown to 4 meets Colossal Majesty's power 4", () => {
+    let grew = 0, none = 0;
+    upkeeps([...times(8, () => quiet("Whirler Rogue")), ...times(8, () => cheap("Colossal Majesty")), ...times(6, () => cheap("Cathars' Crusade")), ...dear(8), ...swamps(22)], THOPTER, (drew, plus, n) => { if (drew) { expect(plus).toBeGreaterThan(2); grew++; } else if (n > 0 && plus === 0) none++; });
+    expect(Math.min(grew, none)).toBeGreaterThan(5);
+  });
+  test("-1/-1: a 4/4 Beast that has shrunk does not", () => {
+    let whole = 0, less = 0;
+    upkeeps([...times(3, () => quiet("Rampaging Baloths")), ...times(8, () => cheap("Colossal Majesty")), ...times(5, shrink), ...dear(12), ...forests(24)], "Beast Token", (drew, minus, n) => { if (n === 0) return; if (n === 1 && minus > 0 && minus < 4) { less++; expect(drew).toBe(false); } if (minus === 0) { whole++; expect(drew).toBe(true); } });
+    expect(Math.min(whole, less)).toBeGreaterThan(3);
+  });
+  test("and Rishkar's Expertise draws what is left of the greatest power", () => {
+    let less = 0;
+    const ev = play([...times(3, () => quiet("Rampaging Baloths")), ...times(8, () => cheap("Rishkar's Expertise", 2)), ...times(5, shrink), ...dear(12), ...forests(24)], { trials: 200 });
+    let t = -1, minus = 0;
+    walk(ev, (e, out, at) => {
+      if (e.trial !== t) { t = e.trial; minus = 0; }
+      if (e.kind === "emit" && e.event === EV_COUNTER_ADDED) minus++;
+      if (e.kind !== "emit" || e.event !== EV_CAST || e.card !== "Rishkar's Expertise" || out("Beast Token") !== 1 || minus === 0 || minus > 3) return;
+      const rest = ev.slice(at + 1), end = rest.findIndex((x) => x.trial !== e.trial || (x.kind === "emit" && x.event !== EV_DRAW));
+      less++;
+      expect(rest.slice(0, end).filter((x) => x.kind === "emit" && x.event === EV_DRAW)).toHaveLength(4 - minus);
+    });
+    expect(less).toBeGreaterThan(3);
+  });
+  test("proliferate gives each token with a counter one more, and an ability that does is used with counters on tokens alone: Karn's Bastion, Gavony Township", () => {
+    const ev = play([...times(10, () => cheap("Raise the Alarm")), ...times(8, () => cheap("Cathars' Crusade")), ...times(8, () => real("Karn's Bastion")), ...dear(8), ...forests(22)], { turns: 9 });
+    let used = 0;
+    walk(ev, (e, out, at) => {
+      if (e.kind !== "step" || e.clause !== "Karn's Bastion#2") return;
+      const next = ev.slice(at + 1), put = next.findIndex((x) => x.kind !== "emit" || x.event !== EV_COUNTER_ADDED), got = next.slice(0, put).filter((x) => x.card === "Soldier Token").length;
+      used++;
+      expect(got).toBeGreaterThan(0);
+      expect(got).toBeLessThanOrEqual(out("Soldier Token"));
+    });
+    expect(used).toBeGreaterThan(5);
+    const town = play([...times(12, () => cheap("Raise the Alarm")), ...times(8, () => real("Gavony Township")), ...dear(8), ...times(12, () => land("Plains", "W")), ...forests(12)], { turns: 9 });
+    let grown = 0;
+    walk(town, (e, out, at) => { if (e.kind === "step" && e.clause === "Gavony Township#2") { grown++; expect(town.slice(at + 1, at + 1 + out("Soldier Token")).every((x) => x.kind === "emit" && x.event === EV_COUNTER_ADDED && x.card === "Soldier Token")).toBe(true); expect(out("Soldier Token")).toBeGreaterThan(0); } });
+    expect(grown).toBeGreaterThan(5);
+  });
+});
+
+test("a card that leaves takes no token out of the counts: Elvish Archdruid counts the Elf tokens after Mind Stone is gone", () => {
+  const out = new Map<string, number>(), at: { units: number; elves: number; born: number; gone: boolean }[] = [];
+  let t = -1, gone = false;
+  simulateLegacy([...times(6, () => cheap("Elvish Archdruid", 1)), ...times(6, () => cheap("Imperious Perfect", 1)), ...times(12, () => cheap("Mind Stone", 1)), ...forests(24)], { answers: new Set(), protection: new Set(), trials: 100, turns: 9, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, tokens: true, scalingLiteral: true,
+    clauseTrace: (e) => { if (e.trial !== t) { t = e.trial; out.clear(); gone = false; } if (e.kind !== "emit") return; if (e.event === EV_ENTERS) out.set(e.card, (out.get(e.card) ?? 0) + 1); if (e.event === EV_LEAVES) { out.set(e.card, (out.get(e.card) ?? 0) - 1); gone = true; } },
+    scalingTrace: (e) => { const of = (n: string): number => out.get(n) ?? 0, born = of("Elf Warrior Token"); if (e.kind === "board" && e.source === "Elvish Archdruid" && e.trial === t) at.push({ units: e.units, elves: of("Elvish Archdruid") + of("Imperious Perfect") + born, born, gone }); } });
+  expect(at.filter((x) => x.gone && x.born > 0).length).toBeGreaterThan(20);
+  for (const x of at) expect(x.units).toBe(x.elves);
+});
+
+test("Deadly Dispute's own Treasure does not pay for it: where nothing else can, it is named and never cast", () => {
+  const seen: string[] = [], r = simulateLegacy([...times(10, () => cheap("Deadly Dispute")), ...times(10, (i) => spell(9, `Dear ${i}`, "Enchantment")), ...swamps(20)], { answers: new Set(), protection: new Set(), trials: 40, turns: 6, seed: 5, holdUp: 0, mulligan: false, tokens: true, reportUnhandled: true, clauseTrace: (e) => { if (e.kind === "emit" && e.event === EV_CAST) seen.push(e.card); } });
+  expect(seen).not.toContain("Deadly Dispute");
+  expect(r.unhandled!.filter((u) => u.card === "Deadly Dispute").map((u) => u.reason)).toContain("whole-card: declined: the deck holds nothing the pilot would sacrifice for it");
+});
+
+describe("a token made after the main phase that would draw", () => {
+  const lib = (more: DeckCard[]): DeckCard[] => [...times(6, () => cheap("Kinbinding")), ...more, ...dear(14), ...swamps(22)];
+  const reasons = (deck: DeckCard[]): string[] => simulateLegacy(deck, { answers: new Set(), protection: new Set(), trials: 1, turns: 1, seed: 5, holdUp: 0, mulligan: false, tokens: true, reportUnhandled: true }).unhandled!.filter((u) => u.card === "Kinbinding" && u.clause === 2).map((u) => u.reason);
+  test("Kinbinding is named beside Mister Fantastic, and makes its token beside a card that hears none", () => {
+    expect(reasons(lib([cheap("Mister Fantastic, Reed Richards")]))).toEqual([LATE_TOKEN]);
+    expect(reasons(lib([cheap("Elemental Bond")]))).toEqual([]);
+    expect(of(play(lib(times(4, () => cheap("Elemental Bond")))), EV_CREATE_TOKEN).length).toBeGreaterThan(40);
+  });
+  test("through other triggers: its counter draws, or the life it gains puts the counter", () => {
+    expect(reasons(lib([cheap("Cathars' Crusade"), cheap("Exemplar of Light")]))).toEqual([LATE_TOKEN]);
+    expect(reasons(lib([cheap("Ajani's Welcome"), cheap("Archangel of Thune"), cheap("Exemplar of Light")]))).toEqual([LATE_TOKEN]);
+    expect(reasons(lib([cheap("Cathars' Crusade"), cheap("Ajani's Welcome"), cheap("Archangel of Thune")]))).toEqual([]);
+  });
+  test("or where a draw of a later step asks for a creature: Drumhunter (end step), not Colossal Majesty (upkeep)", () => {
+    expect(reasons(lib([cheap("Drumhunter")]))).toEqual([LATE_TOKEN]);
+    expect(reasons(lib([cheap("Colossal Majesty")]))).toEqual([]);
+  });
+  test("so the hand counted as the main phase ends is the hand of the cleanup", () => {
+    expect(() => play(lib(times(8, () => cheap("Mister Fantastic, Reed Richards"))), { heldManaUp: "histogram", answers: new Set(["Dear 1"]) })).not.toThrow();
+  });
+});
+
 describe("a token dies", () => {
   /** Biomathematician without its counter: "create a 0/0 green and blue Fractal creature token." */
   const bare = (): DeckCard => { const d = cheap("Biomathematician"); for (const u of d.tags!.units as never as { clause: number; steps: { op: string }[] }[]) u.steps = u.steps.filter((s) => s.op === "create"); return d; };
   const lib = (maker: () => DeckCard): DeckCard[] => [...times(8, maker), ...times(6, () => cheap("Moldervine Reclamation")), ...dear(12), ...swamps(22)];
-  /** Cathars' Crusade with the other counter. */
-  const shrink = (): DeckCard => { const d = cheap("Cathars' Crusade"); for (const a of d.tags!.abilities as never as { emits: { subject: { counter: string } }[] }[]) for (const e of a.emits) e.subject.counter = "-1/-1"; return d; };
   test("a -1/-1 counter on each creature kills the 1/1 tokens, all of them, with no sacrifice", () => {
     const ev = play([...times(8, () => cheap("Whirler Rogue", 2)), ...times(6, shrink), ...dear(14), ...swamps(22)]);
     let n = 0;
     walk(ev, (e, out, at) => {
-      if (e.kind !== "step" || e.clause !== "Cathars' Crusade#1" || out(THOPTER) === 0) return;
+      if (e.kind !== "step" || e.clause !== "Shrinking Crusade#1" || out(THOPTER) === 0) return;
       n++;
       const rest = ev.slice(at + 1), end = rest.findIndex((x) => x.trial !== e.trial || x.turn !== e.turn);
       expect(rest.slice(0, end < 0 ? undefined : end).filter((x) => x.kind === "emit" && x.event === EV_DIES && x.card === THOPTER).length).toBeGreaterThanOrEqual(out(THOPTER));
     });
     expect(n).toBeGreaterThan(20);
     expect(of(ev, EV_SACRIFICE)).toHaveLength(0);
+  });
+  test("they die together: Vengeful Townsfolk (one or more other creatures die) hears two Thopters once", () => {
+    const ev = play([...times(8, () => cheap("Whirler Rogue", 2)), ...times(4, shrink), ...times(6, () => cheap("Vengeful Townsfolk")), ...dear(10), ...swamps(22)]);
+    // The deaths of one step are one batch.
+    let want = 0, open = true;
+    walk(ev, (e, out) => { if (e.kind === "step") open = true; if (e.kind === "emit" && e.event === EV_DIES && open) { open = false; want += out("Vengeful Townsfolk"); } });
+    expect(want).toBeGreaterThan(10);
+    expect(ev.filter((e) => e.kind === "fire" && e.clause === "Vengeful Townsfolk#1")).toHaveLength(want);
   });
   test("a 0/0 dies at once and is heard; one that got a counter as it was made stays", () => {
     const ev = play(lib(bare)), n = of(ev, EV_ENTERS, "Fractal Token").length;
@@ -291,6 +538,7 @@ describe("what is not made is named in the not-run list", () => {
     ["one more kind instead", "Academy Manufactor", 1, "kind: static-effect"],
     ["amass", "Dreadhorde Invasion", 1, "op: amass"],
     ["a token that is no creature and is not of the table (Junk)", "Junktown", 2, CREATE],
+    ["a token of the back face", "Clay-Fired Bricks // Cosmium Kiln", 3, "skipped, only helps us or hits opponents"],
     ["a land creature", "Awaken the Woods", 1, CREATE],
     ["a colour the record does not say (all colours)", "The Wandering Minstrel", 2, CREATE],
     ["a counter for the token alone, which the record gives to every permanent", "Recon Craft Theta", 2, CREATE],
