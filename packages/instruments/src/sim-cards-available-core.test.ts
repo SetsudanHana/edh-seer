@@ -1,11 +1,12 @@
 import { describe, expect, test } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { simulateLegacy } from "@edh-seer/matcher/sim-engine-legacy";
 import { planCard } from "@edh-seer/matcher/sim-clause-plan";
 import { NOTHING_DIES } from "@edh-seer/matcher/sim-half-card";
+import { readCard } from "@edh-seer/matcher/sim-more-triggers";
 import { answerNames } from "@edh-seer/matcher/sim-held-answers";
 import type { DeckCard } from "@edh-seer/matcher/types";
-import { ARMS, bonferroniBound, f1Check, f2Cells, failsF2, isMover, moverIndexes, swapViolations, normalQuantileUpper, normalSf, pairedStats, summariseF2, vanillaDeck, vanillaOf, type DeckInputs, type F2Cell } from "./sim-cards-available-core.js";
+import { ARMS, bonferroniBound, entryRun, f1Check, f2Cells, failsF2, isMover, moverIndexes, swapViolations, normalQuantileUpper, normalSf, pairedStats, summariseF2, vanillaDeck, vanillaOf, type DeckInputs, type F2Cell } from "./sim-cards-available-core.js";
 import { F1_TURNS as HORIZON } from "./sim-cards-available-core.js";
 
 /** Real rows from Mongo (`packages/matcher/src/sim/engine/__fixtures__`, as `clause-run.test.ts` reads them): Divination "Draw two cards.", Elvish Visionary "When this creature enters, draw a card.", Farseek, Cultivate "Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle.". */
@@ -178,6 +179,71 @@ describe("F2 on the entry", () => {
   test("a deck with nothing to swap has no cells", () => {
     expect(f2Cells({ ...deck, library: deck.library.filter((c) => !c.card.name.startsWith("Divination")) }, ARMS[0], 50)).toEqual([]);
   });
+});
+
+/** THE TOOL READS A CARD AS THE ENGINE DOES (#2110). The rows are the engine's own fixtures; the cost is cut so that a small deck plays the card ({X} is kept), and the deck holds something of each kind a trigger may hear. The games are the entry's, so the card goes through the engine's reader and not through this file's idea of it. */
+describe("the card as the engine reads it", () => {
+  const DIR = new URL("../../matcher/src/sim/engine/__fixtures__/", import.meta.url);
+  const quick = (dc: DeckCard, name = dc.card.name): DeckCard => { const land = /\bLand\b/.test(dc.card.typeLine ?? ""), x = (dc.card.manaCost ?? "").includes("{X}"); return { ...dc, card: { ...dc.card, name, ...(land ? {} : { manaCost: x ? "{X}" : "{1}", manaValue: x ? 0 : 1 }) } as never }; };
+  const basics = ["Plains:W", "Island:U", "Swamp:B", "Mountain:R", "Forest:G"].map((b) => b.split(":") as [string, string]);
+  const basic = (i: number): DeckCard => { const [n, c] = basics[i % 5]!; return { card: { name: n, typeLine: `Basic Land — ${n}`, oracleText: "", keywords: [], colors: [], manaValue: 0, producedMana: [c] } as never, tags: null }; };
+  const heard = ["Creature — Elf", "Artifact", "Enchantment", "Legendary Creature — Human"].map((t, i) => ({ ...plain(`Heard ${i}`, t, "{1}", 1), card: { ...plain(`Heard ${i}`, t, "{1}", 1).card, power: "4", toughness: "4" } as never }));
+  const deckOf = (dc: DeckCard, commander = false): DeckInputs => ({
+    id: dc.card.name, commanders: [commander ? quick(dc) : plain("Atlas", "Legendary Creature — Cat", "{6}", 6)],
+    library: [...many(38, basic), ...many(commander ? 0 : 6, () => quick(dc)), ...many(24, (i) => heard[i % 4]!), ...many(20, (i) => plain(`Blank ${i}`, "Sorcery", "{16}", 16))],
+  });
+  const above = (d: DeckInputs): number => f1Check(d, ARMS[0], 60, 10, (_swapped, arm, o) => entryRun(d, d.library, arm, o).result).mismatches;
+
+  test.each<[string, string, string]>([
+    ["a fixed draw", "clause-run-cards.json", "Divination"],
+    ["a draw for a target player", "counted-cards.json", "Deep Analysis"],
+    ["each player draws", "counted-cards.json", "Howling Mine"],
+    ["a counted draw", "board-count-cards.json", "Rishkar's Expertise"],
+    ["a draw of its own power, and a discard", "board-count-cards.json", "Champion of Wits"],
+    ["a draw of the hand that discards as many", "wheel-cards.json", "Ancient Excavation"],
+    ["a wheel", "wheel-cards.json", "Windfall"],
+    ["a wheel of a fixed number", "wheel-cards.json", "Reforge the Soul"],
+    ["an X draw", "x-paid-cards.json", "Stroke of Genius"],
+    ["an X draw that costs X life", "x-paid-cards.json", "Damnable Pact"],
+    ["a permanent that enters with an X draw", "x-paid-cards.json", "Gadwick, the Wizened"],
+    ["a trigger read whole", "more-triggers-cards.json", "Beast Whisperer"],
+    ["a trigger with a limit beside its event", "more-triggers-cards.json", "Welcoming Vampire"],
+    ["a trigger that is paid for", "trigger-pay-cards.json", "Mentor of the Meek"],
+  ])("%s: %s, %s is a mover, its deck draws past 7 + T, and swapped it draws nothing", (_what, file, name) => {
+    const dc = fixture(file)[name] as unknown as DeckCard, d = deckOf(dc), all = [...d.library, ...d.commanders];
+    expect(above(d)).toBeGreaterThan(0);
+    expect(isMover(dc)).toBe(true);
+    const c = d.library.find((x) => x.card.name === name)!, v = vanillaOf(c), sw = all.map((x) => (x === c ? v : x));
+    expect(isMover(v)).toBe(false);
+    expect(swapViolations(c, v, all, sw, answerNames(all), answerNames(sw))).toEqual([]);
+    for (const arm of ARMS) expect(f1Check(d, arm, 60, 10).mismatches).toBe(0);
+  });
+
+  /** A counted number of lands for the hand: Traverse the Outlands' row ("the greatest power"), its lands put into the hand. */
+  const landsToHand = (): DeckCard => { const dc = structuredClone(fixture("board-count-cards.json")["Traverse the Outlands"]) as any; for (const s of dc.tags.units[0].counted.steps) if (s.op === "search" || s.op === "put") { s.to = "hand"; delete s.state; } return dc; };
+  test("a counted search for lands: to the battlefield it moves nothing to the hand and is left as it is; to the hand it is swapped out", () => {
+    const field = fixture("board-count-cards.json")["Traverse the Outlands"] as unknown as DeckCard;
+    expect(planCard(readCard(field), false, undefined, NOTHING_DIES).run.map((d) => d.steps[0])).toMatchObject([{ op: "search", amount: { count: "greatest-power" } }]);
+    expect(vanillaOf(field)).toBe(field);
+    expect(f1Check(deckOf(field), ARMS[0], 60, 10).mismatches).toBe(0);
+    const hand = landsToHand();
+    expect(isMover(hand)).toBe(true);
+    expect(above(deckOf(hand))).toBeGreaterThan(0);
+    expect(planCard(readCard(vanillaOf(hand)), false, undefined, NOTHING_DIES).run.map((d) => d.steps.map((s) => [s.op, s.amount]))).toEqual([[["draw", { fixed: 0 }]]]);
+    expect(f1Check(deckOf(hand), ARMS[0], 60, 10).mismatches).toBe(0);
+  });
+
+  /** THE FENCE: every row the engine's tests hold, in the library and as the commander. A clause the engine learns to run comes with its row, and if this tool does not see it, its deck reads past 7 + T here. */
+  const rows = readdirSync(DIR).filter((f) => f.endsWith(".json")).flatMap((f) => Object.entries(fixture(f)).flatMap(([n, r]) => (r.card !== undefined && r.tags != null && Array.isArray(r.tags.units) ? [[`${f} ${n}`, r as unknown as DeckCard] as const] : [])));
+  test("F1 holds for every card of the engine's fixtures", () => {
+    expect(rows.length).toBeGreaterThan(400);
+    const bad: string[] = [];
+    for (const [id, dc] of rows) for (const commander of [false, true]) {
+      const r = f1Check(deckOf(dc, commander), ARMS[0], 12, 10);
+      if (r.mismatches > 0) bad.push(`${id}${commander ? " (commander)" : ""}: ${r.firstMismatch}`);
+    }
+    expect(bad).toEqual([]);
+  }, 120_000);
 });
 
 /** #2034, owner ruling 2026-12-15 "Everything to T10": this check runs the product horizon. */
