@@ -13,6 +13,7 @@ import { frontTypeLine } from "../../goldfish.js";
 import { EV_DIES, EV_KINDS, EVENT_OF_VERB } from "./events.js";
 import type { ClauseDef } from "./clauses.js";
 import type { EngineFilter, ObjectFacts } from "./object.js";
+import { perCard } from "./per-card.js";
 
 /** Module counters, for the tests that count the dispatchers made and the events emitted and fired. */
 export const dispatchCounters = { created: 0, emitted: 0, fired: 0 };
@@ -32,8 +33,9 @@ export interface Dispatcher<S> {
 }
 
 const SUPERTYPES = new Set(["legendary", "basic", "snow", "world", "ongoing"]);
-/** The facts of a card, as an object test reads them (`ObjectFacts`): types, subtypes and supertypes from the front type line. `isSelf` is set per ask. */
-export function factsOfCard(dc: DeckCard): ObjectFacts {
+/** The facts of a card, as an object test reads them (`ObjectFacts`): types, subtypes and supertypes from the front type line. `isSelf` is set per ask, so each caller has an object of its own; what is read is kept per card (`perCard`). */
+export const factsOfCard = (dc: DeckCard): ObjectFacts => ({ ...readFacts(dc) });
+const readFacts = perCard((dc): ObjectFacts => {
   const line = frontTypeLine(dc.card.typeLine, dc.card.layout, dc.card.keywords).toLowerCase();
   // Scryfall type lines separate subtypes with an em dash; a plain split keeps this linear (CodeQL polynomial-redos).
   const dash = line.indexOf("—");
@@ -49,7 +51,7 @@ export function factsOfCard(dc: DeckCard): ObjectFacts {
   if (p !== undefined) f.power = p;
   if (t !== undefined) f.toughness = t;
   return f;
-}
+});
 
 export interface DispatchEnv<S> {
   /** The answers worked out for a clause (`hearing`): one set per event kind it asks something of the card at (`asksCard`); undefined for a clause that asks nothing. */
