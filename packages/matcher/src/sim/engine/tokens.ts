@@ -1,10 +1,12 @@
-/** ARTIFACT TOKENS (#1993; the option `tokens`, off by default): the predefined tokens of CR 111.10 the engine makes, how a card's `create` steps are read for them, and what each is to the rest of the engine.
+/** TOKENS (#1993; the option `tokens`, off by default): the predefined artifact tokens of CR 111.10 and the creature tokens the engine makes, how a card's `create` steps are read for them, and what each is to the rest of the engine.
  *  ONE KIND, MADE ONCE A RUN; THE GAME HOLDS ROWS (`Game.tokens`): one row for each `create` that resolved, so thirteen tokens are one row. They stand BESIDE the battlefield list, never in it: the engine walks that list for cards of the deck in many places.
  *  A token is in no other zone: one that leaves sends its sacrifice, leave and die events and is gone (CR 111.7, 704.5d), so it is in no graveyard and no count of cards.
  *  THE READING IS A MARK ON THE CARD (`withTokens`): the step carries the kind it makes, and everything that reads a clause (the plan, the deaths, the not-run list) follows the mark. With the option off nobody makes it, and `create` is held back as it always was.
  *  WHAT THE CARDS MAKE (Mongo at DERIVE 647, every clause that runs): Treasure, Clue, Food, Blood, and Map in no deck of the 277; no clause that runs makes Gold or a Powerstone, which stand here because the same words would. A token an opponent makes is on no board of ours and is not modelled: no clause that makes one runs, and the not-run list names it (Generous Plunderer: "target opponent creates a tapped Treasure token", for which the whole card is not run).
- *  Only what the words say whole is marked: one of the kinds below, for us, untapped, with no text of its own, a printed number or a count of `counts.ts`. A `create` of X is refused by `unrunnable` (no ruling on when to cast one).
- *  CEILING: a token is not counted by what counts permanents for mana (a scaling tap, `scaling.ts`; "activate only if you control three artifacts", `BoardGate`), so such a source makes too little beside tokens, never too much.
+ *  Only what the words say whole is marked: one of the kinds below or a creature (`creatureOf`), for us, untapped, with no text of its own, a printed number or a count of `counts.ts`. A `create` of X is refused by `unrunnable` (no ruling on when to cast one). What is not marked keeps the reason it had without the option ("action: create (E7a)"), so the not-run list names it.
+ *  A CREATURE TOKEN IS A KIND OF ITS OWN for each set of types, subtypes, colours, power, toughness and keywords; the kind says them all, and nothing else is kept of it. To the triggers, the conditions, the numbers of our board and the sacrifices it is a creature like a card's, which is given up before any card (owner ruling 2026-12-26). Nobody attacks, so its keywords do nothing but be asked for.
+ *  CEILING: a Treasure or a Gold is not counted by what counts permanents for mana (a scaling tap, `scaling.ts`; "activate only if you control three artifacts", `BoardGate`), every other token is: such a source makes too little beside Treasures, never too much. The Treasure that pays leaves in the payment the count is read for.
+ *  CEILING: of the tokens a cost may take, the oldest goes, whatever its size or type: a 4/4 before the 1/1 made after it.
  *  Pure and browser-safe. */
 import type { SubjectFilter } from "@edh-seer/tagger";
 import type { Step, Unit } from "@edh-seer/tagger/schema";
@@ -12,22 +14,19 @@ import type { DeckCard } from "../../types.js";
 import type { ClauseDef } from "./clauses.js";
 import { compileClauses } from "./clauses.js";
 import { unrunnable } from "./clause-exec.js";
-import { factsOfCard } from "./dispatch.js";
 import { TOKENS_ONLY } from "./half-card.js";
+import { cardFacts } from "./more-triggers.js";
 import { objectSatisfies, type ObjectFacts } from "./object.js";
 import { perCard } from "./per-card.js";
+import { CREATURE, TOKEN_KINDS, specOf, type ArtifactKind, type CreatureSpec, type TokenKind } from "./token-kinds.js";
 
-/** The kinds: each a colourless artifact with one subtype (CR 111.10a-c, f-h, s). Treasure and Gold are sacrificed for one mana of any colour (`MANA_KINDS`; when, is `withTreasure` in legacy.ts); what the others do is not played yet, nor is a Powerstone's mana, which no nonartifact spell may use. */
-export const TOKEN_KINDS = ["treasure", "gold", "clue", "food", "blood", "map", "powerstone"] as const;
-export type TokenKind = (typeof TOKEN_KINDS)[number];
-export const MANA_KINDS: ReadonlySet<TokenKind> = new Set<TokenKind>(["treasure", "gold"]);
-/** `n` tokens one effect made. Each token of a game has a number of its own, `first` to `first + n - 1`; the last goes first. */
-export interface TokenRow { kind: TokenKind; n: number; first: number }
+export { MANA_KINDS, TOKEN_KINDS, isArtifactKind, type ArtifactKind, type TokenKind, type TokenRow } from "./token-kinds.js";
+
 /** A step of a card read for tokens: the kind it makes. */
 export type TokenStep = Step & { token?: TokenKind };
 
 /** What each says (CR 111.10a-c, f-h, s), for the not-run list. */
-export const TOKEN_TEXT: Readonly<Record<TokenKind, string>> = {
+export const TOKEN_TEXT: Readonly<Record<ArtifactKind, string>> = {
   treasure: "{T}, Sacrifice this token: Add one mana of any color.", gold: "Sacrifice this token: Add one mana of any color.",
   clue: "{2}, Sacrifice this token: Draw a card.", food: "{2}, {T}, Sacrifice this token: You gain 3 life.", blood: "{1}, {T}, Discard a card, Sacrifice this token: Draw a card.",
   map: "{1}, {T}, Sacrifice this token: Target creature you control explores. Activate only as a sorcery.", powerstone: "{T}: Add {C}. This mana can't be spent to cast a nonartifact spell.",
@@ -35,29 +34,53 @@ export const TOKEN_TEXT: Readonly<Record<TokenKind, string>> = {
 /** Why the ability of a made token is in that list. */
 export const TOKEN_IDLE = "token: ability not played";
 
-/** The token as a card the readers of cards can ask (CR 111.4: its name is its subtype and the word "Token"). It is in no zone of cards. */
+const titled = (words: readonly string[]): string => words.map((w) => w[0]!.toUpperCase() + w.slice(1)).join(" ");
+/** The token as a card the readers of cards can ask (CR 111.4: its name is its subtypes and the word "Token"). It is in no zone of cards. */
 export const tokenCardOf = (kind: TokenKind): DeckCard => {
-  const name = kind[0]!.toUpperCase() + kind.slice(1);
-  return { card: { name: `${name} Token`, typeLine: `Artifact — ${name}`, oracleText: "", keywords: [], colors: [], colorIdentity: [], manaValue: 0, manaCost: "", layout: "token" }, tags: null } as unknown as DeckCard;
+  const [types, subtypes, colors, power, toughness, keywords] = specOf(kind) ?? [["artifact"], [kind], [], undefined, undefined, []], name = titled(subtypes);
+  return { card: { name: `${name} Token`, typeLine: `${titled(types)} — ${name}`, oracleText: "", keywords, colors, colorIdentity: [], manaValue: 0, manaCost: "", ...(power === undefined ? {} : { power: String(power), toughness: String(toughness) }), layout: "token" }, tags: null } as unknown as DeckCard;
 };
-const FACTS = new Map<TokenKind, ObjectFacts>(TOKEN_KINDS.map((k) => [k, factsOfCard(tokenCardOf(k))]));
+const facts = new Map<TokenKind, ObjectFacts>();
+/** What an object test asks of it (a changeling is every creature type, CR 702.73a). */
+export const tokenFacts = (kind: TokenKind): ObjectFacts => { let f = facts.get(kind); if (f === undefined) facts.set(kind, (f = cardFacts(tokenCardOf(kind)))); return f; };
 
 const PLAIN_KEYS: ReadonlySet<string> = new Set(["control", "token", "subtype", "scope", "type"]);
-/** The kind a `create` step makes, or undefined: more, or less, than the words of the table. */
+const CREATURE_KEYS: ReadonlySet<string> = new Set(["control", "token", "scope", "type", "allTypes", "subtype", "colors", "stats", "keyword"]);
+/** The types a creature token may have beside its own, in the order a type line has them. A LAND CREATURE is refused: it would tap for mana (Awaken the Woods). */
+const CREATURE_TYPES = ["enchantment", "artifact", "creature"];
+/** The keywords that do nothing here, or only are asked for: the engine never attacks, blocks, targets or is dealt damage. Any other refuses the token. */
+const KEYWORDS: ReadonlySet<string> = new Set(["flying", "first strike", "double strike", "vigilance", "lifelink", "haste", "trample", "defender", "changeling", "reach", "menace", "deathtouch", "prowess", "infect", "hexproof", "indestructible", "ward"]);
+const listOf = (x: unknown): readonly string[] => (typeof x === "string" ? [x] : Array.isArray(x) ? (x as string[]) : []);
+/** The creature token a stored subject describes whole, or undefined. FAIL CLOSED: no colour said is not colourless (the record of "a 2/2 Elemental creature token that's all colors" has none; colourless is "C"), two types with no word that it has both is a choice, and a key that is not read refuses it. */
+function creatureOf(f: SubjectFilter): TokenKind | undefined {
+  const types = f.allTypes === undefined ? listOf(f.type) : listOf(f.allTypes), subtypes = listOf(f.subtype), colors = listOf(f.colors), keywords = listOf(f.keyword);
+  if (!Object.keys(f).every((k) => CREATURE_KEYS.has(k)) || (f.allTypes === undefined && types.length !== 1) || !types.includes("creature") || !types.every((t) => CREATURE_TYPES.includes(t))) return undefined;
+  if (subtypes.length === 0 || colors.length === 0 || !keywords.every((k) => KEYWORDS.has(k))) return undefined;
+  const size = (m: string): number | undefined => { const of = (f.stats ?? []).filter((p) => p.metric === m); return of.length === 1 && of[0]!.op === "eq" && Number.isInteger(of[0]!.value) ? of[0]!.value : undefined; };
+  const power = size("power"), toughness = size("toughness");
+  if (power === undefined || toughness === undefined || f.stats!.length !== 2) return undefined;
+  const spec: CreatureSpec = [CREATURE_TYPES.filter((t) => types.includes(t)), subtypes, colors.filter((c) => c !== "C").sort(), power, toughness, [...keywords].sort()];
+  return `${CREATURE}${JSON.stringify(spec)}`;
+}
+/** The kind a `create` step makes, or undefined: more, or less, than the words of the table, or no creature the engine knows whole. */
 function kindOf(dc: DeckCard, s: Step): TokenKind | undefined {
   if (s.op !== "create" || s.who !== undefined || s.state !== undefined || s.object !== undefined || s.target === true || s.amount === undefined) return undefined;
   const made = (s.abilities ?? []).flatMap((i) => (dc.tags!.abilities[i]?.emits ?? []).filter((e) => e.verb === "create-token").map((e) => e.subject));
-  const kind = made[0]?.subtype as TokenKind | undefined;
+  if (made[0] === undefined || made.some((f) => f === undefined || f.token !== true || f.control === "opp")) return undefined;
+  if (listOf(made[0].type).includes("creature")) { const born = creatureOf(made[0]); return born !== undefined && made.every((f) => creatureOf(f!) === born) ? born : undefined; }
+  const kind = made[0].subtype as ArtifactKind | undefined;
   const plain = (f: SubjectFilter | undefined): boolean => f !== undefined && f.subtype === kind && f.token === true && f.control !== "opp" && (f.type === undefined || f.type === "artifact") && Object.keys(f).every((k) => PLAIN_KEYS.has(k));
   return kind !== undefined && (TOKEN_KINDS as readonly unknown[]).includes(kind) && made.every(plain) ? kind : undefined;
 }
+/** "CREATE A 0/0 ... PUT A +1/+1 COUNTER ON IT": the record gives the counter to any permanent at all (Recon Craft Theta), so beside a `create` such a step cannot be played, and nothing of its clause is marked. One that names a class can ("on each Fractal you control"). */
+const putsOnIt = (dc: DeckCard, s: Step): boolean => s.op === "add-counter" && s.object !== "self" && (s.abilities ?? []).some((i) => { const f = dc.tags!.abilities[i]?.effect?.subject; return f !== undefined && f.self !== true && f.type === undefined && f.allTypes === undefined && f.subtype === undefined; });
 /** The card with the kind written on each `create` step that has one; itself where none does. */
 const marked = perCard((dc): DeckCard => {
   const units = dc.tags?.units as readonly Unit[] | undefined;
   if (units === undefined) return dc;
   let any = false;
   const mark = (s: Step): Step => { const token = kindOf(dc, s); if (token === undefined) return s; any = true; return { ...s, token } as TokenStep; };
-  const next = units.map((u): Unit => ({ ...u, steps: u.steps.map(mark), ...(u.modes === undefined ? {} : { modes: { ...u.modes, modes: u.modes.modes.map((m) => m.map(mark)) } }) }));
+  const next = units.map((u): Unit => (u.steps.some((s) => putsOnIt(dc, s)) ? u : { ...u, steps: u.steps.map(mark), ...(u.modes === undefined ? {} : { modes: { ...u.modes, modes: u.modes.modes.map((m) => m.map(mark)) } }) }));
   return any ? { ...dc, tags: { ...dc.tags!, units: next } } : dc;
 });
 /** The kinds the clauses make. */
@@ -74,7 +97,7 @@ function hears(dc: DeckCard, kinds: readonly TokenKind[]): DeckCard {
   if (by === undefined) heardMemo.set(dc, (by = new Map<string, DeckCard>()));
   const key = kinds.join(), kept = by.get(key);
   if (kept !== undefined) return kept;
-  const heard = (u: Unit): boolean => dc.tags!.abilities.some((a) => a.clause === u.clause && a.kind === "triggered" && a.trigger !== undefined && kinds.some((k) => objectSatisfies(a.trigger!.subject, FACTS.get(k)!)));
+  const heard = (u: Unit): boolean => dc.tags!.abilities.some((a) => a.clause === u.clause && a.kind === "triggered" && a.trigger !== undefined && kinds.some((k) => objectSatisfies(a.trigger!.subject, tokenFacts(k))));
   const next = units.map((u): Unit => {
     if (!u.read.unread.includes(TOKENS_ONLY) || !heard(u)) return u;
     const unread = u.read.unread.filter((r) => r !== TOKENS_ONLY);
@@ -86,7 +109,7 @@ function hears(dc: DeckCard, kinds: readonly TokenKind[]): DeckCard {
 }
 /** THE CARDS OF A DECK READ FOR TOKENS, the ones of `readCard`: their `create` steps marked, and a trigger that hears only tokens read as one that can fire where the deck makes a token it hears. A deck that makes none is what it was. */
 export function withTokens(cards: readonly DeckCard[]): DeckCard[] {
-  const made = new Set(cards.flatMap((dc) => [...makes(dc)])), kinds = TOKEN_KINDS.filter((k) => made.has(k));
+  const kinds = [...new Set(cards.flatMap((dc) => [...makes(dc)]))].sort();
   return kinds.length === 0 ? [...cards] : cards.map((dc) => hears(marked(dc), kinds));
 }
 

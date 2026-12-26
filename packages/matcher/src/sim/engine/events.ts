@@ -2,7 +2,7 @@
  *  the action events continue the numbering. THE DISPATCHER (`dispatch.ts`, spec 2.4, E5b T2) is the one listener.
  *
  *  One kind per E5b trigger verb (`E5B_TRIGGER_VERBS`, unit-gaps.ts), then the three actions no trigger verb names (shuffle, scry, surveil), which a step emits and nothing listens to yet.
- *  WHICH KINDS ARE EMITTED (`EMITTED_KINDS`): T2 land-play, enters, cast, draw, discard, upkeep, end-step; T3 sacrifice, leaves, dies, counter-added, gain-life, lose-life. Declared and not emitted: taps, create-token (E7a). A mill has no kind: no E5b trigger verb listens to one. */
+ *  WHICH KINDS ARE EMITTED (`EMITTED_KINDS`): T2 land-play, enters, cast, draw, discard, upkeep, end-step; T3 sacrifice, leaves, dies, counter-added, gain-life, lose-life. And create-token, by a deck that makes tokens (`tokens.ts`). Declared and not emitted: taps. A mill has no kind: no E5b trigger verb listens to one. */
 /** A land is played (a special action: CR 116.2a, 305.1). */
 export const EV_LAND_PLAY = 2;
 /** A permanent enters the battlefield (CR 603.6a). */
@@ -23,7 +23,7 @@ export const EV_UPKEEP = 9;
 export const EV_END_STEP = 10;
 /** A permanent becomes tapped. Declared, not emitted: the engine taps nothing it could read (legacy prices mana from the ledger). */
 export const EV_TAPS = 11;
-/** A token is created (CR 111.1). Declared; E7a emits it. */
+/** A token is created (CR 111.1). Emitted once for each token, before it enters. */
 export const EV_CREATE_TOKEN = 12;
 /** A permanent is sacrificed (CR 701.21a). T3 emits it, before the leave. */
 export const EV_SACRIFICE = 13;
@@ -61,5 +61,5 @@ export const EVENT_OF_VERB: Readonly<Record<string, ActionEventKind>> = {
 };
 /** The steps of our turn a trigger may name that are no trigger verb of E5b: run only for a clause with `TriggerAsks` (`unit-gaps.ts`). */
 export const TURN_STEPS: ReadonlySet<string> = new Set(["first-main", "second-main", "draw-step", "begin-combat"]);
-/** The kinds the engine emits as of T3: a clause is subscribed only if EVERY event it listens to is one of these (a clause on an unemitted kind would be subscribed and never fire, which is today's answer by accident, not a reading). Not yet: `taps` (the engine taps nothing it could read) and `create-token` (E7a). */
+/** The kinds the engine emits as of T3: a clause is subscribed only if EVERY event it listens to is one of these (a clause on an unemitted kind would be subscribed and never fire, which is today's answer by accident, not a reading). Not yet: `taps` (the engine taps nothing it could read) and `create-token`, which is sent and which no clause listens to: "whenever you create a token" stays not run. */
 export const EMITTED_KINDS: ReadonlySet<number> = new Set([EV_LAND_PLAY, EV_ENTERS, EV_DIES, EV_LEAVES, EV_CAST, EV_DRAW, EV_DISCARD, EV_UPKEEP, EV_END_STEP, EV_SACRIFICE, EV_COUNTER_ADDED, EV_GAIN_LIFE, EV_LOSE_LIFE, EV_SHUFFLE, EV_SCRY, EV_SURVEIL, EV_FIRST_MAIN, EV_SECOND_MAIN, EV_DRAW_STEP, EV_BEGIN_COMBAT]);

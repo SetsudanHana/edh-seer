@@ -3,7 +3,7 @@
  *  engine owns the deck, E4). WHAT IS NOT HERE, because legacy does not track it: damage and per-turn use (nothing reads them); counters are on a `Permanent` (E5b T3). */
 import type { Step } from "./turn.js";
 import { STARTING_LIFE } from "./sba.js";
-import type { TokenRow } from "./tokens.js";
+import type { TokenRow } from "./token-kinds.js";
 
 /** The pool, one slot per colour in `COLORS` order plus colourless (CR 106.4): W U B R G C. */
 export const POOL_SLOTS = 6;

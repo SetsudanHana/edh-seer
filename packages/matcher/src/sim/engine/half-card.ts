@@ -10,6 +10,7 @@ import type { Clause } from "@edh-seer/tagger/segment";
 import type { Step, Unit } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
 import { compileClausesDetailed, type ClauseDef } from "./clauses.js";
+import { diesAsMade, isArtifactKind } from "./token-kinds.js";
 import { stepsOf } from "./unit-gaps.js";
 
 /** What of ours can leave the battlefield in this deck, by the clauses that COMPILE (run or not, so the answer never depends on which cards run): what a skipped death trigger's proof rests on. */
@@ -32,19 +33,27 @@ export function sacrificesOf(defs: readonly ClauseDef[]): { self: boolean; other
   }
   return { self, other };
 }
-const deathOf = perCard((dc): Deaths => {
-  if (dc.tags === null || dc.tags.units === undefined) return { any: false, creature: false };
-  const c = compileClausesDetailed(dc), s = sacrificesOf(c.defs);
-  return { any: s.other || c.cost?.extra?.sacrifice !== undefined, creature: s.self && /\bCreature\b/.test(dc.card.typeLine ?? "") };
+/** `born`: it makes creature tokens; `shrinks`: it puts -1/-1 counters on a class. */
+const NONE = { any: false, creature: false, born: false, shrinks: false };
+const deathOf = perCard((dc): typeof NONE => {
+  if (dc.tags === null || dc.tags.units === undefined) return NONE;
+  const c = compileClausesDetailed(dc), s = sacrificesOf(c.defs), steps = c.defs.flatMap((d) => [...d.steps, ...(d.modes?.modes.flat() ?? [])]);
+  const born = steps.flatMap((x) => (x.token === undefined || isArtifactKind(x.token) ? [] : [x.token]));
+  return { any: s.other || c.cost?.extra?.sacrifice !== undefined, creature: (s.self && /\bCreature\b/.test(dc.card.typeLine ?? "")) || born.some(diesAsMade), born: born.length > 0, shrinks: steps.some((x) => x.op === "add-counter" && x.object !== "self" && x.counter === "-1/-1") };
 });
-/** What of ours can die in a deck of these cards. A spell's sacrifice cost counts, paid yet or not (`Compiled.cost`). */
+/** What of ours can die in a deck of these cards. A spell's sacrifice cost counts, paid yet or not (`Compiled.cost`).
+ *  A TOKEN IS OURS TOO: a sacrifice that takes a class takes tokens first, so it is `any` for them as for cards; and a creature token dies of a toughness of 0 (CR 704.5f), as it is made or by the counters another card puts on it. */
 export function deathsOf(cards: readonly DeckCard[]): Deaths {
   const out: Deaths = { any: false, creature: false };
+  let born = false, shrinks = false;
   for (const dc of cards) {
     const d = deathOf(dc);
     if (d.any) out.any = true;
     if (d.creature) out.creature = true;
+    if (d.born) born = true;
+    if (d.shrinks) shrinks = true;
   }
+  if (born && shrinks) out.creature = true;
   return out;
 }
 
@@ -153,7 +162,7 @@ export function skipReason(card: DeckCard["card"], seg: Clause, u: Unit | undefi
   }
   return undefined;
 }
-/** A trigger that hears tokens and nothing else ("whenever one or more tokens you control enter") cannot fire while the engine makes none, so it is no clause that works. The unit that makes tokens takes this reason away. */
+/** A trigger that hears tokens and nothing else ("whenever one or more tokens you control enter") cannot fire in a deck whose clauses make none, so it is no clause that works. `withTokens` takes the reason away where a clause makes one it hears. */
 export const TOKENS_ONLY = "trigger: hears only tokens, and the engine makes none";
 export const SKIPPED_DEATH = "skipped, cannot fire yet: nothing of ours it watches can die";
 
