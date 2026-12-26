@@ -15,7 +15,7 @@ import type { Unit } from "@edh-seer/tagger/schema";
 import { classOfUnit, e4aClause, engineReasons, pureEntersTapped, sentenceCount, stepsOf, unitVerbs, unpaidUnit, type Verdict } from "./unit-gaps.js";
 import { countsAsLand } from "../../typeline.js";
 import { engineUnits } from "./extra-cost.js";
-import type { CardDef } from "./compile.js";
+import { fetchOf, type CardDef } from "./compile.js";
 import { NO_UNIT, planCard, type ClausePlan } from "./clause-plan.js";
 import type { Deaths } from "./half-card.js";
 
@@ -52,6 +52,20 @@ export function keptVerbsOf(def: CardDef, mana: boolean): Set<string> {
 
 export { pureEntersTapped };
 
+/** A FETCHLAND'S OWN UNTAP SENTENCE (Fabled Passage), the whole sentence and nothing else, with its count. */
+const FETCH_UNTAP_SENTENCE = /(?<=^|\. )(?:then )?if you control (four|five|six) or more lands, untap that land\.(?= |$)/i;
+const LANDS: Readonly<Record<string, number>> = { four: 4, five: 5, six: 6 };
+const CONDITION = /\b(?:if|as long as|unless|when|whenever)\b/i;
+/** THE UNIT WITHOUT THE UNTAP THE LAND PATH PLAYS. `activateFetch` untaps the found land when `untapsAt` OTHER lands are down, so the printed count is one more (the found land is a land we control too). That sentence is run although the reader leaves its "if" unread; its step and its reason are taken out, and the rest of the clause is judged as any fetchland's.
+ *  The unit is itself, so its reason stays, when the def holds no untap, the printed count is not the def's, the text states another condition, the unit has another untap, or the reader names any other gap. `untapsAt` alone is not enough: the def has it from the words "untap that land", which Elven Passage prints for an Elf. */
+function withoutLandUntap(u: Unit, text: string, untapsAt: number | undefined): Unit {
+  if (untapsAt === undefined || u.kind !== "activated" || u.read.unread.length !== 1 || u.read.unread[0] !== "cond: if") return u;
+  const m = FETCH_UNTAP_SENTENCE.exec(text);
+  if (m === null || LANDS[m[1]!.toLowerCase()] !== untapsAt + 1 || CONDITION.test(text.replace(m[0], ""))) return u;
+  const steps = u.steps.filter((s) => s.op !== "untap");
+  return steps.length === u.steps.length - 1 ? { ...u, steps, read: { complete: true, unread: [] } } : u;
+}
+
 /** Rules clauses: the segment kinds a unit of the card form compiles (the census's `rules`). Keyword and reminder clauses carry no verdict. */
 const RULES_KINDS: ReadonlySet<string> = new Set(["ability", "mode", "modal", "chapter", "granted", "level"]);
 export const NO_CARD_FORM = "unit: no card form";
@@ -70,9 +84,10 @@ export function clauseTotal(dc: DeckCard): number {
  *  For each rules clause of `segment()` over the printed text, in clause order: its unit (the clause's id) is HANDLED when `read.complete`, no engine reason (`engineReasons`), and the clause engine runs it or a kept path does (`defVerbs`).
  *  A LAND's enters-tapped clause is exempt (`e4aClause`): E4a compiles the tapped replacement from the printed text with `classifyLand`, so the clause is handled when the def exists and the classifier read it (`landTemplate` is not `unclassified`), whatever the unit's reading says of it.
  *  The choice (against overriding CF1's reasons for that shape in derive) keeps the exemption where the engine's own path is, and leaves a land clause with another effect on the normal path (`pureEntersTapped`).
+ *  `untapsAt` is the compiled fetch's (`SearchPutEffect`): the sentence it came from is the land path's (`withoutLandUntap`).
  *  A mode clause with no unit of its own is its header's (`Unit.modes`). A rules clause with no unit, and a card with tags but no `units` at all, are rows (`unit: no unit`, `unit: no card form`): never a silent handled.
  *  The card-level unit (clause 0) is no printed clause: each `derive:` reason it holds (`unknownTriggers`, `unclaimed` naming no rules clause) is ONE card-level row (clause -1, empty sentence, class unknown). */
-export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate: string | undefined, plan: ClausePlan, declined?: ReadonlyMap<number, string>): { unhandled: UnhandledRow[]; needsOpponents: UnhandledRow[] } {
+export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate: string | undefined, plan: ClausePlan, declined?: ReadonlyMap<number, string>, untapsAt?: number): { unhandled: UnhandledRow[]; needsOpponents: UnhandledRow[] } {
   const unhandled: UnhandledRow[] = [], needsOpponents: UnhandledRow[] = [];
   const tags = dc.tags;
   if (tags === null) return { unhandled, needsOpponents };
@@ -97,8 +112,9 @@ export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate
     const riders = abilities.filter((a) => a.clause === seg.id && (a.claimsNothing === "mana-rider" || a.claimsNothing === "self-loss")).length;
     const cls = classOfUnit(unpaidUnit(u), sentence, seg.abilityType, riders);
     if (landTemplate !== undefined && landTemplate !== "unclassified" && e4aClause(isLand, seg.abilityType, sentence)) continue; // E4a runs it
-    const reading = u.read.complete ? undefined : (u.read.unread[0] ?? "unit: unread");
-    const engine = engineReasons(u, sentence)[0];
+    const asRun = withoutLandUntap(u, sentence, untapsAt);
+    const reading = asRun.read.complete ? undefined : (asRun.read.unread[0] ?? "unit: unread");
+    const engine = engineReasons(asRun, sentence)[0];
     // BY CLAUSE ID (E5b T4). HANDLED iff the clause engine runs THIS clause in this call (its card is whole and the clause compiled to a run def), or one of the kept non-clause paths does (`defVerbs` is `keptVerbsOf`: mana, E4a, a fetchland).
     // Otherwise one row: the reading reason, else the plan's (`unrunnable`, the compile skip, `whole-card: <first refusing clause>`).
     // One the pilot never uses is in the plan and does nothing: its row says why (`declined`, by clause).
@@ -112,8 +128,8 @@ export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate
     if (reading !== undefined) { unhandled.push(row(left ?? reading, cls)); continue; }
     // CEILING: the kept paths join per CARD and VERB, not per clause (`keptVerbsOf` is one set per card): a clause of a card with two clauses on the same kept verb (two add-mana lines, a land's two taps) is handled when the card's mana path runs any add-mana, whichever line the engine taps. Measured 2026-12-18 over the 277 decks (7,762 distinct tagged cards): 864 (card, clause) rows are handled by a kept path, 192 of them share a verb with another clause of their card.
     // CEILING: a `reveal` step is no verb the engine must run: it is a bare event with no consumer fired (the CEILING at `CLAUSE_OPS`), so the kept join skips it. Measured 2026-12-17 over the 277 decks: 13 complete units carry one.
-    const kept = unitVerbs(u, sentence).filter((v) => v !== "reveal");
-    if (engine === undefined && stepsOf(u).length > 0 && kept.length > 0 && kept.every((v) => keptVerbs.has(v))) {
+    const kept = unitVerbs(asRun, sentence).filter((v) => v !== "reveal");
+    if (engine === undefined && stepsOf(asRun).length > 0 && kept.length > 0 && kept.every((v) => keptVerbs.has(v))) {
       if (u.kind === "triggered" && u.trigger?.actor === "each-opponent") needsOpponents.push(row(`needs opponents: ${[...new Set(u.trigger.events)].join(", ")}`, cls));
       continue;
     }
@@ -134,18 +150,18 @@ const byCardThenClause = (a: UnhandledRow, b: UnhandledRow): number => (a.card <
  *  `deaths`: the half-card facts the engine planned with (`legacy.ts`), so the list and the game cannot disagree.
  *  The defs of copies of one name are one set of verbs (their defs are equal but for the deck's slots). */
 export function joinUnhandled(cards: readonly { dc: DeckCard; def: CardDef; /** Does the engine make mana from this card in this call (`legacy.ts` `makesMana`)? */ mana: boolean; /** A priced commander (its spell clauses do not apply). */ commander?: boolean }[], declined: ReadonlyMap<string, ReadonlyMap<number, string>> | undefined, deaths: Deaths): UnhandledFields {
-  const verbsOf = new Map<string, { dc: DeckCard; verbs: Set<string>; land?: string; commander: boolean }>();
+  const verbsOf = new Map<string, { dc: DeckCard; verbs: Set<string>; land?: string; untapsAt?: number; commander: boolean }>();
   for (const { dc, def, mana, commander } of cards) {
     if (dc.tags === null) continue;
     const e = verbsOf.get(dc.card.name);
     const land = def.replacements.find((r) => r.kind === "enters-tapped")?.cond.template;
-    const verbs = keptVerbsOf(def, mana);
-    if (e) { for (const x of verbs) e.verbs.add(x); e.land ??= land; e.commander &&= commander === true; }
-    else verbsOf.set(dc.card.name, { dc, verbs, land, commander: commander === true });
+    const verbs = keptVerbsOf(def, mana), untapsAt = fetchOf(def)?.effect.untapsAt;
+    if (e) { for (const x of verbs) e.verbs.add(x); e.land ??= land; e.untapsAt ??= untapsAt; e.commander &&= commander === true; }
+    else verbsOf.set(dc.card.name, { dc, verbs, land, untapsAt, commander: commander === true });
   }
   const unhandled: UnhandledRow[] = [], needsOpponents: UnhandledRow[] = [];
-  for (const { dc, verbs, land, commander } of verbsOf.values()) {
-    const r = rowsOf(dc, verbs, land, planCard(dc, commander, land, deaths), declined?.get(dc.card.name));
+  for (const { dc, verbs, land, untapsAt, commander } of verbsOf.values()) {
+    const r = rowsOf(dc, verbs, land, planCard(dc, commander, land, deaths), declined?.get(dc.card.name), untapsAt);
     unhandled.push(...r.unhandled); needsOpponents.push(...r.needsOpponents);
   }
   return { unhandled: unhandled.sort(byCardThenClause), needsOpponents: needsOpponents.sort(byCardThenClause) };

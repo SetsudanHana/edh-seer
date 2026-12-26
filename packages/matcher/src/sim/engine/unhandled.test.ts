@@ -4,7 +4,9 @@ import goldfishCards from "../../fixtures/goldfish-cards.json" with { type: "jso
 import wasteNot from "../../fixtures/e5c-waste-not.json" with { type: "json" };
 import joinCards from "../../fixtures/e5c-join-cards.json" with { type: "json" };
 import activated2 from "../../fixtures/e5c2-activated.json" with { type: "json" };
+import elvenPassage from "./__fixtures__/elven-passage.json" with { type: "json" };
 import lands2 from "../../fixtures/e5c2-lands.json" with { type: "json" };
+import type { Unit } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
 import { simulatePair } from "../entry.js";
 import { segment } from "@edh-seer/tagger/segment";
@@ -239,5 +241,55 @@ describe("E5c-2: the join reads what the engine really runs", () => {
     const rows = (name: string): [number, string][] => one(real(name)).unhandled!.filter((x) => x.card === name).map((x) => [x.clause, x.reason]);
     expect(rows("Futurist Forge")).toEqual([]);
     expect(rows("Spare Supplies")).toEqual([[1, "unit: no step"], [2, "whole-card: unit: no step"], [3, "whole-card: unit: no step"]]);
+  });
+});
+
+describe("a fetchland's own untap sentence is the land path's (#1993)", () => {
+  // `activateFetch` untaps the found land when `untapsAt` other lands are down (`land.test.ts`), so the sentence it came from is run. Nothing else on the card is.
+  const FABLED = "Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. Then if you control four or more lands, untap that land.";
+  const reasons = (dc: DeckCard): string[] => simulateLegacy(deckWith(dc), { ...base, reportUnhandled: true }).unhandled!.filter((u) => u.card === dc.card.name).map((u) => u.reason);
+  /** SYNTHETIC: Fabled Passage with its text changed, and its unit where the change adds a step. */
+  const changed = (from: string, to: string, edit: (u: Unit) => Unit = (u) => u): DeckCard => {
+    const d = real("Fabled Passage"), text = d.card.oracleText!.replace(from, to);
+    expect(text).not.toBe(d.card.oracleText);
+    return { card: { ...d.card, oracleText: text }, tags: { ...d.tags!, units: d.tags!.units!.map(edit) } } as DeckCard;
+  };
+  const UNTAP = "Then if you control four or more lands, untap that land.";
+
+  test("Fabled Passage: the reader leaves its `if` unread, the land path plays it, so the clause has no row", () => {
+    const d = real("Fabled Passage");
+    expect(d.card.oracleText).toBe(`{T}, Sacrifice this land: ${FABLED}`);
+    expect(d.tags!.units!.map((u) => u.read.unread)).toEqual([["cond: if"]]);
+    expect(reasons(d)).toEqual([]);
+  });
+
+  test("Elven Passage (real row, Mongo at DERIVE 647, 2026-12-26): the def untaps by the same words, but the card asks for an Elf, so its row stays", () => {
+    const d = structuredClone(elvenPassage) as unknown as DeckCard;
+    expect(d.card.oracleText).toContain("You may behold an Elf. If you do, untap that land.");
+    expect(reasons(d)).toEqual(["link: if-did"]);
+  });
+
+  test.each([
+    ["another number than the def's", UNTAP, "Then if you control five or more lands, untap that land."],
+    ["a number the reader has no word for", UNTAP, "Then if you control umpteen or more lands, untap that land."],
+    ["another condition", UNTAP, "Then if you control an Elf, untap that land."],
+    ["a narrower count", UNTAP, "Then if you control four or more basic lands, untap that land."],
+    ["more in the same sentence", UNTAP, "Then if you control four or more lands, untap that land and you gain 1 life."],
+    ["a second condition beside it", UNTAP, `${UNTAP} If you control an Elf, you gain 1 life.`],
+    ["a second condition before it", "then shuffle.", "then shuffle. If you control an Elf, you gain 1 life."],
+    ["the sentence twice", UNTAP, `${UNTAP} ${UNTAP}`],
+  ])("SYNTHETIC: %s keeps the row", (_what, from, to) => {
+    expect(reasons(changed(from, to))).toEqual(["cond: if"]);
+  });
+
+  test("SYNTHETIC: another effect beside the sentence, and another reading gap, keep the row", () => {
+    expect(reasons(changed(UNTAP, `${UNTAP} You gain 1 life.`, (u) => ({ ...u, steps: [...u.steps, { op: "gain-life" }] })))).toEqual(["cond: if"]);
+    expect(reasons(changed(UNTAP, `${UNTAP} Untap target creature.`, (u) => ({ ...u, steps: [...u.steps, { op: "untap" }] })))).toEqual(["cond: if"]);
+    expect(reasons(changed(UNTAP, `${UNTAP} Behold an Elf.`, (u) => ({ ...u, read: { complete: false, unread: ["cond: if", "op: behold"] } })))).toEqual(["cond: if"]);
+  });
+
+  test("a card whose def holds no untap keeps the row, whatever its text (no land path runs it)", () => {
+    const d = real("Fabled Passage");
+    expect(rowsOf(d, new Set(["search", "put", "shuffle"]), undefined, planCard(d, false, undefined, NOTHING_DIES)).unhandled.map((u) => u.reason)).toEqual(["cond: if"]);
   });
 });
