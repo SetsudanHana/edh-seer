@@ -94,6 +94,14 @@ describe("the hooks of the comparison", () => {
     const held = [...times(20, at(file("amounts")["Nivix Guildmage"]!, "{2}", 2)), ...times(6, { ...murder, card: { ...murder.card, manaCost: "{3}{B}{B}", manaValue: 5 } } as DeckCard), ...times(28, blank("Mid", "{4}", 4)), ...times(14, basic("Swamp", "B")), ...times(16, basic("Island", "U")), ...times(10, basic("Mountain", "R"))];
     expect([left(held, "held")["reserve"]!.length > 5, left(held, 0)["reserve"]]).toEqual([true, undefined]);
   });
+  test("a spell whose other cost cannot be given up beside the turn's payments is not payable, and an accelerant that wanted a later land says so", () => {
+    const blank = (name: string, manaCost: string, manaValue: number): DeckCard => ({ ...chief, card: { ...chief.card, name, typeLine: "Creature — Bear", manaCost, manaValue } }) as DeckCard;
+    const times = (n: number, d: DeckCard): DeckCard[] => Array.from({ length: n }, () => d);
+    const c = legacyCallOf([chief], [...times(20, at(acts["Greed"]!)), ...times(16, { ...extra["Harrow"]!, card: { ...extra["Harrow"]!.card, manaCost: "{1}{G}", manaValue: 2 } } as DeckCard), ...times(14, { ...extra["Mind Stone"]!, card: { ...extra["Mind Stone"]!.card, manaCost: "{1}{U}", manaValue: 2 } } as DeckCard), ...times(20, blank("Big", "{7}", 7)), ...times(16, basic("Swamp", "B")), ...times(7, basic("Forest", "G")), ...times(6, basic("Island", "U"))], pairArmOptions({ trials: 400, turns: 8, answers: new Set<string>(), protection: new Set<string>() }, 0));
+    const left: Record<string, number> = {};
+    simulateLegacy(c.library, { ...c.options, afterTrace: (e) => { if (!e.late) for (const x of e.hand) if (x.now) left[`${x.left ?? x.kept} ${x.card}`] = (left[`${x.left ?? x.kept} ${x.card}`] ?? 0) + 1; } });
+    expect([left["mana Mind Stone"]! > 0, Object.keys(left).filter((k) => /^(unasked|refused|planned)/.test(k))]).toEqual([true, []]);
+  });
   test("a tutor's choice is told with its pool and what it finds, and the draws between are the policy stream's", () => {
     type Tutor = Parameters<NonNullable<LegacyOptions["tutorTrace"]>>[0];
     const told: (Tutor & { at: number })[] = [];

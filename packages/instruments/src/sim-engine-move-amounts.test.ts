@@ -252,7 +252,7 @@ describe("R3, each fault planted in a real game", () => {
     type Left = NonNullable<AfterPlay["hand"][number]["left"]>;
     const as = (left: Left) => runOf(deck("left", ["Temple Bell", "Faerie Mastermind"]), { after: (e) => [{ ...e, hand: [{ card: "Vanilla 5", left, now: true, pips: [] }] }] });
     for (const left of ["order", "drawn", "cost"] as const) { const r = as(left), on = r.allowed[left].filter((x) => / on game \d+ T\d+ /.test(x)); expect([failing(r), on.length > 10, on[0]], left).toEqual([[], true, expect.stringMatching(new RegExp(`^greedy on game .*: Vanilla 5 could be cast \\(${left}\\)$`))]); }
-    for (const left of ["reserve", "mana", "refused", "unasked"] as const) expect(failing(as(left)), left).toEqual([none("left")]);
+    for (const left of ["reserve", "mana", "few", "refused", "unasked"] as const) expect(failing(as(left)), left).toEqual([none("left")]);
     expect(failing(as("planned"))).toEqual([none("planned")]);
     // Any card or ability that waited, not the touched alone; nothing at the end step, nor of a card kept back.
     const e: AfterPlay = { trial: 1, turn: 2, card: "Any", clause: 1, how: "act", late: false, hand: [{ card: "A", left: "mana", now: true, pips: [] }, { card: "B", left: "mana", now: false, pips: [] }, { card: "C", kept: "held", now: true, pips: [] }], next: [] };
