@@ -2562,7 +2562,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       };
       // TREASURE PAYS (owner rulings 2026-12-26; `tokens.ts`): a Treasure counts like one more land that is used up. One is spent when that casts a card, or a dearer set of cards, than the turn's other mana does; and of all the numbers that do, the fewest.
       // EACH STEP OF THE MAIN PHASE CHOOSES FROM THE OTHER MANA FIRST, and only then with Treasures, one, two and so on (`withTreasure`; the plain spells as one set, `morePlain`). Ramp, fixers and draws keep their place before the plain spells, so they take a Treasure before those do. The plain step takes the set of the largest total mana value, with the fewest Treasures for that total: it may be another set than the one without, not one card more.
-      // CEILING: neither is what casts the most cards. Counted by the review of 2026-12-26 over the 79 of the 277 decks that make a token, 100 games of 10 turns, both arms: of 129 Treasure spendings on ramp or a draw 15 left a plain card that could have been cast with it, and of 1,425 by the plain step 421 cast as many cards as without and 9 fewer.
+      // CEILING: neither is what casts the most cards. Counted by the review of 2026-12-26 over the 79 of the 277 decks that make a token, 100 games of 10 turns, both arms: in 15 of 129 Treasure spendings on ramp or a draw a plain card that the other mana alone could have cast was in hand, and no such card was cast that turn; of 1,425 by the plain step 421 cast as many cards as without and 9 fewer.
       // AN OFFERED OR SACRIFICED TREASURE IS ONE UNIT OF ANY COLOUR ON THE BOARD A PAYMENT IS MADE FROM (`temps`, as a ritual's mana is: it floats, so it pays for what comes after it in this phase and for nothing kept), with a key of its own (`z<number>`) no board before it has.
       // THE HOLD BOARD LISTS EVERY TREASURE NOT SACRIFICED, OFFERED ONES TOO (`holdTokens`), under the same keys: one source is tapped for the payment or kept for the held instant, never both, as a land is. So one more offered never takes the answer's mana away: a payment that can be made with k of them can be made with k + 1, and asking with all of them first settles whether any number will do.
       // CEILING: "as few as possible" is said of the payment, after the taps the turn has made; those stand, for later payments, the answer kept and what has resolved were decided on them. Tapped another way for the turn's earlier payments, the lands would have done with one less in 7 of 1,514 spendings of those 79 decks and in 339 of 35,000 of 100 random decks of makers (`tokenCheck.retap`, 2026-12-26, 100 games of 10 turns, both arms).
@@ -2673,7 +2673,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (all === undefined || none === undefined) tokenCheck.unseen++;
         else {
           tokenCheck.looked++;
-          const waits = [...game.hand.filter((c) => !isExtra(c)), ...liveCommanders()].filter((c) => { if (!treasureCard(c)) return false; const p = [infoOf(costOf(c.manaValue, c.cost)).pips]; return payableExactly(all.from, p, all.holds) === true && payableExactly(none.from, p, none.holds) !== true; });
+          // A cost that is more than mana is asked for with the same number offered (`staysPayable`): a land to give up must have made its mana, and the held answer stays payable without what is given up.
+          const costReady = (c: DeckSlot, k: number): boolean => { const x = fxRaw(c).extra; if (x == null) return true; offer(k); const ok = staysPayable(c, x); offer(0); return ok; };
+          const waits = [...game.hand.filter((c) => !isExtra(c)), ...liveCommanders()].filter((c) => {
+            if (!treasureCard(c)) return false;
+            const p = [infoOf(costOf(c.manaValue, c.cost)).pips];
+            if (payableExactly(all.from, p, all.holds) !== true || payableExactly(none.from, p, none.holds) === true) return false;
+            for (let k = 1; k <= tokenMana; k++) { const some = exactMana(k)!; if (payableExactly(some.from, p, some.holds) === true && costReady(c, k)) return true; }
+            return false;
+          });
           if (waits.length > 0) { tokenCheck.waiting++; tokenCheck.waits?.({ trial: t, turn, cards: waits.map((c) => c.name), treasures: tokenMana }); }
         }
         if (typeof R !== "number" && R.costs.some((c) => c.also !== undefined) && !committedProbe(ledgerSteps, { board: heldBoard(ledgerBoard(), true).filter((x) => !x.key.startsWith("z")), costs: R.costs })) tokenCheck.leaned++;

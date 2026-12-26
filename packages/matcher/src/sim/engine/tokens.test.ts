@@ -331,6 +331,27 @@ describe("Treasure pays for a spell (owner ruling 2026-12-26)", () => {
     expect(by6(false)).toBe(0);
     expect(by6(true)).toBeGreaterThan(0.02);
   });
+  test("a commander that waits for a colour is cast with the Treasure the plain step makes, in the same turn", () => {
+    const deck = [...times(12, () => cheap("Prosperous Innkeeper", 2)), ...times(12, (i) => spell(9, `Dear ${i}`)), ...mountains(26)], was = tokenCheck.waiting;
+    // Mountains make no blue, and the Innkeeper is all else that can be cast.
+    const ts = turnsOf(deck, { turns: 6, alsoPrice: [spell(1, "Boss", "Legendary Creature — Bear", "{U}")] }), first = new Map<number, [number, number]>();
+    for (const x of ts) { const f = first.get(x.trial) ?? [0, 0]; if (f[0] === 0 && x.casts.includes("Prosperous Innkeeper")) f[0] = x.turn; if (f[1] === 0 && x.casts.includes("Boss")) f[1] = x.turn; first.set(x.trial, f); }
+    const made = [...first.values()].filter((f) => f[0] > 0);
+    expect(made.length).toBeGreaterThan(20);
+    for (const [maker, boss] of made) expect(boss).toBe(maker);
+    expect(tokenCheck.waiting).toBe(was);
+  });
+  test("a spell that gives up a land does not wait where none may be given up: Crop Rotation beside Ancient Tombs, and beside Mountains", () => {
+    const rotation = (lands: DeckCard[]): [number, number] => {
+      const was = tokenCheck.waiting, ts = turnsOf([...times(9, () => cheap("Rapacious Dragon", 2)), ...times(9, () => cheap("Crop Rotation", 7)), ...times(10, (i) => spell(12, `Dear ${i}`)), ...lands]);
+      return [ts.filter((x) => x.casts.includes("Crop Rotation") && x.spent > 0).length, tokenCheck.waiting - was];
+    };
+    // A land that makes two mana is never the one given up.
+    expect(rotation(times(22, () => real("Ancient Tomb")))).toEqual([0, 0]);
+    const [cast, waiting] = rotation(mountains(22));
+    expect(cast).toBeGreaterThan(5);
+    expect(waiting).toBe(0);
+  });
   test.each(["Arcane Signet", "Prismatic Omen", "Divination", "Ancient Excavation", "Windfall", "Mardu Outrider"])("%s at six mana is cast on fewer lands with Treasures: ramp, fixer, draw, loot, wheel and a spell with an additional cost", (name) => {
     const ts = turnsOf([...times(9, () => cheap("Rapacious Dragon", 2)), ...times(9, () => cheap(name, 6)), ...times(10, (i) => spell(12, `Dear ${i}`)), ...mountains(22)]);
     const by = ts.filter((x) => x.casts.length === 1 && x.casts[0] === name && x.lands < 6);
