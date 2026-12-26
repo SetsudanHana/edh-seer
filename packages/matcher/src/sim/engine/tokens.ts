@@ -16,7 +16,7 @@ import { TOKENS_ONLY } from "./half-card.js";
 import { objectSatisfies, type ObjectFacts } from "./object.js";
 import { perCard } from "./per-card.js";
 
-/** The kinds: each a colourless artifact with one subtype (CR 111.10a-c, f-h, s). Treasure and Gold are sacrificed for one mana of any colour (`MANA_KINDS`); what the others do is not played yet, nor is a Powerstone's mana, which no nonartifact spell may use. */
+/** The kinds: each a colourless artifact with one subtype (CR 111.10a-c, f-h, s). Treasure and Gold are sacrificed for one mana of any colour (`MANA_KINDS`; when, is `withTreasure` in legacy.ts); what the others do is not played yet, nor is a Powerstone's mana, which no nonartifact spell may use. */
 export const TOKEN_KINDS = ["treasure", "gold", "clue", "food", "blood", "map", "powerstone"] as const;
 export type TokenKind = (typeof TOKEN_KINDS)[number];
 export const MANA_KINDS: ReadonlySet<TokenKind> = new Set<TokenKind>(["treasure", "gold"]);
@@ -78,4 +78,34 @@ function hears(dc: DeckCard, kinds: readonly TokenKind[]): DeckCard {
 export function withTokens(cards: readonly DeckCard[]): DeckCard[] {
   const made = new Set(cards.flatMap((dc) => [...makes(dc)])), kinds = TOKEN_KINDS.filter((k) => made.has(k));
   return kinds.length === 0 ? [...cards] : cards.map((dc) => hears(marked(dc), kinds));
+}
+
+/** Mana one source gives in `payableExactly`: `mana` units, each of any colour of `colors`; whether it may pay, and whether it may be held back. */
+export interface ExactSource { mana: number; colors: number; pay: boolean; hold: boolean }
+/** CAN `pips` BE PAID AND ONE OF `holds` BE KEPT (`[]`: nothing is), no source doing both? THE TESTS' OWN ANSWER, by matching pips to units with nothing of the engine's payment code: it says whether a Treasure less would have done. A source of several units is given to one side or the other in every way there is; past ten of them it does not say (undefined). */
+export function payableExactly(from: readonly ExactSource[], pips: readonly (number | "any")[], holds: readonly (readonly (number | "any")[])[]): boolean | undefined {
+  const wide = holds.length === 0 ? [] : from.filter((x) => x.mana > 1 && x.pay && x.hold);
+  if (wide.length > 10) return undefined;
+  const asks = holds.length === 0 ? [[]] : holds;
+  for (let side = 0; side < 1 << wide.length; side++) {
+    const units = from.flatMap((x) => {
+      const w = wide.indexOf(x), pay = x.pay && (w < 0 || (side & (1 << w)) !== 0), hold = x.hold && (w < 0 || !pay);
+      return Array.from({ length: x.mana }, () => ({ colors: x.colors, pay, hold }));
+    });
+    for (const held of asks) {
+      const want = [...pips.map((p) => ({ p, held: false })), ...held.map((p) => ({ p, held: true }))];
+      if (want.length > units.length) continue;
+      const taken = new Array<number>(units.length).fill(-1);
+      const place = (i: number, seen: Set<number>): boolean => units.some((u, j) => {
+        const w = want[i]!;
+        if (seen.has(j) || !(w.held ? u.hold : u.pay) || (w.p !== "any" && (u.colors & w.p) === 0)) return false;
+        seen.add(j);
+        if (taken[j]! >= 0 && !place(taken[j]!, seen)) return false;
+        taken[j] = i;
+        return true;
+      });
+      if (want.every((_, i) => place(i, new Set()))) return true;
+    }
+  }
+  return false;
 }
