@@ -187,12 +187,13 @@ describe("the card as the engine reads it", () => {
   const quick = (dc: DeckCard, name = dc.card.name): DeckCard => { const land = /\bLand\b/.test(dc.card.typeLine ?? ""), x = (dc.card.manaCost ?? "").includes("{X}"); return { ...dc, card: { ...dc.card, name, ...(land ? {} : { manaCost: x ? "{X}" : "{1}", manaValue: x ? 0 : 1 }) } as never }; };
   const basics = ["Plains:W", "Island:U", "Swamp:B", "Mountain:R", "Forest:G"].map((b) => b.split(":") as [string, string]);
   const basic = (i: number): DeckCard => { const [n, c] = basics[i % 5]!; return { card: { name: n, typeLine: `Basic Land — ${n}`, oracleText: "", keywords: [], colors: [], manaValue: 0, producedMana: [c] } as never, tags: null }; };
-  const heard = ["Creature — Elf", "Artifact", "Enchantment", "Legendary Creature — Human"].map((t, i) => ({ ...plain(`Heard ${i}`, t, "{1}", 1), card: { ...plain(`Heard ${i}`, t, "{1}", 1).card, power: "4", toughness: "4" } as never }));
+  /** What a trigger may hear or a cost may take: an artifact that is cheap to give up and one with a mana value worth counting, an Aura, a Hero with power 5, an instant, and Cathedral Sanctifier ("When this creature enters, you gain 3 life."). None of them draws. */
+  const heard = [...([["Artifact", 1], ["Artifact", 3], ["Enchantment — Aura", 1], ["Legendary Creature — Elf Hero", 1], ["Instant", 1]] as const).map(([t, mv], i) => { const c = plain(`Heard ${i}`, t, `{${mv}}`, mv); return { ...c, card: { ...c.card, power: "5", toughness: "5" } as never }; }), quick(fixture("clause-zones-cards.json")["Cathedral Sanctifier"] as unknown as DeckCard)];
   const deckOf = (dc: DeckCard, commander = false): DeckInputs => ({
     id: dc.card.name, commanders: [commander ? quick(dc) : plain("Atlas", "Legendary Creature — Cat", "{6}", 6)],
-    library: [...many(38, basic), ...many(commander ? 0 : 6, () => quick(dc)), ...many(24, (i) => heard[i % 4]!), ...many(20, (i) => plain(`Blank ${i}`, "Sorcery", "{16}", 16))],
+    library: [...many(38, basic), ...many(commander ? 0 : 6, () => quick(dc)), ...many(36, (i) => heard[i % 6]!), ...many(8, (i) => plain(`Blank ${i}`, "Sorcery", "{16}", 16))],
   });
-  const above = (d: DeckInputs): number => f1Check(d, ARMS[0], 60, 10, (_swapped, arm, o) => entryRun(d, d.library, arm, o).result).mismatches;
+  const above = (d: DeckInputs, trials = 60): number => f1Check(d, ARMS[0], trials, 10, (_swapped, arm, o) => entryRun(d, d.library, arm, o).result).mismatches;
 
   test.each<[string, string, string]>([
     ["a fixed draw", "clause-run-cards.json", "Divination"],
@@ -233,16 +234,34 @@ describe("the card as the engine reads it", () => {
     expect(f1Check(deckOf(hand), ARMS[0], 60, 10).mismatches).toBe(0);
   });
 
-  /** THE FENCE: every row the engine's tests hold, in the library and as the commander. A clause the engine learns to run comes with its row, and if this tool does not see it, its deck reads past 7 + T here. */
+  /** THE FENCE: every row of the engine's fixtures that holds a card and its tags, in the library and as the commander. F1 finds a card this tool misses only where the card draws in the fence's games, so it says nothing of a row that never does: those the tool sees are `SILENT`, by name, and each is asked of the tool itself. A clause that does not draw here, on a card whose other clause does, is not told apart. */
   const rows = readdirSync(DIR).filter((f) => f.endsWith(".json")).flatMap((f) => Object.entries(fixture(f)).flatMap(([n, r]) => (r.card !== undefined && r.tags != null && Array.isArray(r.tags.units) ? [[`${f} ${n}`, r as unknown as DeckCard] as const] : [])));
+  const GAMES = 30, seats = [false, true];
   test("F1 holds for every card of the engine's fixtures", () => {
     expect(rows.length).toBeGreaterThan(400);
     const bad: string[] = [];
-    for (const [id, dc] of rows) for (const commander of [false, true]) {
-      const r = f1Check(deckOf(dc, commander), ARMS[0], 12, 10);
+    for (const [id, dc] of rows) for (const commander of seats) {
+      const r = f1Check(deckOf(dc, commander), ARMS[0], GAMES, 10);
       if (r.mismatches > 0) bad.push(`${id}${commander ? " (commander)" : ""}: ${r.firstMismatch}`);
     }
     expect(bad).toEqual([]);
+  }, 120_000);
+
+  /** THE MOVERS THAT NEVER DRAW IN THE FENCE'S GAMES, in either seat. A row that joins or leaves the list fails. */
+  const SILENT = [
+    // They wait for a creature of ours, or for themselves, to die, to leave or to be sacrificed, which nothing in these games brings about.
+    "clause-may-cards.json Solemn Simulacrum", "clause-zones-cards.json Silverback Shaman", "clause-zones-cards.json Thalakos Seer",
+    "more-triggers-cards.json Moldervine Reclamation", "trigger-asks-cards.json Dina, Essence Brewer", "trigger-pay-cards.json Nihil Spellbomb",
+    // The pilot does not use them: a protection it holds, a land it does not give up, a wheel that draws one card fewer than it throws away.
+    "clause-rulings-cards.json Overmaster", "extra-cost-cards.json Fiery Islet", "wheel-cards.json Dark Deal",
+  ];
+  test("the tool sees the movers that never draw in the fence", () => {
+    const of = new Map<string, DeckCard>(rows);
+    expect(SILENT.filter((id) => !isMover(of.get(id)!))).toEqual([]);
+  });
+  test("no other mover of the fixtures is silent, and none of these draws", () => {
+    const silent = rows.filter(([, dc]) => { const as = seats.filter((k) => isMover(dc, k)); return as.length > 0 && as.every((k) => above(deckOf(dc, k), GAMES) === 0); }).map(([id]) => id);
+    expect(silent.sort()).toEqual([...SILENT].sort());
   }, 120_000);
 });
 
