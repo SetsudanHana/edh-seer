@@ -9,7 +9,7 @@
     "@edh-seer/data": "*",
     "@edh-seer/engine": "*",
     "@edh-seer/tagger": "*",
-    "mongodb": "^7.10.1"
+    "mongodb": "^8.0.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

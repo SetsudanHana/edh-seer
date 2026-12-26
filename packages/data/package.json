@@ -32,7 +32,7 @@
   },
   "dependencies": {
     "@edh-seer/engine": "*",
-    "mongodb": "^7.10.1",
+    "mongodb": "^8.0.0",
     "stream-json": "^3.9.0"
   },
   "devDependencies": {
