@@ -6,7 +6,7 @@
 import type { CardReading, ClauseReading } from "@edh-seer/matcher/sim-engine-legacy";
 
 /** The sha256 of the rules file, R1 to R7 of 2026-12-25. An approval that edits the file needs its new sum here. */
-export const RULES_SHA: string = "c9c124a37a8376a6acc0d93ba43e7f9f43ebc6044ea00b0d2ebc65ef2b1c9141";
+export const RULES_SHA: string = "74155282df9a331b7348c02be9e26ecf4fde6253e4b36ff7f1a36c0ca0addd86";
 /** The main R6 is asked against: the full commit the port bank was made at. */
 export const PORT_MAIN: string = "43a69e149c604ecbf4fc60aacc943e6b3343d0d5";
 /** The size the rules are written for. */
@@ -155,8 +155,12 @@ export const ALLOWED = {
 } as const;
 /** The six permanents of which a count may be under ours (R3), by the whole name of the card, and no other: the engine's `COUNTS` says why. */
 export const FLOOR_CARDS: readonly string[] = ["Eirdu, Carrier of Dawn // Isilu, Carrier of Twilight", "Purphoros, God of the Forge", "The Night of the Doctor", "Krosan Cloudscraper", "Summon: Kujata", "Xenagos, God of Revels"];
+/** The two cards of which a part may be left unread (R3), by name: they find basic lands alone, not Gates or Deserts. */
+export const UNREAD_CARDS: readonly string[] = ["Circuitous Route", "Map the Frontier"];
+/** The one card that draws as many cards as the hand holds and then discards as many, and so waits as a wheel does. */
+export const LOOT_CARD = "Ancient Excavation";
 /** WHAT THE PILOT'S OWN RULES KEEP BACK though it could be paid for, as an ability or a card that waited is paid for: counted by reason and by arm, and no failure where the card's words bear the reason out (`leftInHand`). `late`: not a card kept, but an ability used or an X spell cast at the end step before our turn, when the turn's spells are over. */
-export const KEPT = { held: "a held answer", x: "an X spell", wheel: "a wheel", "too few": "a draw of too few cards", ritual: "a ritual", cost: "a spell with another cost", late: "an ability used, or an X spell cast, at the end step before our turn" } as const;
+export const KEPT = { held: "a held answer", x: "an X spell", wheel: "a wheel", "too few": "a draw of too few cards", loot: "a spell that draws as many cards as the hand holds and then discards as many (Ancient Excavation)", ritual: "a ritual", cost: "a spell with another cost", late: "anything cast or used at the end step before our turn" } as const;
 export type KeptWhy = keyof typeof KEPT;
 /** Too many to write each: the number, and the first of a deck. */
 export type Kept = Record<KeptWhy, Record<"off" | "on", { n: number; first: string[] }>>;

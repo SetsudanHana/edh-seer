@@ -255,7 +255,7 @@ describe("R3, each fault planted in a real game", () => {
   test("lands left in the library: Gates, which the reader of the clause declares unread, are listed; a basic land left there, or a clause that declares nothing, is a part skipped", () => {
     const gates = Array.from({ length: 3 }, (_, i) => blank(0, `Gate ${i}`, "Land — Gate"));
     // Two basics alone are in the deck, so many a search finds one or none; its lands are non-basic.
-    const few = (names: string[], f: Planted = {}): AmountsDeck => runOf(portDeck({ id: "gates", commanders: [chief], library: [...names.flatMap((n) => Array.from({ length: 6 }, () => cheap(n))), ...gates, LANDS[0]!, LANDS[1]!, ...Array.from({ length: 26 }, () => ({ ...basic("Grove", "G"), card: { ...basic("Grove", "G").card, name: "Grove", typeLine: "Land — Forest" } }) as DeckCard), ...Array.from({ length: 23 }, (_, i) => blank(1 + (i % 5)))] }), f);
+    const few = (names: string[], f: Planted = {}, own: DeckCard[] = []): AmountsDeck => runOf(portDeck({ id: "gates", commanders: [chief], library: [...own, ...names.flatMap((n) => Array.from({ length: 6 }, () => cheap(n))), ...gates, LANDS[0]!, LANDS[1]!, ...Array.from({ length: 26 }, () => ({ ...basic("Grove", "G"), card: { ...basic("Grove", "G").card, name: "Grove", typeLine: "Land — Forest" } }) as DeckCard), ...Array.from({ length: 23 }, (_, i) => blank(1 + (i % 5)))] }), f);
     const r = few(["Circuitous Route"]);
     expect([failing(r), r.allowed.unread.length > 5, r.allowed.unread[0]]).toEqual([[], true, expect.stringMatching(/Circuitous Route#1: [01] lands are found of the [12] it may, and [01] basic ones were there$/)]);
     // The same card with a basic land it did not find: planted, and seen among the listed ones.
@@ -267,6 +267,11 @@ describe("R3, each fault planted in a real game", () => {
     const silent = structuredClone(cheap("Circuitous Route")) as unknown as { tags: { units: { read?: { unread?: string[] } }[] } };
     for (const u of silent.tags.units) if (u.read?.unread) u.read.unread = u.read.unread.filter((x) => x !== "filter: anyOf");
     expect(declaresUnread(silent as unknown as DeckCard, 1)).toBe(false);
+    // Nor of any card but the two the rules name, though its unit says the same.
+    const like = structuredClone(cheap("Circuitous Route")); like.card.name = "Winding Route";
+    expect(declaresUnread(like, 1)).toBe(false);
+    const other = few([], {}, Array.from({ length: 6 }, () => like));
+    expect([other.allowed.unread, failing(other)]).toEqual([[], [none("skipped")]]);
   });
   test("a spell the turn could still pay for as an ability is used: listed for the causes of the rules, counted by cause and arm, and for any other a fault", () => {
     type Left = NonNullable<AfterPlay["hand"][number]["left"]>;
@@ -302,6 +307,11 @@ describe("R3, each fault planted in a real game", () => {
     }
     // A draw the board has three for now is not kept for too few.
     expect(see("Rishkar's Expertise", "too few", "on", false)).toEqual([1, 0]);
+    // As many cards as the hand holds, and as many thrown away: one card, by name and by its words, and with the option on alone.
+    const DIG = "Draw cards equal to the number of cards in your hand, then discard a card for each card drawn this way.\nBasic landcycling {2}", dig = (name: string, oracleText: string): void => { book.set(name, printOf({ card: { ...blank(4, name, "Instant").card, oracleText } } as DeckCard)); };
+    dig("Ancient Excavation", DIG); dig("Modern Excavation", DIG);
+    expect([see("Ancient Excavation", "loot", "on"), see("Ancient Excavation", "loot", "off"), see("Modern Excavation", "loot", "on"), see("Vanilla 5", "loot", "on")]).toEqual([[0, 1], [1, 0], [1, 0], [1, 0]]);
+    dig("Ancient Excavation", "Draw cards equal to the number of cards in your hand.");
     expect(see("Ancient Excavation", "loot", "on")).toEqual([1, 0]);
     // In a run: the marks of the engine pass, and a mark put on a blank does not.
     const d = deck("kept", ["Temple Bell", "Faerie Mastermind", "Stroke of Genius", "Windfall"]), r = runOf(d), md = dryMarkdown([r], false, false).join("\n");
@@ -315,7 +325,7 @@ describe("R3, each fault planted in a real game", () => {
     const e: AfterPlay = { trial: 1, turn: 2, card: "Any", clause: 1, how: "act", late: true, hand: [{ card: "Vanilla 5", left: "refused", now: true, pips: [] }], next: [] }, out = { faults: noFaults(), asked: noAsked(), allowed: noAllowed(), kept: noKept() };
     leftInHand(e, "off", "game 1 T2", out, { print: () => undefined, held: new Set(), few: () => undefined });
     expect([out.kept.late.off, out.kept.late.on.n, out.faults.left.n]).toEqual([{ n: 1, first: ["off game 1 T2 Any#1"] }, 0, 0]);
-    expect(Object.keys(KEPT)).toEqual(["held", "x", "wheel", "too few", "ritual", "cost", "late"]);
+    expect(Object.keys(KEPT)).toEqual(["held", "x", "wheel", "too few", "loot", "ritual", "cost", "late"]);
   });
   test("a planned spell whose mana goes into X, a wheel or an ability", () => {
     const more = (e: AfterPlay): AfterPlay[] => [{ ...e, hand: [...e.hand, { card: "Vanilla 5", now: true, pips: [] }] }];

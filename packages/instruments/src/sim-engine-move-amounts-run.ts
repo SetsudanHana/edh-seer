@@ -11,7 +11,7 @@ import type { DeckCard } from "@edh-seer/matcher/types";
 import { segment } from "@edh-seer/tagger/segment";
 import { PORT_TURNS, type PortDeck } from "./sim-engine-port-core.js";
 import { compareRecords, type GameRecord } from "./sim-engine-move-core.js";
-import { addGame, type Allowed, broke, CAUSES, FLOOR_CARDS, keep, KEPT, type Kept, type KeptWhy, KINDS, MEASURES, noAllowed, noAsked, noFaults, noKept, noReasons, PLAY, REASONS, touchedOf, type AmountsDeck, type AmountsRow, type Ask, type Asked, type Broken, type Did, type Figures, type Kind, type Measure, type Play, type Reason, type Touched } from "./sim-engine-move-amounts-core.js";
+import { addGame, type Allowed, broke, CAUSES, FLOOR_CARDS, keep, KEPT, type Kept, type KeptWhy, KINDS, LOOT_CARD, MEASURES, noAllowed, noAsked, noFaults, noKept, noReasons, PLAY, REASONS, touchedOf, UNREAD_CARDS, type AmountsDeck, type AmountsRow, type Ask, type Asked, type Broken, type Did, type Figures, type Kind, type Measure, type Play, type Reason, type Touched } from "./sim-engine-move-amounts-core.js";
 
 type Trace = Parameters<NonNullable<LegacyOptions["clauseTrace"]>>[0];
 type Spend = Parameters<NonNullable<LegacyOptions["spendTrace"]>>[0];
@@ -70,14 +70,14 @@ export function landSearch(text: string): { most: number | undefined; is: (p: Pr
   return { most: n === "x" ? undefined : WORDS[n]!, is: (p) => p.types.has("land") && ((m[2] === undefined || p.types.has("basic")) && (one === "land" || p.types.has(one)) || (other !== undefined && p.types.has(other))), share: /\bshare a land type\b/i.test(text), other: m[2] !== undefined && other !== undefined, basic: (p) => p.types.has("land") && p.types.has("basic") };
 }
 
-/** DOES THE READER OF THIS CLAUSE DECLARE A FILTER IT LEAVES OUT: the reason the stored unit keeps beside its reading (`Unit.read.unread`; `land-search.ts`: of "basic land cards and/or Gate cards" the basics alone). */
+/** DOES THE READER OF THIS CLAUSE DECLARE A FILTER IT LEAVES OUT: the reason the stored unit keeps beside its reading (`Unit.read.unread`; `land-search.ts`: of "basic land cards and/or Gate cards" the basics alone)? And is it one of the two cards the rules name (`UNREAD_CARDS`)? */
 export function declaresUnread(d: DeckCard | undefined, clause: number): boolean {
   const units = (d?.tags as { units?: { clause: number; read?: { unread?: readonly string[] }; counted?: unknown }[] } | null | undefined)?.units ?? [];
-  return units.some((u) => u.clause === clause && u.counted !== undefined && u.read?.unread?.includes("filter: anyOf") === true);
+  return UNREAD_CARDS.includes(d?.card.name ?? "") && units.some((u) => u.clause === clause && u.counted !== undefined && u.read?.unread?.includes("filter: anyOf") === true);
 }
 /** What `leftInHand` asks for itself: a card as printed, the deck's answers and protection by name, and whether the draw of a card is of fewer than three now (undefined: it is none that is held for that). */
 export interface Book { print: (card: string) => Print | undefined; held: ReadonlySet<string>; few: (card: string) => boolean | undefined }
-/** DO THE CARD'S OWN WORDS BEAR OUT WHY THE ENGINE KEEPS IT, asked without the engine's mark: an answer or protection by the deck's own lists; {X} in its cost; a hand thrown away or shuffled in, and cards drawn; an additional cost printed; an instant or sorcery that adds mana; a draw we count as fewer than three. An X spell, a wheel and a draw held for three are held by the option alone, so with it off these are no reasons.
+/** DO THE CARD'S OWN WORDS BEAR OUT WHY THE ENGINE KEEPS IT, asked without the engine's mark: an answer or protection by the deck's own lists; {X} in its cost; a hand thrown away or shuffled in, and cards drawn; an additional cost printed; an instant or sorcery that adds mana; a draw we count as fewer than three; as many cards drawn as the hand holds and as many discarded, of the one card named. An X spell, a wheel, that card and a draw held for three are held by the option alone, so with it off these are no reasons.
  *  CEILING: that the X to be had is under three, that the additional cost can not be met now, and that the rule for wheels says no are the engine's word alone; and no word is asked of a ritual but that it adds mana. */
 function bornOut(card: string, why: KeptWhy, arm: Arm, book: Book): boolean {
   const p = book.print(card);
@@ -87,6 +87,7 @@ function bornOut(card: string, why: KeptWhy, arm: Arm, book: Book): boolean {
     case "x": return arm === "on" && p.x > 0;
     case "wheel": return arm === "on" && /\b(?:discards?|shuffles?)\b[^.]*\bhands?\b/i.test(p.text) && /\bdraws?\b/i.test(p.text);
     case "too few": return arm === "on" && (p.x > 0 || book.few(card) === true);
+    case "loot": return arm === "on" && card === LOOT_CARD && /\bdraw cards equal to the number of cards in your hand, then discard a card for each card drawn this way\b/i.test(p.text);
     case "ritual": return (p.types.has("instant") || p.types.has("sorcery")) && /\badds? \{/i.test(p.text);
     case "cost": return /\bas an additional cost to cast this spell\b/i.test(p.text);
     case "late": return false;
