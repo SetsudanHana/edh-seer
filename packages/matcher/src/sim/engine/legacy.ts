@@ -44,13 +44,14 @@ import { defMakesMana, joinUnhandled } from "./unhandled.js";
 import type { ClauseDef } from "./clauses.js";
 import { planCard, WHOLE_CARD, type ClausePlan } from "./clause-plan.js";
 import { deathsOf, type Deaths } from "./half-card.js";
+import { MANA_KINDS, kindsMade, tokenCardOf, withTokens, type TokenKind, type TokenRow } from "./tokens.js";
 import { ownText, type Lowered } from "./own-text.js";
 import { askedOf, cardFacts, countsBy, growsItself, hearing, raisesOthers, readCard, worthOf, xInCost, type Asked } from "./more-triggers.js";
 import { createDispatcher, factsOfCard, type Dispatcher, type Sub } from "./dispatch.js";
 import { LEAST, countCheck, ofBoard, tell, type Facts, type Told } from "./counts.js";
 import { asItIsCast, profitsFromDraws, type Punisher } from "./wheels.js";
 import { PROLIFERATE_KINDS, landsPutBy, runClause, type ExecEnv } from "./clause-exec.js";
-import { type ActionEventKind, EV_BEGIN_COMBAT, EV_CAST, EV_COUNTER_ADDED, EV_DIES, EV_DISCARD, EV_DRAW, EV_DRAW_STEP, EV_END_STEP, EV_FIRST_MAIN, EV_SECOND_MAIN, TURN_STEPS, EV_ENTERS, EV_GAIN_LIFE, EV_LEAVES, EV_LOSE_LIFE, EV_SACRIFICE, EV_UPKEEP } from "./events.js";
+import { type ActionEventKind, EV_BEGIN_COMBAT, EV_CAST, EV_CREATE_TOKEN, EV_COUNTER_ADDED, EV_DIES, EV_DISCARD, EV_DRAW, EV_DRAW_STEP, EV_END_STEP, EV_FIRST_MAIN, EV_SECOND_MAIN, TURN_STEPS, EV_ENTERS, EV_GAIN_LIFE, EV_LEAVES, EV_LOSE_LIFE, EV_SACRIFICE, EV_UPKEEP } from "./events.js";
 import { objectSatisfies, type ObjectFacts } from "./object.js";
 import type { SubjectFilter } from "@edh-seer/tagger";
 import type { BoardCount } from "@edh-seer/tagger/schema";
@@ -437,6 +438,8 @@ export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   scalingTrace?: (e: { trial: number; turn: number; source: string; units: number; old: number; /** "pay": a payment TAPPED the source and its units differ from the old value; "board": the source stood on the battlefield when the turn's mana was counted (its units may or may not differ). */ kind: "pay" | "board" }) => void;
   /** ATTRIBUTION HOOK (counting only): the cards a player sees that no event of `clauseTrace` names: every card of each hand of seven the mulligans look at ("seven", before one is put on the bottom), and what a search found, by where it goes. `turn` is 0 before the first turn. Called before the card moves. A hook is wrapped around the engine's own function as the run is set up, so without it nothing is asked. */
   sightTrace?: (e: { trial: number; turn: number; how: "seven" | "found-hand" | "found-battlefield" | "found-library"; card: string }) => void;
+  /** ARTIFACT TOKENS (#1993, `tokens.ts`): Treasure, Clue, Food and the rest of the table are made. Off (default): `create` is held back by name, and every byte is what it was. */
+  tokens?: boolean;
   /** L2 HELPER HOOK (counting only): called once per plain-spell candidate that the plain choice marks a HELPER OF A SCALING COUNT, with the read scaling sources whose count the candidate raises (CR 605.3b: sources on the battlefield that can still tap this turn). */
   scalingHelp?: (e: { trial: number; turn: number; card: string; sources: readonly string[]; /** The plain step pays runs of spells jointly (a reserve is kept). */ joint: boolean; /** Every candidate of the step is marked a helper (`scaleMix`). */ mix: boolean }) => void;
   /** THE PAIR'S SHARED GAMES (`shared-games.ts`, set by `simulatePair` alone): the greedy arm writes down what each game counted, the hold-up arm reads the games no held instant ever reached and does not play them again. */
@@ -454,7 +457,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // UNDER `castPlainSpells` AN UNREAD CARD IS VANILLA (`unreadVanilla`; unit 4.5d): the deck and the commanders this call reads are the vanilla readings. The frozen path reads the cards as they came.
   const vanillaUnread = opts.unreadAsPrinted !== true;
   // THE CARDS AS THE RUN READS THEM (`readCard`, `more-triggers.ts`), once per card: a clause that counts, or that names several players, as derive read it for our seat ("each player draws a card": only our share is played), and the trusted trigger headers.
-  const readIn = deckIn.map(readCard), pricedIn = opts.alsoPrice?.map(readCard);
+  let readIn = deckIn.map(readCard), pricedIn = opts.alsoPrice?.map(readCard);
+  // The deck is read for tokens as a whole: a trigger that hears only tokens can fire where some card of it makes one.
+  if (opts.tokens === true) { const all = withTokens([...readIn, ...(pricedIn ?? [])]); readIn = all.slice(0, readIn.length); pricedIn = pricedIn && all.slice(readIn.length); }
   const read0: readonly DeckCard[] = vanillaUnread ? readIn.map(unreadVanilla) : readIn;
   const alsoPrice0: readonly DeckCard[] | undefined = vanillaUnread ? pricedIn?.map(unreadVanilla) : pricedIn;
   // UPKEEP AND END-STEP MANA IS LOST AT THE STEP'S END (E2, spec 2.7 A3a; CR 106.4: the pool empties at the end of each step and phase, 500.5). Under the pool a line "at the beginning of your upkeep / end step, add ..." is read as NO mana line: nothing in an upkeep or an end step is paid
@@ -956,11 +961,17 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   /** THE DISPATCHER: one per run (a match queues the clause's trigger, CR 603.2; it goes on the stack at the next priority, CR 603.3). */
   const clauseTraceOn = opts.clauseTrace !== undefined;
   let fireHook: (sub: Sub<DeckSlot>, kind: number, card: DeckSlot | null) => void = (): void => {};
+  /** THE TOKENS THIS DECK MAKES (`tokens.ts`): each kind as the one card the events about a token of it name, for every clause that hears it, asked with the deck's own cards before the first game. Empty with the option off, and for a deck no clause of which makes any. */
+  const tokenSlots = new Map<TokenKind, DeckSlot>(), tokenPairs: (readonly [DeckSlot, DeckCard])[] = [];
+  if (opts.tokens === true) for (const kind of kindsMade([...spellDefs.values(), ...trigDefs.values(), ...[...actDefs.values()].map((l) => l.map((x) => x.def))].flat())) {
+    const dc = tokenCardOf(kind), sl: DeckSlot = { name: dc.card.name, manaValue: 0, typeLine: dc.card.typeLine!, isLand: false, cost: null, costKey: "" };
+    tokenSlots.set(kind, sl); tokenPairs.push([sl, dc]); slotFacts.set(sl, factsOfCard(dc));
+  }
   /** Which cards each filtered clause hears, asked of every card once, before the first game. */
-  const heardBy = trigDefs.size === 0 ? undefined : hearing(triggers, [...readIn.map((dc, i) => [slots[i]!, dc] as const), ...(pricedIn ?? []).map((dc, i) => [extras[i]!, dc] as const)]);
+  const heardBy = trigDefs.size === 0 ? undefined : hearing(triggers, [...readIn.map((dc, i) => [slots[i]!, dc] as const), ...(pricedIn ?? []).map((dc, i) => [extras[i]!, dc] as const), ...tokenPairs]);
   /** WHAT THE TRIGGERS ASK BESIDE THEIR EVENT (`ClauseDef.asks`): per clause, the cards its count and its condition need. A deck with none asks `asksOn` and keeps no count. */
   const asked = new Map<ClauseDef, Asked<DeckSlot>>();
-  for (const d of triggers) if (d.asks !== undefined) asked.set(d, askedOf(d, [...readIn.map((dc, i) => [slots[i]!, dc] as const), ...(pricedIn ?? []).map((dc, i) => [extras[i]!, dc] as const)], leavers));
+  for (const d of triggers) if (d.asks !== undefined) asked.set(d, askedOf(d, [...readIn.map((dc, i) => [slots[i]!, dc] as const), ...(pricedIn ?? []).map((dc, i) => [extras[i]!, dc] as const), ...tokenPairs], leavers));
   const asksOn = asked.size > 0;
   /** Does a clause of the deck trigger at this step? The engine emits a step's event only then. */
   const listensAt = (verb: string): boolean => triggers.some((d) => d.listen.includes(verb));
@@ -1092,7 +1103,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     return objectSatisfies(f, facts);
   };
   /** SPEED (#1993): does any card of the run carry the token fact? With none, and no real card allowed, nothing can be given up and the battlefield is not walked. */
-  const anyToken = [...slotFacts.values()].some((x) => x.token);
+  // CEILING: a token of `Game.tokens` pays for no cost yet ("sacrifice an artifact or creature"): real cards do, or the card waits. The order is ruled (owner 2026-12-26: other tokens, a Treasure, then cards) and comes with the creature tokens.
+  const anyToken = deck.some((_, i) => slotFacts.get(slots[i]!)!.token);
   /** THE HELD ANSWER AND A VICTIM THE MANA COUNTS, set by each main phase (`holdAfter` there): is the reserve still payable once the cost is paid? `reserveKept` (`extraCheck`): is it, now that it has been? */
   let staysPayable: (c: DeckSlot, extra: ExtraCost) => boolean = () => true;
   let enough: (c: DeckSlot) => boolean = () => false;
@@ -1360,7 +1372,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       return lowerers.size > 0 && (by(gone) || game.battlefield.some((p) => by(p.card)));
     };
     /** IS THE CONDITION TRUE NOW (`TriggerAsks.if`, CR 603.4)? Asked of the battlefield and the turn as they are.
-     *  CEILING: a power is the printed one with the +1/+1 and -1/-1 counters our own clauses put; an anthem, an Equipment or a pump raises none, so "power 4 or greater" is said too seldom (a missing card). Beside a permanent of ours that makes our creatures smaller (`lowerers`) it is false, whichever creature that one reaches, and one that may leave by its own text (`leavers`) never counts; a creature such an effect would kill still does where no power is asked ("if you control a creature"). Tokens are not made, so they count for nothing. Measured 2026-12-24 over the 277 decks: 4 clauses in 20 slots ask a power, 62 decks hold a clause of this kind; over those 62 (200 games, both arms) the condition was asked 2,044 times at an upkeep or end step and was false 1,065 times, 148 of them with a permanent out that raises others. */
+     *  CEILING: a power is the printed one with the +1/+1 and -1/-1 counters our own clauses put; an anthem, an Equipment or a pump raises none, so "power 4 or greater" is said too seldom (a missing card). Beside a permanent of ours that makes our creatures smaller (`lowerers`) it is false, whichever creature that one reaches, and one that may leave by its own text (`leavers`) never counts; a creature such an effect would kill still does where no power is asked ("if you control a creature"). A token counts by its kind. Measured 2026-12-24 over the 277 decks: 4 clauses in 20 slots ask a power, 62 decks hold a clause of this kind; over those 62 (200 games, both arms) the condition was asked 2,044 times at an upkeep or end step and was false 1,065 times, 148 of them with a permanent out that raises others. */
     const condHolds = (d: ClauseDef, card: DeckSlot): boolean => {
       const on = d.asks!.if!;
       if (on.kind === "untapped") return game.battlefield.some((p) => p.card === card && !p.tapped);
@@ -1373,6 +1385,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const power = p.card === null ? undefined : which.get(p.card);
         if (power !== undefined && (on.minPower === undefined || power + (p.counters?.["+1/+1"] ?? 0) - (p.counters?.["-1/-1"] ?? 0) >= on.minPower)) n++;
       }
+      for (const r of game.tokens) if (which.has(tokenSlots.get(r.kind)!)) n += r.n;
       return n >= on.need;
     };
     /** DOES THE EVENT TRIGGER A CLAUSE THAT ASKS MORE (`TriggerAsks`)? The count, the kind of counter, the condition and "do this only once" first; a batch and "triggers only once each turn" are spent only by an ability that does trigger. */
@@ -1688,6 +1701,30 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (isExtraAccel(c)) game.hand.push(c); else game.command.push(c);
       }
     };
+    /** The number the next token of this game gets. */
+    let tokenN = 0;
+    /** `n` TOKENS ENTER (CR 111.1, 701.7a), all at the same time (one batch, CR 603.2c): one row, and for each its two events. */
+    const makeTokens = (kind: TokenKind, n: number): void => {
+      if (n <= 0) return;
+      game.tokens.push({ kind, n, first: tokenN });
+      tokenN += n;
+      const c = tokenSlots.get(kind)!;
+      together(true);
+      for (let k = 0; k < n; k++) { emit(EV_CREATE_TOKEN, c); emit(EV_ENTERS, c); }
+      together(false);
+    };
+    /** A TOKEN IS SACRIFICED, the last of its row: its events are a card's (`leave`), and it is nowhere after them (CR 111.7, 704.5d). */
+    const giveToken = (r: TokenRow): void => {
+      if (--r.n === 0) game.tokens.splice(game.tokens.indexOf(r), 1);
+      const c = tokenSlots.get(r.kind)!;
+      emit(EV_SACRIFICE, c); emit(EV_LEAVES, c); emit(EV_DIES, c);
+    };
+    /** A token of ours that `f` admits, to be given up: any other before one that makes mana (owner ruling 2026-12-26), the oldest first. */
+    const spareToken = (f: SubjectFilter): TokenRow | undefined => {
+      let mana: TokenRow | undefined;
+      for (const r of game.tokens) if (objectSatisfies(f, factsAs(tokenSlots.get(r.kind)!, null))) { if (!MANA_KINDS.has(r.kind)) return r; mana ??= r; }
+      return mana;
+    };
     // LAND PLAY AND THE LAND POLICY (E4a), built once per run (the policy reads the game's lands through `policyEnv.lands`, set for each game by the trial loop). THE RULES SIDE (`land.ts`) moves the cards; `make` is the entry: the replacement (`compile.ts`: enters tapped, CR 614.12) is applied on the board as it stands BEFORE the land, and the permanent carries the entry the views read.
     // A fetchland that is PLAYED brings no land entry: it is sacrificed to its own activation at once, and the land it finds is what stands there (a land that is FOUND always brings one).
     const landRules: LandRules<DeckSlot, Bf> = {
@@ -1963,6 +2000,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // CR 701.21a: a permanent we control, one at a time, each chosen on the board the one before left. CR 609.3: with none that matches, nothing happens.
         together(true);
         for (let k = 0; k < n; k++) {
+          // A token goes before any card.
+          const token = game.tokens.length === 0 ? undefined : spareToken(f);
+          if (token !== undefined) { giveToken(token); continue; }
           const cands = game.battlefield.filter((q) => q.card !== null && objectSatisfies(f, factsAs(q.card, src)));
           if (cands.length === 0) break;
           leave(cands.length === 1 ? cands[0]! : chooseSacrifice(cands), true);
@@ -1991,6 +2031,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         for (const q of chosen) { const cs = q.counters!; for (const k in cs) if (cs[k]! > 0) cs[k]!++; if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "proliferate", event: 0, card: q.card!.name, clause: Object.keys(cs).join("|"), hand: game.hand.length }); emit(EV_COUNTER_ADDED, q.card); }
         if (chosen.length === 0 && clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "proliferate", event: 1, card: "", hand: game.hand.length });
       },
+      create: makeTokens,
       life: (delta, src): void => {
         if (delta === 0) return;
         if (delta > 0) game.life += delta; else loseLife(game, stk, -delta);
@@ -5326,7 +5367,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       startedAt = new Set<string>();
       plainCount = 0;
       cmdCast = new Set<DeckSlot>();
-      disp.reset(); endDrawN = 0;
+      disp.reset(); endDrawN = 0; tokenN = 0;
       drawCarry = (t + 0.5) / trials;
       hmPredicted = null; lateTold = -1; castSeen.clear();
       lands = [];

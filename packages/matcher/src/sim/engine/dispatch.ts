@@ -42,7 +42,8 @@ export function factsOfCard(dc: DeckCard): ObjectFacts {
   const num = (p: string | null | undefined): number | undefined => (typeof p === "string" && p.trim() !== "" && Number.isFinite(Number(p)) ? Number(p) : undefined);
   const f: ObjectFacts = {
     isSelf: false, controller: "you", types: words.filter((w) => !SUPERTYPES.has(w)), subtypes: (right ?? "").split(/\s+/).filter((w) => w !== ""), supertypes: words.filter((w) => SUPERTYPES.has(w)),
-    token: false, manaValue: dc.card.manaValue ?? 0, colors: (dc.card.colors ?? []).map((c) => c.toLowerCase()), tapped: false,
+    // Only the card made up for a token has this layout (`tokenCardOf`, tokens.ts).
+    token: dc.card.layout === "token", manaValue: dc.card.manaValue ?? 0, colors: (dc.card.colors ?? []).map((c) => c.toLowerCase()), tapped: false,
   };
   const p = num(dc.card.power), t = num(dc.card.toughness);
   if (p !== undefined) f.power = p;

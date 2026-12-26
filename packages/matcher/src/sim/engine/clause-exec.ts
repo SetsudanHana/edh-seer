@@ -26,6 +26,7 @@ import { EMITTED_KINDS, EVENT_OF_VERB, EV_SCRY, EV_SHUFFLE, EV_SURVEIL } from ".
 import { countable, numberOf, type Facts } from "./counts.js";
 import { asItIsCast, throwsHand } from "./wheels.js";
 import type { ClauseDef, ClauseStep } from "./clauses.js";
+import type { TokenKind } from "./tokens.js";
 import type { SubjectFilter } from "@edh-seer/tagger";
 import type { BoardCount } from "@edh-seer/tagger/schema";
 
@@ -89,7 +90,7 @@ export function unrunnable(def: ClauseDef): string | undefined {
   if (def.wheel === true && def.kind !== "activated" && !asItIsCast(def)) return "wheel: a trigger that throws the hand away";
   let searched = false;
   for (const s of def.steps) {
-    if (!RUN_OPS.has(s.op)) return HELD_BACK[s.op] ?? `action: ${s.op}`;
+    if (!RUN_OPS.has(s.op) && s.token === undefined) return HELD_BACK[s.op] ?? `action: ${s.op}`;
     if (s.may === true && s.op !== "reveal" && !BENEFIT_VERBS.has(s.op) && !(def.wheel === true && def.kind !== "triggered" && throwsHand(s))) return "step: may";
     if (s.op === "land-play") {
       // CR 305.2: an extra land play. A spell's only: the drop it allows is made at the priority after the spell resolves, which a trigger resolving mid-priority has no place for.
@@ -100,6 +101,8 @@ export function unrunnable(def: ClauseDef): string | undefined {
       if (!countable(s.amount, x) || (s.op === "mill" && !("fixed" in s.amount!))) return `amount: ${s.op}`;
       if (s.object !== undefined || s.from !== undefined) return `step: ${s.op} object`;
     }
+    // Artifact tokens (`tokens.ts`). For how much mana to cast one that makes X is not ruled, so none is.
+    if (s.op === "create" && !countable(s.amount)) return "amount: create";
     if (s.op === "sacrifice") {
       // CR 701.21a: only a permanent we control can be sacrificed. The source ("sacrifice this"), or a class: a choice of the policy (`ExecEnv.sacrifice`). "Each opponent sacrifices" has a `who` and never compiles.
       if (s.target === true || s.scope === "target") return "step: target";
@@ -183,6 +186,8 @@ export interface ExecEnv<S> {
   addCounter(step: ClauseStep, n: number, src: S | null): void;
   /** Our life moves by `delta` (CR 119.3); emits gain-life or lose-life, about the source. */
   life(delta: number, src: S | null): void;
+  /** CREATE `n` tokens of a kind (CR 701.7a), all at once; emits `create-token` and `enters` for each. Asked only by a card read for tokens. */
+  create?(kind: TokenKind, n: number): void;
   /** Mill `n`: the top `n` cards of the library go to the graveyard, or all there are (CR 701.17a, 609.3). */
   mill(n: number): void;
   /** Draw one card (CR 121.2); emits `draw` when a card was drawn. */
@@ -285,6 +290,7 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
       case "lose-life": env.life(-ask(s, f, env), src); break;
       case "mill": env.mill((s.amount as { fixed: number }).fixed); break;
       case "proliferate": env.proliferate(); break;
+      case "create": env.create!(s.token!, ask(s, f, env)); break;
       case "land-play": env.extraLand((s.amount as { fixed: number }).fixed); break;
       case "shuffle": if (s.to === "library" && src !== null) env.shuffleIn?.(src); env.emit(EV_SHUFFLE); break;
       case "scry": env.emit(EV_SCRY); break;
