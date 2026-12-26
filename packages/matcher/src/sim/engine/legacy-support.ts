@@ -3,7 +3,8 @@
 import type { ManaLine } from "@edh-seer/tagger";
 import type { DeckCard } from "../../types.js";
 import { isLoyaltyAbility, isPhaseTrigger } from "../../mana-lines.js";
-import { perUse, playableLines, tapOnly } from "../../goldfish.js";
+import { perUse, playableLines, tapOnly, type TapBonus } from "../../goldfish.js";
+import { PAY_COLORLESS } from "../pay-ledger.js";
 
 /** MANA THAT FLOATS: the line that sets the source's priced amount is a planeswalker's loyalty ability (main phase only, CR 606.3) or a phase trigger (made at the beginning of a main phase, upkeep or end step: Hulking Raptor, Chaos Moon, Go-Shintai), so the mana empties at the end of that step or phase (CR 106.4) and is never held up.
  *  MIRRORS `manaOutput`'S PRICING, not a new rule: the lines it prices are the paying lines that are tap-only and have a fixed amount above 0 (or a scaling floor of 2 or more), and the amount is the best of them. The source floats if every paying line is floating, or if the best priced FLOATING line beats the best priced line that is not
@@ -29,8 +30,26 @@ export function loyaltyMana(dc: DeckCard, deck?: readonly DeckCard[], perGame = 
 /** TEST HOOK: when `on`, the ledger's board memo is checked against a fresh build on every hit (see `ledgerBoard`). Off in every product call. */
 export const boardMemoCheck = { on: false };
 
-/** TEST HOOK (`heldManaUp`): when `on`, the hand it counts is checked against the hand the next cleanup makes (it throws on a difference), and every held card the end-of-turn count calls payable is checked against the mana of the untapped permanents alone, summed from the game's own lands, rocks and dorks (its total cost may not exceed it) and the game throws if not; `checked` counts the payable cards seen, `cleanups` the hands compared with the next cleanup's, `peeked` the end-step cards counted and `discarded` the cards the cleanup cut, so a test can show its deck reached the case. Off in every product call. */
-export const heldUpCheck = { on: false, checked: 0, cleanups: 0, peeked: 0, discarded: 0, /** Sources left out of that mana because they are tapped: by an ability, or as they entered (added up over the payable cards). */ tapped: 0 };
+/** TEST HOOK (`heldManaUp`): when `on`, the hand it counts is checked against the hand the next cleanup makes (it throws on a difference), and every held card the end-of-turn count calls payable is checked against the mana of the untapped permanents alone, summed from the game's own lands, rocks and dorks and what the tap bonuses add to them (`tapBonusMana`; its total cost may not exceed it) and the game throws if not; `checked` counts the payable cards seen, `cleanups` the hands compared with the next cleanup's, `peeked` the end-step cards counted and `discarded` the cards the cleanup cut, so a test can show its deck reached the case. Off in every product call. */
+export const heldUpCheck = { on: false, checked: 0, cleanups: 0, peeked: 0, discarded: 0, /** Sources left out of that mana because they are tapped: by an ability, or as they entered (added up over the payable cards). */ tapped: 0, /** The mana the tap bonuses added to that sum (added up over the payable cards). */ bonus: 0, /** The check sees every such card cost this much more, so that a test can show it throws one mana above the sum. */ over: 0 };
+/** WHAT THE TAP BONUSES ON THE BATTLEFIELD ADD to these sources, each tapped once: one mana for every source a bonus names, however much the source makes (CR 605.1b). For `heldUpCheck`, and its own reading: the sources and the bonuses are the permanents', and the payment board is not asked. */
+export function tapBonusMana(sources: readonly { kind: "land" | "rock" | "dork"; mana: number; colors: number; typeLine?: string; everyLandType?: boolean }[], bonuses: readonly TapBonus[]): number {
+  const adds = (b: TapBonus, x: (typeof sources)[number]): boolean => x.mana > 0 && (b === "creature" ? x.kind === "dork" : b === "colorless" ? (x.colors & PAY_COLORLESS) !== 0 : x.kind === "land" && (x.everyLandType === true || (x.typeLine ?? "").toLowerCase().split(/[^a-z]+/).includes(b.slice(5))));
+  return bonuses.reduce((n, b) => n + sources.filter((x) => adds(b, x)).length, 0);
+}
+
+type Said = "planned" | "order" | "reserve" | "cost" | "few" | "refused";
+/** WHY THE TURN LEFT A CARD IT COULD PAY FOR NOW (`AfterPlay.left`). `had`: it was there at the choice; `said`: what the choice said of it; `couldPay`: whether it could be paid for then beside what was chosen, undefined where that was not asked; `keptLess`: less mana is kept for the held cards now; `heldGone`: one of them has left the hand; `moreMana`: the turn makes more. Only a card that could not be paid for then waited for the mana. */
+export function whyLeft(x: { had: boolean; said: Said | undefined; couldPay: boolean | undefined; keptLess: boolean; heldGone: boolean; moreMana: boolean }): Said | "drawn" | "cheaper" | "mana" | "payable" | "unasked" {
+  if (!x.had) return "drawn";
+  if (x.said === "reserve" && x.keptLess) return x.heldGone ? "reserve" : x.moreMana ? "mana" : "cheaper";
+  if (x.said === undefined || x.said === "refused" || x.said === "reserve") {
+    if (x.couldPay === true) return "payable";
+    if (x.couldPay === false && x.moreMana) return "mana";
+    return x.said === undefined ? "unasked" : "refused";
+  }
+  return x.said;
+}
 
 /** WHICH MANA A HELD CARD MAY BE PAID FROM (spec D1 3.4; owner ruling 2026-11-29, Q3 option A; confirmed by the owner 2026-12-05, "answers can use the reserve"): the reserve is held FOR a held answer or protection spell, so it is payable from every untapped source and the hold-up does not apply to it. A card that is not held is payable only from what the hold-up leaves.
  *  Flip to `false` to make a held card obey the hold-up as well. This is the one place the reading lives. */

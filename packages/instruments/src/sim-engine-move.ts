@@ -13,7 +13,7 @@
  *
  *  `--mode scaling` (L2, #1993): OLD = `scalingLiteral` off, NEW = on (cast-trigger mana on in both), both arms (greedy, held) through the product call, per game. Gates: decks holding no literally read scaling source identical per game (G1); every moved game of an in-scope deck has, at or before its first differing turn, a payment TAPPED a read scaling source with units other than the old value (strict), or such a source stood on the battlefield with no traced use (helper only), or was in hand or the command zone (loose; the three counts reported apart) (G2); direction is EITHER (a fall of more than 2 se is reported by name, no gate); speed as cast-trigger (`--no-time` skips it). `--json`, `--md`.
  *
- *  `--mode amounts --prereg FILE --port LOG` (#1993): the option `countedAmounts`, off and on, each greedy and hold-up through the product call's own options, paired by game. It asks R1 to R5c of the frozen rules (`sim-engine-move-amounts-core.ts`; the checks of a game: `sim-engine-move-amounts-run.ts`); exit 1 when one fails, and with no figure written when it is R1, R2 or R3. `LOG` is what `sim-engine-port.ts --no-time --against <the bank of main>` printed on this commit (R6). `--json` holds every row, `--md` the tables. NOTHING IS COMPARED (exit 2) without the frozen rules, by their sha256, without that log, nor in any run but the whole registered one (`--only`, `--skip`, `--trials`, a dirty tree). R7 (speed) is asked by other tools.
+ *  `--mode amounts --prereg FILE --port LOG --dry-pass JSON` (#1993): the option `countedAmounts`, off and on, each greedy and hold-up through the product call's own options, paired by game. It asks R1 to R5c of the frozen rules (`sim-engine-move-amounts-core.ts`; the checks of a game: `sim-engine-move-amounts-run.ts`); exit 1 when one fails, and with no figure written when it is R1, R2 or R3. `LOG` is what `sim-engine-port.ts --no-time --against <the bank of main>` printed on this commit (R6), `JSON` what `--dry --json` wrote on it: a PASS of all decks and games. `--json` holds every row, `--md` the tables. NOTHING IS COMPARED (exit 2) without the frozen rules, by their sha256, without that log and that pass, nor in any run but the whole registered one (`--only`, `--skip`, `--trials`, a dirty tree). R7 (speed) is asked by other tools.
  *  `--parts DIR` keeps each deck's result as it is done (`sim-engine-move-parts.ts`), and the same command again goes on with the decks that are not there; one verdict is given when all are. `--join` plays nothing and gives it from the parts alone. REFUSED (exit 2): a part of another commit, code, size or rules, a deck twice, a deck that is not of the run, and with `--join` a deck that is missing. Nothing but deck names and times is said before the verdict.
  *  `--mode amounts --dry` plays the same games with no rules and works no figure out: the touched cards, how often each check was asked, the faults and whether every moved game is explained, never a figure of one arm against the other nor how many games moved. It may be run on any decks and any number of games.
  *
@@ -40,11 +40,11 @@ import type { DeckCard } from "@edh-seer/matcher/types";
 import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
 import { ARMS, PORT_TRIALS, portDeck, provenanceLine, sFix, type PortDeck } from "./sim-engine-port-core.js";
 import { commitRowOf, evaluateMove, evaluateTaps, evaluateTimings, tapsMarkdown, timingsMarkdown, type TapsRow, type TimingsRow, summariseCommit, type CommitRow, formatClasses, formatRows, speedLines, type MoveRow, type SpeedRow, evaluateCastTrigger, castMarkdown, evaluateScaling, scalingMarkdown, type ScaleRow, castSpeedLines, type CastRow, type CastSpeedRow, evaluateHeld, heldMarkdown, heldSpeedLines, type HeldRow, type HeldSpeedRow } from "./sim-engine-move-core.js";
-import { portProblem, REGISTERED, refusal, reportOf, shortOf, type AmountsDeck } from "./sim-engine-move-amounts-core.js";
+import { dryProblem, portProblem, REGISTERED, refusal, reportOf, shortOf, type AmountsDeck } from "./sim-engine-move-amounts-core.js";
 import { cardsOf, dropParts, filesOf, readParts, type Stamp, whole } from "./sim-engine-move-parts.js";
 import type { Item, Reply } from "./sim-engine-move-worker.js";
 
-const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string", multiple: true }, skip: { type: "string", multiple: true }, workers: { type: "string" }, json: { type: "string" }, "no-time": { type: "boolean" }, "allow-dirty": { type: "boolean" }, "no-memo-check": { type: "boolean" }, mode: { type: "string" }, old: { type: "string" }, fork: { type: "boolean" }, "fork-per-game": { type: "boolean" }, bank: { type: "string" }, "default-taps": { type: "boolean" }, against: { type: "string" }, caps: { type: "string" }, md: { type: "string" }, "e2-json": { type: "string" }, "verify-digest": { type: "boolean" }, prereg: { type: "string" }, port: { type: "string" }, dry: { type: "boolean" }, parts: { type: "string" }, join: { type: "boolean" } }, strict: true });
+const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string", multiple: true }, skip: { type: "string", multiple: true }, workers: { type: "string" }, json: { type: "string" }, "no-time": { type: "boolean" }, "allow-dirty": { type: "boolean" }, "no-memo-check": { type: "boolean" }, mode: { type: "string" }, old: { type: "string" }, fork: { type: "boolean" }, "fork-per-game": { type: "boolean" }, bank: { type: "string" }, "default-taps": { type: "boolean" }, against: { type: "string" }, caps: { type: "string" }, md: { type: "string" }, "e2-json": { type: "string" }, "verify-digest": { type: "boolean" }, prereg: { type: "string" }, port: { type: "string" }, "dry-pass": { type: "string" }, dry: { type: "boolean" }, parts: { type: "string" }, join: { type: "boolean" } }, strict: true });
 if (values.parts !== undefined && values.mode !== "amounts" || values.join === true && values.parts === undefined) { console.error("--parts DIR is for --mode amounts, and --join reads the parts of --parts DIR"); process.exit(2); }
 const trials = values.trials ? Number(values.trials) : PORT_TRIALS;
 const workers = values.workers ? Number(values.workers) : 4;
@@ -83,14 +83,15 @@ const all = [...calibrationDecks(), ...preconDecks(precons)].filter((d) => picke
 const skipped = all.filter((d) => skip.some((s) => d.id.includes(s))).map((d) => d.id);
 // The mode that compares is refused before a deck is loaded.
 const rules = values.prereg === undefined ? undefined : sha(values.prereg), amountsShort = shortOf({ realDecks: all.length - skipped.length, trials, only, skip, dirty });
+const head = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
 /** Why R6 does not hold, by the log given. */
-const portWhy = values.mode !== "amounts" ? undefined : portProblem(values.port === undefined ? undefined : readFileSync(values.port, "utf8"), { commit: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(), legacy: sha("packages/matcher/src/sim/engine/legacy.ts"), derive: DERIVE_VERSION });
+const portWhy = values.mode !== "amounts" ? undefined : portProblem(values.port === undefined ? undefined : readFileSync(values.port, "utf8"), { commit: head, legacy: sha("packages/matcher/src/sim/engine/legacy.ts"), derive: DERIVE_VERSION });
 if (values.mode === "amounts") {
-  const no = refusal(values.dry === true, rules, amountsShort, portWhy);
+  const no = refusal(values.dry === true, rules, amountsShort, portWhy, values.dry === true ? undefined : dryProblem(values["dry-pass"] === undefined ? undefined : readFileSync(values["dry-pass"], "utf8"), { commit: head, code: codeSha, derive: DERIVE_VERSION }));
   if (no !== undefined) { console.log(`--mode amounts: REFUSED, ${no}`); process.exit(2); }
   const closed = cannotWrite([values.json, values.md]);
   if (closed.length > 0) { console.log(`--mode amounts: REFUSED, a file asked for can not be written: ${closed.join("; ")}`); process.exit(2); }
-} else if (values.dry === true || values.prereg !== undefined || values.port !== undefined) { console.error("--dry, --prereg and --port are for --mode amounts"); process.exit(2); }
+} else if (values.dry === true || values.prereg !== undefined || values.port !== undefined || values["dry-pass"] !== undefined) { console.error("--dry, --prereg, --port and --dry-pass are for --mode amounts"); process.exit(2); }
 const store = await connect(loadConfig());
 const lookup = mongoLookup(store);
 const tagsLookup = createTagsLookup(store.db);
@@ -358,7 +359,7 @@ if (values.mode === "amounts") {
     byId = all.rows;
   }
   const rowsX: AmountsDeck[] = chosen.map((i) => byId.get(decks[i]!.id)!);
-  const { markdown, json, pass } = reportOf({ decks: rowsX, trials, dry, full: real.length === REGISTERED.decks, registered: shortOf({ realDecks: real.length, trials, only, skip, dirty: false }).length === 0, rules, port: portWhy, commit: describe, derive: DERIVE_VERSION });
+  const { markdown, json, pass } = reportOf({ decks: rowsX, trials, dry, full: real.length === REGISTERED.decks, registered: shortOf({ realDecks: real.length, trials, only, skip, dirty: false }).length === 0, rules, port: portWhy, commit: describe, code: codeSha, derive: DERIVE_VERSION });
   for (const line of markdown) console.log(line);
   if (dirX !== undefined && !dry && "withheld" in json) { dropParts(dirX); console.log(`the parts of ${dirX} are deleted: they hold figures, and the run is not sound`); }
   const lost = writeEach([[values.json, () => JSON.stringify(json, null, 1)], [values.md, () => `${markdown.join("\n")}\n`]]);

@@ -27,7 +27,7 @@ import {
   manaOutput, opponentHandSize, parseCost, payable, playableLines, produced, rng, seenKind,
   type Cost, type ManaOutput, type SeenKind, type TapBonus,
 } from "../../goldfish.js";
-import { boardMemoCheck, heldUpCheck, HELD_PAYS_FROM_RESERVE, isUnreadCard, RITUAL_NOT_PAYABLE_ALONE, unreadVanilla } from "./legacy-support.js";
+import { boardMemoCheck, heldUpCheck, HELD_PAYS_FROM_RESERVE, isUnreadCard, RITUAL_NOT_PAYABLE_ALONE, tapBonusMana, unreadVanilla, whyLeft } from "./legacy-support.js";
 import { newGame, resetGame, type Game, type Permanent } from "./state.js";
 import { fire, kindsOf, matchesKinds, mostOverSet, readCastTriggers, type CastTrigDef, type LiveTrig } from "./cast-trigger.js";
 import { accAdd, accCount, countKey, factsOf, raises, readScaling, unitsOn, type PermFacts, type ScaleDef } from "./scaling.js";
@@ -407,8 +407,8 @@ export interface CardReading {
 export interface RawGame { field: { card: string; land: boolean; counters: Readonly<Record<string, number>> }[]; hand: string[]; library: string[]; life: number }
 /** A CARD OR AN ABILITY THAT WAITED FOR THE TURN'S OTHER PLAYS, as it is about to be cast or used (`LegacyOptions.afterTrace`); `act`: any other ability that costs mana and is used after the spells. `late`: at the end step before our turn, when the reserve is spent too.
  *  `hand`: every other nonland card of the hand and every commander still to cast: could the turn pay for it now, the pips it costs, and why the turn leaves it (`kept`; absent: it is a card the turn would cast). `next`: the mana of our next turn, one board for each land the hand could play then.
- *  `left`, of a card with no `kept`: what the turn's choice of plain spells (made once) said of it. `planned`: chosen; `order`: refused beside the chosen ones, though another order of the same casts is paid; `drawn`: it was not there yet; `cost`: its additional cost was not ready (or was no longer beside the mana); `few`: a draw held because it would have moved too few cards; `reserve`: only the mana kept for the held instants stood in its way, and one of them has left the hand since and less is kept; `cheaper`: less is kept though none left (a cheaper one was drawn); `mana`: no order was paid (or it is no plain spell and its own step, before the choice, could not pay it), and there is more mana now; `refused`: neither; `unasked`: it was there, is no plain spell, and there is no more mana. */
-export interface AfterPlay { trial: number; turn: number; card: string; clause?: number; how: "x" | "wheel" | "loot" | "act"; late: boolean; why?: "punisher" | "bad hand"; hand: { card: string; kept?: "held" | "wheel" | "loot" | "x" | "too few" | "cost" | "ritual"; left?: "planned" | "order" | "drawn" | "cost" | "few" | "reserve" | "cheaper" | "mana" | "refused" | "unasked"; now: boolean; pips: readonly (number | "any")[] }[]; next: readonly (readonly PaySource[])[] }
+ *  `left`, of a card with no `kept`: what the turn's choice of plain spells (made once) said of it. `planned`: chosen; `order`: refused beside the chosen ones, though another order of the same casts is paid; `drawn`: it was not there yet; `cost`: its additional cost was not ready (or was no longer beside the mana); `few`: a draw held because it would have moved too few cards; `reserve`: only the mana kept for the held instants stood in its way, and one of them has left the hand since and less is kept; `cheaper`: less is kept though none left (a cheaper one was drawn); `mana`: no order was paid (or it is no plain spell and its own step, before the choice, could not pay it), and there is more mana now; `refused`: neither; `payable`: it could be paid for at the choice, beside the chosen ones, and was not cast; `unasked`: it was there, is no plain spell, could not be paid for, and there is no more mana. */
+export interface AfterPlay { trial: number; turn: number; card: string; clause?: number; how: "x" | "wheel" | "loot" | "act"; late: boolean; why?: "punisher" | "bad hand"; hand: { card: string; kept?: "held" | "wheel" | "loot" | "x" | "too few" | "cost" | "ritual"; left?: "planned" | "order" | "drawn" | "cost" | "few" | "reserve" | "cheaper" | "mana" | "payable" | "refused" | "unasked"; /** Beside `left`: could it be paid for as the turn chose, beside what was chosen? Absent where that was not asked. */ couldPay?: boolean; now: boolean; pips: readonly (number | "any")[] }[]; next: readonly (readonly PaySource[])[] }
 
 export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   /** THE HOLD-UP (spec 2.7). A number: that many generic units are kept makeable from whole untapped sources (0 greedy, 2 the product's OLD arm). `"held"` (H1; only with `pay: "pool"` and committed taps): at each main-phase decision the reserve is the set R of the cheapest held instants in hand the untapped board can pay (`reserveNow`), and a payment is allowed iff untapped whole sources can still pay one of them.
@@ -4619,7 +4619,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const kept = (c: DeckSlot): AfterPlay["hand"][number]["kept"] => { const f = fxOf(c); return f.held !== undefined ? "held" : f.extra !== undefined && !extraReady(c, f.extra) ? "cost" : f.after === "x" ? (xFor(c) > 0 ? "x" : "too few") : f.after ?? (f.least !== undefined && !enough(c) ? "too few" : f.ritual !== undefined ? "ritual" : undefined); };
         const others = [...game.hand.filter((c) => c !== by && !c.isLand && !isExtra(c)), ...liveCommanders().filter((c) => c !== by)].filter((c) => c.cost !== null);
         opts.afterTrace!({ trial: t, turn, card: card.name, ...("spec" in by ? { clause: by.spec.def.clause } : {}), how, late: stubOn, ...(how === "wheel" && wheelWhy !== null ? { why: wheelWhy } : {}),
-          hand: others.map((c) => { const k = kept(c), pips = infoOf(c.cost!).pips; return { card: c.name, ...(k === undefined ? { left: leftOf(c) } : { kept: k }), now: k === "held" ? payCheck([...ledgerSteps, { board: ledgerBoard(), pips }], NO_HOLD) : canAfford(c.manaValue, c.cost!) && (fxOf(c).extra == null || staysPayable(c, fxOf(c).extra!)), pips }; }),
+          hand: others.map((c) => { const k = kept(c), pips = infoOf(c.cost!).pips; return { card: c.name, ...(k === undefined ? { left: leftOf(c), ...(choiceHad.has(c) && choiceThen.has(c) ? { couldPay: choiceThen.get(c)! } : {}) } : { kept: k }), now: k === "held" ? payCheck([...ledgerSteps, { board: ledgerBoard(), pips }], NO_HOLD) : canAfford(c.manaValue, c.cost!) && (fxOf(c).extra == null || staysPayable(c, fxOf(c).extra!)), pips }; }),
           next: how !== "wheel" ? [] : drops.length === 0 ? [nextSources(null)] : drops.map((l) => nextSources(l)) });
       };
       /** May this card, cast after the turn's other plays, be cast now? */
@@ -4684,38 +4684,49 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         }
       };
       /** `afterTrace`: what the turn's one choice of plain spells said of each card it was asked of (`AfterPlay.left`), which cards were there to be asked of, and the mana it was made with. `order`: the chosen set with this card was refused, and the same payment check pays it in another order of the same casts, from the board as it stood (a permanent of the set can only add to it). */
-      const choiceSaid = new Map<DeckSlot, "planned" | "order" | "reserve" | "cost" | "few" | "refused">(), choiceHad = new Set<DeckSlot>();
+      const choiceSaid = new Map<DeckSlot, "planned" | "order" | "reserve" | "cost" | "few" | "refused">(), choiceHad = new Set<DeckSlot>(), /** Could it be paid for then, beside the chosen ones? Absent where that was not asked. */ choiceThen = new Map<DeckSlot, boolean>();
       let choiceUnits = 0, choiceKept = 0, choiceHeld: DeckSlot[] = [];
       const unitsNow = (): number => ledgerBoard().reduce((n, x) => n + x.mana + (x.bonus?.length ?? 0), 0);
       const noteChoice = (rest: readonly number[], pick: { rituals: readonly number[]; spells: readonly number[] }): void => {
-        choiceSaid.clear();
+        choiceSaid.clear(); choiceThen.clear();
         choiceUnits = unitsNow(); choiceKept = countOf(PR); choiceHeld = game.hand.filter((c) => fxOf(c).held !== undefined);
         const board = ledgerBoard(), hold = holdArg(heldBoard(board, true), PR);
         // A card with another cost, and one of an earlier step (an accelerant, a draw): what stood in its way as that step was over. A land is given up only once the turn has tapped it (`landsPaid`), so that cost may be ready later in the turn.
         for (const c of game.hand) {
           const f = fxOf(c);
           if (c.cost === null) continue;
+          choiceThen.set(c, canAfford(c.manaValue, c.cost) && (f.extra === undefined || (extraReady(c, f.extra) && staysPayable(c, f.extra!))));
           if (f.extra !== undefined && (!extraReady(c, f.extra) || (canAfford(c.manaValue, c.cost) && !staysPayable(c, f.extra!)))) choiceSaid.set(c, "cost");
           else if (f.least !== undefined && !enough(c)) choiceSaid.set(c, "few");
           else if ((f.accel || f.draw || f.extra !== undefined) && !canAfford(c.manaValue, c.cost) && payCheck([...ledgerSteps, { board, pips: infoOf(c.cost).pips }], NO_HOLD)) choiceSaid.set(c, "reserve");
         }
-        const pays = (order: readonly number[], h: HoldSpec): boolean => payCheck([...ledgerSteps, ...order.map((i) => ({ board, pips: infoOf(slotAt(i).cost!).pips }))], h);
+        // The chosen rituals are cast first, and what they make is there for the spells beside them.
+        const rituals: HeldStep[] = [], made: PaySource[] = [];
+        for (const k of pick.rituals) {
+          const at = [...board, ...made];
+          rituals.push({ board: at, pips: infoOf(slotAt(k).cost!).pips });
+          addsOfRitual(fxOf(slotAt(k)).ritual!, turn).forEach((colors, n) => made.push({ key: `choice.${k}.${n}`, mana: 1, colors }));
+        }
+        const full = made.length === 0 ? board : [...board, ...made];
+        const pays = (order: readonly number[], h: HoldSpec): boolean => payCheck([...ledgerSteps, ...rituals, ...order.map((i) => ({ board: full, pips: infoOf(slotAt(i).cost!).pips }))], h);
         const some = (left: readonly number[], h: HoldSpec, done: readonly number[] = []): boolean => (left.length === 0 ? pays(done, h) : left.some((i) => some(left.filter((j) => j !== i), h, [...done, i])));
         for (const i of rest) {
-          const set = [...pick.spells, i].sort((a, b) => a - b), asked = pick.rituals.length === 0 && set.length <= 6 && !pays(set, hold);
-          choiceSaid.set(slotAt(i), pick.spells.includes(i) ? "planned" : !asked ? "refused" : some(set, hold) ? "order" : some(set, NO_HOLD) ? "reserve" : "refused");
+          const c = slotAt(i), set = [...pick.spells, i].sort((a, b) => a - b);
+          choiceThen.delete(c);
+          if (pick.spells.includes(i)) { choiceSaid.set(c, "planned"); continue; }
+          // Beside more than five others every order is not asked. Where the costs come to more than there is, none pays; where they do not, whether it could be paid for is not known, and it is told as refused.
+          if (set.length > 6) {
+            choiceSaid.set(c, "refused");
+            if ([...ledgerSteps, ...rituals].reduce((n, x) => n + x.pips.length, 0) + set.reduce((n, k) => n + infoOf(slotAt(k).cost!).pips.length, 0) > choiceUnits + made.length) choiceThen.set(c, false);
+            continue;
+          }
+          const first = pays(set, hold), said = first ? "refused" : some(set, hold) ? "order" : some(set, NO_HOLD) ? "reserve" : "refused";
+          choiceSaid.set(c, said);
+          choiceThen.set(c, first || said === "order");
         }
       };
       /** Why the turn left a card it could pay for now. */
-      const leftOf = (c: DeckSlot): NonNullable<AfterPlay["hand"][number]["left"]> => { 
-        const said = choiceSaid.get(c);
-        if (!choiceHad.has(c)) return "drawn";
-        // The mana kept stood in the way: is less of it kept now, and has a card it was kept for left the hand?
-        const less = said === "reserve" && countOf(reserveNow()) < choiceKept;
-        if (less && choiceHeld.some((h) => !game.hand.includes(h))) return "reserve";
-        if ((said === undefined || said === "refused" || said === "reserve") && unitsNow() > choiceUnits) return "mana";
-        return less ? "cheaper" : said === "reserve" ? "refused" : said ?? "unasked";
-      };
+      const leftOf = (c: DeckSlot): ReturnType<typeof whyLeft> => whyLeft({ had: choiceHad.has(c), said: choiceSaid.get(c), couldPay: choiceThen.get(c), keptLess: countOf(reserveNow()) < choiceKept, heldGone: choiceHeld.some((h) => !game.hand.includes(h)), moreMana: unitsNow() > choiceUnits });
       /** The plain step and the spells with an additional cost after it; the rituals of the hand as it opened. */
       const plainStep = (): DeckSlot[] => {
         if (cast.size !== 0) cast.clear();
@@ -5177,7 +5188,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             if (ok) {
               if (heldKind === "answer") aPay++; else pPay++;
               if (heldUpCheck.on && cost.total > 0) {
-                // THE UNTAPPED PERMANENTS' MANA, counted from the game's own lands, rocks and dorks and NOT from the ledger's board or `isFloating` (so the hook cannot agree with a wrong predicate): the mana of a loyalty ability or a phase trigger floats and is left out. A tap bonus is not counted, so a deck with one may throw here; no test deck has one.
+                // THE UNTAPPED PERMANENTS' MANA, counted from the game's own lands, rocks and dorks and NOT from the ledger's board or `isFloating` (so the hook cannot agree with a wrong predicate): the mana of a loyalty ability or a phase trigger floats and is left out. What a tap bonus adds is counted too (`tapBonusMana`): the bonus is read off the permanent that has it, and what it reads off the source's own entry.
                 // A SOURCE AN ABILITY TAPPED (`activate` sets it; a payment for a spell does not) is no untapped permanent.
                 const used = new Set<unknown>();
                 for (const p of game.battlefield) if (p.tapped) for (const x of [p.land, p.rock, p.dork]) if (x !== undefined) used.add(x);
@@ -5188,7 +5199,18 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
                 for (const d of dorks) if (!used.has(d) && d.floats !== true && d.turn < turn && (d.until === undefined || turn <= d.until)) standing += d.scale !== undefined ? scaleNow(d.scale) : d.out ? produced(d.out, lands, perms, turn, d.turn, game.landsPlayed > 0, d.readyFrom) : d.mana;
                 // A KEEPER (`manaRetention`) keeps floating mana through the turn's end in the pool arm (`endBoard`): its units are the end board's floating sources, so the hook counts them as standing, or it would throw on a payment the keeper made payable. TEST-ONLY and not independent of the keeper rule: it counts the floating sources of the board the keeper left (`board` is `endBoard`'s), so it checks that the payment check agrees with the board, not that the keeper kept the right units (the keeper rule is pinned by `float-pay.test.ts`).
                 if (poolArm) standing += board.filter(isFloating).reduce((n, x) => n + x.mana, 0);
-                if (cost.total > standing) throw new Error(`goldfish: ${c.name} (cost ${cost.total}) counted payable with ${standing} mana of untapped permanents at turn ${turn}`);
+                const bonusOn = game.battlefield.flatMap((p) => (p.bonus !== undefined && p.bonus.turn <= turn ? [p.bonus.need] : []));
+                if (bonusOn.length > 0) {
+                  const own = (x: { colors: number; colourGate?: BoardGate; baseColors?: number }): number => (x.colourGate && x.baseColors !== undefined && !holds(x.colourGate, perms) ? x.baseColors : x.colors);
+                  const more = tapBonusMana([
+                    ...lands.filter((l) => !used.has(l) && !(l.enteredTapped && l.enteredTurn === turn)).map((l) => ({ kind: "land" as const, mana: l.scale !== undefined ? scaleNow(l.scale) : produced(l.output, lands, perms, turn, l.enteredTurn, game.landsPlayed > 0), colors: own(l), typeLine: l.typeLine, everyLandType: l.everyLandType })),
+                    ...rocks.filter((r) => !used.has(r) && r.floats !== true && r.turn <= turn && (r.until === undefined || turn <= r.until)).map((r) => ({ kind: "rock" as const, mana: r.scale !== undefined ? scaleNow(r.scale) : r.out ? produced(r.out, lands, perms, turn, r.turn, game.landsPlayed > 0, r.readyFrom) : r.mana, colors: own(r) })),
+                    ...dorks.filter((d) => !used.has(d) && d.floats !== true && d.turn < turn && (d.until === undefined || turn <= d.until)).map((d) => ({ kind: "dork" as const, mana: d.scale !== undefined ? scaleNow(d.scale) : d.out ? produced(d.out, lands, perms, turn, d.turn, game.landsPlayed > 0, d.readyFrom) : d.mana, colors: own(d) })),
+                  ], bonusOn);
+                  standing += more; heldUpCheck.bonus += more;
+                }
+                const asked = cost.total + heldUpCheck.over;
+                if (asked > standing) throw new Error(`goldfish: ${c.name} (cost ${asked}) counted payable with ${standing} mana of untapped permanents at turn ${turn}`);
                 heldUpCheck.checked++;
               }
             }

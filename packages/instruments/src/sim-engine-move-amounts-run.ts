@@ -11,7 +11,7 @@ import type { DeckCard } from "@edh-seer/matcher/types";
 import { segment } from "@edh-seer/tagger/segment";
 import { PORT_TURNS, type PortDeck } from "./sim-engine-port-core.js";
 import { compareRecords, type GameRecord } from "./sim-engine-move-core.js";
-import { addGame, type Allowed, broke, CAUSES, KINDS, MEASURES, noAllowed, noAsked, noFaults, noReasons, PLAY, touchedOf, type AmountsDeck, type AmountsRow, type Ask, type Asked, type Broken, type Did, type Figures, type Kind, type Measure, type Play, type Reason, type Touched } from "./sim-engine-move-amounts-core.js";
+import { addGame, type Allowed, broke, CAUSES, FLOOR_CARDS, keep, KEPT, type Kept, type KeptWhy, KINDS, MEASURES, noAllowed, noAsked, noFaults, noKept, noReasons, PLAY, REASONS, touchedOf, type AmountsDeck, type AmountsRow, type Ask, type Asked, type Broken, type Did, type Figures, type Kind, type Measure, type Play, type Reason, type Touched } from "./sim-engine-move-amounts-core.js";
 
 type Trace = Parameters<NonNullable<LegacyOptions["clauseTrace"]>>[0];
 type Spend = Parameters<NonNullable<LegacyOptions["spendTrace"]>>[0];
@@ -19,7 +19,7 @@ type Sight = Parameters<NonNullable<LegacyOptions["sightTrace"]>>[0];
 type Use = Parameters<NonNullable<LegacyOptions["actTrace"]>>[0];
 type RunEvent = Parameters<NonNullable<LegacyOptions["runTrace"]>>[0];
 /** A fault planted by a test: `blind`, a kind of touched card is not read; `unseen`, no touched card is taken as seen; `still`, no card is read as one that moves a tutor's choice; `deaf`, the ON arm's hooks change its result; `throws`, the ON arm throws as a check of the engine does; the others, what the watch is told in the place of one thing the ON arm did. */
-export interface Planted { /** What the option-off arm is said to throw. */ main?: string[]; /** `memoCheck` changes the result. */ memo?: boolean; /** `boardCheck` throws as it does in #2090, in the middle of this play and arm. */ oneOrder?: `${Play} ${Arm}`; blind?: Kind; unseen?: boolean; still?: boolean; deaf?: boolean; throws?: string; clause?: (e: Trace) => Trace[]; spend?: (e: Spend) => Spend[]; sight?: (e: Sight) => Sight[]; run?: (e: RunEvent) => RunEvent[]; after?: (e: AfterPlay) => AfterPlay[]; raw?: (g: RawGame) => RawGame; /** A spell put on the stack is counted this many times. */ puts?: number }
+export interface Planted { /** `memoCheck` changes the result. */ memo?: boolean; /** `boardCheck` throws as it does in #2090, in the middle of this play and arm. */ oneOrder?: `${Play} ${Arm}`; blind?: Kind; unseen?: boolean; still?: boolean; deaf?: boolean; throws?: string; clause?: (e: Trace) => Trace[]; spend?: (e: Spend) => Spend[]; sight?: (e: Sight) => Sight[]; run?: (e: RunEvent) => RunEvent[]; after?: (e: AfterPlay) => AfterPlay[]; raw?: (g: RawGame) => RawGame; /** A spell put on the stack is counted this many times. */ puts?: number }
 
 // --- what is printed on a card, read here and nowhere else
 const LAND_TYPES = ["plains", "island", "swamp", "mountain", "forest"] as const;
@@ -75,15 +75,38 @@ export function declaresUnread(d: DeckCard | undefined, clause: number): boolean
   const units = (d?.tags as { units?: { clause: number; read?: { unread?: readonly string[] }; counted?: unknown }[] } | null | undefined)?.units ?? [];
   return units.some((u) => u.clause === clause && u.counted !== undefined && u.read?.unread?.includes("filter: anyOf") === true);
 }
+/** What `leftInHand` asks for itself: a card as printed, the deck's answers and protection by name, and whether the draw of a card is of fewer than three now (undefined: it is none that is held for that). */
+export interface Book { print: (card: string) => Print | undefined; held: ReadonlySet<string>; few: (card: string) => boolean | undefined }
+/** DO THE CARD'S OWN WORDS BEAR OUT WHY THE ENGINE KEEPS IT, asked without the engine's mark: an answer or protection by the deck's own lists; {X} in its cost; a hand thrown away or shuffled in, and cards drawn; an additional cost printed; an instant or sorcery that adds mana; a draw we count as fewer than three. An X spell, a wheel and a draw held for three are held by the option alone, so with it off these are no reasons.
+ *  CEILING: that the X to be had is under three, that the additional cost can not be met now, and that the rule for wheels says no are the engine's word alone; and no word is asked of a ritual but that it adds mana. */
+function bornOut(card: string, why: KeptWhy, arm: Arm, book: Book): boolean {
+  const p = book.print(card);
+  if (p === undefined) return false;
+  switch (why) {
+    case "held": return book.held.has(card);
+    case "x": return arm === "on" && p.x > 0;
+    case "wheel": return arm === "on" && /\b(?:discards?|shuffles?)\b[^.]*\bhands?\b/i.test(p.text) && /\bdraws?\b/i.test(p.text);
+    case "too few": return arm === "on" && (p.x > 0 || book.few(card) === true);
+    case "ritual": return (p.types.has("instant") || p.types.has("sorcery")) && /\badds? \{/i.test(p.text);
+    case "cost": return /\bas an additional cost to cast this spell\b/i.test(p.text);
+    case "late": return false;
+  }
+}
 /** WHAT THE TURN LEFT IN HAND AND COULD PAY FOR as a card or an ability that waited is about to be paid for (any of the deck's, in either arm): each is a fault or is listed, by the engine's own word for why (`AfterPlay.left`). Nothing at the end step before our turn, when the reserve is spent too. */
-export function leftInHand(e: AfterPlay, arm: Arm, where: string, out: { faults: Broken; asked: Asked; allowed: Allowed }): void {
+export function leftInHand(e: AfterPlay, arm: Arm, where: string, out: { faults: Broken; asked: Asked; allowed: Allowed; kept: Kept }, book: Book): void {
   out.asked["play that waited"]++;
-  if (e.late) return;
+  const by = `${e.clause === undefined ? e.card : `${e.card}#${e.clause}`}`;
+  if (e.late) { keep(out.kept, "late", arm, `${arm} ${where} ${by}`); return; }
   for (const c of e.hand) {
-    if (c.kept !== undefined && !(e.how === "wheel" && c.kept === "x")) continue;
+    if (c.kept !== undefined && !(e.how === "wheel" && c.kept === "x")) {
+      if (!c.now) continue;
+      const says = `${arm} ${where} ${by}: ${c.card} could be cast (kept: ${c.kept})`;
+      if (c.kept in KEPT && bornOut(c.card, c.kept as KeptWhy, arm, book)) keep(out.kept, c.kept as KeptWhy, arm, says); else broke(out.faults, "left", says);
+      continue;
+    }
     out.asked["other card at such a play"]++;
     if (!c.now) continue;
-    const says = `${arm} ${where} ${e.clause === undefined ? e.card : `${e.card}#${e.clause}`}: ${c.card} could be cast (${c.left ?? c.kept ?? "no cause told"})`;
+    const says = `${arm} ${where} ${by}: ${c.card} could be cast (${c.left ?? c.kept ?? "no cause told"})`;
     if (c.left !== undefined) out.asked["castable and left (may)"]++;
     // Only the option holds a draw back for moving too few cards, so with it off that is no cause.
     const cause = CAUSES.find((k) => k === c.left && (k !== "few" || arm === "on"));
@@ -93,11 +116,11 @@ export function leftInHand(e: AfterPlay, arm: Arm, where: string, out: { faults:
 }
 
 // --- the watch over the ON arm
-export interface Watch { clause(e: Trace): void; sight(e: Sight): void; spend(e: Spend): void; act(e: Use): void; run(e: RunEvent): void; after(e: AfterPlay): void; /** The last game is over. */ end(): void; faults: Broken; asked: Asked; allowed: Allowed; did: Map<string, Did> }
+export interface Watch { clause(e: Trace): void; sight(e: Sight): void; spend(e: Spend): void; act(e: Use): void; run(e: RunEvent): void; after(e: AfterPlay): void; /** The last game is over. */ end(): void; faults: Broken; asked: Asked; allowed: Allowed; kept: Kept; did: Map<string, Did> }
 type Count = "opponents" | "hand" | "discarded" | "drawn" | "most-discarded" | "greatest-power" | "greatest-power-nonhuman" | "target-power" | "own-power" | "greatest-mana-value" | "greatest-mana-value-artifact" | "greatest-mana-value-historic" | "islands" | "commander-mana-value";
 const ASK_OF: Readonly<Record<Count, Ask>> = { opponents: "opponents", hand: "cards in hand", discarded: "cards thrown away", drawn: "cards drawn", "most-discarded": "the most thrown away", "greatest-power": "greatest power", "greatest-power-nonhuman": "greatest power, no Human", "target-power": "power of a target", "own-power": "its own power", "greatest-mana-value": "greatest mana value", "greatest-mana-value-artifact": "greatest mana value, artifact", "greatest-mana-value-historic": "greatest mana value, historic", islands: "Islands", "commander-mana-value": "mana value of a commander" };
 type Step = ClauseReading["steps"][number];
-interface Doing { s: Step; want: number | undefined; ask: Ask | undefined; of: string; lib: number; hand: number; life: number; draws: number; out: number }
+interface Doing { s: Step; want: number | undefined; ask: Ask | undefined; of: string; /** The count without the six permanents of `FLOOR_CARDS`, where one of them makes it. */ rest?: number; lib: number; hand: number; life: number; draws: number; out: number }
 interface Frame { id: string; card: string; c: ClauseReading | undefined; text: string; at: number; now: Doing | undefined; x: { n: number; lib: number; lands: number } | undefined; hand: number; drawn: number; out: number; found: string[]; search: { want: number | undefined; there: number; basics: number; byX: boolean } | undefined; bad: boolean }
 /** THE ON ARM'S TRACE HELD TO A COUNT OF OUR OWN. It keeps the hand from the events (a hand of seven, drawn, found, cast, played, put, discarded), reads the raw zones the engine shows (`RawGame`: names and counters, no number of the engine's) and the printed cards (`Print`), and never asks `counts.ts`. For each clause of a touched card:
  *   - number: what each step moves against the number counted here as it begins: the seats, our hand, an opponent's by the owner's table, what the steps before threw away and drew, the greatest printed power (less -1/-1 counters) or mana value, Islands, a commander's mana value; as many as the library, or the hand, holds;
@@ -107,10 +130,10 @@ interface Frame { id: string; card: string; c: ClauseReading | undefined; text: 
  *   - under: three or more, for a draw held for the board and for X;
  *   - share, more: the found lands against the clause's own words;
  *   - planned and left: `leftInHand`. A payment for a trigger is the engine's to check (`extraCheck`: the plan is still paid after it).
- *   - number and skipped let two things pass, each listed: a number under ours of a count that `COUNTS` calls a floor (never over, and never under three where the draw is held for three), and lands not found that the reader of the clause declares unread (`declared`), where every basic land it may find was found.
+ *   - number and skipped let two things pass, each listed: a number under ours of a count that `COUNTS` calls a floor, where one of the six permanents of `FLOOR_CARDS` makes ours, and not under what ours is without them (never over, and never under three where the draw is held for three), and lands not found that the reader of the clause declares unread (`declared`), where every basic land it may find was found.
  *  CEILING: "planned" and "could be paid now" are the engine's payment check asked again at that moment (`AfterPlay`), with the cards the turn does not cast by itself named by the engine; that check is held to the reference solver by its own tests. A ritual in a bad hand is not added to next turn's mana. What a scry counts moves nothing and is not seen (Ugin's Insight). A power is the printed one, as the rules say of the engine's board: where the engine takes less for a creature that may leave or shrink, the numbers differ and it is a fault here. */
-export function makeWatch(readings: readonly CardReading[], print: ReadonlyMap<string, Print>, touched: ReadonlyMap<string, Touched>, raw: () => RawGame, own: (id: string) => boolean = () => false, declared: (id: string) => boolean = () => false): Watch {
-  const faults = noFaults(), asked = noAsked(), allowed = noAllowed(), did = new Map<string, Did>(), read = new Map<string, { r: CardReading; c: ClauseReading }>(), by = new Map(readings.map((r) => [r.name, r])), commanders = new Set(readings.filter((r) => r.commander).map((r) => r.name));
+export function makeWatch(readings: readonly CardReading[], print: ReadonlyMap<string, Print>, touched: ReadonlyMap<string, Touched>, raw: () => RawGame, own: (id: string) => boolean = () => false, declared: (id: string) => boolean = () => false, held: ReadonlySet<string> = new Set()): Watch {
+  const faults = noFaults(), asked = noAsked(), allowed = noAllowed(), kept = noKept(), did = new Map<string, Did>(), read = new Map<string, { r: CardReading; c: ClauseReading }>(), by = new Map(readings.map((r) => [r.name, r])), commanders = new Set(readings.filter((r) => r.commander).map((r) => r.name));
   const kindsAt = (card: string, clause: number): Kind[] | undefined => touched.get(card)?.clauses.find((c) => c.clause === clause)?.kinds;
   for (const r of readings) for (const c of r.clauses) if (kindsAt(r.name, c.clause) !== undefined) read.set(`${r.name}#${c.clause}`, { r, c });
   let game = -1, turn = 0, where = "", hand = 0, sevens = 0, fetched = 0, paid = 0, open: Frame[] = [];
@@ -120,10 +143,10 @@ export function makeWatch(readings: readonly CardReading[], print: ReadonlyMap<s
   const pass = (k: keyof Allowed, id: string, what: string): void => { allowed[k].push(`${where} ${id}: ${what}`); };
   /** The permanents as they are printed; a card on its land side is that land. */
   const field = (): { p: Print; name: string; minus: number }[] => raw().field.flatMap((q) => { const p = print.get(q.card); return p === undefined ? [] : [{ name: q.card, minus: q.counters["-1/-1"] ?? 0, p: q.land && !p.types.has("land") && p.behind !== undefined ? { ...p, types: p.behind, power: 0, mv: 0, text: "", symbols: [] } : p }]; });
-  const most = (of: (p: Print) => boolean, n: (q: { p: Print; minus: number }) => number): { n: number; card: string } => field().filter((q) => of(q.p)).reduce((m, q) => (n(q) > m.n ? { n: n(q), card: q.name } : m), { n: 0, card: "nothing" });
+  const most = (of: (p: Print) => boolean, n: (q: { p: Print; minus: number }) => number): { n: number; card: string; rest: number } => { const all = field().filter((q) => of(q.p)), top = all.reduce((m, q) => (n(q) > m.n ? { n: n(q), card: q.name } : m), { n: 0, card: "nothing" }); return { ...top, rest: Math.max(0, ...all.filter((q) => !FLOOR_CARDS.includes(q.name)).map(n)) }; };
   const creature = (p: Print): boolean => isCreature(p, field().map((q) => q.p)), power = (q: { p: Print; minus: number }): number => q.p.power - q.minus - shrunk(q.p), mv = (q: { p: Print }): number => q.p.mv;
   /** The number, counted here. `f`: what the clause threw away and drew before. */
-  const count = (n: Count, f: { drawn: number; out: number }, id: string): { n: number; card?: string } => {
+  const count = (n: Count, f: { drawn: number; out: number }, id: string): { n: number; card?: string; rest?: number } => {
     switch (n) {
       case "opponents": return { n: SEATS };
       case "hand": return { n: hand };
@@ -142,17 +165,18 @@ export function makeWatch(readings: readonly CardReading[], print: ReadonlyMap<s
       case "own-power": return { n: print.get(id.slice(0, id.lastIndexOf("#")))!.power };
     }
   };
-  const amount = (s: Step, f: Pick<Frame, "drawn" | "out" | "x">, id: string): { want: number | undefined; ask: Ask | undefined; of: string } => {
+  const amount = (s: Step, f: Pick<Frame, "drawn" | "out" | "x">, id: string): { want: number | undefined; ask: Ask | undefined; of: string; rest?: number } => {
     const a = s.amount;
     if (a === undefined || "all" in a) return { want: undefined, ask: undefined, of: "" };
     if ("fixed" in a) return s.op === "draw" && own(id) ? { want: count("own-power", f, id).n, ask: "its own power", of: "own-power" } : { want: a.fixed, ask: "fixed number", of: "fixed" };
     if ("x" in a) return { want: f.x?.n, ask: "X against what moved", of: "X" };
     if (!("count" in a) || typeof a.count !== "string") return { want: undefined, ask: undefined, of: "" };
     const n = count(a.count as Count, f, id);
-    return { want: Math.max(0, n.n + (a.plus ?? 0)), ask: ASK_OF[a.count as Count], of: n.card === undefined ? a.count : `${a.count} of ${n.card}` };
+    return { want: Math.max(0, n.n + (a.plus ?? 0)), ask: ASK_OF[a.count as Count], of: n.card === undefined ? a.count : `${a.count} of ${n.card}`, ...(n.rest === undefined ? {} : { rest: Math.max(0, n.rest + (a.plus ?? 0)) }) };
   };
   const lands = (text: string): number => { const s = landSearch(text); if (s === undefined) return 0; const there = raw().library.map((n) => print.get(n)).filter((p) => p !== undefined && s.is(p)) as Print[]; return s.share ? Math.max(0, ...LAND_TYPES.map((t) => there.filter((p) => p.types.has(t)).length)) : there.length; };
   const basicsThere = (text: string): number => { const s = landSearch(text); return s === undefined ? 0 : raw().library.filter((n) => { const p = print.get(n); return p !== undefined && s.basic(p); }).length; };
+  const countOfStep = (s: Step): keyof typeof COUNTS => (s.amount !== undefined && "count" in s.amount ? s.amount.count : "") as keyof typeof COUNTS;
   const close = (f: Frame): void => {
     const d = f.now;
     f.now = undefined;
@@ -167,7 +191,7 @@ export function makeWatch(readings: readonly CardReading[], print: ReadonlyMap<s
     if (x && want < d.want) { asked["X with the library run out as it waited (may)"]++; if (f.x!.lib < d.want) bad("x", f.id, `X is ${d.want}, and the library held ${f.x!.lib} as it was cast`); }
     if (moved === want) return;
     const says = `${d.s.op} ${moved}, and the count (${d.of}) is ${want}`;
-    if (moved > want || COUNTS[d.of.split(" ")[0] as keyof typeof COUNTS] !== "floor") bad(x ? "x" : "number", f.id, says);
+    if (moved > want || COUNTS[countOfStep(d.s)] !== "floor" || d.rest === undefined || d.rest >= d.want || moved < Math.min(d.rest, d.s.op === "draw" ? d.lib : d.s.op === "discard" ? d.hand : d.rest)) bad(x ? "x" : "number", f.id, says);
     else { pass("floor", f.id, says); if (f.c?.least === true && moved < Math.min(LEAST, d.lib)) bad("under", f.id, says); }
   };
   /** A draw or a search that is held until it moves three. */
@@ -176,10 +200,19 @@ export function makeWatch(readings: readonly CardReading[], print: ReadonlyMap<s
     asked["held draw is three or more"]++;
     if (n < LEAST) bad("under", id, `used for ${n}`);
   };
+  /** Is a draw that is held for three one of fewer now, by our count without the six permanents the engine may count too low, and no more than the library? Its own card is still in the hand. */
+  const few = (card: string): boolean | undefined => {
+    const held3 = by.get(card)?.clauses.filter((c) => c.least === true && c.use === undefined) ?? [];
+    if (held3.length === 0) return undefined;
+    const own = commanders.has(card) ? 0 : 1;
+    hand -= own;
+    try { return held3.some((c) => Math.min(raw().library.length, c.steps.reduce((k, s) => { if (s.op !== "draw" && s.op !== "search") return k; const n = amount(s, { drawn: 0, out: 0, x: undefined }, `${card}#${c.clause}`); return k + (n.rest ?? n.want ?? 0); }, 0)) < LEAST); } finally { hand += own; }
+  };
+  const book: Book = { print: (n) => print.get(n), held, few };
   /** Can it be paid next turn, from one of the boards of that turn? By the reference solver, which shares no code with the engine's. */
   const next = (e: AfterPlay, pips: readonly (number | "any")[]): boolean => e.next.some((b) => b.reduce((n, s) => n + s.mana + (s.bonus?.length ?? 0), 0) >= pips.length && refSym([{ board: b, pips }], { board: [], mana: 0 }, 1_000_000).ok === true);
   return {
-    faults, asked, allowed, did, end: () => at({ trial: -1, turn: 0 }),
+    faults, asked, allowed, kept, did, end: () => at({ trial: -1, turn: 0 }),
     spend(e): void { at(e); paid = e.mana; },
     sight(e): void { at(e); if (e.how === "seven") { if (sevens++ % 7 === 0) hand = 7 - Math.max(0, Math.ceil(sevens / 7) - 2); } else { if (e.how === "found-hand") hand++; if (e.how === "found-battlefield") fetched++; open.at(-1)?.found.push(e.card); } },
     act(e): void { at(e); const id = `${e.card}#${e.clause}`, x = read.get(id); if (x?.c.least === true) under(id, x.c); },
@@ -214,7 +247,7 @@ export function makeWatch(readings: readonly CardReading[], print: ReadonlyMap<s
     },
     after(e): void {
       at(e);
-      leftInHand(e, "on", where, { faults, asked, allowed });
+      leftInHand(e, "on", where, { faults, asked, allowed, kept }, book);
       const id = e.clause === undefined ? e.card : `${e.card}#${e.clause}`;
       if (!touched.has(e.card) || (e.clause !== undefined && !read.has(id))) return;
       if (e.how !== "wheel") return;
@@ -321,9 +354,9 @@ const engineAsked = (): Partial<Asked> => ({
   "engine: clause told in advance (countCheck)": countCheck.clauses, "engine: counted clause (countCheck)": countCheck.counted, "engine: hand counted from the other zones (countCheck)": countCheck.hands, "engine: X spell (countCheck)": countCheck.x.casts, "engine: card a wheel throws away (countCheck)": countCheck.asked, "engine: later draws of the turn (countCheck)": countCheck.turns,
 });
 /** One arm, greedy or hold-up, with every hook on and every check of the engine: it throws on a payment that is not made once and in full or after which the turn's plan cannot be paid, a board, hand or zone that is not what it is counted from scratch, a clause that does not move what was told, an X paid that is not moved. `watchFor`, for the ON arm: makes the watch from what the engine read. */
-/** Which checks an arm is played with: `memo`, every remembered answer worked out again (`memoCheck`: it changes play in a few decks, #2090, so the measured run is without it); `board` and `held`, `boardCheck` and `heldUpCheck`. The rest are always on. */
-export interface How { memo: boolean; board: boolean; held: boolean }
-export function playArm(deck: PortDeck, trials: number, play: Play, arm: Arm, names = new Names(), planted: Planted = {}, watchFor?: (readings: readonly CardReading[], raw: () => RawGame) => Watch, asked: Asked = noAsked(), how: How = { memo: true, board: true, held: true }, left?: { faults: Broken; asked: Asked; allowed: Allowed }): Played {
+/** Which checks an arm is played with: `memo`, every remembered answer worked out again (`memoCheck`: it changes play in a few decks, #2090, so the measured run is without it); `board`, `boardCheck`. The rest are always on. */
+export interface How { memo: boolean; board: boolean }
+export function playArm(deck: PortDeck, trials: number, play: Play, arm: Arm, names = new Names(), planted: Planted = {}, watchFor?: (readings: readonly CardReading[], raw: () => RawGame) => Watch, asked: Asked = noAsked(), how: How = { memo: true, board: true }, left?: { faults: Broken; asked: Asked; allowed: Allowed; kept: Kept; book: Book }): Played {
   const rows = (): number[][] => Array.from({ length: trials }, () => []), row = (): number[][] => Array.from({ length: trials }, () => Array<number>(PORT_TURNS).fill(0));
   const codes = rows(), states = rows(), drawn = rows(), plays = row(), lands = row(), plain = row(), tutors: Choice[][] = Array.from({ length: trials }, () => []), stream = Array<number>(trials).fill(0), puts = Array<number>(trials).fill(0);
   let readings: readonly CardReading[] = [], watch: Watch | undefined, zones: () => RawGame = () => { throw new Error("amounts: the zones are asked for before a game"); }, game = 0;
@@ -334,7 +367,7 @@ export function playArm(deck: PortDeck, trials: number, play: Play, arm: Arm, na
   const call = legacyCallOf(deck.commanders, deck.library, pairArmOptions({ ...productOptions(deck, trials, arm), cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame" }, play === "greedy" ? 0 : "held"));
   const was = Object.values(checks).map((c) => c.on), before = engineAsked();
   for (const c of Object.values(checks)) c.on = true;
-  boardCheck.on = how.board; heldUpCheck.on = how.held;
+  boardCheck.on = how.board;
   countCheck.castable.length = 0;
   let result: ReturnType<typeof simulateLegacy>;
   try {
@@ -352,7 +385,7 @@ export function playArm(deck: PortDeck, trials: number, play: Play, arm: Arm, na
       sightTrace: (e) => { put(e.trial, KIND[e.how], 0, e.card, "", e.turn); told(e, planted.sight, (w, x) => w.sight(x)); },
       actTrace: (e) => { put(e.trial, KIND.act, CLASSES.indexOf(e.cls), e.card, `${e.card}#${e.clause}`, e.turn); watch?.act(e); },
       runTrace: (e) => told(e, planted.run, (w, x) => w.run(x)),
-      afterTrace: (e) => { if (left !== undefined) leftInHand(e, "off", `game ${e.trial} T${e.turn}`, left); told(e, planted.after, (w, x) => w.after(x)); },
+      afterTrace: (e) => { if (left !== undefined) leftInHand(e, "off", `game ${e.trial} T${e.turn}`, left, left.book); told(e, planted.after, (w, x) => w.after(x)); },
       spendTrace: (e) => { if (e.mana >= EVENTS) throw new Error(`amounts: a payment of ${e.mana} mana does not fit the log`); put(e.trial, KIND.spend, e.mana, "", "", e.turn); told(e, planted.spend, (w, x) => w.spend(x)); },
       // What a payment asked for says in words is left out; the log keeps whether it was made.
       clauseTrace: (e) => { if (e.kind !== "emit" || !ASKED_STEPS.has(e.event)) put(e.trial, KIND[e.kind], e.event, e.kind === "pay" ? "" : e.card, e.clause ?? "", e.turn + TURNS * (e.hand + HANDS * (e.lib + LIBS * (e.gy + GRAVES * (e.life + LIFE0))))); told(e, planted.clause, (w, x) => w.clause(x)); },
@@ -396,16 +429,22 @@ export function firstDifference(a: Played, b: Played, g: number): { at: number; 
 }
 /** Is this event one by which a player sees a card: a hand of seven of any mulligan, a draw, or a search's find? */
 const isSight = (code: number): boolean => { const k = kindOf(code); return (k >= KIND.seven && k <= KIND["found-library"]) || emitted(code, EV_DRAW); };
-/** What of the touched cards the game had shown at or before its first difference, in either arm: `seen`, the bits of the kinds seen; `best`, the place in `REASONS` of the strongest thing (3: none was seen but in the command zone, or none at all). */
+/** Where in `REASONS` a sight of a card belongs: one put on top of the library by a tutor is not in hand. */
+const sightPlace = (kind: number): number => REASONS.indexOf(kind === KIND["found-library"] ? "a tutor put it on top of the library" : "it was in hand");
+/** The same by the name of the sight, for a test. */
+export const shownAs = (kind: keyof typeof KIND): number => sightPlace(KIND[kind]);
+/** `shownBy`: no touched card was seen. */
+const UNSEEN = REASONS.indexOf("it was in the command zone");
+/** What of the touched cards the game had shown at or before its first difference, in either arm: `seen`, the bits of the kinds seen; `best`, the place in `REASONS` of the strongest thing (`UNSEEN`: none was seen but in the command zone, or none at all). */
 function shownBy(a: Played, b: Played, g: number, at: number, bits: ReadonlyMap<number, number>, clauses: ReadonlySet<number>): { seen: number; best: number } {
-  let seen = 0, best = 3;
+  let seen = 0, best: number = UNSEEN;
   const look = (c: number | undefined): void => {
     if (c === undefined) return;
     const k = kindOf(c);
     if ((k === KIND.fire || k === KIND.act) && clauses.has(clauseOf(c))) { best = 0; return; }
     const w = bits.get(cardOf(c));
     if (w === undefined) return;
-    if (isSight(c)) { seen |= w; best = Math.min(best, 2); }
+    if (isSight(c)) { seen |= w; best = Math.min(best, sightPlace(kindOf(c))); }
     if (emitted(c, EV_CAST) || emitted(c, EV_ENTERS)) best = Math.min(best, 1);
   };
   for (let i = 0; i <= at; i++) look(a.codes[g]![i]);
@@ -454,28 +493,17 @@ function describe(p: Played, g: number, at: number, names: Names): string {
 }
 
 const KEEP = 5;
-/** Every cast is told once by the event and once by the stack, in either arm: a commander's, a free spell's, an X spell's in the main phase or at the end step. */
 /** The throw of `boardCheck` that is #2090's: a set refused in the one order it was asked in. */
-const ONE_ORDER = /^legacy: a set whose permanents turn no gate is answered (?:true|false) at T\d+ and the orders say otherwise$/;
-const TOO_LITTLE = /^goldfish: .+ \(cost \d+\) counted payable with \d+ mana of untapped permanents at turn \d+$/;
-/** WHAT `heldUpCheck` THROWS WITH THE OPTION OFF, in either play and as many games, with no other check on: the option off is main (R6). A deck with such a throw is played with that check off; a throw only the ON arm has is a fault. */
-export function heldUpOnMain(deck: PortDeck, trials: number): string[] {
-  const was = heldUpCheck.on, says: string[] = [];
-  heldUpCheck.on = true;
-  try {
-    for (const play of PLAY) {
-      const call = legacyCallOf(deck.commanders, deck.library, pairArmOptions({ ...productOptions(deck, trials, "off"), heldManaUp: "perGame" }, play === "greedy" ? 0 : "held"));
-      try { simulateLegacy(call.library, call.options); } catch (e) { const m = (e as Error).message; if (TOO_LITTLE.test(m)) says.push(`${play}: ${m}`); }
-    }
-  } finally { heldUpCheck.on = was; }
-  return says;
-}
+const ONE_ORDER = /^legacy: a set whose permanents turn no gate is answered false at T\d+ and the orders say otherwise$/;
+/** Every cast is told once by the event and once by the stack, in either arm: a commander's, a free spell's, an X spell's in the main phase or at the end step. */
 function countCasts(p: Played, g: number): number { let n = 0; for (const c of p.codes[g]!) if (emitted(c, EV_CAST)) n++; return n; }
 /** ONE DECK: the two arms, greedy then hold-up, ON against OFF. `measure`: the figures too; without it none is worked out. */
 export function amountsRun(deck: PortDeck, trials: number, measure: boolean, planted: Planted = {}): Omit<AmountsDeck, "deck"> {
-  const t0 = performance.now(), out: Omit<AmountsDeck, "deck"> = { seed: legacyCallOf(deck.commanders, deck.library, pairArmOptions(productOptions(deck, 1, "off"), 0)).seed, touched: [], commanders: [], rows: [], did: [], faults: noFaults(), asked: noAsked(), allowed: noAllowed(), heldUpOff: planted.main ?? heldUpOnMain(deck, trials), ms: 0 };
+  const t0 = performance.now(), out: Omit<AmountsDeck, "deck"> = { seed: legacyCallOf(deck.commanders, deck.library, pairArmOptions(productOptions(deck, 1, "off"), 0)).seed, touched: [], commanders: [], rows: [], did: [], faults: noFaults(), asked: noAsked(), allowed: noAllowed(), kept: noKept(), ms: 0 };
   const into = (b: Broken, play: string): void => { for (const k of Object.keys(b) as (keyof Broken)[]) { out.faults[k].n += b[k].n; for (const x of b[k].first) if (out.faults[k].first.length < KEEP) out.faults[k].first.push(`${play} ${x}`); } };
   const all = [...deck.library, ...deck.commanders], print = new Map(all.map((d) => [d.card.name, printOf(d)])), cards = new Map(all.map((d) => [d.card.name, d]));
+  const held = new Set([...deck.answers, ...deck.protection]), book: Book = { print: (n) => print.get(n), held, few: () => undefined };
+  const keptOf = (k: Kept, play: string): void => { for (const w of Object.keys(KEPT) as KeptWhy[]) for (const a of ["off", "on"] as const) { const o = out.kept[w][a]; o.n += k[w][a].n; for (const x of k[w][a].first) if (o.first.length < 2) o.first.push(`${play} ${x}`); } };
   let at = "";
   try {
     const products: Record<string, string> = {};
@@ -484,7 +512,7 @@ export function amountsRun(deck: PortDeck, trials: number, measure: boolean, pla
       const names = new Names();
       const arm = (which: Arm, watchFor?: (r: readonly CardReading[], raw: () => RawGame) => Watch): Played => {
         at = `${play} ${which}`;
-        const how: How = { memo: !measure, board: true, held: out.heldUpOff.length === 0 }, fresh = () => ({ faults: noFaults(), asked: noAsked(), allowed: noAllowed() });
+        const how: How = { memo: !measure, board: true }, fresh = () => ({ faults: noFaults(), asked: noAsked(), allowed: noAllowed(), kept: noKept(), book });
         let left = fresh();
         const go = (h: How, own: boolean): Played => playArm(deck, trials, play, which, names, planted, own ? watchFor : undefined, own ? out.asked : noAsked(), h, own && which === "off" ? left : undefined);
         let p: Played;
@@ -498,7 +526,7 @@ export function amountsRun(deck: PortDeck, trials: number, measure: boolean, pla
           p = go({ ...how, board: false }, true);
         }
         if (p.product !== products[at]) { if (how.memo && go({ ...how, memo: false, board: false }, false).product === products[at]) out.allowed.memo.push(at); else broke(out.faults, "product", at); }
-        into(left.faults, play);
+        into(left.faults, play); keptOf(left.kept, play);
         for (const k of Object.keys(out.asked) as Ask[]) out.asked[k] += left.asked[k];
         for (const k of Object.keys(out.allowed) as (keyof Allowed)[]) out.allowed[k].push(...left.allowed[k].map((x) => `${play} ${x}`));
         for (let g = 0; g < trials; g++) { out.asked["game with its casts counted twice over"]++; const n = countCasts(p, g); if (n !== p.puts[g]) broke(out.faults, "casts", `${at} game ${g}: ${n} casts are told and ${p.puts[g]} spells were put on the stack`); }
@@ -509,13 +537,13 @@ export function amountsRun(deck: PortDeck, trials: number, measure: boolean, pla
       const b = arm("on", (readings, raw) => {
         T = touchedOf(a.readings, readings, planted.blind, (card, clause) => ownPowered(cards.get(card), clause));
         if (play === "greedy") for (const r of readings) for (const c of r.clauses) if (T.touched.get(r.name)?.clauses.some((x) => x.clause === c.clause) === true) { out.asked["clause against derive's steps"]++; const no = readAsStored(cards.get(r.name)!, c); if (no !== undefined) broke(out.faults, "skipped", `${r.name}#${c.clause}: ${no}`); }
-        return makeWatch(readings, print, T.touched, raw, (id) => { const k = id.lastIndexOf("#"); return ownPowered(cards.get(id.slice(0, k)), Number(id.slice(k + 1))); }, (id) => { const k = id.lastIndexOf("#"); return declaresUnread(cards.get(id.slice(0, k)), Number(id.slice(k + 1))); });
+        return makeWatch(readings, print, T.touched, raw, (id) => { const k = id.lastIndexOf("#"); return ownPowered(cards.get(id.slice(0, k)), Number(id.slice(k + 1))); }, (id) => { const k = id.lastIndexOf("#"); return declaresUnread(cards.get(id.slice(0, k)), Number(id.slice(k + 1))); }, held);
       });
       at = play;
       const touched = [...T.touched.values()];
       if (play === "greedy") { out.touched = touched; for (const x of T.outside) broke(out.faults, "outside", x); out.commanders = deck.commanders.map((d) => d.card.name).filter((n) => T.touched.has(n)); }
       else if (JSON.stringify(out.touched) !== JSON.stringify(touched)) throw new Error("the hold-up arm reads the cards otherwise than the greedy one");
-      into(b.watch!.faults, play);
+      into(b.watch!.faults, play); keptOf(b.watch!.kept, play);
       for (const k of Object.keys(out.allowed) as (keyof Allowed)[]) out.allowed[k].push(...b.watch!.allowed[k].map((x) => `${play} ${x}`));
       for (const k of Object.keys(out.asked) as Ask[]) out.asked[k] += b.watch!.asked[k];
       for (const d of b.watch!.did.values()) out.did.push({ ...d, play });
@@ -548,7 +576,7 @@ function compare(deck: PortDeck, play: Play, a: Played, b: Played, c: Ctx): Amou
       addGame(figures, "moved", old, now);
       for (const [i, k] of KINDS.entries()) if ((all & (1 << i)) !== 0) { addGame(figures, k, old, now); if (all === 1 << i) addGame(figures, `${k}, alone`, old, now); }
     }
-    const why: Reason | undefined = best < 3 ? (["it acted", "it was in play", "it was in hand"] as const)[best] : heads !== 0 ? "it was in the command zone" : isTutor(a, b, g, diff.at, c.movers) ? "a tutor's choice" : undefined;
+    const why: Reason | undefined = best < UNSEEN ? REASONS[best] : heads !== 0 ? "it was in the command zone" : isTutor(a, b, g, diff.at, c.movers) ? "a tutor's choice" : undefined;
     if (why !== undefined) { row.reasons[why]++; continue; }
     row.unexplained++;
     const what = (p: Played): string => (diff.counter === undefined ? describe(p, g, diff.at, names) : `${diff.counter} differs after: ${describe(p, g, diff.at, names)}`);

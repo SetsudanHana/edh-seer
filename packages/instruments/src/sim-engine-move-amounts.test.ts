@@ -4,8 +4,8 @@ import { describe, expect, test, vi } from "vitest";
 import type { AfterPlay, CardReading, ClauseReading, RawGame } from "@edh-seer/matcher/sim-engine-legacy";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { portDeck, type PortDeck } from "./sim-engine-port-core.js";
-import { addTo, ASKS, attribution, changeOf, drawDeck, dryData, dryMarkdown, expectedLines, FAULTS, figuresOf, heldDeck, kindsOf, KINDS, landDeck, measuresMarkdown, MEASURES, MOST, mostMoved, noAllowed, noAsked, noFaults, noReasons, noSums, PORT_MAIN, portProblem, REASONS, refusal, REGISTERED, reportOf, RULES_SHA, rulesGates, SHARES_MOVED, shortOf, soundness, touchedList, touchedOf, type AmountsDeck, type AmountsRow, type Ask, type Fault, type Group, type Kind, type Measure, type Play, type Reason, type Sums } from "./sim-engine-move-amounts-core.js";
-import { amountsRun, declaresUnread, figuresAt, heldUpOnMain, isTutor, leftInHand, landSearch, makeWatch, playArm, printOf, punishes, readAsStored, tutorMovers, type Planted, type Print } from "./sim-engine-move-amounts-run.js";
+import { addTo, ASKS, attribution, changeOf, drawDeck, dryData, dryMarkdown, expectedLines, FAULTS, figuresOf, heldDeck, kindsOf, KINDS, landDeck, measuresMarkdown, MEASURES, MOST, mostMoved, noAllowed, noAsked, noKept, dryProblem, FLOOR_CARDS, KEPT, noFaults, noReasons, noSums, PORT_MAIN, portProblem, REASONS, refusal, REGISTERED, reportOf, RULES_SHA, rulesGates, SHARES_MOVED, shortOf, soundness, touchedList, touchedOf, type AmountsDeck, type AmountsRow, type Ask, type Fault, type Group, type Kind, type Measure, type Play, type Reason, type Sums } from "./sim-engine-move-amounts-core.js";
+import { amountsRun, declaresUnread, figuresAt, isTutor, leftInHand, landSearch, makeWatch, playArm, printOf, punishes, readAsStored, shownAs, tutorMovers, type Planted, type Print } from "./sim-engine-move-amounts-run.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 const file = (n: string): Record<string, DeckCard> => JSON.parse(readFileSync(new URL(`../../matcher/src/sim/engine/__fixtures__/${n}-cards.json`, import.meta.url), "utf8")) as Record<string, DeckCard>;
@@ -23,6 +23,7 @@ const deck = (id: string, names: string[], more: DeckCard[] = [], boss = chief):
   return portDeck({ id, commanders: [boss], library: [...own, ...Array.from({ length: 34 - own.length }, (_, i) => blank(1 + (i % 5))), ...Array.from({ length: 26 }, (_, i) => LANDS[i % 3]!)] });
 };
 const GAMES = 40;
+const NOBODY = { print: (n: string) => (n === "C" ? printOf(blank(1, n, "Instant")) : undefined), held: new Set(["C"]), few: () => undefined };
 const runOf = (d: PortDeck, f: Planted = {}, measure = false): AmountsDeck => ({ deck: d.id, ...amountsRun(d, GAMES, measure, f) });
 const failing = (r: AmountsDeck): string[] => soundness([r], false).filter((g) => !g.pass).map((g) => g.rule);
 const EXPLAINED = "R2 every moved game is explained", none = (k: Fault): string => `${k === "same" ? "R1" : k === "product" || k === "casts" ? "the instrument" : "R3"} none: ${FAULTS[k]}`;
@@ -97,30 +98,24 @@ describe("decks played", () => {
     expect(failing(r)).toEqual([none("check")]);
     expect(soundness([r], false).find((g) => !g.pass)!.detail).toContain("mixed greedy on: legacy: a payment is not made in full");
   });
-  test("a deck where heldUpCheck throws with the option off is listed and played with that check alone off; a throw only the option has is a fault", () => {
-    // Crypt Ghast's own mana for a tapped Swamp is not in the check's sum (legacy.ts, at the throw).
+  test("heldUpCheck is on in every deck and arm: a tap bonus is in its sum, and a throw of it is a fault", () => {
     const held = Array.from({ length: 6 }, () => ({ ...cards["Murder"]!, card: { ...cards["Murder"]!.card, manaCost: "{5}{B}{B}", manaValue: 7 } }) as DeckCard), A = "engine: mana held up (heldUpCheck)";
-    const swamps = (id: string, own: DeckCard[]): PortDeck => portDeck({ id, commanders: [chief], library: [...own, ...held, ...Array.from({ length: 6 }, () => cheap("Sign in Blood")), ...Array.from({ length: 22 - own.length }, () => blank(5)), ...Array.from({ length: 26 }, () => LANDS[1]!)] });
-    const d = swamps("precon/Ghast", Array.from({ length: 8 }, () => ghastly)), named = runOf(d), other = runOf(swamps("precon/Other", []));
-    expect(heldUpOnMain(d, GAMES)).toEqual(named.heldUpOff);
-    expect(named.heldUpOff.length).toBeGreaterThan(0);
-    expect(named.heldUpOff[0]).toMatch(/^(greedy|hold-up): goldfish: Murder \(cost 7\) counted payable with [3-6] mana of untapped permanents at turn \d+$/);
-    expect([failing(named), named.asked[A], other.heldUpOff, other.asked[A] > 100]).toEqual([[], 0, [], true]);
-    expect(named.asked["engine: zones counted (zoneCheck)"]).toBeGreaterThan(0);
-    expect(dryMarkdown([named, other], false, false).join("\n")).toContain(`- precon/Ghast ${named.heldUpOff[0]}`);
-    expect(dryMarkdown([named, other], false, false).join("\n")).toContain("#2107");
-    // The option off said to throw nothing: the throw of the ON arm is the option's.
-    const alone = runOf(d, { main: [] });
-    expect(failing(alone)).toEqual([none("check")]);
-    // Listed, it is excused from that check and no other.
-    expect(failing(runOf(d, { throws: "legacy: a payment is not made in full" }))).toEqual([none("check")]);
+    const d = portDeck({ id: "precon/Ghast", commanders: [chief], library: [...Array.from({ length: 8 }, () => ghastly), ...held, ...Array.from({ length: 6 }, () => cheap("Sign in Blood")), ...Array.from({ length: 14 }, () => blank(5)), ...Array.from({ length: 26 }, () => LANDS[1]!)] });
+    const r = runOf(d);
+    expect([failing(r), r.asked[A] > 0]).toEqual([[], true]);
+    expect(dryMarkdown([r], false, false).join("\n")).not.toMatch(/heldUpCheck off|#2107/);
+    expect(failing(runOf(d, { throws: "goldfish: Murder (cost 7) counted payable with 6 mana of untapped permanents at turn 5" }))).toEqual([none("check")]);
   });
   test("a deck that memoCheck alone plays otherwise is listed; one that is not the product's without it either is a fault", () => {
     const r = runOf(mixed, { memo: true });
     expect([failing(r), r.allowed.memo]).toEqual([[], ["greedy on", "hold-up on"]]);
     expect(dryMarkdown([r], false, false).join("\n")).toContain("- mixed greedy on");
     expect(runOf(mixed, { deaf: true }).allowed.memo).toEqual([]);
-    // A measured run is played without memoCheck.
+    // A measured run is played without memoCheck, and does not say that no deck is moved by it.
+    const said = (dry: boolean): string => { const x = reportOf({ decks: [r], trials: 40, dry, full: false, registered: false, rules: dry ? undefined : RULES_SHA, port: undefined, commit: "x", code: "c", derive: 1 }); return `${x.markdown.join("\n")}\n${JSON.stringify(x.json)}`; };
+    expect(said(true)).toMatch(/2: an arm that `memoCheck`/);
+    expect(said(false)).not.toMatch(/\d+: an arm that `memoCheck`|"memo":\[/);
+    expect(said(false)).toContain("in the dry report");
     expect(runOf(mixed, { memo: true }, true).allowed.memo).toEqual([]);
   });
   test("boardCheck's throw of #2090 in a measured run: that play and arm alone is played again without that check, in a list of its own, and nothing of the first try is counted", () => {
@@ -136,7 +131,7 @@ describe("decks played", () => {
     expect(text).toMatch(/1: a play and arm played again with `boardCheck` alone off[^\n]*\n\n- mixed greedy on: legacy: a set whose/);
     // A dry run has every check, and no other message is excused.
     expect(failing(runOf(mixed, { oneOrder: "greedy on" }))).toEqual([none("check")]);
-    for (const x of ["legacy: a payment is not made in full", "legacy: a part of a set changes the board at T4 and the set does not", "x legacy: a set whose permanents turn no gate is answered false at T4 and the orders say otherwise"]) expect(failing(runOf(mixed, { throws: x }, true)), x).toEqual([none("check")]);
+    for (const x of ["legacy: a payment is not made in full", "legacy: a part of a set changes the board at T4 and the set does not", "x legacy: a set whose permanents turn no gate is answered false at T4 and the orders say otherwise", "legacy: a set whose permanents turn no gate is answered true at T4 and the orders say otherwise"]) { const r = runOf(mixed, { throws: x }, true); expect([failing(r), r.allowed.board], x).toEqual([[none("check")], []]); }
   });
   test("the engine's own checks are asked, and counted by deck", () => {
     const d = deck("asks", ["Stroke of Genius", "Windfall", "Temple Bell", "Diabolic Intent"]), a = runOf(d).asked, b = runOf(d).asked;
@@ -193,11 +188,20 @@ describe("R3, each fault planted in a real game", () => {
     expect(said(elder, "Elder")).toContain("(greatest-power of Elder) is 7");
   });
   test("a count the engine calls a floor may be under ours and is listed, never over; one it calls exact may be neither", () => {
-    const with9 = blank(9, "Hidden giant", "Creature — Bear", 9), more = [with9], see = (names: string[], raw: (g: RawGame) => RawGame): AmountsDeck => runOf(deck("floor", names, more), { raw });
+    const SOFT = FLOOR_CARDS[3]!, more = [blank(9, SOFT, "Creature — Giant", 9), blank(8, "Hidden giant", "Creature — Bear", 8)], see = (names: string[], raw: (g: RawGame) => RawGame): AmountsDeck => runOf(deck("floor", names, more), { raw });
     // Ours is higher: a creature of power 9 more than the engine has.
-    const under = see(["Rishkar's Expertise"], (g) => ({ ...g, field: [...g.field, { card: "Hidden giant", land: false, counters: {} }] }));
-    expect([failing(under), under.faults.number.n, under.allowed.floor.length > 10, under.allowed.floor[0]]).toEqual([[], 0, true, expect.stringMatching(/^greedy game \d+ T\d+ Rishkar's Expertise#1: draw \d, and the count \(greatest-power of Hidden giant\) is 9$/)]);
+    const under = see(["Rishkar's Expertise"], (g) => ({ ...g, field: [...g.field, { card: SOFT, land: false, counters: {} }] }));
+    expect([failing(under), under.faults.number.n, under.allowed.floor.length > 10, under.allowed.floor[0]]).toEqual([[], 0, true, expect.stringMatching(/^greedy game \d+ T\d+ Rishkar's Expertise#1: draw \d, and the count \(greatest-power of Krosan Cloudscraper\) is 9$/)]);
     expect(dryMarkdown([under], false, false).join("\n")).toContain(`- floor ${under.allowed.floor.at(-1)!}`);
+    // Only for the six permanents of the rules, by name: not for another, though its words say one, and not where another is under-counted beside one.
+    expect(FLOOR_CARDS).toHaveLength(6);
+    for (const there of [["Hidden giant"], [SOFT, "Hidden giant"]]) {
+      const other = see(["Rishkar's Expertise"], (g) => ({ ...g, field: [...g.field, ...there.map((card) => ({ card, land: false, counters: {} }))] }));
+      // Where the bear is on the engine's board too, the engine moves its eight, and only the giant's nine is over that.
+      expect([other.allowed.floor.filter((x) => !(there.length === 2 && x.includes(": draw 8, "))), failing(other)], there.join()).toEqual([[], expect.arrayContaining([none("number")])]);
+    }
+    const like = runOf(deck("floor", ["Rishkar's Expertise"], [blank(9, `Like ${SOFT}`, "Creature — Giant", 9)]), { raw: (g) => ({ ...g, field: [...g.field, { card: `Like ${SOFT}`, land: false, counters: {} }] }) });
+    expect([like.allowed.floor, failing(like)]).toEqual([[], expect.arrayContaining([none("number")])]);
     // Ours is lower: every creature is gone.
     const over = see(["Rishkar's Expertise"], (g) => ({ ...g, field: g.field.filter((p) => p.land) }));
     expect([over.allowed.floor, failing(over)]).toEqual([[], expect.arrayContaining([none("number")])]);
@@ -210,7 +214,7 @@ describe("R3, each fault planted in a real game", () => {
   test("a floor under three is no reason to use a draw that is held for three", () => {
     // The engine moves two and we count nine.
     let skip = 0;
-    const r = runOf(deck("low", ["Rishkar's Expertise"], [blank(9, "Hidden giant", "Creature — Bear", 9)]), { raw: (g) => ({ ...g, field: [...g.field, { card: "Hidden giant", land: false, counters: {} }] }), clause: (e) => (e.kind === "step" && e.card === "draw" ? ((skip = 0), [e]) : e.kind === "emit" && e.event === 7 && e.turn > 3 && ++skip > 2 ? [] : [e]) });
+    const r = runOf(deck("low", ["Rishkar's Expertise"], [blank(9, "Krosan Cloudscraper", "Creature — Bear", 9)]), { raw: (g) => ({ ...g, field: [...g.field.filter((p) => p.land), { card: "Krosan Cloudscraper", land: false, counters: {} }] }), clause: (e) => (e.kind === "step" && e.card === "draw" ? ((skip = 0), [e]) : e.kind === "emit" && e.event === 7 && e.turn > 3 && ++skip > 2 ? [] : [e]) });
     expect(failing(r)).toContain(none("under"));
   });
   test("X: one mana more or less than was paid is not the X that moves", () => {
@@ -274,16 +278,44 @@ describe("R3, each fault planted in a real game", () => {
       expect(md, left).toMatch(new RegExp(`\\| ${left} \\| [^|]+ \\| \\d+ \\(\\d+\\) \\| ${r.allowed[left].filter((x) => x.split(" ")[1] === "on").length} \\(1\\) \\|`));
       expect(md, left).toContain(`- ${left}: left ${on[0]}`);
     }
-    for (const left of ["refused", "unasked"] as const) expect(failing(as(left)), left).toEqual([none("left")]);
+    for (const left of ["payable", "refused", "unasked"] as const) expect(failing(as(left)), left).toEqual([none("left")]);
     expect(failing(as("planned"))).toEqual([none("planned")]);
     // With the option off no draw is held for too few cards.
-    const by = (left: Left, arm: "off" | "on") => { const out = { faults: noFaults(), asked: noAsked(), allowed: noAllowed() }; leftInHand({ trial: 1, turn: 2, card: "Any", how: "act", late: false, hand: [{ card: "A", left, now: true, pips: [] }], next: [] }, arm, "game 1 T2", out); return [out.faults.left.n, out.allowed[left as "few"].length]; };
+    const by = (left: Left, arm: "off" | "on") => { const out = { faults: noFaults(), asked: noAsked(), allowed: noAllowed(), kept: noKept() }; leftInHand({ trial: 1, turn: 2, card: "Any", how: "act", late: false, hand: [{ card: "A", left, now: true, pips: [] }], next: [] }, arm, "game 1 T2", out, NOBODY); return [out.faults.left.n, out.allowed[left as "few"].length]; };
     expect([by("few", "off"), by("few", "on")]).toEqual([[1, 0], [0, 1]]);
     for (const left of NAMED) if (left !== "few") expect([by(left, "off"), by(left, "on")], left).toEqual([[0, 1], [0, 1]]);
     // Any card or ability that waited, not the touched alone; nothing at the end step, nor of a card kept back.
     const e: AfterPlay = { trial: 1, turn: 2, card: "Any", clause: 1, how: "act", late: false, hand: [{ card: "A", left: "refused", now: true, pips: [] }, { card: "B", left: "mana", now: false, pips: [] }, { card: "C", kept: "held", now: true, pips: [] }], next: [] };
-    const told = (x: AfterPlay) => { const out = { faults: noFaults(), asked: noAsked(), allowed: noAllowed() }; leftInHand(x, "off", "game 1 T2", out); return [out.faults.left, out.asked["other card at such a play"]]; };
+    const told = (x: AfterPlay) => { const out = { faults: noFaults(), asked: noAsked(), allowed: noAllowed(), kept: noKept() }; leftInHand(x, "off", "game 1 T2", out, NOBODY); return [out.faults.left, out.asked["other card at such a play"]]; };
     expect([told(e), told({ ...e, late: true })]).toEqual([[{ n: 1, first: ["off game 1 T2 Any#1: A could be cast (refused)"] }, 2], [{ n: 0, first: [] }, 0]]);
+  });
+  test("a card the pilot's own rules keep back is counted by reason and arm, where its words bear the reason out; an ordinary spell marked so fails", () => {
+    type Kept = NonNullable<AfterPlay["hand"][number]["kept"]>;
+    const held = new Set(["Murder"]), book = new Map(["Murder", "Stroke of Genius", "Windfall", "Rishkar's Expertise", "Diabolic Intent", "Dark Ritual"].map((n) => [n, printOf(n === "Dark Ritual" ? { card: { ...blank(1, n, "Instant").card, oracleText: "Add {B}{B}{B}." } } as DeckCard : cards[n]!)])); book.set("Vanilla 5", printOf(blank(5)));
+    const see = (card: string, kept: Kept, arm: "off" | "on", few?: boolean) => { const out = { faults: noFaults(), asked: noAsked(), allowed: noAllowed(), kept: noKept() }; leftInHand({ trial: 1, turn: 2, card: "Any", how: "act", late: false, hand: [{ card, kept, now: true, pips: [] }, { card, kept, now: false, pips: [] }], next: [] }, arm, "game 1 T2", out, { print: (n) => book.get(n), held, few: () => few }); return [out.faults.left.n, out.kept[kept as "held"]?.[arm].n ?? 0]; };
+    const GOOD: [string, Kept][] = [["Murder", "held"], ["Stroke of Genius", "x"], ["Windfall", "wheel"], ["Stroke of Genius", "too few"], ["Rishkar's Expertise", "too few"], ["Diabolic Intent", "cost"], ["Dark Ritual", "ritual"]];
+    for (const [card, kept] of GOOD) {
+      expect(see(card, kept, "on", true), `${card} ${kept}`).toEqual([0, 1]);
+      expect(see("Vanilla 5", kept, "on", false), `an ordinary spell, ${kept}`).toEqual([1, 0]);
+      // With the option off nothing waits for its X, as a wheel or for more to draw.
+      expect(see(card, kept, "off", true), `${card} ${kept} off`).toEqual(kept === "x" || kept === "wheel" || kept === "too few" ? [1, 0] : [0, 1]);
+    }
+    // A draw the board has three for now is not kept for too few.
+    expect(see("Rishkar's Expertise", "too few", "on", false)).toEqual([1, 0]);
+    expect(see("Ancient Excavation", "loot", "on")).toEqual([1, 0]);
+    // In a run: the marks of the engine pass, and a mark put on a blank does not.
+    const d = deck("kept", ["Temple Bell", "Faerie Mastermind", "Stroke of Genius", "Windfall"]), r = runOf(d), md = dryMarkdown([r], false, false).join("\n");
+    expect([failing(r), r.kept.x.on.n > 0, r.kept.wheel.on.n > 0, r.kept.x.off.n]).toEqual([[], true, true, 0]);
+    expect(md).toMatch(new RegExp(`\\| x \\| [^|]+ \\| 0 \\(0\\) \\| ${r.kept.x.on.n} \\(1\\) \\|`));
+    expect(md).toContain(`- x: kept ${r.kept.x.on.first[0]}`);
+    expect(r.kept.x.on.first[0]).toMatch(/^greedy on game \d+ T\d+ .*: Stroke of Genius could be cast \(kept: x\)$/);
+    expect(failing(runOf(d, { after: (e) => [{ ...e, hand: [{ card: "Vanilla 5", kept: "ritual", now: true, pips: [] }] }] }))).toContain(none("left"));
+  });
+  test("abilities used at the end step before our turn are counted by arm", () => {
+    const e: AfterPlay = { trial: 1, turn: 2, card: "Any", clause: 1, how: "act", late: true, hand: [{ card: "Vanilla 5", left: "refused", now: true, pips: [] }], next: [] }, out = { faults: noFaults(), asked: noAsked(), allowed: noAllowed(), kept: noKept() };
+    leftInHand(e, "off", "game 1 T2", out, { print: () => undefined, held: new Set(), few: () => undefined });
+    expect([out.kept.late.off, out.kept.late.on.n, out.faults.left.n]).toEqual([{ n: 1, first: ["off game 1 T2 Any#1"] }, 0, 0]);
+    expect(Object.keys(KEPT)).toEqual(["held", "x", "wheel", "too few", "ritual", "cost", "late"]);
   });
   test("a planned spell whose mana goes into X, a wheel or an ability", () => {
     const more = (e: AfterPlay): AfterPlay[] => [{ ...e, hand: [...e.hand, { card: "Vanilla 5", now: true, pips: [] }] }];
@@ -312,7 +344,7 @@ describe("the watch", () => {
   const at = { trial: 0, turn: 5 }, emit = (event: number, name = "Bear") => (w: W): void => w.clause({ ...at, kind: "emit", event, card: name, hand: 0, life: 40, lib: 50, gy: 0 } as Told), step = (op: string, id: string) => (w: W): void => w.clause({ ...at, kind: "step", event: 0, card: op, clause: id, hand: 0, life: 40, lib: 50, gy: 0 } as Told);
   const seven = (w: W): void => { for (let i = 0; i < 7; i++) w.sight({ trial: 0, turn: 0, how: "seven", card: "Bear" }); }, begin = (id: string) => (w: W): void => w.run({ ...at, when: "begin", clause: id }), end = (id: string) => (w: W): void => w.run({ ...at, when: "end", clause: id }), spend = (mana: number) => (w: W): void => w.spend({ ...at, mana }), lib = (n: number) => (): void => { zones = { ...zones, library: Array<string>(n).fill("Bear") }; };
   const draw = 7, discard = 8, cast = 6;
-  const watched = (...told: ((w: W) => void)[]): W => { zones = { field: [], hand: [], library: Array<string>(50).fill("Bear"), life: 40 }; const w = makeWatch(read, print, touched, () => zones); for (const x of told) x(w); return w; };
+  const watched = (...told: ((w: W) => void)[]): W => { zones = { field: [], hand: [], library: Array<string>(50).fill("Bear"), life: 40 }; const w = makeWatch(read, print, touched, () => zones, undefined, undefined, new Set(["Bear"])); for (const x of told) x(w); return w; };
   const faults = (...told: ((w: W) => void)[]): Partial<Record<Fault, number>> => Object.fromEntries(Object.entries(watched(...told).faults).filter(([, f]) => f.n > 0).map(([k, f]) => [k, f.n]));
   const tide = (paid: number, drawn: number, ...between: ((w: W) => void)[]) => [seven, spend(paid), emit(cast, "Tide"), ...between, begin("Tide#1"), step("draw", "Tide#1"), ...Array.from({ length: drawn }, () => emit(draw)), end("Tide#1")];
   test("X is what is paid beside the rest of the cost, and that many are drawn", () => {
@@ -338,7 +370,7 @@ describe("the watch", () => {
   test("a bad hand holds nothing that can be paid for now or next turn: an answer held counts, another wheel and a cost that can not be paid do not", () => {
     const one = [{ key: "l0", mana: 1, colors: 2 }], of = (c: object, next: AfterPlay["next"] = []) => faults(...wheel(6, 7, asks({ hand: [{ card: "Bear", now: false, pips: [2], ...c }], next })));
     expect([of({}), of({ now: true }), of({}, [one]), of({ pips: [4] }, [one]), of({ pips: [2, "any"] }, [one])]).toEqual([{}, { wheel: 1, planned: 1 }, { wheel: 1 }, {}, {}]);
-    expect([of({ kept: "held", now: true }), of({ kept: "held" }, [one]), of({ kept: "wheel", now: true }), of({ kept: "cost" }, [one]), of({ kept: "too few" }, [one])]).toEqual([{ wheel: 1 }, { wheel: 1 }, {}, {}, {}]);
+    expect([of({ kept: "held", now: true }), of({ kept: "held" }, [one]), of({ card: "Wheel", kept: "wheel", now: true }), of({ kept: "cost" }, [one]), of({ kept: "too few" }, [one])]).toEqual([{ wheel: 1 }, { wheel: 1 }, {}, {}, {}]);
     // An X spell of {X}{U} is of use from four mana on.
     const four = [{ key: "l0", mana: 4, colors: 2 }], tideIn = (next: AfterPlay["next"]) => faults(...wheel(6, 7, asks({ hand: [{ card: "Tide", kept: "too few", now: true, pips: [2, "any"] }], next })));
     expect([tideIn([[{ key: "l0", mana: 3, colors: 2 }]]), tideIn([four])]).toEqual([{}, { wheel: 1 }]);
@@ -450,8 +482,31 @@ const madeUp = (deckId: string, touched: Partial<Clause>[], made: Made, plays: r
   const sums = (d: number, spread: number): Sums => { const s = noSums(); for (let i = 0; i < games; i++) addTo(s, 10, 10 + d + (i % 2 === 0 ? spread : -spread)); return s; };
   const rows = (["greedy", "hold-up"] as const).map((play): AmountsRow => ({ deck: deckId, play, games, moved: games, counterOnly: 0, reasons: { ...noReasons(), "it acted": games }, unexplained: 0, firstUnexplained: [], identical: false,
     figures: Object.fromEntries((["pooled", "moved"] as const).map((g) => [g, Object.fromEntries(MEASURES.map((m) => { const [d, spread] = (plays.includes(play) ? made[g]?.[m] : undefined) ?? [0, 1]; return [m, sums(d, spread)]; })) as Record<Measure, Sums>])) }));
-  return { deck: deckId, seed: 1, touched: touched.map((k, i) => ({ name: `card ${i}`, kinds: k.kinds!, clauses: [{ clause: 1, why: "runs only with the option on", draws: false, finds: false, held: false, kinds: k.kinds!, ...k }] })), commanders: [], rows, did: [], faults: noFaults(), asked: noAsked(), allowed: noAllowed(), heldUpOff: [], ms: 0 };
+  return { deck: deckId, seed: 1, touched: touched.map((k, i) => ({ name: `card ${i}`, kinds: k.kinds!, clauses: [{ clause: 1, why: "runs only with the option on", draws: false, finds: false, held: false, kinds: k.kinds!, ...k }] })), commanders: [], rows, did: [], faults: noFaults(), asked: noAsked(), allowed: noAllowed(), kept: noKept(), ms: 0 };
 };
+describe("a measured run asks for the dry pass of the same code", () => {
+  const now = { commit: "abc1234def", code: "c0de", derive: 647 }, asked = Object.fromEntries((Object.keys(ASKS) as Ask[]).map((k) => [k, 1])) as ReturnType<typeof noAsked>;
+  const dry = (over: object = {}, n = 277, change: (d: AmountsDeck[]) => void = () => {}): string => {
+    const decks = Array.from({ length: n }, (_, i) => ({ ...madeUp(`d${i}`, i === 0 ? KINDS.map((k) => ({ kinds: [k], draws: true })) : [], {}), asked }));
+    change(decks);
+    return JSON.stringify({ ...reportOf({ decks, trials: 2000, dry: true, full: n === 277, registered: n === 277, rules: undefined, port: undefined, commit: "abc1234", code: "c0de", derive: 647 }).json, ...over });
+  };
+  test("the whole one, that passed, will do", () => { expect(dryProblem(dry(), now)).toBeUndefined(); });
+  test("none, one that is no such file, a FAILED one, another commit's or code's, a smaller one and one that measured are refused", () => {
+    expect(dryProblem(undefined, now)).toMatch(/no --dry-pass/);
+    for (const x of ["", "{", "[]", "null", "{}"]) expect(dryProblem(x, now), x).toMatch(/is not the result of a dry run/);
+    expect(dryProblem(dry({}, 277, (d) => { d[5]!.faults = noFaults(); d[5]!.faults.left = { n: 1, first: ["x"] }; }), now)).toMatch(/it failed: R3 none: a spell in hand/);
+    expect(dryProblem(dry({}, 277, (d) => { d[0]!.touched = []; }), now)).toMatch(/it failed: R3 every kind/);
+    expect(dryProblem(dry({ commit: "fffffff" }), now)).toMatch(/it is of commit fffffff/);
+    expect(dryProblem(dry({ commit: "abc1234-dirty" }), now)).toMatch(/it is of commit abc1234-dirty/);
+    expect(dryProblem(dry({ code: "other" }), now)).toMatch(/it ran other code/);
+    expect(dryProblem(dry({ derive: 646 }), now)).toMatch(/DERIVE 646/);
+    expect(dryProblem(dry({}, 276), now)).toMatch(/276 decks/);
+    expect(dryProblem(dry({ trials: 100 }), now)).toMatch(/100 games/);
+    expect(dryProblem(dry({ dry: false }), now)).toMatch(/is not the result of a dry run/);
+    expect(dryProblem(dry({ gates: [] }), now)).toMatch(/is not the result of a dry run/);
+  });
+});
 describe("the rules, on made-up rows", () => {
   const T8: Measure = "cards seen by T8", cast: Measure = "spells cast by T10", hand: Measure = "hand at T8", land: Measure = "lands on the battlefield at T8", ALL = [XCARD], lands = madeUp("lands", [LAND], {});
   const gates = (...decks: AmountsDeck[]): boolean[] => rulesGates([...decks, lands]).map((g) => g.pass);
@@ -506,19 +561,27 @@ describe("the rules, on made-up rows", () => {
   });
 });
 
+describe("what shows a touched card", () => {
+  test("one a tutor puts on top of the library is not told as in hand", () => {
+    expect([shownAs("found-library"), shownAs("found-hand"), shownAs("seven")]).toEqual(["a tutor put it on top of the library", "it was in hand", "it was in hand"].map((r) => REASONS.indexOf(r as Reason)));
+    // Vampiric Tutor finds the draw spell: a real run says so.
+    const r = runOf(deck("top", ["Vampiric Tutor", "Sign in Blood"]));
+    expect(failing(r)).toEqual([]);
+  });
+});
 describe("how many games moved is not told", () => {
   const rows = (games: number, counts: number[], unexplained = 0): AmountsDeck[] => { const d = madeUp("a", [XCARD], {}); return [{ ...d, rows: d.rows.map((r) => ({ ...r, games, moved: counts.reduce((a, b) => a + b, 0) + unexplained, unexplained, reasons: Object.fromEntries(REASONS.map((k, i) => [k, counts[i] ?? 0])) as Record<Reason, number> })) }]; };
   const shares = (games: number, counts: number[], unexplained = 0, registered = true): unknown => attribution(rows(games, counts, unexplained), registered)[0]!.shares;
   test("the shares are whole percents of the explained games, and only the registered run writes them, with 200 moved games or more", () => {
-    expect(shares(27_700, [4_111, 545, 233])).toEqual({ "it acted": 84, "it was in play": 11, "it was in hand": 5, "it was in the command zone": 0, "a tutor's choice": 0 });
+    expect(shares(27_700, [4_111, 545, 233])).toEqual({ "it acted": 84, "it was in play": 11, "it was in hand": 5, "a tutor put it on top of the library": 0, "it was in the command zone": 0, "a tutor's choice": 0 });
     expect(shares(27_700, [500, 0, 0], 500)).toMatchObject({ "it acted": 100 });
     expect(SHARES_MOVED).toBe(200);
     expect([shares(554_000, [4_111, 545, 233], 0, false), shares(554_000, [150, 30, 19]), shares(554_000, [150, 30, 20])]).toEqual([undefined, undefined, expect.anything()]);
   });
   test("a run that is not the registered one says so and shows no share", () => {
-    const r = reportOf({ decks: rows(554_000, [4_111, 545, 233]), trials: 1_999, dry: true, full: false, registered: false, rules: undefined, port: undefined, commit: "x", derive: 1 }), md = r.markdown.join("\n");
+    const r = reportOf({ decks: rows(554_000, [4_111, 545, 233]), trials: 1_999, dry: true, full: false, registered: false, rules: undefined, port: undefined, commit: "x", code: "c", derive: 1 }), md = r.markdown.join("\n");
     expect(md).toMatch(/No shares: they are written only for the registered run \(277 decks, no --only or --skip, 2000 games an arm\)/);
-    expect(md).toContain("| greedy | - | - | - | - | - | 0 |");
+    expect(md).toContain("| greedy | - | - | - | - | - | - | 0 |");
     expect(JSON.stringify(r.json)).not.toContain("shares");
   });
   test("the count can not be got back: nearly every number of moved games the run could have gives the same shares", () => {
@@ -553,17 +616,18 @@ describe("R6: the port check is read, whole", () => {
 
 describe("nothing is measured without the rules", () => {
   const frozen = "f".repeat(64);
-  const of = (decks: AmountsDeck[], over: object = {}, f: string = frozen): ReturnType<typeof reportOf> => reportOf({ decks, trials: 400, dry: false, full: false, registered: false, rules: frozen, port: undefined, commit: "abc1234", derive: 647, ...over }, f);
+  const of = (decks: AmountsDeck[], over: object = {}, f: string = frozen): ReturnType<typeof reportOf> => reportOf({ decks, trials: 400, dry: false, full: false, registered: false, rules: frozen, port: undefined, commit: "abc1234", code: "c0de", derive: 647, ...over }, f);
   const good = [madeUp("a", [XCARD], {}), madeUp("b", [LAND], {})], HAS = /cards seen by T8 \||spells cast by T10|Games moved|"figures"|"rows"|"moved":|"measured"|inside the stated/;
   test("the comparison opens only with the frozen rules, the whole registered run and the port check", () => {
     expect(RULES_SHA).toMatch(/^[0-9a-f]{64}$/);
-    expect(refusal(false, undefined, [], undefined)).toMatch(/no --prereg/);
-    expect(refusal(false, frozen, [], undefined)).toMatch(/the rules given have sha256 f/);
-    expect(refusal(false, RULES_SHA, ["--only a"], undefined)).toMatch(/registered run .*--only a/);
-    expect(refusal(false, RULES_SHA, [], "it is not the full run")).toMatch(/R6 does not hold: it is not the full run/);
-    expect(refusal(false, RULES_SHA, [], undefined)).toBeUndefined();
-    expect(refusal(true, undefined, ["--trials 100"], "no --port")).toBeUndefined();
-    expect(refusal(true, RULES_SHA, [], undefined)).toMatch(/takes no --prereg/);
+    expect(refusal(false, undefined, [], undefined, undefined)).toMatch(/no --prereg/);
+    expect(refusal(false, frozen, [], undefined, undefined)).toMatch(/the rules given have sha256 f/);
+    expect(refusal(false, RULES_SHA, ["--only a"], undefined, undefined)).toMatch(/registered run .*--only a/);
+    expect(refusal(false, RULES_SHA, [], "it is not the full run", undefined)).toMatch(/R6 does not hold: it is not the full run/);
+    expect(refusal(false, RULES_SHA, [], undefined, undefined)).toBeUndefined();
+    expect(refusal(false, RULES_SHA, [], undefined, "it says FAIL")).toMatch(/no sound dry pass: it says FAIL/);
+    expect(refusal(true, undefined, ["--trials 100"], "no --port", "no --dry-pass")).toBeUndefined();
+    expect(refusal(true, RULES_SHA, [], undefined, undefined)).toMatch(/takes no --prereg/);
     expect(shortOf({ realDecks: 277, trials: 2000, only: [], skip: [], dirty: false })).toEqual([]);
     expect(shortOf({ realDecks: 1, trials: 100, only: ["a"], skip: ["b"], dirty: true })).toEqual(["--only a", "--skip b", "--trials 100", "a dirty tree", "1 real decks"]);
     expect(REGISTERED).toEqual({ decks: 277, trials: 2000, turns: 10 });

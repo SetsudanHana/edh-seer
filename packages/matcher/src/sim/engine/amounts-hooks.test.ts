@@ -5,6 +5,7 @@ import { describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { legacyCallOf, pairArmOptions, simResultJson } from "../entry.js";
 import { countCheck } from "./counts.js";
+import { whyLeft } from "./legacy-support.js";
 import { EV_CAST, EV_DRAW } from "./events.js";
 import { simulateLegacy, type AfterPlay, type CardReading, type LegacyOptions, type RawGame } from "./legacy.js";
 
@@ -105,6 +106,20 @@ describe("the hooks of the comparison", () => {
     const left: Record<string, number> = {};
     simulateLegacy(c.library, { ...c.options, afterTrace: (e) => { if (!e.late) for (const x of e.hand) if (x.now) left[`${x.left ?? x.kept} ${x.card}`] = (left[`${x.left ?? x.kept} ${x.card}`] ?? 0) + 1; } });
     expect([left["mana Mind Stone"]! > 0, Object.keys(left).filter((k) => /^(unasked|refused|planned)/.test(k))]).toEqual([true, []]);
+  });
+  test("a card that was payable at the choice and not cast is told as one, though the turn makes more mana after it", () => {
+    // Every card told as "mana" could not be paid for then (`couldPay` says what the check answered).
+    const seen: { left: string; couldPay: boolean | undefined }[] = [];
+    const greed = Array.from({ length: 22 }, () => at(acts["Greed"]!)), blue = Array.from({ length: 30 }, () => ({ ...chief, card: { ...chief.card, name: "Blue", typeLine: "Creature — Bear", manaCost: "{1}{U}", manaValue: 2 } }) as DeckCard);
+    const lib = [...greed, ...blue, ...Array.from({ length: 20 }, () => at(extra["Mind Stone"]!, "{1}{U}", 2)), ...Array.from({ length: 18 }, () => basic("Swamp", "B")), ...Array.from({ length: 10 }, () => basic("Island", "U"))];
+    const c = legacyCallOf([chief], lib, pairArmOptions({ trials: 300, turns: 9, answers: new Set<string>(), protection: new Set<string>() }, 0));
+    simulateLegacy(c.library, { ...c.options, afterTrace: (e) => { if (!e.late) for (const x of e.hand) if (x.now && x.left !== undefined) seen.push({ left: x.left, couldPay: x.couldPay }); } });
+    expect(seen.filter((x) => x.left === "mana").length).toBeGreaterThan(10);
+    expect(seen.filter((x) => x.left === "mana" && x.couldPay !== false)).toEqual([]);
+    expect(seen.filter((x) => x.left === "drawn" && x.couldPay !== undefined)).toEqual([]);
+    const why = (x: Partial<Parameters<typeof whyLeft>[0]>): string => whyLeft({ had: true, said: undefined, couldPay: false, keptLess: false, heldGone: false, moreMana: true, ...x });
+    expect([why({}), why({ couldPay: true }), why({ said: "refused" }), why({ said: "refused", couldPay: true }), why({ said: "refused", couldPay: undefined }), why({ moreMana: false }), why({ had: false, couldPay: undefined })]).toEqual(["mana", "payable", "mana", "payable", "refused", "unasked", "drawn"]);
+    expect([why({ said: "reserve", keptLess: true, heldGone: true }), why({ said: "reserve", keptLess: true, moreMana: false }), why({ said: "reserve" }), why({ said: "reserve", moreMana: false }), why({ said: "order" }), why({ said: "planned" })]).toEqual(["reserve", "cheaper", "mana", "refused", "order", "planned"]);
   });
   test("a tutor's choice is told with its pool and what it finds, and the draws between are the policy stream's", () => {
     type Tutor = Parameters<NonNullable<LegacyOptions["tutorTrace"]>>[0];
