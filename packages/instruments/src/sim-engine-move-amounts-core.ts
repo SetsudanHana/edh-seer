@@ -6,7 +6,7 @@
 import type { CardReading, ClauseReading } from "@edh-seer/matcher/sim-engine-legacy";
 
 /** The sha256 of the rules file, R1 to R7 of 2026-12-25. An approval that edits the file needs its new sum here. */
-export const RULES_SHA: string = "e61f3bb49306cacd740db15aa6fb32d5e40c0c62dfb411055221574c064310be";
+export const RULES_SHA: string = "df2380729c69980ff6320dc083e74feeb9a7aee9c85fd5183802d1860dd2e201";
 /** The main R6 is asked against: the full commit the port bank was made at. */
 export const PORT_MAIN: string = "43a69e149c604ecbf4fc60aacc943e6b3343d0d5";
 /** The size the rules are written for. */
@@ -130,12 +130,13 @@ export const ALLOWED = {
   order: "a spell left that could be paid for: only another order of the payments pays it beside the chosen ones (#2090)",
   mana: "a spell left that could be paid for: the turn made more mana after the choice",
   reserve: "a spell left that could be paid for: the held instant its mana was kept for has left the hand",
+  cheaper: "a spell left that could be paid for: a cheaper held instant was drawn, and less mana is kept",
   few: "a spell left that could be paid for: a draw held for moving too few cards came to move three later in the turn",
   board: "a play and arm played again with `boardCheck` alone off, for that check throws there without `memoCheck` (#2090; measured run only)",
   memo: "an arm that `memoCheck` plays otherwise than the product (#2090)",
 } as const;
 export type Allowed = Record<keyof typeof ALLOWED, string[]>;
-export const noAllowed = (): Allowed => ({ floor: [], unread: [], drawn: [], cost: [], order: [], mana: [], reserve: [], few: [], board: [], memo: [] });
+export const noAllowed = (): Allowed => ({ floor: [], unread: [], drawn: [], cost: [], order: [], mana: [], reserve: [], cheaper: [], few: [], board: [], memo: [] });
 export const noAsked = (): Asked => Object.fromEntries(Object.keys(ASKS).map((k) => [k, 0])) as Asked;
 
 /** What one clause of a touched card did in the ON arm: how often it ran. */
@@ -267,7 +268,7 @@ export function attribution(decks: readonly AmountsDeck[], registered: boolean):
 }
 /** Everything that may be written without the rules. No figure, and no count of moved games. */
 /** Why a spell was left that could be paid for, as the rules name it. */
-export const CAUSES = ["drawn", "cost", "order", "mana", "reserve", "few"] as const satisfies readonly (keyof Allowed)[];
+export const CAUSES = ["drawn", "cost", "order", "mana", "reserve", "cheaper", "few"] as const satisfies readonly (keyof Allowed)[];
 const isCause = (k: string): boolean => (CAUSES as readonly string[]).includes(k), ofArm = (l: readonly string[], arm: "off" | "on", at: number): string[] => l.filter((x) => x.split(" ")[at] === arm);
 /** What R3 lets pass, all of it, by what it is. */
 export const allowedOver = (decks: readonly AmountsDeck[]): Allowed => { const a = noAllowed(); for (const d of decks) for (const k of Object.keys(a) as (keyof Allowed)[]) for (const x of d.allowed[k]) a[k].push(`${d.deck} ${x}`); return a; };

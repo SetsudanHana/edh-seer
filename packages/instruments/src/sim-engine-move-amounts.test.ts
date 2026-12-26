@@ -264,22 +264,22 @@ describe("R3, each fault planted in a real game", () => {
     for (const u of silent.tags.units) if (u.read?.unread) u.read.unread = u.read.unread.filter((x) => x !== "filter: anyOf");
     expect(declaresUnread(silent as unknown as DeckCard, 1)).toBe(false);
   });
-  test("a spell the turn could still pay for as an ability is used: listed for the six causes of the rules, counted by cause and arm, and for any other a fault", () => {
+  test("a spell the turn could still pay for as an ability is used: listed for the causes of the rules, counted by cause and arm, and for any other a fault", () => {
     type Left = NonNullable<AfterPlay["hand"][number]["left"]>;
     const as = (left: Left) => runOf(deck("left", ["Temple Bell", "Faerie Mastermind"]), { after: (e) => [{ ...e, hand: [{ card: "Vanilla 5", left, now: true, pips: [] }] }] });
-    const SIX = ["drawn", "cost", "order", "mana", "reserve", "few"] as const;
-    for (const left of SIX) {
+    const NAMED = ["drawn", "cost", "order", "mana", "reserve", "cheaper", "few"] as const;
+    for (const left of NAMED) {
       const r = as(left), on = r.allowed[left].filter((x) => / on game \d+ T\d+ /.test(x)), md = dryMarkdown([r], false, false).join("\n");
       expect([failing(r), on.length > 10, on[0]], left).toEqual([[], true, expect.stringMatching(new RegExp(`^greedy on game .*: Vanilla 5 could be cast \\(${left}\\)$`))]);
       expect(md, left).toMatch(new RegExp(`\\| ${left} \\| [^|]+ \\| \\d+ \\(\\d+\\) \\| ${r.allowed[left].filter((x) => x.split(" ")[1] === "on").length} \\(1\\) \\|`));
       expect(md, left).toContain(`- ${left}: left ${on[0]}`);
     }
-    for (const left of ["cheaper", "refused", "unasked"] as const) expect(failing(as(left)), left).toEqual([none("left")]);
+    for (const left of ["refused", "unasked"] as const) expect(failing(as(left)), left).toEqual([none("left")]);
     expect(failing(as("planned"))).toEqual([none("planned")]);
     // With the option off no draw is held for too few cards.
     const by = (left: Left, arm: "off" | "on") => { const out = { faults: noFaults(), asked: noAsked(), allowed: noAllowed() }; leftInHand({ trial: 1, turn: 2, card: "Any", how: "act", late: false, hand: [{ card: "A", left, now: true, pips: [] }], next: [] }, arm, "game 1 T2", out); return [out.faults.left.n, out.allowed[left as "few"].length]; };
     expect([by("few", "off"), by("few", "on")]).toEqual([[1, 0], [0, 1]]);
-    for (const left of SIX) if (left !== "few") expect([by(left, "off"), by(left, "on")], left).toEqual([[0, 1], [0, 1]]);
+    for (const left of NAMED) if (left !== "few") expect([by(left, "off"), by(left, "on")], left).toEqual([[0, 1], [0, 1]]);
     // Any card or ability that waited, not the touched alone; nothing at the end step, nor of a card kept back.
     const e: AfterPlay = { trial: 1, turn: 2, card: "Any", clause: 1, how: "act", late: false, hand: [{ card: "A", left: "refused", now: true, pips: [] }, { card: "B", left: "mana", now: false, pips: [] }, { card: "C", kept: "held", now: true, pips: [] }], next: [] };
     const told = (x: AfterPlay) => { const out = { faults: noFaults(), asked: noAsked(), allowed: noAllowed() }; leftInHand(x, "off", "game 1 T2", out); return [out.faults.left, out.asked["other card at such a play"]]; };
