@@ -6,6 +6,7 @@
  *   - `limits.perTurn` N: "only once each turn", "no more than twice each turn" (CR 602.5b).
  *   - `limits.loyalty` a planeswalker's loyalty cost (CR 606.3): from `Unit.cost.loyalty`, never from words.
  *   - `limits.if`      the condition of "Activate only if ...", read by the EXISTING gate parse (`parseGate`, the board / graveyard / counter / turn-event kinds the mana lines already carry); a condition outside it stays unread (`limits: condition`).
+ *   - `limits.tokenMade` "only if you created a token this turn" (Idol of Oblivion): asked of the turn and of no board, so it is no `Gate`; the words whole and no others.
  *   - `limits.doOnce`  CR 603.2h's "Do this only once each turn" (a triggered ability's instruction, not the trigger).
  *   - `trigger.oncePerTurn`   "This ability triggers only once each turn": the TRIGGER fires at most once a turn.
  *   - `trigger.firstEachTurn` "... for the first time each turn": part of the trigger EVENT (the grammar's `TriggerReading.oncePerTurn`), read off the header.
@@ -34,6 +35,7 @@ const NO_MORE_THAN = /^no more than (once|twice|[a-z]+ times?) each turn$/;
 const PER_COMBAT = /^(?:only (?:once|twice)|no more than (?:once|twice|[a-z]+ times?)) each combat$/;
 const DURING_YOUR = /^only during your ([a-z ]{1,30})$/;
 const ONLY_IF = /^only if (.+)$/;
+const TOKEN_MADE = "only if you created a token this turn";
 
 export interface LimitsRead {
   /** The limits the printed riders state (no `loyalty`: that is the cost's). Absent when none was read. */
@@ -54,7 +56,7 @@ const UNREAD_ORDER = ["limits: condition", "limits: activator", "limits: per-com
 /** Read the restriction sentences of one unit's printed clause texts (a modal header and its modes are several). `canTrigger`: the unit holds a trigger the riders of a triggered ability may be written on. */
 export function readLimits(texts: readonly string[], kind: UnitKind, canTrigger: boolean): LimitsRead {
   const timings: NonNullable<UnitLimits["timing"]>[] = [], freqs: number[] = [], conds: (Gate | null)[] = [];
-  let doOnce = false, oncePerTurn = false, timingUnread = false, activator = false, perCombat = false;
+  let tokenMade = false, doOnce = false, oncePerTurn = false, timingUnread = false, activator = false, perCombat = false;
   const out: string[] = [];
   for (const text of texts) {
     const sentences = text.split(SENTENCE_BREAK);
@@ -78,6 +80,7 @@ export function readLimits(texts: readonly string[], kind: UnitKind, canTrigger:
           if (cond) conds.push(null); else timingUnread = true;
         } else if (/^only as an? instant$/.test(l)) { /* CR 117.1b, 602.5e: any time with priority is the default; nothing to write */ }
         else if (/^only as a sorcery$/.test(l)) timings.push("sorcery");
+        else if (l === TOKEN_MADE) tokenMade = true;
         else if (l === "only during your turn") timings.push("your-turn");
         else if (yours && STEP_WORDS[yours[1]!] !== undefined) timings.push(STEP_WORDS[yours[1]!]!);
         else if (cond) { const g = JOINED.test(cond[1]!) ? null : parseGate(cond[1]!); conds.push(g === null || g.kind === "unknown" ? null : g); }
@@ -91,6 +94,7 @@ export function readLimits(texts: readonly string[], kind: UnitKind, canTrigger:
   if (freqs.length === 1) limits.perTurn = freqs[0]!; else if (freqs.length > 1) timingUnread = true;
   const gate = conds.find((g): g is Gate => g !== null);
   if (gate !== undefined) limits.if = gate;
+  if (tokenMade) limits.tokenMade = true;
   if (doOnce) limits.doOnce = true;
   const unread = new Set<string>();
   if (conds.some((g) => g === null) || conds.filter((g) => g !== null).length > 1) unread.add("limits: condition");

@@ -3,7 +3,7 @@
  *  A token is in no other zone: one that leaves sends its sacrifice, leave and die events and is gone (CR 111.7, 704.5d), so it is in no graveyard and no count of cards.
  *  THE READING IS A MARK ON THE CARD (`withTokens`): the step carries the kind it makes, and everything that reads a clause (the plan, the deaths, the not-run list) follows the mark. With the option off nobody makes it, and `create` is held back as it always was.
  *  WHAT THE CARDS MAKE (Mongo at DERIVE 647, every clause that runs): Treasure, Clue, Food, Blood, and Map in no deck of the 277; no clause that runs makes Gold or a Powerstone, which stand here because the same words would. A token an opponent makes is on no board of ours and is not modelled: no clause that makes one runs, and the not-run list names it (Generous Plunderer: "target opponent creates a tapped Treasure token", for which the whole card is not run).
- *  Only what the words say whole is marked: one of the kinds below or a creature (`creatureOf`), for us, untapped, with no text of its own, a printed number or a count of `counts.ts`. A `create` of X is refused by `unrunnable` (no ruling on when to cast one). What is not marked keeps the reason it had without the option ("action: create (E7a)"), so the not-run list names it.
+ *  Only what the words say whole is marked: one of the kinds below or a creature (`creatureOf`), for us, untapped, with no text of its own, a printed number or a count of `counts.ts`. A `create` of X runs where X is paid with the spell (`SharedUnit.x`): the spell is cast last in the turn (`SlotFx.after`, "made"). What is not marked keeps the reason it had without the option ("action: create (E7a)"), so the not-run list names it.
  *  A CREATURE TOKEN IS A KIND OF ITS OWN for each set of types, subtypes, colours, power, toughness and keywords; the kind says them all, and nothing else is kept of it. To the triggers, the conditions, the numbers of our board and the sacrifices it is a creature like a card's, which is given up before any card (owner ruling 2026-12-26). Nobody attacks, so its keywords do nothing but be asked for.
  *  CEILING: a Treasure or a Gold is not counted by what counts permanents for mana (a scaling tap, `scaling.ts`; "activate only if you control three artifacts", `BoardGate`), every other token is: such a source makes too little beside Treasures, never too much. The Treasure that pays leaves in the payment the count is read for.
  *  WHAT ANOTHER FACE MAKES is not marked (`Unit.face`): the card is played as its front, and Clay-Fired Bricks makes no Gnomes until it is Cosmium Kiln.
@@ -19,7 +19,7 @@ import type { ClauseDef } from "./clauses.js";
 import { compileClauses } from "./clauses.js";
 import { unrunnable } from "./clause-exec.js";
 import { TOKENS_ONLY } from "./half-card.js";
-import { cardFacts } from "./more-triggers.js";
+import { cardFacts, ofItsCast, xInCost } from "./more-triggers.js";
 import { objectSatisfies, type ObjectFacts } from "./object.js";
 import { perCard } from "./per-card.js";
 import { CREATURE, TOKEN_KINDS, specOf, type ArtifactKind, type CreatureSpec, type TokenKind } from "./token-kinds.js";
@@ -37,6 +37,8 @@ export const TOKEN_TEXT: Readonly<Record<ArtifactKind, string>> = {
 };
 /** Why the ability of a made token is in that list. */
 export const TOKEN_IDLE = "token: ability not played";
+/** ... and of a Food in a deck where nothing hears the sacrifice or the life: 3 life is not worth the token (owner ruling 2026-12-26). */
+export const TOKEN_KEPT = "skipped, optional: 3 life alone is not worth the token";
 
 const titled = (words: readonly string[]): string => words.map((w) => w[0]!.toUpperCase() + w.slice(1)).join(" ");
 /** The token as a card the readers of cards can ask (CR 111.4: its name is its subtypes and the word "Token"). It is in no zone of cards. */
@@ -47,6 +49,14 @@ export const tokenCardOf = (kind: TokenKind): DeckCard => {
 const facts = new Map<TokenKind, ObjectFacts>();
 /** What an object test asks of it (a changeling is every creature type, CR 702.73a). */
 export const tokenFacts = (kind: TokenKind): ObjectFacts => { let f = facts.get(kind); if (f === undefined) facts.set(kind, (f = cardFacts(tokenCardOf(kind)))); return f; };
+
+/** WHAT A CLUE, A FOOD AND A BLOOD DO, as a clause of the token (CR 111.10b, f, g), and the mana it costs; its {T} asks nothing, for nothing taps one. When each is used is `crackNow` in legacy.ts. A Map is not here: the engine runs no explore (`op: explore`). */
+const does = (kind: ArtifactKind, step: ClauseDef["steps"][number]): ClauseDef => { const card = tokenCardOf(kind).card.name; return { id: `${card}#1`, card, clause: 1, kind: "activated", listen: [], self: false, actor: undefined, steps: [step], may: false }; };
+export const TOKEN_ABILITY: ReadonlyMap<TokenKind, { mana: string; def: ClauseDef; discard?: true }> = new Map<TokenKind, { mana: string; def: ClauseDef; discard?: true }>([
+  ["clue", { mana: "{2}", def: does("clue", { op: "draw", amount: { fixed: 1 } }) }],
+  ["blood", { mana: "{1}", def: does("blood", { op: "draw", amount: { fixed: 1 } }), discard: true }],
+  ["food", { mana: "{2}", def: does("food", { op: "gain-life", amount: { fixed: 3 } }) }],
+]);
 
 const PLAIN_KEYS: ReadonlySet<string> = new Set(["control", "token", "subtype", "scope", "type"]);
 const CREATURE_KEYS: ReadonlySet<string> = new Set(["control", "token", "scope", "type", "allTypes", "subtype", "colors", "stats", "keyword"]);
@@ -88,7 +98,9 @@ const marked = perCard((dc): DeckCard => {
   let any = false;
   const mark = (s: Step): Step => { const token = kindOf(dc, s); if (token === undefined) return s; any = true; return { ...s, token } as TokenStep; };
   const kinds = units.map((u): Unit => ((u.face ?? 0) > 0 || u.steps.some((s) => putsOnIt(dc, s)) ? u : { ...u, steps: u.steps.map(mark), ...(u.modes === undefined ? {} : { modes: { ...u.modes, modes: u.modes.modes.map((m) => m.map(mark)) } }) }));
-  const next = kinds.map((u): Unit => (severalOf(u) ? { ...u, many: true } as SharedUnit : u));
+  // X TOKENS (owner ruling 2026-12-26): the X is the one the card is cast for, as of a draw of X (`paidX`).
+  const xs = xInCost(dc), pays = (u: Unit): boolean => xs > 0 && ofItsCast(u) && u.steps.some((s) => (s as TokenStep).token !== undefined && s.amount !== undefined && "x" in s.amount);
+  const next = kinds.map((u): Unit => (severalOf(u) ? { ...u, many: true } as SharedUnit : pays(u) ? { ...u, x: xs } as SharedUnit : u));
   return any ? { ...dc, tags: { ...dc.tags!, units: next } } : dc;
 });
 /** The kinds the clauses make. */
@@ -115,10 +127,12 @@ function hears(dc: DeckCard, kinds: readonly TokenKind[]): DeckCard {
   by.set(key, out);
   return out;
 }
+/** "Activate only if you created a token this turn" (Idol of Oblivion) can be told in a run that makes tokens. */
+const told = perCard((dc): DeckCard => { const units = dc.tags?.units as readonly Unit[] | undefined; return units?.some((u) => u.limits?.tokenMade === true) === true ? { ...dc, tags: { ...dc.tags!, units: units.map((u): Unit => (u.limits?.tokenMade === true ? { ...u, tokens: true } as SharedUnit : u)) } } : dc; });
 /** THE CARDS OF A DECK READ FOR TOKENS, the ones of `readCard`: their `create` steps marked, and a trigger that hears only tokens read as one that can fire where the deck makes a token it hears. A deck that makes none is what it was. */
 export function withTokens(cards: readonly DeckCard[]): DeckCard[] {
   const kinds = [...new Set(cards.flatMap((dc) => [...makes(dc)]))].sort();
-  return kinds.length === 0 ? [...cards] : cards.map((dc) => hears(marked(dc), kinds));
+  return kinds.length === 0 ? [...cards] : cards.map((dc) => told(hears(marked(dc), kinds)));
 }
 
 /** Mana one source gives in `payableExactly`: `mana` units, each of any colour of `colors`; the first payment it may be tapped for (`Infinity`: none), and whether it may be held back. */

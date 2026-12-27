@@ -1,0 +1,2635 @@
+{
+ "Teysa, Opulent Oligarch": {
+  "card": {
+   "_id": "d4f5748f-bb0e-4c48-8802-45a7ad5a80a4",
+   "name": "Teysa, Opulent Oligarch",
+   "typeLine": "Legendary Creature — Human Advisor",
+   "oracleText": "Deathtouch\nAt the beginning of your end step, investigate for each opponent who lost life this turn.\nWhenever a Clue you control is put into a graveyard from the battlefield, create a 1/1 white and black Spirit creature token with flying. This ability triggers only once each turn.",
+   "keywords": [
+    "Investigate",
+    "Deathtouch"
+   ],
+   "colors": [
+    "B",
+    "W"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "B",
+    "W"
+   ],
+   "power": "2",
+   "toughness": "3",
+   "tags": {
+    "produces": [
+     "token",
+     "creature-etb",
+     "sacrifice-fodder",
+     "artifact",
+     "tribe:human",
+     "tribe-nontoken:human",
+     "tribe:advisor",
+     "tribe-nontoken:advisor",
+     "tribe:spirit"
+    ],
+    "cares": []
+   },
+   "searchNames": [
+    "teysa opulent oligarch"
+   ],
+   "edhrecRank": 6697,
+   "manaCost": "{1}{W}{B}",
+   "layout": "normal",
+   "legalities": {
+    "standard": "legal",
+    "future": "not_legal",
+    "historic": "legal",
+    "timeless": "legal",
+    "gladiator": "legal",
+    "pioneer": "legal",
+    "modern": "legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "legal",
+    "brawl": "legal",
+    "competitivebrawl": "legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "legal"
+   },
+   "releasedAt": "2024-02-09",
+   "gameChanger": false,
+   "reserved": false,
+   "allParts": [
+    {
+     "component": "token",
+     "name": "Spirit",
+     "typeLine": "Token Creature — Spirit",
+     "printingId": "f4588570-bde4-4c2f-8469-81a3e15fb57b"
+    },
+    {
+     "component": "token",
+     "name": "Clue",
+     "typeLine": "Token Artifact — Clue",
+     "printingId": "ef607895-d6d2-44ab-a6b4-84af55fce593"
+    },
+    {
+     "component": "combo_piece",
+     "name": "Teysa, Opulent Oligarch",
+     "typeLine": "Legendary Creature — Human Advisor",
+     "printingId": "ba0870d4-b5b8-4fd7-a21b-417f832e0d7e"
+    }
+   ],
+   "artCrop": "https://cards.scryfall.io/art_crop/front/9/b/9b5a13dd-c2fd-432e-bc49-cc62d94d62a0.jpg?1783912836",
+   "edhrecSaltiness": 0.42,
+   "leadershipSkills": {
+    "brawl": true,
+    "commander": true,
+    "oathbreaker": false,
+    "pauper_commander": false,
+    "predh": false
+   },
+   "rulings": [
+    {
+     "date": "2024-02-02",
+     "text": "Clue is an artifact type. Even though it appears on some cards with other permanent types, it's never a creature type, a land type, or anything but an artifact type."
+    },
+    {
+     "date": "2024-02-02",
+     "text": "If an effect refers to a Clue, it means any Clue artifact, not just a Clue artifact token. For example, you can sacrifice Wrench to pay for Alquist Proft, Master Sleuth's activated ability."
+    },
+    {
+     "date": "2024-02-02",
+     "text": "If an opponent lost life and subsequently lost the game, Teysa's second ability still counts that player when determining how many times to investigate."
+    },
+    {
+     "date": "2024-02-02",
+     "text": "Some abilities trigger \"whenever you sacrifice a Clue\". Those abilities trigger whenever you sacrifice a Clue for any reason, not just to activate a Clue's activated ability."
+    },
+    {
+     "date": "2024-02-02",
+     "text": "Some spells and abilities that investigate may require targets. If each target chosen is an illegal target as that spell or ability tries to resolve, it won't resolve. You won't create any Clue tokens."
+    },
+    {
+     "date": "2024-02-02",
+     "text": "You can't sacrifice a Clue to pay multiple costs. For example, you can't sacrifice a Clue token to activate its own ability and also to activate Alquist Proft, Master Sleuth's ability."
+    }
+   ],
+   "subtypes": [
+    "Human",
+    "Advisor"
+   ],
+   "supertypes": [
+    "Legendary"
+   ],
+   "types": [
+    "Creature"
+   ]
+  },
+  "tags": {
+   "oracleId": "d4f5748f-bb0e-4c48-8802-45a7ad5a80a4",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "legendary",
+     "creature"
+    ],
+    "subtypes": [
+     "human",
+     "advisor"
+    ],
+    "layout": "normal",
+    "colors": [
+     "B",
+     "W"
+    ],
+    "identity": [
+     "B",
+     "W"
+    ],
+    "cmc": 3,
+    "power": "2",
+    "toughness": "3",
+    "token": false,
+    "keywords": [
+     "investigate",
+     "deathtouch"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "",
+      "scaling": "per-opponent"
+     },
+     "trigger": {
+      "verbs": [
+       "end-step"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "subtype": "clue",
+        "type": "artifact"
+       }
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "subtype": "clue",
+        "type": "artifact"
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "per-cycle"
+    },
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "you",
+       "token": true,
+       "type": "creature",
+       "subtype": "spirit",
+       "colors": [
+        "W",
+        "B"
+       ],
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 1
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 1
+        }
+       ],
+       "keyword": [
+        "flying"
+       ]
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "dies"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "subtype": "clue"
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "flying"
+        ],
+        "colors": [
+         "W",
+         "B"
+        ],
+        "type": "creature",
+        "subtype": "spirit",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 1
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ]
+       }
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "flying"
+        ],
+        "colors": [
+         "W",
+         "B"
+        ],
+        "type": "creature",
+        "subtype": "spirit",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 1
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ]
+       }
+      }
+     ],
+     "clause": 3,
+     "repeats": "per-turn",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "end-step"
+      ],
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "create",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "link: for-each",
+       "later: duration"
+      ]
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "dies"
+      ],
+      "actor": "you",
+      "oncePerTurn": true
+     },
+     "header": {
+      "events": [
+       "dies"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "subtype": "clue"
+      }
+     },
+     "steps": [
+      {
+       "op": "create",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "Ulvenwald Mysteries": {
+  "card": {
+   "_id": "6588ea9a-658f-40d9-a64b-3a418ab81183",
+   "name": "Ulvenwald Mysteries",
+   "typeLine": "Enchantment",
+   "oracleText": "Whenever a nontoken creature you control dies, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\nWhenever you sacrifice a Clue, create a 1/1 white Human Soldier creature token.",
+   "keywords": [
+    "Investigate"
+   ],
+   "colors": [
+    "G"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "G"
+   ],
+   "power": null,
+   "toughness": null,
+   "tags": {
+    "produces": [
+     "token",
+     "creature-etb",
+     "sacrifice-fodder",
+     "artifact",
+     "card-draw",
+     "tribe:human",
+     "tribe:soldier",
+     "enchantment"
+    ],
+    "cares": []
+   },
+   "searchNames": [
+    "ulvenwald mysteries"
+   ],
+   "edhrecRank": 7994,
+   "manaCost": "{2}{G}",
+   "layout": "normal",
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "legal",
+    "timeless": "legal",
+    "gladiator": "legal",
+    "pioneer": "legal",
+    "modern": "legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "not_legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "legal",
+    "competitivebrawl": "legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "legal"
+   },
+   "releasedAt": "2025-01-24",
+   "gameChanger": false,
+   "reserved": false,
+   "allParts": [
+    {
+     "component": "token",
+     "name": "Clue",
+     "typeLine": "Token Artifact — Clue",
+     "printingId": "99976010-e203-43a4-af37-d872365e8ded"
+    },
+    {
+     "component": "combo_piece",
+     "name": "Ulvenwald Mysteries",
+     "typeLine": "Enchantment",
+     "printingId": "88a7bf3a-9c87-4937-a6e1-dfbc589c8e35"
+    },
+    {
+     "component": "token",
+     "name": "Human Soldier",
+     "typeLine": "Token Creature — Human Soldier",
+     "printingId": "b6a1f8dd-6907-4c44-9c1e-cad5887c1ed0"
+    }
+   ],
+   "artCrop": "https://cards.scryfall.io/art_crop/front/8/a/8a3997f1-5b02-4ca5-a390-fedb5874b575.jpg?1783908087",
+   "edhrecSaltiness": 0,
+   "rulings": [
+    {
+     "date": "2025-01-24",
+     "text": "If a nontoken creature dies at the same time as Ulvenwald Mysteries leaves the battlefield, the first ability triggers. Similarly, if Ulvenwald Mysteries isn’t a token and has become a creature, it dying will cause its own first ability to trigger."
+    },
+    {
+     "date": "2025-01-24",
+     "text": "If you sacrifice a Clue as part of casting a spell or activating an ability, the last ability will resolve before that spell or ability."
+    },
+    {
+     "date": "2025-01-24",
+     "text": "The last ability is a triggered ability, not an activated ability. It doesn’t allow you to sacrifice a Clue whenever you want; rather, you need some other way of sacrificing it, such as the activated ability that Clue tokens have."
+    }
+   ],
+   "types": [
+    "Enchantment"
+   ]
+  },
+  "tags": {
+   "oracleId": "6588ea9a-658f-40d9-a64b-3a418ab81183",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "enchantment"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "cmc": 3,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": [
+     "investigate"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": ""
+     },
+     "trigger": {
+      "verbs": [
+       "dies"
+      ],
+      "subject": {
+       "control": "you",
+       "token": false,
+       "type": "creature"
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "subtype": "clue",
+        "type": "artifact"
+       }
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "subtype": "clue",
+        "type": "artifact"
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "you",
+       "token": true,
+       "type": "creature",
+       "subtype": [
+        "human",
+        "soldier"
+       ],
+       "colors": [
+        "W"
+       ],
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 1
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 1
+        }
+       ]
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "sacrifice"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "subtype": "clue"
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "colors": [
+         "W"
+        ],
+        "type": "creature",
+        "subtype": [
+         "human",
+         "soldier"
+        ],
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 1
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ]
+       }
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "colors": [
+         "W"
+        ],
+        "type": "creature",
+        "subtype": [
+         "human",
+         "soldier"
+        ],
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 1
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ]
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "dies"
+      ],
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "create",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger (header read whole)"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "sacrifice"
+      ],
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "create",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger (header read whole)"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "Chasm Skulker": {
+  "card": {
+   "_id": "69facbc7-3859-4716-b627-5199571fb3cf",
+   "name": "Chasm Skulker",
+   "typeLine": "Creature — Squid Horror",
+   "oracleText": "Whenever you draw a card, put a +1/+1 counter on this creature.\nWhen this creature dies, create X 1/1 blue Squid creature tokens with islandwalk, where X is the number of +1/+1 counters on this creature. (They can't be blocked as long as defending player controls an Island.)",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "U"
+   ],
+   "power": "1",
+   "toughness": "1",
+   "tags": {
+    "produces": [
+     "token",
+     "creature-etb",
+     "sacrifice-fodder",
+     "counter:+1/+1",
+     "card-draw",
+     "tribe:squid",
+     "tribe-nontoken:squid",
+     "tribe:horror",
+     "tribe-nontoken:horror"
+    ],
+    "cares": [
+     "creature-death",
+     "sacrifice-event"
+    ]
+   },
+   "searchNames": [
+    "chasm skulker"
+   ],
+   "edhrecRank": 701,
+   "manaCost": "{2}{U}",
+   "layout": "normal",
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "legal",
+    "timeless": "legal",
+    "gladiator": "legal",
+    "pioneer": "legal",
+    "modern": "legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "legal",
+    "competitivebrawl": "legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "legal"
+   },
+   "releasedAt": "2023-04-21",
+   "gameChanger": false,
+   "reserved": false,
+   "allParts": [
+    {
+     "component": "token",
+     "name": "Squid",
+     "typeLine": "Token Creature — Squid",
+     "printingId": "44ea459b-b655-4106-9f24-9bdb440e04b1"
+    }
+   ],
+   "artCrop": "https://cards.scryfall.io/art_crop/front/7/9/794e01e7-430c-43cf-ba2b-1028cd088148.jpg?1783917173",
+   "edhrecSaltiness": 0.23,
+   "rulings": [
+    {
+     "date": "2014-07-18",
+     "text": "If enough -1/-1 counters are put on Chasm Skulker at the same time to make its toughness 0 or less, the number of +1/+1 counters on it before it got any -1/-1 counters will be used to determine how many Squid tokens you get. For example, if there are two +1/+1 counters on Chasm Skulker and it gets three -1/-1 counters, you'll get two Squid tokens."
+    },
+    {
+     "date": "2014-07-18",
+     "text": "If you draw multiple cards, the first ability will trigger that many times. Each of these abilities will cause a +1/+1 counter to be put on Chasm Skulker."
+    }
+   ],
+   "subtypes": [
+    "Squid",
+    "Horror"
+   ],
+   "types": [
+    "Creature"
+   ]
+  },
+  "tags": {
+   "oracleId": "69facbc7-3859-4716-b627-5199571fb3cf",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "squid",
+     "horror"
+    ],
+    "layout": "normal",
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "cmc": 3,
+    "power": "1",
+    "toughness": "1",
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "counter-placement",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "draw"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "counter-added",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "counter": "+1/+1",
+        "self": true
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "you",
+       "token": true,
+       "keyword": [
+        "islandwalk"
+       ],
+       "colors": [
+        "U"
+       ],
+       "type": "creature",
+       "subtype": "squid",
+       "scope": "all",
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 1
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 1
+        }
+       ]
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "dies"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "self": true
+      }
+     },
+     "amount": "the number of +1/+1 counters on this creature",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "islandwalk"
+        ],
+        "colors": [
+         "U"
+        ],
+        "type": "creature",
+        "subtype": "squid",
+        "scope": "all",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 1
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ]
+       }
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "islandwalk"
+        ],
+        "colors": [
+         "U"
+        ],
+        "type": "creature",
+        "subtype": "squid",
+        "scope": "all",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 1
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ]
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "once",
+     "count": {
+      "floor": 0,
+      "ceiling": null,
+      "scalesWith": {
+       "control": "any",
+       "token": null,
+       "counter": "+1/+1",
+       "type": "creature"
+      }
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "draw"
+      ],
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "add-counter",
+       "object": "self",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "dies"
+      ],
+      "self": true,
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "create",
+       "unread": [
+        "counted amount"
+       ],
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "later: token-definition",
+       "later: counted amount"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "Graf Mole": {
+  "card": {
+   "_id": "5b2c6b44-99b3-496d-93ca-d5211222038f",
+   "name": "Graf Mole",
+   "typeLine": "Creature — Mole Beast",
+   "oracleText": "Whenever you sacrifice a Clue, you gain 3 life.",
+   "keywords": [],
+   "colors": [
+    "G"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "G"
+   ],
+   "power": "2",
+   "toughness": "4",
+   "tags": {
+    "produces": [
+     "lifegain",
+     "tribe:mole",
+     "tribe-nontoken:mole",
+     "tribe:beast",
+     "tribe-nontoken:beast"
+    ],
+    "cares": []
+   },
+   "searchNames": [
+    "graf mole"
+   ],
+   "edhrecRank": 15608,
+   "manaCost": "{2}{G}",
+   "layout": "normal",
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "legal",
+    "timeless": "legal",
+    "gladiator": "legal",
+    "pioneer": "legal",
+    "modern": "legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "not_legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "legal",
+    "competitivebrawl": "legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "legal"
+   },
+   "releasedAt": "2024-02-09",
+   "gameChanger": false,
+   "reserved": false,
+   "artCrop": "https://cards.scryfall.io/art_crop/front/7/0/70e3e14e-796b-4592-9eb0-758d30ba3a1c.jpg?1783912991",
+   "edhrecSaltiness": 0.12,
+   "leadershipSkills": {
+    "brawl": false,
+    "commander": false,
+    "oathbreaker": false,
+    "pauper_commander": true,
+    "predh": false
+   },
+   "subtypes": [
+    "Mole",
+    "Beast"
+   ],
+   "types": [
+    "Creature"
+   ]
+  },
+  "tags": {
+   "oracleId": "5b2c6b44-99b3-496d-93ca-d5211222038f",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "mole",
+     "beast"
+    ],
+    "layout": "normal",
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "cmc": 3,
+    "power": "2",
+    "toughness": "4",
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "lifegain",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "sacrifice"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "subtype": "clue"
+      }
+     },
+     "amount": "3",
+     "emits": [
+      {
+       "verb": "gain-life",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 3,
+      "ceiling": 3
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "sacrifice"
+      ],
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "gain-life",
+       "amount": {
+        "fixed": 3
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger (header read whole)"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "Rapacious Guest": {
+  "card": {
+   "_id": "54accd4a-b471-4ae5-b3b2-a5cec44023b7",
+   "name": "Rapacious Guest",
+   "typeLine": "Creature — Halfling Citizen",
+   "oracleText": "Menace\nWhenever one or more creatures you control deal combat damage to a player, create a Food token.\nWhenever you sacrifice a Food, put a +1/+1 counter on this creature.\nWhen this creature leaves the battlefield, target opponent loses life equal to its power.",
+   "keywords": [
+    "Food",
+    "Menace"
+   ],
+   "colors": [
+    "B"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "B"
+   ],
+   "power": "2",
+   "toughness": "2",
+   "tags": {
+    "produces": [
+     "artifact",
+     "token",
+     "sacrifice-fodder",
+     "lifegain",
+     "counter:+1/+1",
+     "tribe:halfling",
+     "tribe-nontoken:halfling",
+     "tribe:citizen",
+     "tribe-nontoken:citizen"
+    ],
+    "cares": []
+   },
+   "searchNames": [
+    "rapacious guest"
+   ],
+   "edhrecRank": 3406,
+   "manaCost": "{2}{B}",
+   "layout": "normal",
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "not_legal",
+    "timeless": "not_legal",
+    "gladiator": "not_legal",
+    "pioneer": "not_legal",
+    "modern": "not_legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "not_legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "not_legal",
+    "competitivebrawl": "not_legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "legal"
+   },
+   "releasedAt": "2023-06-23",
+   "gameChanger": false,
+   "reserved": false,
+   "allParts": [
+    {
+     "component": "combo_piece",
+     "name": "Rapacious Guest",
+     "typeLine": "Creature — Halfling Citizen",
+     "printingId": "685c72fb-ebb8-4474-bd73-bcbbbc38c496"
+    },
+    {
+     "component": "token",
+     "name": "Food",
+     "typeLine": "Token Artifact — Food",
+     "printingId": "4a029bdc-92e3-4d85-8af5-e33429a5f017"
+    }
+   ],
+   "artCrop": "https://cards.scryfall.io/art_crop/front/f/f/ff9dfba4-07d2-4407-a441-88acc7284d43.jpg?1783916032",
+   "edhrecSaltiness": 0.26,
+   "rulings": [
+    {
+     "date": "2023-06-16",
+     "text": "Rapacious Guest's third ability triggers whenever you sacrifice a Food for any reason, not just to activate a Food's activated ability."
+    },
+    {
+     "date": "2023-06-16",
+     "text": "To determine the amount of life the target opponent loses from Rapacious Guest's last ability, use Rapacious Guest's power as it last existed on the battlefield, not its power in the graveyard."
+    },
+    {
+     "date": "2024-11-08",
+     "text": "Food is an artifact type. Even though it appears on some creatures, it's never a creature type."
+    },
+    {
+     "date": "2024-11-08",
+     "text": "If an effect refers to a Food, it means any Food artifact, not just a Food artifact token. For example, you can sacrifice Tough Cookie (an Artifact Creature — Food Golem) to activate Maraleaf Rider's ability (an ability with \"Sacrifice a Food\" in its cost)."
+    },
+    {
+     "date": "2024-11-08",
+     "text": "Whatever you do, don't eat the delicious cards."
+    },
+    {
+     "date": "2024-11-08",
+     "text": "You can't sacrifice a Food to pay multiple costs. For example, you can't sacrifice a Food token to activate its own ability and also to activate Maraleaf Rider's ability."
+    }
+   ],
+   "subtypes": [
+    "Halfling",
+    "Citizen"
+   ],
+   "types": [
+    "Creature"
+   ]
+  },
+  "tags": {
+   "oracleId": "54accd4a-b471-4ae5-b3b2-a5cec44023b7",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "halfling",
+     "citizen"
+    ],
+    "layout": "normal",
+    "colors": [
+     "B"
+    ],
+    "identity": [
+     "B"
+    ],
+    "cmc": 3,
+    "power": "2",
+    "toughness": "2",
+    "token": false,
+    "keywords": [
+     "food",
+     "menace"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "any",
+       "token": true,
+       "subtype": "food"
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "combat-damage"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "scope": "all"
+      },
+      "batched": true
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "any",
+        "token": true,
+        "subtype": "food",
+        "type": "artifact"
+       }
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "any",
+        "token": true,
+        "subtype": "food",
+        "type": "artifact"
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "counter-placement",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "sacrifice"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "subtype": "food"
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "counter-added",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "counter": "+1/+1",
+        "self": true
+       }
+      }
+     ],
+     "clause": 3,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "player-life-loss",
+      "subject": {
+       "control": "opp",
+       "token": null,
+       "scope": "target"
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "leaves"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "self": true
+      }
+     },
+     "amount": "its power",
+     "emits": [
+      {
+       "verb": "lose-life",
+       "subject": {
+        "control": "opp",
+        "token": null,
+        "scope": "target"
+       }
+      }
+     ],
+     "clause": 4,
+     "targets": [
+      {
+       "player": true,
+       "control": "opp"
+      }
+     ],
+     "repeats": "once"
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "combat-damage"
+      ],
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "create",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger",
+       "later: counted amount"
+      ]
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "sacrifice"
+      ],
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "add-counter",
+       "object": "self",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger (header read whole)"
+      ]
+     }
+    },
+    {
+     "clause": 4,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "leaves"
+      ],
+      "self": true,
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "lose-life",
+       "unread": [
+        "counted amount"
+       ],
+       "abilities": [
+        2
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "who: another player performs",
+       "later: counted amount"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "Entreat the Angels": {
+  "card": {
+   "_id": "b349f018-c20b-48b0-9e65-d5fd56b24b88",
+   "name": "Entreat the Angels",
+   "typeLine": "Sorcery",
+   "oracleText": "Create X 4/4 white Angel creature tokens with flying.\nMiracle {X}{W}{W} (You may cast this card for its miracle cost when you draw it if it's the first card you drew this turn.)",
+   "keywords": [
+    "Miracle"
+   ],
+   "colors": [
+    "W"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "W"
+   ],
+   "power": null,
+   "toughness": null,
+   "tags": {
+    "produces": [
+     "token",
+     "creature-etb",
+     "sacrifice-fodder",
+     "tribe:angel",
+     "cast:sorcery"
+    ],
+    "cares": []
+   },
+   "searchNames": [
+    "entreat the angels"
+   ],
+   "edhrecRank": 5230,
+   "manaCost": "{X}{X}{W}{W}{W}",
+   "layout": "normal",
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "not_legal",
+    "timeless": "not_legal",
+    "gladiator": "not_legal",
+    "pioneer": "not_legal",
+    "modern": "legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "not_legal",
+    "competitivebrawl": "not_legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "legal"
+   },
+   "releasedAt": "2024-09-27",
+   "gameChanger": false,
+   "reserved": false,
+   "allParts": [
+    {
+     "component": "token",
+     "name": "Angel",
+     "typeLine": "Token Creature — Angel",
+     "printingId": "bb6d0a6a-3007-47fc-a42c-3db311c9c41f"
+    }
+   ],
+   "artCrop": "https://cards.scryfall.io/art_crop/front/f/f/ff4411bc-ed4e-4d54-9e1b-21fc77b0e415.jpg?1783909633",
+   "edhrecSaltiness": 0.29,
+   "rulings": [
+    {
+     "date": "2017-03-14",
+     "text": "A mana cost of {X}{X} means that you pay twice X. If you want X to be 3, you pay {6}{W}{W}{W} to cast Entreat the Angels. "
+    },
+    {
+     "date": "2017-03-14",
+     "text": "Entreat the Angels's mana value is based on its mana cost of {X}{X}{W}{W}{W}, even if you're casting it for its miracle cost. For example, if you cast Entreat the Angels for its miracle cost and choose 4 for X, its mana value is 11."
+    },
+    {
+     "date": "2018-07-13",
+     "text": "If an effect puts a card into your hand without using the word \"draw,\" the card wasn't drawn."
+    },
+    {
+     "date": "2018-07-13",
+     "text": "If the card with miracle leaves your hand before the triggered ability resolves, you won't be able to cast it using its miracle ability."
+    },
+    {
+     "date": "2018-07-13",
+     "text": "It's important to reveal a card with miracle before it is mixed with the other cards in your hand."
+    },
+    {
+     "date": "2018-07-13",
+     "text": "Miracle is an alternative cost to cast the spell with miracle. It can't be combined with other alternative costs, such as casting a spell \"without paying its mana cost.\""
+    },
+    {
+     "date": "2018-07-13",
+     "text": "Multiple card draws are always treated as a sequence of individual card draws. For example, if you haven't drawn any cards yet during a turn and cast a spell that instructs you to draw three cards, you'll draw them one at a time. Only the first card drawn this way may be revealed and cast using its miracle ability."
+    },
+    {
+     "date": "2018-07-13",
+     "text": "To determine the total cost of a spell, start with the mana cost or alternative cost (such as a miracle cost) you're paying, add any cost increases, then apply any cost reductions. The mana value of the spell remains unchanged, no matter what the total cost to cast it was."
+    },
+    {
+     "date": "2018-07-13",
+     "text": "You can cast a card for its miracle cost only as the miracle triggered ability resolves. If you don't want to cast it at that time (or you can't cast it, perhaps because there are no legal targets available), you won't be able to cast it later for the miracle cost."
+    },
+    {
+     "date": "2018-07-13",
+     "text": "You can reveal and cast a card with miracle on any turn, not just your own, if it's the first card you've drawn that turn."
+    },
+    {
+     "date": "2018-07-13",
+     "text": "You cast the card with miracle during the resolution of the triggered ability. Ignore any timing rules based on the card's type."
+    },
+    {
+     "date": "2018-07-13",
+     "text": "You don't have to reveal a drawn card with miracle if you don't wish to cast it at that time."
+    },
+    {
+     "date": "2018-07-13",
+     "text": "You still draw the card, whether you use the miracle ability or not. Any ability that triggers whenever you draw a card, for example, will trigger. If you don't cast the card using its miracle ability, it will remain in your hand."
+    }
+   ],
+   "types": [
+    "Sorcery"
+   ]
+  },
+  "tags": {
+   "oracleId": "b349f018-c20b-48b0-9e65-d5fd56b24b88",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "sorcery"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "cmc": 3,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": [
+     "miracle"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "you",
+       "token": true,
+       "type": "creature",
+       "subtype": "angel",
+       "scope": "all",
+       "colors": [
+        "W"
+       ],
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 4
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 4
+        }
+       ],
+       "keyword": [
+        "flying"
+       ]
+      },
+      "scaling": "x-cost"
+     },
+     "amount": "X",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "flying"
+        ],
+        "colors": [
+         "W"
+        ],
+        "type": "creature",
+        "subtype": "angel",
+        "scope": "all",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 4
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 4
+         }
+        ]
+       }
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "flying"
+        ],
+        "colors": [
+         "W"
+        ],
+        "type": "creature",
+        "subtype": "angel",
+        "scope": "all",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 4
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 4
+         }
+        ]
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 0,
+      "ceiling": null,
+      "scalesWith": "mana"
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "steps": [
+      {
+       "op": "create",
+       "amount": {
+        "x": true
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "keyword: miracle"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "Defenders of Humanity": {
+  "card": {
+   "_id": "7662af07-1ebc-4545-bffd-7a2e0c513b71",
+   "name": "Defenders of Humanity",
+   "typeLine": "Enchantment",
+   "oracleText": "When this enchantment enters, create X 2/2 white Astartes Warrior creature tokens with vigilance.\n{X}{2}{W}, Exile this enchantment: Create X 2/2 white Astartes Warrior creature tokens with vigilance. Activate only if you control no creatures and only during your turn.",
+   "keywords": [],
+   "colors": [
+    "W"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "W"
+   ],
+   "power": null,
+   "toughness": null,
+   "tags": {
+    "produces": [
+     "token",
+     "creature-etb",
+     "sacrifice-fodder",
+     "tribe:warrior",
+     "enchantment"
+    ],
+    "cares": []
+   },
+   "searchNames": [
+    "defenders of humanity"
+   ],
+   "edhrecRank": 11690,
+   "manaCost": "{X}{2}{W}",
+   "layout": "normal",
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "not_legal",
+    "timeless": "not_legal",
+    "gladiator": "not_legal",
+    "pioneer": "not_legal",
+    "modern": "not_legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "not_legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "not_legal",
+    "competitivebrawl": "not_legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "legal"
+   },
+   "releasedAt": "2022-10-07",
+   "gameChanger": false,
+   "reserved": false,
+   "allParts": [
+    {
+     "component": "token",
+     "name": "Astartes Warrior",
+     "typeLine": "Token Creature — Astartes Warrior",
+     "printingId": "2077e1c1-744b-4379-b4ab-220642873c2d"
+    },
+    {
+     "component": "combo_piece",
+     "name": "Defenders of Humanity",
+     "typeLine": "Enchantment",
+     "printingId": "dcc7a975-75fb-4045-a8de-aa059ace85d4"
+    }
+   ],
+   "artCrop": "https://cards.scryfall.io/art_crop/front/4/9/495c6b21-3e2b-417c-9387-6747993cbffe.jpg?1783920947",
+   "edhrecSaltiness": 0.55,
+   "rulings": [
+    {
+     "date": "2022-10-07",
+     "text": "X in the first ability is always calculated separately from X in the second ability, even if you activate second ability in response to the first ability."
+    }
+   ],
+   "types": [
+    "Enchantment"
+   ]
+  },
+  "tags": {
+   "oracleId": "7662af07-1ebc-4545-bffd-7a2e0c513b71",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "enchantment"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "cmc": 3,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "you",
+       "token": true,
+       "type": "creature",
+       "subtype": [
+        "astartes",
+        "warrior"
+       ],
+       "scope": "all",
+       "colors": [
+        "W"
+       ],
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 2
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 2
+        }
+       ],
+       "keyword": [
+        "vigilance"
+       ]
+      },
+      "scaling": "x-cost"
+     },
+     "trigger": {
+      "verbs": [
+       "enters"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "enchantment",
+       "self": true
+      }
+     },
+     "amount": "X",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "vigilance"
+        ],
+        "colors": [
+         "W"
+        ],
+        "type": "creature",
+        "subtype": [
+         "astartes",
+         "warrior"
+        ],
+        "scope": "all",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 2
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 2
+         }
+        ]
+       }
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "vigilance"
+        ],
+        "colors": [
+         "W"
+        ],
+        "type": "creature",
+        "subtype": [
+         "astartes",
+         "warrior"
+        ],
+        "scope": "all",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 2
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 2
+         }
+        ]
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 0,
+      "ceiling": null,
+      "scalesWith": "mana"
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "{X}{2}{W}, Exile this enchantment",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "exiled",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "type": "enchantment",
+        "fromZone": "battlefield",
+        "self": true
+       }
+      },
+      {
+       "verb": "leaves",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "type": "enchantment",
+        "fromZone": "battlefield",
+        "self": true
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{X}{2}{W}",
+      "exile": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "you",
+       "token": true,
+       "type": "creature",
+       "subtype": [
+        "astartes",
+        "warrior"
+       ],
+       "scope": "all",
+       "colors": [
+        "W"
+       ],
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 2
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 2
+        }
+       ],
+       "keyword": [
+        "vigilance"
+       ]
+      },
+      "scaling": "x-cost"
+     },
+     "cost": "{X}{2}{W}, Exile this enchantment",
+     "amount": "X",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "vigilance"
+        ],
+        "colors": [
+         "W"
+        ],
+        "type": "creature",
+        "subtype": [
+         "astartes",
+         "warrior"
+        ],
+        "scope": "all",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 2
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 2
+         }
+        ]
+       }
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "vigilance"
+        ],
+        "colors": [
+         "W"
+        ],
+        "type": "creature",
+        "subtype": [
+         "astartes",
+         "warrior"
+        ],
+        "scope": "all",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 2
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 2
+         }
+        ]
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "once",
+     "count": {
+      "floor": 0,
+      "ceiling": null,
+      "scalesWith": "mana"
+     },
+     "payment": {
+      "mana": "{X}{2}{W}",
+      "exile": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "enters"
+      ],
+      "self": true,
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "create",
+       "amount": {
+        "x": true
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "cost": {
+      "mana": "{X}{2}{W}",
+      "exile": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     },
+     "costAbilities": [
+      1
+     ],
+     "limits": {
+      "timing": "your-turn"
+     },
+     "steps": [
+      {
+       "op": "create",
+       "amount": {
+        "x": true
+       },
+       "abilities": [
+        2
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "limits: condition"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "Idol of Oblivion": {
+  "card": {
+   "_id": "c232d974-9c65-4bce-b045-e5a7cc0c62e0",
+   "name": "Idol of Oblivion",
+   "typeLine": "Artifact",
+   "oracleText": "{T}: Draw a card. Activate only if you created a token this turn.\n{8}, {T}, Sacrifice this artifact: Create a 10/10 colorless Eldrazi creature token.",
+   "keywords": [],
+   "colors": [],
+   "manaValue": 2,
+   "colorIdentity": [],
+   "power": null,
+   "toughness": null,
+   "tags": {
+    "produces": [
+     "token",
+     "creature-etb",
+     "sacrifice-fodder",
+     "card-draw"
+    ],
+    "cares": []
+   },
+   "searchNames": [
+    "idol of oblivion"
+   ],
+   "edhrecRank": 190,
+   "manaCost": "{2}",
+   "layout": "normal",
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "not_legal",
+    "timeless": "not_legal",
+    "gladiator": "not_legal",
+    "pioneer": "not_legal",
+    "modern": "not_legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "not_legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "not_legal",
+    "competitivebrawl": "not_legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "legal"
+   },
+   "releasedAt": "2025-04-11",
+   "gameChanger": false,
+   "reserved": false,
+   "allParts": [
+    {
+     "component": "token",
+     "name": "Eldrazi",
+     "typeLine": "Token Creature — Eldrazi",
+     "printingId": "ce6d2786-ef9c-4772-bb71-697131c3c3a4"
+    }
+   ],
+   "artCrop": "https://cards.scryfall.io/art_crop/front/c/b/cbc25725-1485-4d98-abe1-906520f868d8.jpg?1783907011",
+   "edhrecSaltiness": 0.15,
+   "rulings": [
+    {
+     "date": "2019-08-23",
+     "text": "You can activate Idol of Oblivion's first ability even if the token you've created was created before Idol of Oblivion entered the battlefield or if the token has left the battlefield."
+    }
+   ],
+   "types": [
+    "Artifact"
+   ]
+  },
+  "tags": {
+   "oracleId": "c232d974-9c65-4bce-b045-e5a7cc0c62e0",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "artifact"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [],
+    "identity": [],
+    "cmc": 2,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "create-token"
+      ],
+      "subject": {
+       "control": "you",
+       "token": true
+      }
+     },
+     "cost": "{T}",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "tap": true
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "you",
+       "token": true,
+       "type": "creature",
+       "subtype": "eldrazi",
+       "colors": [
+        "C"
+       ],
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 10
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 10
+        }
+       ]
+      }
+     },
+     "cost": "{8}, {T}, Sacrifice this artifact",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "colors": [
+         "C"
+        ],
+        "type": "creature",
+        "subtype": "eldrazi",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 10
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 10
+         }
+        ]
+       },
+       "instantSpeed": true
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "colors": [
+         "C"
+        ],
+        "type": "creature",
+        "subtype": "eldrazi",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 10
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 10
+         }
+        ]
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 2,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{8}",
+      "tap": true,
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "cost": {
+      "tap": true
+     },
+     "limits": {
+      "tokenMade": true
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "cost": {
+      "mana": "{8}",
+      "tap": true,
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     },
+     "steps": [
+      {
+       "op": "create",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ]
+  }
+ }
+}

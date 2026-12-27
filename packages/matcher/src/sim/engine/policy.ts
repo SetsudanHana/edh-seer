@@ -175,8 +175,8 @@ export function markDeck(deck: readonly DeckCard[], isLand: (i: number) => boole
 export interface SlotFx<S> { fixer: boolean; ritual: AddManaEffect | undefined; tutor: ReadonlySet<S> | undefined; draw: DrawFx | undefined; plain: boolean; accel: Accelerant | null; held: HeldKind | undefined;
   /** EXTRA COSTS (`extra-cost.ts`): the additional cost paid as the card is cast, asked before its mana; null: the card is never cast (`SpellCost.waits`). Such a card is never `plain`. */
   extra?: ExtraCost | null;
-  /** #1993: cast after the turn's other plays and by no other step (`castAfter`, `legacy.ts`): `wheel` throws our hand away (`wheels.ts`), `loot` draws as many cards as the hand holds and discards as many. */
-  after?: "wheel" | "loot" | "x";
+  /** #1993: cast after the turn's other plays and by no other step (`castAfter`, `legacy.ts`): `wheel` throws our hand away (`wheels.ts`), `loot` draws as many cards as the hand holds and discards as many, `x` draws or finds lands by the X paid. `made`: its X only makes tokens, and it is cast last of all (`spendLeft`). */
+  after?: "wheel" | "loot" | "x" | "made";
   /** #1993: a spell that draws, or finds lands, by a number of our board, cast in its own step but only once that number is three (`LEAST`, `counts.ts`). */
   least?: true }
 export const PLAIN_FX: SlotFx<never> = { fixer: false, ritual: undefined, tutor: undefined, draw: undefined, plain: true, accel: null, held: undefined };

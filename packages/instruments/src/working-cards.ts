@@ -4,7 +4,7 @@
  *  The snapshot is `packages/instruments/working-cards.json`, stamped with DERIVE_VERSION. Exit 1 when a job's working total FALLS, and when it RISES (or any count moves) and is not banked, as `engine-handled.ts` does. `--bank` rewrites it. About half a minute.
  *
  *  Usage: npx tsx packages/instruments/src/working-cards.ts [--bank] [--trials N] [--decks] [--unlisted] [--tokens]
- *  `--tokens`: the same count with the engine's option `tokens` on (`sim/engine/tokens.ts`), printed beside the bank and never banked; the fired share is not printed. A Clue or a Food does not count while its own ability is not played. A maker of creature tokens counts whether anything uses them or not, so beside it stands how many card slots have a clause of their deck that hears, asks for, counts or gives up a token they make (`token-uses.ts`; the maker's own other clauses count).
+ *  `--tokens`: the same count with the engine's option `tokens` on (`sim/engine/tokens.ts`), printed beside the bank and never banked; the fired share is not printed. A Clue counts, for it is cracked, and a Food where the deck has a payoff for it (the run lists one that is only kept: "Food Token"). A maker of creature tokens counts whether anything uses them or not, so beside it stands how many card slots have a clause of their deck that hears, asks for, counts or gives up a token they make (`token-uses.ts`; the maker's own other clauses count).
  *  Every run prints how many clauses do not read, have no row and name no job; `--unlisted` lists them.
  *  A card that needs a creature of ours to give up counts as one that can fire where its clause runs (`stateOf`), and stays under `gone` where it does not. */
 import { readFileSync, writeFileSync } from "node:fs";
@@ -20,7 +20,7 @@ import { planCard } from "@edh-seer/matcher/sim-clause-plan";
 import { CREATURE_MODE } from "@edh-seer/matcher/sim-clauses";
 import { deathsOf } from "@edh-seer/matcher/sim-half-card";
 import { readCard, readCounting } from "@edh-seer/matcher/sim-more-triggers";
-import { MANA_KINDS, kindsMade, withTokens } from "@edh-seer/matcher/sim-tokens";
+import { kindsMade, tokenCardOf, withTokens } from "@edh-seer/matcher/sim-tokens";
 import { tokenUses } from "@edh-seer/matcher/sim-token-uses";
 import { simulateLegacy } from "@edh-seer/matcher/sim-engine-legacy";
 import { legacyCallOf, pairArmOptions } from "@edh-seer/matcher/sim-entry";
@@ -100,7 +100,7 @@ for (const d of loaded) {
       held: isHeld.has(name),
       declined: (c) => reason(c)?.startsWith("declined:") === true,
       // The steps that RUN must do the job: a "choose one" runs one mode, and it may be another one.
-      runs: (c, job) => { if (reason(c) !== undefined) return false; const def = defs.find((x) => x.clause === c); if (job === "tokens" && (def?.leftOut?.some((x) => x.reason === CREATURE_MODE) === true || (def?.creature !== undefined && reason(def.creature.clause) !== undefined))) return false; if (job === "clueFood" && def?.steps.some((x) => x.token !== undefined && !MANA_KINDS.has(x.token)) === true) return false; return def === undefined ? fetch && job === "ramp" : def.modes === undefined || def.steps.some((x) => DOES[x.op]?.includes(job) === true && (job !== "ramp" || x.to === "battlefield")); },
+      runs: (c, job) => { if (reason(c) !== undefined) return false; const def = defs.find((x) => x.clause === c); if (job === "tokens" && (def?.leftOut?.some((x) => x.reason === CREATURE_MODE) === true || (def?.creature !== undefined && reason(def.creature.clause) !== undefined))) return false; if (job === "clueFood" && def?.steps.some((x) => x.token !== undefined && notRun.has(`${tokenCardOf(x.token).card.name}#1`)) === true) return false; return def === undefined ? fetch && job === "ramp" : def.modes === undefined || def.steps.some((x) => DOES[x.op]?.includes(job) === true && (job !== "ramp" || x.to === "battlefield")); },
     };
     for (const job of JOBS) {
       const s = stateOf(clauses, job, run);

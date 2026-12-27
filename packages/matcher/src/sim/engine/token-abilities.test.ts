@@ -1,0 +1,301 @@
+/** WHAT A CLUE, A FOOD AND A BLOOD ARE CRACKED FOR, THE SPELLS OF X TOKENS, AND "IF YOU CREATED A TOKEN THIS TURN" (#1993; the option `tokens`; owner rulings 2026-12-26), and the clause that hears a Clue put into a graveyard (#2122). Real rows from Mongo (`__fixtures__/token-ability-cards.json`, read at DERIVE 647 with the derive code of this tree, which reads one more limit: Idol of Oblivion's), with cheaper costs where a test needs them. Every check of `tokenCheck` is on: no token is cracked while a card of ours could be cast, nor with mana that is kept for an answer, and no Clue is left with the mana to crack it. */
+import { readFileSync } from "node:fs";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import type { DeckCard } from "../../types.js";
+import { planCard } from "./clause-plan.js";
+import { LEAST, countCheck } from "./counts.js";
+import { EV_CAST, EV_CREATE_TOKEN, EV_DISCARD, EV_DRAW, EV_END_STEP, EV_ENTERS, EV_LEAVES, EV_SACRIFICE, EV_UPKEEP } from "./events.js";
+import { NOTHING_DIES } from "./half-card.js";
+import { boardCheck, extraCheck, simulateLegacy, tokenCheck, zoneCheck, type LegacyOptions } from "./legacy.js";
+import { heldUpCheck } from "./legacy-support.js";
+import { hearing, readCard } from "./more-triggers.js";
+import { TOKEN_ABILITY, TOKEN_KEPT, TOKEN_TEXT, tokenCardOf, withTokens } from "./tokens.js";
+
+vi.setConfig({ testTimeout: 60_000 });
+const rows = (f: string): Record<string, unknown> => JSON.parse(readFileSync(new URL(`./__fixtures__/${f}.json`, import.meta.url), "utf8")) as Record<string, unknown>;
+const fx = { ...rows("trigger-asks-cards"), ...rows("extra-cost-cards"), ...rows("trigger-pay-cards"), ...rows("token-cards"), ...rows("creature-token-cards"), ...rows("token-ability-cards") };
+const real = (n: string, over: Record<string, unknown> = {}): DeckCard => { const d = structuredClone(fx[n]) as DeckCard; if (d === undefined) throw new Error(n); d.card = { ...d.card, ...over } as never; return d; };
+const cheap = (n: string, mv = 1): DeckCard => real(n, { manaCost: `{${mv}}`, manaValue: mv });
+const times = (n: number, f: (i: number) => DeckCard): DeckCard[] => Array.from({ length: n }, (_, i) => f(i));
+const lands = (n: number, name = "Plains", color = "W"): DeckCard[] => times(n, () => ({ card: { name, typeLine: `Basic Land — ${name}`, oracleText: `({T}: Add {${color}}.)`, keywords: [], colors: [], colorIdentity: [color], producedMana: [color], manaValue: 0, manaCost: "", layout: "normal" }, tags: null }) as unknown as DeckCard);
+const spell = (mv: number, name: string): DeckCard => ({ card: { name, typeLine: "Sorcery", oracleText: "", keywords: [], colors: [], colorIdentity: [], manaValue: mv, manaCost: `{${mv}}`, layout: "normal" }, tags: null }) as unknown as DeckCard;
+/** Never castable. */
+const dear = (n: number): DeckCard[] => times(n, (i) => spell(40, `Dear ${i}`));
+const bears = (n: number): DeckCard[] => times(n, (i) => spell(1 + (i % 5), `Bear ${i}`));
+
+type Trace = Parameters<NonNullable<LegacyOptions["clauseTrace"]>>[0];
+const play = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): Trace[] => {
+  const ev: Trace[] = [];
+  simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 100, turns: 9, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, reportUnhandled: true, tokens: true, clauseTrace: (e) => ev.push(e), ...extra });
+  return ev;
+};
+const of = (ev: Trace[], event: number, card?: string): Trace[] => ev.filter((e) => e.kind === "emit" && e.event === event && (card === undefined || e.card === card));
+const steps = (ev: Trace[], clause: string): Trace[] => ev.filter((e) => e.kind === "step" && e.clause === clause);
+/** What the events say is on the battlefield before each of them, by name. */
+const walk = (ev: Trace[], see: (e: Trace, out: (name: string) => number, at: number) => void): void => {
+  let t = -1;
+  const out = new Map<string, number>();
+  for (const [i, e] of ev.entries()) {
+    if (e.trial !== t) { t = e.trial; out.clear(); }
+    see(e, (n) => out.get(n) ?? 0, i);
+    if (e.kind === "emit" && (e.event === EV_ENTERS || e.event === EV_LEAVES)) out.set(e.card, (out.get(e.card) ?? 0) + (e.event === EV_ENTERS ? 1 : -1));
+  }
+};
+const plan = (dc: DeckCard, beside: DeckCard[] = [], tokens = true): ReturnType<typeof planCard> => { const read = [dc, ...beside].map(readCard); return planCard((tokens ? withTokens(read) : read)[0]!, false, undefined, NOTHING_DIES); };
+const listed = (deck: DeckCard[], tokens = true): { card: string; clause: number; reason: string }[] => simulateLegacy(deck, { answers: new Set(), protection: new Set(), trials: 1, turns: 1, seed: 5, holdUp: 0, mulligan: false, tokens, reportUnhandled: true }).unhandled!;
+const CLUE = "Clue Token", FOOD = "Food Token", BLOOD = "Blood Token", TREASURE = "Treasure Token";
+const DRAWN = `${CLUE}#1`, EATEN = `${FOOD}#1`, BLED = `${BLOOD}#1`;
+
+const CHECKS = [countCheck, extraCheck, boardCheck, zoneCheck, heldUpCheck, tokenCheck];
+beforeAll(() => { for (const c of CHECKS) c.on = true; });
+afterAll(() => { for (const c of CHECKS) c.on = false; });
+
+describe("a Clue", () => {
+  test("is what the printed token says: {2}, and one card", () => {
+    expect(TOKEN_TEXT.clue).toBe("{2}, Sacrifice this token: Draw a card.");
+    expect(TOKEN_ABILITY.get("clue")).toMatchObject({ mana: "{2}", def: { id: DRAWN, steps: [{ op: "draw", amount: { fixed: 1 } }] } });
+  });
+  test("is cracked with the mana the spells leave: each for one card and two mana, and none is left with the mana there", () => {
+    const deck = [...times(12, () => cheap("Thraben Inspector")), ...bears(20), ...lands(28)], cost = new Map(deck.map((d) => [d.card.name, d.card.manaValue as number])), land = new Map<string, number>(), paid = new Map<string, number>();
+    const ev = play(deck, { observe: (g) => land.set(`${g.trial}|${g.turn}`, g.landsOnBoard) });
+    const n = steps(ev, DRAWN).length;
+    expect(n).toBeGreaterThan(150);
+    expect(of(ev, EV_SACRIFICE, CLUE)).toHaveLength(n);
+    const add = (e: Trace, by: number): void => { const k = `${e.trial}|${e.turn}`; paid.set(k, (paid.get(k) ?? 0) + by); };
+    for (const e of of(ev, EV_CAST)) add(e, cost.get(e.card)!);
+    for (const e of steps(ev, DRAWN)) add(e, 2);
+    // A land drawn by a Clue may be the turn's drop, after the count.
+    for (const [k, m] of paid) expect(m, k).toBeLessThanOrEqual(land.get(k)! + 1);
+    // The step is followed by its one draw.
+    ev.forEach((e, i) => { if (e.kind === "step" && e.clause === DRAWN) expect(ev.slice(i + 1).find((x) => x.kind === "emit")?.event).toBe(EV_DRAW); });
+  });
+  test("a card it draws is cast the same turn, before the next is cracked (`tokenCheck` throws where one waits)", () => {
+    const ev = play([...times(12, () => cheap("Thraben Inspector")), ...times(20, (i) => spell(1, `Bear ${i}`)), ...lands(28)]);
+    let same = 0;
+    ev.forEach((e, i) => { if (e.kind === "emit" && e.event === EV_DRAW && ev.slice(0, i).reverse().find((x) => x.kind === "step")?.clause === DRAWN && ev.slice(i, i + 40).some((x) => x.kind === "emit" && x.event === EV_CAST && x.card === e.card && x.trial === e.trial && x.turn === e.turn)) same++; });
+    expect(same).toBeGreaterThan(20);
+  });
+  test("nor while a card waits that an ability drew after the spells (Trade Routes: a land for a card)", () => {
+    expect(steps(play([...times(8, () => cheap("Thraben Inspector")), ...times(8, () => cheap("Trade Routes")), ...times(16, (i) => spell(1 + (i % 2), `Bear ${i}`)), ...lands(28)]), DRAWN).length).toBeGreaterThan(50);
+  });
+  /** The Treasures given up for a Clue in a deck of Clues, Treasures, `more` and `hand`: `with` a permanent of `more` out and `without`; of those while a spell of six waits in the hand that the next turn could cast (`waited`), and the ones that paid for a spell then (`cast`). */
+  const treasures = (more: DeckCard[], hand: DeckCard[]): { with: number; without: number; waited: number; cast: number } => {
+    const seen = { with: 0, without: 0, waited: 0, cast: 0 }, names = new Set(more.map((d) => d.card.name)), six = new Map<string, number>();
+    const ev = play([...times(8, () => cheap("Thraben Inspector")), ...times(8, () => cheap("Rapacious Dragon")), ...more, ...hand, ...lands(16)], { trials: 600, observe: (g) => { if (g.landsOnBoard >= 5) six.set(`${g.trial}|${g.turn}`, g.hand.filter((c) => c.name.startsWith("Six")).length); } });
+    // More of them in the hand than the turn casts.
+    for (const e of of(ev, EV_CAST)) if (e.card.startsWith("Six")) { const k = `${e.trial}|${e.turn}`; six.set(k, (six.get(k) ?? 0) - 1); }
+    walk(ev, (e, out, at) => {
+      if (e.kind !== "emit" || e.event !== EV_SACRIFICE || e.card !== TREASURE) return;
+      // What it pays for: the next cast, or the next token's own ability.
+      const by = ev.slice(at + 1).find((x) => (x.kind === "emit" && x.event === EV_CAST) || (x.kind === "step" && / Token#1$/.test(x.clause!))), waits = (six.get(`${e.trial}|${e.turn}`) ?? 0) > 0;
+      if (by?.kind !== "step") { if (waits) seen.cast++; return; }
+      if (waits) seen.waited++;
+      if ([...names].some((n) => out(n) > 0)) seen.with++; else seen.without++;
+    });
+    return seen;
+  };
+  const sixes = (): DeckCard[] => times(20, (i) => spell(6, `Six ${i}`));
+  test.each([["the sacrifice", "Ulvenwald Mysteries"], ["the draw", "Chasm Skulker"]])("a Treasure helps pay with a payoff of ours in play for %s (%s), though a spell waits in the hand", (_what, name) => {
+    const seen = treasures(times(8, () => cheap(name)), sixes());
+    expect(seen.with, JSON.stringify(seen)).toBeGreaterThan(10);
+    expect(seen.waited, JSON.stringify(seen)).toBeGreaterThan(2);
+  });
+  test("and with none only where the hand holds nothing to cast this turn or next", () => {
+    expect(treasures([], dear(16)).without).toBeGreaterThan(20);
+    const seen = treasures([], sixes());
+    expect(seen.cast).toBeGreaterThan(5);
+    expect(seen.waited).toBe(0);
+  });
+  test("never with mana kept for an answer: in both plays the checks hold, and at the end step before our turn the mana that was kept cracks it", () => {
+    const deck = [...times(10, () => cheap("Thraben Inspector")), ...times(8, () => real("Counterspell", { manaCost: "{2}", manaValue: 2 })), ...bears(12), ...lands(28)];
+    Object.assign(tokenCheck, { cracks: 0, late: 0, paid: 0 });
+    const land = new Map<string, number>(), paid = new Map<string, number>(), cost = new Map(deck.map((d) => [d.card.name, d.card.manaValue as number]));
+    const ev = play(deck, { holdUp: "held", answers: new Set(["Counterspell"]), trials: 200, observe: (g) => land.set(`${g.trial}|${g.turn}`, g.landsOnBoard) });
+    // A land taps once between two of our untap steps: what the main phase spent is not there at the end step.
+    for (const e of ev) { const by = e.kind === "emit" && e.event === EV_CAST ? cost.get(e.card)! : e.kind === "step" && e.clause === DRAWN ? 2 : 0; if (by > 0) { const k = `${e.trial}|${e.turn}`; paid.set(k, (paid.get(k) ?? 0) + by); } }
+    for (const [k, n] of paid) expect(n, k).toBeLessThanOrEqual(land.get(k)! + 1);
+    expect(steps(ev, DRAWN)).toHaveLength(tokenCheck.cracks);
+    expect(tokenCheck.late).toBeGreaterThan(20);
+    expect(tokenCheck.cracks - tokenCheck.late).toBeGreaterThan(20);
+    expect(tokenCheck.paid).toBeGreaterThan(20);
+  });
+  test("its mana is a Clue's before it is a minor effect's, which has what is left", () => {
+    // Dawn of Hope's {3}{W} (a Soldier) is a minor effect; every Clue goes first.
+    let both = 0, after = 0;
+    walk(play([...times(10, () => cheap("Thraben Inspector")), ...times(10, () => cheap("Dawn of Hope")), ...dear(10), ...lands(28)], { trials: 200, turns: 10 }), (e, out) => {
+      if (e.kind !== "step" || e.clause !== "Dawn of Hope#2") return;
+      after++;
+      if (out(CLUE) > 0) both++;
+    });
+    expect(after).toBeGreaterThan(50);
+    expect(both).toBe(0);
+  });
+  test("Clues that draws and sacrifices make end (Ulvenwald Mysteries and the Clue it answers), and no list names the ability", () => {
+    expect(of(play([...times(12, () => cheap("Thraben Inspector")), ...times(12, () => cheap("Ulvenwald Mysteries")), ...lands(28)]), EV_CREATE_TOKEN, "Human Soldier Token").length).toBeGreaterThan(50);
+    expect(listed([cheap("Thraben Inspector"), ...lands(20)]).filter((u) => u.card === CLUE)).toEqual([]);
+  });
+});
+
+describe("a Food", () => {
+  const deck = (...more: DeckCard[]): DeckCard[] => [...times(8, () => cheap("Killer Service")), ...more, ...dear(10), ...lands(26)];
+  test("is kept where nothing hears the sacrifice or the life, and the list says why", () => {
+    expect(steps(play(deck()), EATEN)).toHaveLength(0);
+    expect(listed(deck()).filter((u) => u.card === FOOD).map((u) => u.reason)).toEqual([TOKEN_KEPT]);
+  });
+  test.each([["the sacrifice", "Rapacious Guest"], ["the life", "Exemplar of Light"]])("is cracked for 3 life only with a payoff in play: %s (%s)", (_what, name) => {
+    let n = 0, kept = 0;
+    const ev = play(deck(...times(6, () => cheap(name))));
+    walk(ev, (e, out, at) => {
+      if (e.kind === "emit" && e.event === EV_SACRIFICE && e.card === FOOD) { n++; expect(out(name)).toBeGreaterThan(0); }
+      if (e.kind === "step" && e.clause === EATEN) expect(ev[at + 1]!.life - e.life).toBe(3);
+      if (e.kind === "emit" && e.event === EV_CREATE_TOKEN && e.card === FOOD && out(name) === 0) kept++;
+    });
+    expect(Math.min(n, kept)).toBeGreaterThan(30);
+    expect(listed(deck(cheap(name))).filter((u) => u.card === FOOD)).toEqual([]);
+  });
+  test("a payoff that asks for mana is one only where its mana is there too (Dawn of Hope: {2}, a card)", () => {
+    const ev = play([...times(8, () => cheap("Killer Service")), ...times(6, () => real("Dawn of Hope", { manaCost: "{1}", manaValue: 1 })), ...dear(10), ...lands(26)]);
+    let n = 0;
+    ev.forEach((e, i) => { if (e.kind !== "step" || e.clause !== EATEN) return; n++; expect(ev.slice(i + 1).find((x) => x.kind === "pay")?.event, `${e.trial}|${e.turn}`).toBe(1); });
+    expect(n).toBeGreaterThan(20);
+  });
+});
+
+test("a Food something of ours counts is kept: the last artifact, while a Scholar of Stars in the hand asks for one", () => {
+  const held = new Set<string>(), seen = { kept: 0, last: 0 };
+  walk(play([...times(8, () => cheap("Killer Service")), ...times(6, () => cheap("Rapacious Guest")), ...times(8, () => real("Scholar of Stars", { manaCost: "{40}", manaValue: 40 })), ...lands(28)], { trials: 200, observe: (g) => { if (g.hand.some((c) => c.name === "Scholar of Stars")) held.add(`${g.trial}|${g.turn}`); } }), (e, out) => {
+    if (e.kind !== "emit" || e.event !== EV_SACRIFICE || e.card !== FOOD) return;
+    if (held.has(`${e.trial}|${e.turn}`)) { seen.kept++; expect(out(FOOD)).toBeGreaterThan(1); } else if (out(FOOD) === 1) seen.last++;
+  });
+  expect(seen.kept, JSON.stringify(seen)).toBeGreaterThan(20);
+});
+
+describe("a Blood", () => {
+  test("is cracked with an empty hand and a land beside the next turn's: the land is discarded and a card drawn, for {1}", () => {
+    const ev = play([...times(12, () => cheap("Gluttonous Guest")), ...lands(40)], { trials: 200 });
+    let n = 0;
+    ev.forEach((e, i) => {
+      if (e.kind !== "emit" || e.event !== EV_DISCARD || ev.slice(i).find((x) => x.kind === "step")?.clause === undefined) return;
+      if (ev.slice(i + 1).find((x) => x.kind === "emit")?.card !== BLOOD) return;
+      n++;
+      expect(e.card).toBe("Plains");
+      expect(e.hand).toBeGreaterThan(0);
+    });
+    expect(n).toBeGreaterThan(20);
+    expect(steps(ev, BLED)).toHaveLength(n);
+  });
+  test("and not with a spell in the hand", () => {
+    let held = 0;
+    const waits = new Set<string>(), ev = play([...times(8, () => cheap("Gluttonous Guest")), ...dear(24), ...lands(24)], { trials: 100, observe: (g) => { if (g.hand.some((c) => c.name.startsWith("Dear"))) waits.add(`${g.trial}|${g.turn}`); } });
+    for (const e of steps(ev, BLED)) expect(waits.has(`${e.trial}|${e.turn}`)).toBe(false);
+    walk(ev, (e, out) => { if (e.kind === "emit" && e.event === EV_DRAW && out(BLOOD) > 0) held++; });
+    expect(held).toBeGreaterThan(50);
+  });
+});
+
+describe("a spell of X tokens", () => {
+  const X = { x: true };
+  test.each([["Secure the Wastes", 1, 1], ["Entreat the Angels", 1, 2], ["Defenders of Humanity", 1, 1]])("%s: clause %i is cast for an X that its cost has %i of", (name, clause, x) => {
+    const p = plan(real(name)), d = p.run.find((q) => q.clause === clause);
+    expect([d?.steps.map((s) => [s.op, s.amount]), d?.x]).toEqual([[["create", X]], x]);
+    expect(plan(real(name), [], false).run).toEqual([]);
+  });
+  /** The number of tokens each cast made. */
+  const made = (deck: DeckCard[], name: string, token: string, extra: Partial<LegacyOptions> = {}): { n: number; at: Trace; out: (k: string) => number }[] => {
+    const got: { n: number; at: Trace; out: (k: string) => number }[] = [], ev = play(deck, { trials: 200, ...extra });
+    walk(ev, (e, out, i) => {
+      if (e.kind !== "step" || e.clause !== `${name}#1`) return;
+      const was = new Map([...new Set(deck.map((d) => d.card.name))].map((k) => [k, out(k)])), rest = ev.slice(i + 1), end = rest.findIndex((x) => x.kind === "step" || x.turn !== e.turn || (x.kind === "emit" && x.event === EV_CAST));
+      got.push({ n: (end < 0 ? rest : rest.slice(0, end)).filter((x) => x.kind === "emit" && x.event === EV_CREATE_TOKEN && x.card === token).length, at: e, out: (k) => was.get(k)! });
+    });
+    return got;
+  };
+  const secure = (): DeckCard[] => times(8, () => real("Secure the Wastes"));
+  test("is cast last, with all the mana that is left, and for three or more where nothing in play uses them", () => {
+    const land = new Map<string, number>(), casts = made([...secure(), ...dear(20), ...lands(28)], "Secure the Wastes", "Warrior Token", { observe: (g) => land.set(`${g.trial}|${g.turn}`, g.landsOnBoard) });
+    expect(casts.length).toBeGreaterThan(50);
+    for (const c of casts) { expect(c.n).toBeGreaterThanOrEqual(LEAST); expect(c.n).toBe(land.get(`${c.at.trial}|${c.at.turn}`)! - 1); }
+    // Two {X}: X is half of what is left.
+    const two = made([...times(8, () => real("Entreat the Angels", { manaCost: "{X}{X}{W}", manaValue: 1 })), ...dear(20), ...lands(28)], "Entreat the Angels", "Angel Token", { observe: (g) => land.set(`${g.trial}|${g.turn}`, g.landsOnBoard) });
+    expect(two.length).toBeGreaterThan(50);
+    for (const c of two) { expect(c.n).toBeGreaterThanOrEqual(LEAST); expect(c.n).toBe(Math.floor((land.get(`${c.at.trial}|${c.at.turn}`)! - 1) / 2)); }
+  });
+  test("for one or more with a permanent out that uses them (Cathars' Crusade: a creature enters)", () => {
+    const casts = made([...secure(), ...times(10, () => cheap("Cathars' Crusade")), ...dear(8), ...lands(30)], "Secure the Wastes", "Warrior Token");
+    for (const c of casts) if (c.out("Cathars' Crusade") === 0) expect(c.n).toBeGreaterThanOrEqual(LEAST);
+    expect(casts.filter((c) => c.n < LEAST).length).toBeGreaterThan(20);
+  });
+  test("after the spells and the Clues of the turn", () => {
+    let n = 0, was = "";
+    walk(play([...secure(), ...times(10, () => cheap("Thraben Inspector")), ...bears(10), ...lands(28)], { trials: 200 }), (e, out) => {
+      if (e.kind !== "step") return;
+      const turn = `${e.trial}|${e.turn}`;
+      if (e.clause === "Secure the Wastes#1") { n++; was = turn; expect(out(CLUE), turn).toBe(0); }
+      else if (e.clause === DRAWN) expect(was).not.toBe(turn);
+    });
+    expect(n).toBeGreaterThan(30);
+  });
+  const counting = (): DeckCard => { const d = cheap("Colossal Majesty"), u = (d.tags!.units as unknown as { clause: number; header: { if?: unknown }; steps: { amount: unknown }[]; read: unknown }[]).find((x) => x.clause === 1)!; delete u.header.if; u.read = { complete: true, unread: [] }; u.steps[0]!.amount = { count: { type: "creature", control: "you" } }; d.card = { ...d.card, name: "Counting Majesty" }; return d; };
+  test.each<[string, string, string, string, number]>([
+    ["an ability of it gives one up", "Vampiric Rites", "Secure the Wastes", "Warrior Token", 1],
+    ["its mana counts creatures", "Gaea's Cradle", "Secure the Wastes", "Warrior Token", 1],
+    ["it draws a card for each creature (the Majesty's condition made its number: no card of the decks is one)", "Counting Majesty", "Secure the Wastes", "Warrior Token", 1],
+    ["it asks for a creature of power 4, and the token is one", "Colossal Majesty", "Entreat the Angels", "Angel Token", 1],
+    ["it asks for a creature of power 4, and the token is none", "Colossal Majesty", "Secure the Wastes", "Warrior Token", LEAST],
+  ])("what counts as a use in play: %s (%s, %s)", (_what, name, x, token, least) => {
+    const casts = made([...times(8, () => real(x, { manaCost: "{X}{W}", manaValue: 1 })), ...times(12, () => (name === "Gaea's Cradle" ? real(name) : name === "Counting Majesty" ? counting() : cheap(name))), ...dear(6), ...lands(20), ...lands(8, "Swamp", "B")], x, token, { scalingLiteral: true, turns: 7 }).filter((c) => c.out(name) > 0);
+    expect(casts.length).toBeGreaterThan(20);
+    expect(Math.min(...casts.map((c) => c.n))).toBe(least);
+  });
+  test("an instant takes the mana kept for an answer at the end step before our turn", () => {
+    tokenCheck.xSpells = 0;
+    const deck = [...secure(), ...times(8, () => real("Counterspell", { manaCost: "{2}", manaValue: 2 })), ...dear(12), ...lands(30)], kept = made(deck, "Secure the Wastes", "Warrior Token", { holdUp: "held", answers: new Set(["Counterspell"]) });
+    expect(kept.length).toBeGreaterThan(30);
+    expect(tokenCheck.xSpells).toBe(kept.length);
+    let late = 0, ended = false;
+    for (const e of play(deck, { holdUp: "held", answers: new Set(["Counterspell"]) })) { if (e.kind === "emit" && e.event === EV_END_STEP) ended = true; else if (e.kind === "emit" && e.event === EV_UPKEEP) ended = false; else if (e.kind === "step" && e.clause === "Secure the Wastes#1" && ended) late++; }
+    expect(late).toBeGreaterThan(5);
+  });
+});
+
+describe("activate only if you created a token this turn (Idol of Oblivion)", () => {
+  const idol = (): DeckCard => cheap("Idol of Oblivion");
+  test("it draws only on a turn that made one, and once a turn for each", () => {
+    let n = 0, idle = 0;
+    const made = new Set<string>(), ev = play([...times(8, idol), ...times(8, () => cheap("Raise the Alarm", 2)), ...dear(12), ...lands(28)]);
+    for (const e of ev) {
+      const turn = `${e.trial}|${e.turn}`;
+      if (e.kind === "emit" && e.event === EV_CREATE_TOKEN) made.add(turn);
+      if (e.kind === "step" && e.clause === "Idol of Oblivion#1") { n++; expect(made.has(turn), turn).toBe(true); }
+    }
+    walk(ev, (e, out) => { if (e.kind === "emit" && e.event === EV_DRAW && out("Idol of Oblivion") > 0 && !made.has(`${e.trial}|${e.turn}`)) idle++; });
+    expect(Math.min(n, idle)).toBeGreaterThan(50);
+  });
+  test("it is not run without the option, and named", () => {
+    expect(plan(real("Idol of Oblivion"), [], false).reasons.get(1)).toBe("limits: a token made this turn (engine)");
+    expect(plan(real("Idol of Oblivion")).run.map((d) => d.clause)).toContain(1);
+  });
+});
+
+describe("a Clue put into a graveyard (#2122)", () => {
+  test("the clause asks for a Clue, not for a creature; one that names no subtype, or a creature's, asks for a creature still", () => {
+    const heard = (name: string, clause: number, over?: object): string[] => {
+      const d = structuredClone(plan(real(name)).run.find((x) => x.clause === clause)!), cards = [tokenCardOf("clue"), tokenCardOf("food"), tokenCardOf(`creature:${JSON.stringify([["creature"], ["elf"], ["G"], 1, 1, []])}`), { card: { ...tokenCardOf("clue").card, name: "Elf Song", typeLine: "Kindred Enchantment — Elf" }, tags: null } as unknown as DeckCard];
+      if (over !== undefined) d.filter = { ...d.filter, ...over } as never;
+      return [...hearing([d], cards.map((c) => [c.card.name, c] as const)).get(d)!.flatMap((s) => (s === undefined ? [] : [...s]))];
+    };
+    expect(heard("Teysa, Opulent Oligarch", 3)).toEqual([CLUE]);
+    expect(heard("Teysa, Opulent Oligarch", 3, { subtype: ["aura", "food"] })).toEqual([FOOD]);
+    expect(heard("Teysa, Opulent Oligarch", 3, { subtype: "elf" })).toEqual(["Elf Token"]);
+    expect(heard("Teysa, Opulent Oligarch", 3, { subtype: undefined })).toEqual(["Elf Token"]);
+  });
+  test("Teysa makes a Spirit for a Clue, once a turn", () => {
+    let turn = "", n = 0, again = 0;
+    walk(play([...times(8, () => real("Teysa, Opulent Oligarch", { manaCost: "{1}", manaValue: 1, typeLine: "Creature — Human Advisor" })), ...times(12, () => cheap("Thraben Inspector")), ...lands(28)]), (e, out) => {
+      if (e.kind !== "emit" || out("Teysa, Opulent Oligarch") !== 1) return;
+      const now = `${e.trial}|${e.turn}`;
+      if (e.event === EV_CREATE_TOKEN && e.card === "Spirit Token") { expect(now).not.toBe(turn); turn = now; n++; } else if (e.event === EV_SACRIFICE && e.card === CLUE && now === turn) again++;
+    });
+    expect(Math.min(n, again)).toBeGreaterThan(10);
+  });
+});

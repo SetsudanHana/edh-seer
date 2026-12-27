@@ -2191,6 +2191,8 @@ export interface Step {
 export interface UnitLimits {
   timing?: "sorcery" | "your-turn" | "upkeep" | "draw" | "beginning-of-combat" | "declare-attackers" | "declare-blockers" | "combat-damage" | "end-of-combat" | "end-step";
   perTurn?: number; loyalty?: true; if?: Gate; doOnce?: true;
+  /** #1993: "Activate only if you created a token this turn". */
+  tokenMade?: true;
 }
 /** CF3a (spec 2.9 `FaceForm`, keywords only, only `flash`): the keywords a face PRINTS, read from the card's keyword lines (segment kind `keyword`), never from the source's `keywords` list. CR 702.8a: Flash is a static ability that lets you cast the card any time you could cast an instant.
  *  A flash GRANT ("You may cast spells as though they had flash") is a static of its own and marks no face. Written only for a face that prints Flash. CEILING: Flash is the only keyword of the table so far (CF3c carries the rest). Read by the engine's end-step spend (`castAtInstantSpeed`, `sim/engine/policy.ts`). */

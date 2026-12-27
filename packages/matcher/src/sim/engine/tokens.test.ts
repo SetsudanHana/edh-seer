@@ -11,7 +11,7 @@ import { NOTHING_DIES, TOKENS_ONLY } from "./half-card.js";
 import { boardCheck, extraCheck, simulateLegacy, tokenCheck, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { heldUpCheck } from "./legacy-support.js";
 import { readCard } from "./more-triggers.js";
-import { MANA_KINDS, payableExactly, withTokens, type ExactSource } from "./tokens.js";
+import { TOKEN_KEPT, MANA_KINDS, payableExactly, withTokens, type ExactSource } from "./tokens.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 const rows = (f: string): Record<string, unknown> => JSON.parse(readFileSync(new URL(`./__fixtures__/${f}.json`, import.meta.url), "utf8")) as Record<string, unknown>;
@@ -66,11 +66,12 @@ describe("a create step of the table runs", () => {
     const ev = play([...times(8, () => cheap("Killer Service")), ...times(20, (i) => spell(9, `Dear ${i}`)), ...mountains(22)]);
     expect(of(ev, EV_CREATE_TOKEN, "Food Token").length).toBe(3 * of(ev, EV_ENTERS, "Killer Service").length);
   });
-  test("X Treasures are refused by name", () => {
-    // Treasure Vault's X is its ability's own cost; a spell's would be refused at the step.
+  test("X Treasures of an ability are refused by name; a spell's X is the one it is cast for", () => {
+    // Treasure Vault's X is its ability's own cost.
     const vault = plan(real("Treasure Vault")), score = plan(real("Big Score")).run.find((d) => d.steps.some((x) => x.op === "create"))!;
     expect([vault.run.length, vault.reasons.get(2)]).toEqual([0, "action: pay mana {X}"]);
-    expect(unrunnable({ ...score, x: 1, steps: [{ op: "create", token: "treasure", amount: { x: true } }] })).toBe("amount: create");
+    const x = { ...score, steps: [{ op: "create" as const, token: "treasure" as const, amount: { x: true as const } }] };
+    expect([unrunnable(x), unrunnable({ ...x, x: 1 })]).toEqual(["amount: create", undefined]);
   });
 });
 
@@ -89,10 +90,10 @@ describe("what the clauses make that is not ours to use", () => {
   test("each kind made whose ability is not played is in the not-run list, once; a Treasure is not, and nothing is without the option", () => {
     const deck = [cheap("Rapacious Dragon"), cheap("Killer Service"), cheap("Killer Service"), cheap("Tireless Tracker"), cheap("Gluttonous Guest"), ...mountains(20)];
     const idle = (tokens: boolean): (string | number)[][] => simulateLegacy(deck, { answers: new Set(), protection: new Set(), trials: 1, turns: 1, seed: 5, holdUp: 0, mulligan: false, tokens, reportUnhandled: true }).unhandled!.filter((u) => u.card.endsWith(" Token")).map((u) => [u.card, u.reason]).sort();
-    expect(idle(true)).toEqual(["Blood", "Clue", "Food"].map((k) => [`${k} Token`, "token: ability not played"]));
+    expect(idle(true)).toEqual([["Food Token", TOKEN_KEPT]]);
     expect(idle(false)).toEqual([]);
   });
-  test("a Clue, a Food and a Blood pay for nothing", () => {
+  test("a Clue, a Food and a Blood pay for nothing, and what cracks them is paid beside the spells", () => {
     expect([...MANA_KINDS]).toEqual(["treasure", "gold"]);
     const deck = [...times(6, () => cheap("Tireless Tracker")), ...times(6, () => cheap("Killer Service")), ...times(6, () => cheap("Gluttonous Guest")), ...times(12, (i) => spell(2 + (i % 5), `Bear ${i}`)), ...mountains(20)], cost = new Map(deck.map((d) => [d.card.name, d.card.manaValue as number]));
     const lands = new Map<string, number>(), paid = new Map<string, number>(), ev = play(deck, { observe: (g) => lands.set(`${g.trial}|${g.turn}`, g.landsOnBoard) });

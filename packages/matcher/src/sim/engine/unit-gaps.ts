@@ -36,7 +36,7 @@ export const E5B_COVERAGE_CLAUSES: ReadonlySet<string> = new Set([...E5B_COVERAG
 export interface TriggerAsks { nth?: number; batch?: true; counter?: string; if?: HeaderIf; oncePerTurn?: true; doOnce?: true }
 export type AskingUnit = Unit & { asks?: TriggerAsks };
 /** `CountedReading.each`, carried by the unit it was read into (`countedCard`). */
-export type SharedUnit = Unit & { each?: true; /** The place of the mode taken of a "choose one" whose steps these are (`CountedReading.mode`). */ mode?: number; /** The verbs of what the stored clause does and the reading left out, as nobody plays it ("those creatures gain indestructible"): a row of the not-run list, though the clause runs. Of a count of what we control alone (`TypeCount`). */ beside?: string[]; /** How many {X} the spell's cost has, where the clause draws or finds lands by the X paid (`paidX`). */ x?: number; /** A "choose one or more" whose modes are taken by the rule of `ClauseDef.fewer` (written by `withTokens` alone, tokens.ts). */ many?: true };
+export type SharedUnit = Unit & { each?: true; /** The place of the mode taken of a "choose one" whose steps these are (`CountedReading.mode`). */ mode?: number; /** The verbs of what the stored clause does and the reading left out, as nobody plays it ("those creatures gain indestructible"): a row of the not-run list, though the clause runs. Of a count of what we control alone (`TypeCount`). */ beside?: string[]; /** How many {X} the spell's cost has, where the clause draws or finds lands by the X paid (`paidX`). */ x?: number; /** A "choose one or more" whose modes are taken by the rule of `ClauseDef.fewer` (written by `withTokens` alone, tokens.ts). */ many?: true; /** The run makes tokens, so "only if you created a token this turn" can be told (`withTokens` alone). */ tokens?: true };
 export const asksOf = (u: Unit): TriggerAsks | undefined => (u as AskingUnit).asks;
 /** E5b's trigger verbs (section 4 row E5b). */
 export const E5B_TRIGGER_VERBS: ReadonlySet<string> = new Set(["enters", "dies", "leaves", "cast", "land-play", "draw", "discard", "upkeep", "end-step", "taps", "create-token", "sacrifice", "counter-added", "gain-life", "lose-life"]);
@@ -152,6 +152,7 @@ export function activationReasons(u: Unit, paid?: ExtraCost | string): string[] 
   if (u.trigger?.oncePerTurn === true || u.trigger?.firstEachTurn === true || u.limits?.doOnce === true) out.push(ONCE_PER_TURN);
   const { timing, if: gate } = u.limits ?? {};
   if (timing !== undefined && timing !== "sorcery" && timing !== "your-turn") out.push(`limits: timing ${timing} (engine)`);
+  if (u.limits?.tokenMade === true && (u as SharedUnit).tokens !== true) out.push("limits: a token made this turn (engine)");
   if (gate !== undefined && boardGateOf(gate) === null) out.push(`limits: if ${gate.kind} (engine)`);
   return out;
 }
@@ -163,7 +164,7 @@ const ONCE_PER_TURN = "limits: once-per-turn (engine)";
 export function limitReasons(u: Unit): string[] {
   const out: string[] = [];
   if (asksOf(u) === undefined && (u.trigger?.oncePerTurn === true || u.trigger?.firstEachTurn === true || u.limits?.doOnce === true)) out.push(ONCE_PER_TURN);
-  if (u.limits !== undefined && (u.limits.timing !== undefined || u.limits.perTurn !== undefined || u.limits.if !== undefined)) out.push("limits: activation (engine)");
+  if (u.limits !== undefined && (u.limits.timing !== undefined || u.limits.perTurn !== undefined || u.limits.if !== undefined || u.limits.tokenMade !== undefined)) out.push("limits: activation (engine)");
   return out;
 }
 

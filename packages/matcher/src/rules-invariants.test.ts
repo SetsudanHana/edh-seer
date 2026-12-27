@@ -124,6 +124,7 @@ const TESTED: Record<string, string> = {
   "722.3": "prepared: implied.ts preparedAbilities", "722.3a": "only a card with a prepare spell takes the designation", "722.3d": "a prepare spell's cast is a prepared spell (SubjectFilter.prepared)",
   "111.10u": "resource tokens: Lander, Mutagen, Vibranium, Heartwood (archetypes.ts RESOURCE_TOKENS)",
   "111.10": "sim/engine/tokens.test.ts — the predefined tokens (Treasure, Clue, Food, Blood) are made as artifacts of their subtype, each entering on its own (#1993)",
+  "111.10b": "sim/engine/token-abilities.test.ts — a Clue is {2} and a card, a Blood {1}, a discarded land and a card, a Food 3 life, each token gone as the cost is paid (#1993)",
   "111.10a": "sim/engine/tokens.test.ts — a Treasure is a colourless artifact: Fateful Discovery hears it enter, Scrapheap hears it go, and sacrificed it is one mana of any colour (an eight-drop on six lands and two of them; #1993)",
   "111.4": "sim/engine/tokens.test.ts — a token with no name of its own is named by its subtype and the word Token (#1993)",
   "111.7": "sim/engine/creature-tokens.test.ts — a Thopter given up sends its sacrifice, leave and die events and is nowhere after them, and what watches a creature die hears it (#1993)",

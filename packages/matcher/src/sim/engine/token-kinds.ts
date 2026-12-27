@@ -1,6 +1,6 @@
 /** THE KINDS OF TOKEN the engine makes and the rows a game holds of them (#1993, `tokens.ts`), apart from how a card is read for them. Pure, and imports nothing. */
 
-/** The kinds: each a colourless artifact with one subtype (CR 111.10a-c, f-h, s). Treasure and Gold are sacrificed for one mana of any colour (`MANA_KINDS`; when, is `withTreasure` in legacy.ts); what the others do is not played yet, nor is a Powerstone's mana, which no nonartifact spell may use. */
+/** The kinds: each a colourless artifact with one subtype (CR 111.10a-c, f-h, s). Treasure and Gold are sacrificed for one mana of any colour (`MANA_KINDS`; when, is `withTreasure` in legacy.ts); a Clue, a Food and a Blood are sacrificed for what they say (`TOKEN_ABILITY`, tokens.ts); a Map's explore is not played, nor is a Powerstone's mana, which no nonartifact spell may use. */
 export const TOKEN_KINDS = ["treasure", "gold", "clue", "food", "blood", "map", "powerstone"] as const;
 export type ArtifactKind = (typeof TOKEN_KINDS)[number];
 /** What a creature token is, written out: types, subtypes, colours, power, toughness, keywords. */

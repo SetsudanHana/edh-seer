@@ -166,8 +166,10 @@ export function printedMost(f: TypeCount, cards: readonly DeckCard["card"][]): n
   return kind.filter((i) => any[i]!).length + Math.max(0, ...best.values());
 }
 
+/** A clause whose X is the one the card is cast for. */
+export const ofItsCast = (u: Unit): boolean => (u.face ?? 0) === 0 && (u.kind === "spell" || (u.kind === "triggered" && (u.header ?? u.trigger)?.self === true && (u.header ?? u.trigger)!.events.join() === "enters"));
 /** X PAID (#1993, owner ruling 2026-12-25): the unit draws as many cards, or finds as many lands, as the X its spell is cast for: a clause of the spell itself, or what the creature it becomes does as it enters (CR 107.3m). The front face alone: a cost is read off that one. An activated ability's X is its own cost's, which the pilot does not choose, and a tutor for "mana value X or less" is not this. */
-const paidX = (u: Unit): boolean => (u.face ?? 0) === 0 && (u.kind === "spell" || (u.kind === "triggered" && (u.header ?? u.trigger)?.self === true && (u.header ?? u.trigger)!.events.join() === "enters")) && u.steps.some((s) => (s.op === "draw" || (s.op === "search" && typeof s.object === "object" && "type" in s.object && s.object.type === "land")) && s.amount !== undefined && "x" in s.amount);
+const paidX = (u: Unit): boolean => ofItsCast(u) && u.steps.some((s) => (s.op === "draw" || (s.op === "search" && typeof s.object === "object" && "type" in s.object && s.object.type === "land")) && s.amount !== undefined && "x" in s.amount);
 /** How many {X} the card's cost has. */
 export const xInCost = (dc: DeckCard): number => (castableManaCost(dc.card) ?? "").split("{X}").length - 1;
 const ALTERNATIVE = "later: alternative-cost", FREE_SPELL = /^You may cast an? [^.]*\bfrom your hand without paying its mana cost\.$/;
@@ -318,7 +320,9 @@ export function askedOf<S>(d: ClauseDef, cards: readonly (readonly [S, DeckCard]
   }
   return out;
 }
-/** WHICH CARDS EACH CLAUSE HEARS, by event kind: the filter asked once of every card of the run (`cards`, the commanders too), of the spell for a cast, of the card for a discard, of the permanent for any other event. A death a clause names no type for is a creature's. The dispatcher throws where it needs an answer and has none (`asksCard`). The clause's own card is judged as another would be; `self` and `other` are the dispatcher's. */
+/** Does a filter that names no type leave it a creature: it names no subtype, or one a creature has? */
+const saysCreature = (f: SubjectFilter | undefined): boolean => f?.subtype === undefined || [f.subtype].flat().some((t) => CREATURE_TYPES.has(t));
+/** WHICH CARDS EACH CLAUSE HEARS, by event kind: the filter asked once of every card of the run (`cards`, the commanders too), of the spell for a cast, of the card for a discard, of the permanent for any other event. A clause that says "dies" and names no type asks for a creature; one that names a subtype no creature has ("a Clue you control is put into a graveyard", which the record gives the same verb) asks for that alone (#2122). The dispatcher throws where it needs an answer and has none (`asksCard`). The clause's own card is judged as another would be; `self` and `other` are the dispatcher's. */
 export function hearing<S>(defs: Iterable<ClauseDef>, cards: readonly (readonly [S, DeckCard])[]): Map<ClauseDef, Heard<S>> {
   const out = new Map<ClauseDef, Heard<S>>();
   const kept: (ObjectFacts[][] | undefined)[] = [];
@@ -326,7 +330,7 @@ export function hearing<S>(defs: Iterable<ClauseDef>, cards: readonly (readonly 
   for (const d of defs) {
     const sets: (ReadonlySet<S> | undefined)[] = [];
     for (const verb of d.listen) {
-      const kind = EVENT_OF_VERB[verb], implied = kind === EV_DIES && !namesType(d.filter);
+      const kind = EVENT_OF_VERB[verb], implied = kind === EV_DIES && !namesType(d.filter) && saysCreature(d.filter);
       if (kind === undefined || !asksCard(d, kind)) continue;
       sets[kind] = new Set(cards.filter((_, i) => factsAt(kind)[i]!.every((f) => (d.filter === undefined || objectSatisfies(d.filter, f)) && (!implied || f.types.includes("creature")))).map(([s]) => s));
     }

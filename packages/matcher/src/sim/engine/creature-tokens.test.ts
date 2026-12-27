@@ -44,6 +44,8 @@ const walk = (ev: Trace[], see: (e: Trace, out: (name: string) => number, at: nu
     if (e.kind === "emit" && e.event === EV_LEAVES) out.set(e.card, (out.get(e.card) ?? 0) - 1);
   }
 };
+/** Did the token whose sacrifice is the event at `at` go for its own ability (a Clue's draw), and not for a card's cost? A spell is cast, or an ability of a card does its step, before any token's own. */
+const cracked = (ev: Trace[], at: number): boolean => ev.slice(at + 1).find((x) => (x.kind === "emit" && x.event === EV_CAST) || (x.kind === "step" && / Token#1$/.test(x.clause!)))?.kind === "step";
 const plan = (dc: DeckCard, beside: DeckCard[] = [], deaths: Deaths = NOTHING_DIES): ReturnType<typeof planCard> => planCard(withTokens([dc, ...beside].map(readCard))[0]!, false, undefined, deaths);
 const THOPTER = "Thopter Token";
 
@@ -259,10 +261,10 @@ test("two creatures are two, also where a Treasure pays: the look beside a held 
 
 describe("the order tokens are given up in", () => {
   /** What each Deadly Dispute was paid with (an artifact or a creature), and what was out before. */
-  const sacs = (deck: DeckCard[], see: (took: string, out: (n: string) => number) => void): void => {
-    const ev = play([...deck, ...times(10, () => cheap("Deadly Dispute")), ...swamps(20)], { trials: 200, scalingLiteral: true });
+  const sacs = (deck: DeckCard[], see: (took: string, out: (n: string) => number) => void, trials = 200): void => {
+    const ev = play([...deck, ...times(10, () => cheap("Deadly Dispute")), ...swamps(20)], { trials, scalingLiteral: true });
     // The cost is paid as the spell is cast: its cast event is the next one but the death's own. A Treasure that pays mana is none of them.
-    walk(ev, (e, out, at) => { if (e.kind === "emit" && e.event === EV_SACRIFICE && ev.slice(at + 1).find((x) => x.kind === "emit" && x.event !== EV_LEAVES && x.event !== EV_DIES)?.card === "Deadly Dispute") see(e.card, out); });
+    walk(ev, (e, out, at) => { if (e.kind === "emit" && e.event === EV_SACRIFICE && !cracked(ev, at) && ev.slice(at + 1).find((x) => x.kind === "emit" && x.event !== EV_LEAVES && x.event !== EV_DIES)?.card === "Deadly Dispute") see(e.card, out); });
   };
   test("where no payoff reads or hears them: Food, then a creature token, then a Clue, then a Treasure, then a card", () => {
     const order = ["Food Token", THOPTER, "Clue Token", "Treasure Token"], seen = new Map<string, number>();
@@ -272,7 +274,7 @@ describe("the order tokens are given up in", () => {
       // The next in the order was there to be taken: each step of it is seen.
       for (const [i, n] of order.entries()) if (took === n && order.slice(i + 1).some((k) => out(k) > 0)) seen.set(n, (seen.get(n) ?? 0) + 1);
       if (first === undefined) seen.set("card", (seen.get("card") ?? 0) + 1);
-    });
+    }, 1200);
     for (const n of ["Food Token", THOPTER, "Clue Token", "card"]) expect(seen.get(n) ?? 0, n).toBeGreaterThan(5);
   });
   test("of creature tokens the smallest, though it is the younger; its counters count", () => {
@@ -418,9 +420,11 @@ describe("the order tokens are given up in", () => {
       if (asked.food) { expect(asked.paid).toBeGreaterThanOrEqual(asked.officers); seen.food++; } else if (asked.tablets >= asked.officers) seen.short++;
       asked = undefined;
     };
-    walk(play([...food(), ...soldiers(), ...times(8, () => cheap("Tablet of Epityr")), ...times(5, () => cheap("Flaming Fist Officer")), ...times(8, () => cheap("Deadly Dispute")), ...dear(4), ...swamps(22)], { trials: 300, turns: 9 }), (e, out) => {
+    const ev = play([...food(), ...soldiers(), ...times(8, () => cheap("Tablet of Epityr")), ...times(5, () => cheap("Flaming Fist Officer")), ...times(8, () => cheap("Deadly Dispute")), ...dear(4), ...swamps(22)], { trials: 300, turns: 9 });
+    walk(ev, (e, out, at) => {
       if (e.kind === "emit" && e.event === EV_SACRIFICE) {
         close();
+        if (cracked(ev, at)) return;
         if (out("Food Token") > 0 && out("Soldier Token") > 0 && out("Flaming Fist Officer") > 1 && out("Tablet of Epityr") > 1) asked = { food: e.card === "Food Token", officers: out("Flaming Fist Officer"), tablets: out("Tablet of Epityr"), paid: 0 };
       } else if (e.kind === "pay" && e.event === 1 && asked !== undefined) asked.paid++;
       else if (e.kind === "step" && /^Deadly Dispute#/.test(e.clause!)) close();
@@ -430,8 +434,9 @@ describe("the order tokens are given up in", () => {
   test("a payment that sets off another is the last one counted on: the life of a Tablet has Dawn of Hope ask for {2}, so two Tablets are worth no more than one", () => {
     // `extraCheck` throws where a payment that was counted on is not made.
     let one = 0;
-    walk(play([...food(), ...soldiers(), ...times(8, () => cheap("Tablet of Epityr")), ...times(5, () => cheap("Flaming Fist Officer")), ...times(4, () => cheap("Dawn of Hope")), ...times(8, () => cheap("Deadly Dispute")), ...dear(4), ...swamps(22)], { trials: 300, turns: 9 }), (e, out) => {
-      if (e.kind !== "emit" || e.event !== EV_SACRIFICE || out("Food Token") === 0 || out("Soldier Token") === 0 || out("Dawn of Hope") === 0 || out("Flaming Fist Officer") < 2 || out("Tablet of Epityr") < 2) return;
+    const ev = play([...food(), ...soldiers(), ...times(8, () => cheap("Tablet of Epityr")), ...times(5, () => cheap("Flaming Fist Officer")), ...times(4, () => cheap("Dawn of Hope")), ...times(8, () => cheap("Deadly Dispute")), ...dear(4), ...swamps(22)], { trials: 300, turns: 9 });
+    walk(ev, (e, out, at) => {
+      if (cracked(ev, at) || e.kind !== "emit" || e.event !== EV_SACRIFICE || out("Food Token") === 0 || out("Soldier Token") === 0 || out("Dawn of Hope") === 0 || out("Flaming Fist Officer") < 2 || out("Tablet of Epityr") < 2) return;
       expect(e.card).not.toBe("Food Token");
       if (e.card === "Soldier Token") one++;
     });
@@ -735,7 +740,6 @@ describe("what is not made is named in the not-run list", () => {
     ["tapped", "Army of the Damned", 1, "later: entry-state"],
     ["tapped and attacking, exiled at the end of combat", "Kari Zev, Skyship Raider", 2, "later: entry-state"],
     ["one for each land", "Avenger of Zendikar", 1, "skipped, only helps us or hits opponents"],
-    ["X", "Secure the Wastes", 1, "amount: create"],
     ["a copy", "Rite of Replication", 2, "link: instead"],
     ["a copy exiled at the end of the turn", "Flameshadow Conjuring", 1, "link: if-did"],
     ["a token of an opponent", "Beast Within", 1, "who: another player performs"],

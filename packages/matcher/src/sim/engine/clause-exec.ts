@@ -100,8 +100,8 @@ export function unrunnable(def: ClauseDef): string | undefined {
       if (!countable(s.amount, x) || (s.op === "mill" && !("fixed" in s.amount!))) return `amount: ${s.op}`;
       if (s.object !== undefined || s.from !== undefined) return `step: ${s.op} object`;
     }
-    // Artifact tokens (`tokens.ts`). For how much mana to cast one that makes X is not ruled, so none is.
-    if (s.op === "create" && !countable(s.amount)) return "amount: create";
+    // Tokens (`tokens.ts`); X of them where X is paid with the spell.
+    if (s.op === "create" && !countable(s.amount, x)) return "amount: create";
     if (s.op === "sacrifice") {
       // CR 701.21a: only a permanent we control can be sacrificed. The source ("sacrifice this"), or a class: a choice of the policy (`ExecEnv.sacrifice`). "Each opponent sacrifices" has a `who` and never compiles.
       if (s.target === true || s.scope === "target") return "step: target";

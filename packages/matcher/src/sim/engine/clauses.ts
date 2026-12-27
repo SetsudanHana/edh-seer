@@ -86,6 +86,8 @@ export interface ActivationFacts {
   timing?: "sorcery" | "your-turn";
   /** "Activate only if you control ...", as a board count. */
   gate?: BoardGate;
+  /** "Activate only if you created a token this turn" (of a run that makes tokens alone). */
+  tokenMade?: true;
 }
 export interface ClauseDef {
   /** `<card>#<clause>` */
@@ -282,6 +284,7 @@ function activationOf(u: Unit, extra: ExtraCost | undefined): ActivationFacts {
   if (u.limits?.timing === "sorcery" || u.limits?.timing === "your-turn") out.timing = u.limits.timing;
   const gate = u.limits?.if === undefined ? null : boardGateOf(u.limits.if);
   if (gate !== null) out.gate = gate;
+  if (u.limits?.tokenMade === true) out.tokenMade = true;
   return out;
 }
 
