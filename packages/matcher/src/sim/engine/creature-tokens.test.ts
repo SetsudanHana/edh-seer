@@ -8,7 +8,7 @@ import { countCheck } from "./counts.js";
 import { EV_CAST, EV_COUNTER_ADDED, EV_CREATE_TOKEN, EV_DIES, EV_DRAW, EV_ENTERS, EV_LEAVES, EV_SACRIFICE } from "./events.js";
 import { NOTHING_DIES, SKIPPED_DEATH, deathsOf, type Deaths } from "./half-card.js";
 import { LATE_TOKEN, TOKEN_BOARD, TOKEN_RUN, TOKEN_STACK, boardCheck, extraCheck, simulateLegacy, tokenCheck, zoneCheck, type LegacyOptions } from "./legacy.js";
-import { heldUpCheck } from "./legacy-support.js";
+import { boardMemoCheck, heldUpCheck } from "./legacy-support.js";
 import { readCard } from "./more-triggers.js";
 import { tokenUses } from "./token-uses.js";
 import { kindsMade, tokenCardOf, tokenFacts, withTokens } from "./tokens.js";
@@ -231,6 +231,23 @@ describe("a token is given up before a card", () => {
     const ev = play(deck, { holdUp: "held", answers: new Set(["Counterspell"]), trials: 200, scalingLiteral: true });
     expect(of(ev, EV_SACRIFICE, "Elf Warrior Token").length).toBeGreaterThan(20);
   });
+});
+
+test("a keeper of mana that enters as a token leaves makes a new board, though as many permanents are out as before", () => {
+  // The board a deck with a keeper asks is known by its number of permanents; `boardMemoCheck` throws where one made without the keeper is asked again. Upwelling, made to sacrifice a creature as it enters.
+  const upwelling = (): DeckCard => {
+    const d = cheap("Smothering Abomination"), u = structuredClone(d.tags!.units![0]!) as unknown as { clause: number; trigger: unknown };
+    u.clause = 1;
+    u.trigger = { events: ["enters"], self: true, actor: "you" };
+    d.card = { ...d.card, name: "Upwelling", typeLine: "Enchantment", keywords: [], oracleText: "Players don't lose unspent mana as steps and phases end." } as never;
+    d.tags = { ...d.tags!, units: [u] } as never;
+    return d;
+  };
+  boardMemoCheck.on = true;
+  try {
+    const ev = play([...times(8, upwelling), ...times(10, () => cheap("Raise the Alarm")), ...times(6, (i) => spell(1, `Bear ${i}`)), ...dear(4), ...swamps(22)], { trials: 100 });
+    expect(of(ev, EV_SACRIFICE, "Soldier Token").length).toBeGreaterThan(20);
+  } finally { boardMemoCheck.on = false; }
 });
 
 describe("the order tokens are given up in", () => {

@@ -1835,7 +1835,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (--r.n === 0) game.tokens.splice(game.tokens.indexOf(r), 1);
       if (MANA_KINDS.has(r.kind)) { tokenMana--; tokenSources = null; boardChanged(); }
       const c = tokenSlots.get(r.kind)!, q = tokenPerms.get(r.kind);
-      if (q !== undefined) { perms.splice(perms.lastIndexOf(q), 1); recount(); if (!noGates) boardChanged(); }
+      // A deck with a keeper of mana knows its board by the number of permanents: one that entered since the board was made is as many again.
+      if (q !== undefined) { perms.splice(perms.lastIndexOf(q), 1); recount(); if (!noGates || retainers.size > 0) boardChanged(); }
       if (deathWatch !== null) mourn(c);
       if (sacrificed) emit(EV_SACRIFICE, c);
       emit(EV_LEAVES, c); emit(EV_DIES, c);
@@ -3052,6 +3053,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       let boardVer = 0, lastVer = 0;
       let sgL = 0, sgR = 0, sgD = 0, sgB = 0, sgF = 0, sgS = 0, sgP = 0, sgV = 0, sgN = 0, sgT = 0;
       let boardMemo: PaySource[] = [];
+      /** `boardMemoCheck`: the keepers of mana out when it was made. */
+      let sgK = "";
       const sigNow = (): string => `${lands.length},${rocks.length},${dorks.length},${bonuses.length},${landfalls.length},${statics.length},${perms.length},${refunds.length},${temps.length}`;
       /** THE BOARD IN ONE PASS: what `buildBoardRef` makes (the sources of `untappedSources` with their meta, the tap bonuses hung on the source they ride), read straight off the tables, with no list in between. The same sources in the same order with the same keys, amounts, colours and bonuses;
        *  `boardCheck` (tests) builds both at every call and throws on a difference. It also says whether any source floats (`BOARD_FLOAT`): a refund, a ritual's mana, a landfall trigger's, a rock or dork marked `floats`. */
@@ -3152,11 +3155,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const ledgerBoard = (): PaySource[] => {
         // The permanents are read only by a board gate (`boardGates`: a gated amount, a gated colour), so in a deck with none a permanent entering leaves the board as it is.
         if (boardOk && lands.length === sgL && rocks.length === sgR && dorks.length === sgD && bonuses.length === sgB && landfalls.length === sgF && statics.length === sgS && (noGates || (gatesOn ? perms.length === sgP : scaleVer === sgV)) && (noKeepers || perms.length === sgP) && refunds.length === sgN && temps.length === sgT) {
+          if (boardMemoCheck.on && keeperKey() !== sgK) throw new Error(`legacy: the board kept at T${turn} was made with other keepers of mana than are out now`);
           if (boardMemoCheck.on && contentOf(buildBoard()) !== contentOf(boardMemo)) throw new Error(`goldfish: the ledger's board memo is stale at ${sigNow()}: something changed a board in place`);
           return boardMemo;
         }
         boardOk = true;
         boardVer = ++lastVer;
+        if (boardMemoCheck.on) sgK = keeperKey();
         sgL = lands.length; sgR = rocks.length; sgD = dorks.length; sgB = bonuses.length; sgF = landfalls.length; sgS = statics.length; sgP = perms.length; sgV = scaleVer; sgN = refunds.length; sgT = temps.length;
         // A board is never changed once built (the memo above rests on it too), so the checker may keep its compiled form (`stableBoard`).
         boardMemo = stableBoard(buildBoard());
