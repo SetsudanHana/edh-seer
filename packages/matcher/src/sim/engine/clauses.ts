@@ -27,7 +27,8 @@ import { boardGateOf, type BoardGate } from "../../gate.js";
 import { filterGaps } from "./object.js";
 import { ASSUMES_HANDS, COUNTS, countable, ofBoard, tell } from "./counts.js";
 import { throwsHand } from "./wheels.js";
-import type { TokenKind, TokenStep } from "./tokens.js";
+import type { TokenKind } from "./token-kinds.js";
+import type { TokenStep } from "./tokens.js";
 
 /** The actions a ClauseDef step may be (the ops of the brief's list, plus `shuffle`). */
 // CEILING: a `scry` or `surveil` step compiles and, when run, EMITS its event and leaves the library as it is (owner-approved, spec survey 2 S2-6; surveil gets a real policy before E7c). Measured 2026-12-17 over the 277 decks: 82 compiled clauses hold one (82 distinct cards).

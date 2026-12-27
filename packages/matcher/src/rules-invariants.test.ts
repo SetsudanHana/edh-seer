@@ -125,6 +125,7 @@ const TESTED: Record<string, string> = {
   "111.10": "sim/engine/tokens.test.ts — the predefined tokens (Treasure, Clue, Food, Blood) are made as artifacts of their subtype, each entering on its own (#1993)",
   "111.10a": "sim/engine/tokens.test.ts — a Treasure is a colourless artifact: Fateful Discovery hears it enter, Scrapheap hears it go, and sacrificed it is one mana of any colour (an eight-drop on six lands and two of them; #1993)",
   "111.4": "sim/engine/tokens.test.ts — a token with no name of its own is named by its subtype and the word Token (#1993)",
+  "111.7": "sim/engine/creature-tokens.test.ts — a Thopter given up sends its sacrifice, leave and die events and is nowhere after them, and what watches a creature die hears it (#1993)",
   "701.7a": "sim/engine/tokens.test.ts — creating two tokens puts two onto the battlefield at once, one batch for 'one or more tokens' (Marneus Calgar; #1993)",
   "704.5d": "sim/engine/tokens.test.ts — a token that leaves sends its events and is in no graveyard (Perilous Research; #1993)",
   "111.1": "edges.test.ts — a token is never cast (CR 111.1), so it is never reduced",

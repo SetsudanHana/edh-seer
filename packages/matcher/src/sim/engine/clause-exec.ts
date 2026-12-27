@@ -2,7 +2,7 @@
  *  after the resolving spell or ability finishes: this module never touches the stack.
  *
  *  T2 RUNS: draw, discard, search + put / return (to the hand or the battlefield), reveal, shuffle, scry, surveil. T3 ADDS: sacrifice (mandatory, of the source or of a class of our permanents), add-counter (on the source or on each of a class), gain-life, lose-life (ours) and mill.
- *  ANY OTHER OP (untap, create, add-mana) IS NOT RUN, and a clause holding one is not run at all (`unrunnable`): never half a clause. That clause stays on the not-run list exactly as today. add-mana waits for E2's pool (the mana ledger is frozen), create for E7a.
+ *  ANY OTHER OP (untap, add-mana, a `create` with no mark of `tokens.ts`) IS NOT RUN, and a clause holding one is not run at all (`unrunnable`): never half a clause. That clause stays on the not-run list exactly as today. add-mana waits for E2's pool (the mana ledger is frozen).
  *
  *  A RUN of consecutive `may` steps is ONE choice, made at resolution (CR 603.5; CR 608.2d): "you may A and B" makes B optional too (owner ruling #1214), so the grammar marks every step after the "you may". The policy says YES to a run whose steps are all benefit verbs (`BENEFIT_VERBS`, unit-gaps.ts;
  *  a `reveal` is no action that costs anything, so it rides along); a run holding anything else (a discard, a sacrifice, a life payment) is not run at all: `step: may`, until CF2's if-did says what the choice is for. A NO (`ExecEnv.may`) skips the run's steps and the steps after it still run.
@@ -26,7 +26,7 @@ import { EMITTED_KINDS, EVENT_OF_VERB, EV_SCRY, EV_SHUFFLE, EV_SURVEIL } from ".
 import { countable, numberOf, type Facts } from "./counts.js";
 import { asItIsCast, throwsHand } from "./wheels.js";
 import type { ClauseDef, ClauseStep } from "./clauses.js";
-import type { TokenKind } from "./tokens.js";
+import type { TokenKind } from "./token-kinds.js";
 import type { SubjectFilter } from "@edh-seer/tagger";
 import type { BoardCount } from "@edh-seer/tagger/schema";
 

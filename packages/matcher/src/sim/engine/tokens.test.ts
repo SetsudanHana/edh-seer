@@ -66,12 +66,11 @@ describe("a create step of the table runs", () => {
     const ev = play([...times(8, () => cheap("Killer Service")), ...times(20, (i) => spell(9, `Dear ${i}`)), ...mountains(22)]);
     expect(of(ev, EV_CREATE_TOKEN, "Food Token").length).toBe(3 * of(ev, EV_ENTERS, "Killer Service").length);
   });
-  test("X Treasures and a creature token are refused by name", () => {
+  test("X Treasures are refused by name", () => {
     // Treasure Vault's X is its ability's own cost; a spell's would be refused at the step.
     const vault = plan(real("Treasure Vault")), score = plan(real("Big Score")).run.find((d) => d.steps.some((x) => x.op === "create"))!;
     expect([vault.run.length, vault.reasons.get(2)]).toEqual([0, "action: pay mana {X}"]);
     expect(unrunnable({ ...score, x: 1, steps: [{ op: "create", token: "treasure", amount: { x: true } }] })).toBe("amount: create");
-    expect([...plan(real("Hornet Queen")).reasons.values()]).toContain("action: create (E7a)");
   });
 });
 
@@ -117,14 +116,17 @@ describe("what hears them", () => {
   test("one or more tokens: Marneus Calgar draws once for two made together, and is no draw in a deck that makes none", () => {
     const ev = play(deck("Marneus Calgar")), fires = heard(ev, "Marneus Calgar#2", EV_ENTERS);
     let want = 0;
-    for (let t = 0; t < 60; t++) { let out = 0; for (const e of ev) if (e.trial === t) { if (e.kind === "emit" && e.event === EV_ENTERS && e.card === "Marneus Calgar") out++; else if (e.kind === "step" && e.card === "create") want += out; } }
+    for (let t = 0; t < 60; t++) { let out = 0; for (const e of ev) if (e.trial === t) { if (e.kind === "emit" && e.event === EV_ENTERS && e.card === "Marneus Calgar") out++; else if (e.kind === "step" && e.card === "create" && e.clause?.startsWith("Rapacious Dragon") === true) want += out; } }
     expect(want).toBeGreaterThan(20);
     expect(fires).toBe(want);
-    expect(plan(real("Marneus Calgar")).reasons.get(2)).toBe(TOKENS_ONLY);
-    expect(plan(real("Marneus Calgar"), [real("Rapacious Dragon")]).run.map((d) => d.clause)).toEqual([2]);
+    // His own third ability makes creature tokens: without it nothing here does.
+    const idle = real("Marneus Calgar");
+    idle.tags!.units = (idle.tags!.units as never as { clause: number }[]).filter((u) => u.clause !== 3) as never;
+    expect(plan(idle).reasons.get(2)).toBe(TOKENS_ONLY);
+    expect(plan(idle, [real("Rapacious Dragon")]).run.map((d) => d.clause)).toEqual([2]);
     expect(plan(real("Gluttonous Guest")).run.map((d) => d.clause)).toEqual([1, 2]);
     // Asked for a creature token, it hears no Treasure.
-    const born = real("Marneus Calgar");
+    const born = structuredClone(idle);
     for (const u of born.tags!.units as never as { header?: { subject: object } }[]) if (u.header !== undefined) u.header.subject = { ...u.header.subject, type: "creature" };
     expect(plan(born, [real("Rapacious Dragon")]).reasons.get(2)).toBe(TOKENS_ONLY);
   });

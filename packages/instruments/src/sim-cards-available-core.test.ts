@@ -251,7 +251,7 @@ describe("the card as the engine reads it", () => {
   const SILENT = [
     // They wait for a creature of ours, or for themselves, to die, to leave or to be sacrificed, which nothing in these games brings about.
     "clause-may-cards.json Solemn Simulacrum", "clause-zones-cards.json Silverback Shaman", "clause-zones-cards.json Thalakos Seer",
-    "more-triggers-cards.json Moldervine Reclamation", "trigger-asks-cards.json Dina, Essence Brewer", "trigger-pay-cards.json Nihil Spellbomb",
+    "creature-token-cards.json Grim Haruspex", "creature-token-cards.json Kels, Fight Fixer", "creature-token-cards.json Thopter Shop", "more-triggers-cards.json Moldervine Reclamation", "trigger-asks-cards.json Dina, Essence Brewer", "trigger-pay-cards.json Nihil Spellbomb",
     // The pilot does not use them: a protection it holds, a land it does not give up, a wheel that draws one card fewer than it throws away.
     "clause-rulings-cards.json Overmaster", "extra-cost-cards.json Fiery Islet", "wheel-cards.json Dark Deal",
   ];
