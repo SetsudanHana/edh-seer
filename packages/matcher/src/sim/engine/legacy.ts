@@ -46,15 +46,14 @@ import { planCard, WHOLE_CARD, type ClausePlan } from "./clause-plan.js";
 import { deathsOf, type Deaths } from "./half-card.js";
 import { MANA_KINDS, TOKEN_IDLE, TOKEN_TEXT, diesAsMade, isArtifactKind, kindsMade, payableExactly, tokenCardOf, tokenFacts, withTokens, type ExactSource, type TokenKind, type TokenRow } from "./tokens.js";
 import { ownText, type Lowered } from "./own-text.js";
-import { askedOf, cardFacts, countsBy, growsItself, hearing, raisesOthers, readCard, worthOf, xInCost, type Asked } from "./more-triggers.js";
+import { askedOf, cardFacts, countsBy, creatureTypesOf, growsItself, hearing, raisesOthers, readCard, readCounting, worthOf, xInCost, type Asked } from "./more-triggers.js";
 import { hears, createDispatcher, factsOfCard, type Dispatcher, type Sub } from "./dispatch.js";
-import { LEAST, countCheck, ofBoard, tell, type Facts, type Told } from "./counts.js";
+import { LEAST, countCheck, ofBoard, tell, type BoardNumber, type Facts, type Told, type TypeCount } from "./counts.js";
 import { asItIsCast, profitsFromDraws, type Punisher } from "./wheels.js";
 import { PROLIFERATE_KINDS, landsPutBy, runClause, type ExecEnv } from "./clause-exec.js";
 import { type ActionEventKind, EVENT_OF_VERB, EV_BEGIN_COMBAT, EV_CAST, EV_CREATE_TOKEN, EV_COUNTER_ADDED, EV_DIES, EV_DISCARD, EV_DRAW, EV_DRAW_STEP, EV_END_STEP, EV_FIRST_MAIN, EV_SECOND_MAIN, TURN_STEPS, EV_ENTERS, EV_GAIN_LIFE, EV_LEAVES, EV_LOSE_LIFE, EV_SACRIFICE, EV_SCRY, EV_SHUFFLE, EV_SURVEIL, EV_UPKEEP } from "./events.js";
 import { objectSatisfies, type ObjectFacts } from "./object.js";
 import type { SubjectFilter } from "@edh-seer/tagger";
-import type { BoardCount } from "@edh-seer/tagger/schema";
 import type { LegacyBaseOptions, LegacyResult } from "./legacy-types.js";
 export { readCastTriggers } from "./cast-trigger.js";
 export { readScaling } from "./scaling.js";
@@ -369,7 +368,7 @@ interface Act { bf: Bf; spec: ActSpec; /** Its uses on turn `usedTurn`, for a li
 /** The most activations of one turn. Every one uses up something the turn does not give back (`useActs`), so no turn comes near it; one that does is a defect and throws. */
 const ACT_BOUND = 1000;
 /** What one card of ours reads of our board, where a token of the deck may count (`tokenReads`). */
-interface TokenRead { counts: BoardCount[]; ifs: ClauseDef[]; scale: ScaleDef | undefined }
+interface TokenRead { counts: BoardNumber[]; ifs: ClauseDef[]; scale: ScaleDef | undefined }
 /** WHAT A TRIGGER GIVES, for the order tokens are given up in ("play as a good player would, payoffs first", owner 2026-12-27): the cards it draws, and one for each other step that brings a card, a land, a token or its mana; 0 for one that only gains or costs life, puts counters or looks at the library. A number the board sets is taken as `tell` takes it. */
 const payoffOf = (d: ClauseDef): number => tell(d.steps).draws + d.steps.filter((x) => x.op === "create" || x.op === "search" || x.op === "return" || x.op === "land-play").length;
 /** `extraCheck`: the steps that are no such payoff, said from the other side; a search and its `put` are one. */
@@ -479,7 +478,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // UNDER `castPlainSpells` AN UNREAD CARD IS VANILLA (`unreadVanilla`; unit 4.5d): the deck and the commanders this call reads are the vanilla readings. The frozen path reads the cards as they came.
   const vanillaUnread = opts.unreadAsPrinted !== true;
   // THE CARDS AS THE RUN READS THEM (`readCard`, `more-triggers.ts`), once per card: a clause that counts, or that names several players, as derive read it for our seat ("each player draws a card": only our share is played), and the trusted trigger headers.
-  let readIn = deckIn.map(readCard), pricedIn = opts.alsoPrice?.map(readCard);
+  const readAs = opts.tokens === true ? readCounting : readCard;
+  let readIn = deckIn.map(readAs), pricedIn = opts.alsoPrice?.map(readAs);
   // The deck is read for tokens as a whole: a trigger that hears only tokens can fire where some card of it makes one.
   if (opts.tokens === true) { const all = withTokens([...readIn, ...(pricedIn ?? [])]); readIn = all.slice(0, readIn.length); pricedIn = pricedIn && all.slice(readIn.length); }
   const read0: readonly DeckCard[] = vanillaUnread ? readIn.map(unreadVanilla) : readIn;
@@ -947,17 +947,23 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const triggers = [...new Set([...trigDefs.values()].flat())];
   const bigOnly = new Map<ClauseDef, Lowered>(triggers.flatMap((d) => { const least = (m: string): number => Math.max(-Infinity, ...(d.filter?.stats ?? []).filter((p) => p.metric === m && p.op !== "lte" && p.op !== "lt").map((p) => (p.value ?? Infinity) + (p.op === "gt" ? 1 : 0))), x = { power: least("power"), toughness: least("toughness") }; return x.power > -Infinity || x.toughness > -Infinity ? [[d, x] as const] : []; }));
   const leavers = new Set<DeckSlot>(), lowerers = new Map<DeckSlot, Lowered>();
-  /** THE NUMBERS OF OUR BOARD some clause of the deck counts (`BoardCount`), and what each card is worth to each; empty for every other deck. */
-  const boardCounts = new Map<BoardCount, Map<DeckSlot, number>>();
-  for (const ds of [...spellDefs.values(), ...trigDefs.values(), ...[...actDefs.values()].map((l) => l.map((s) => s.def))]) for (const d of ds) if (d.counted === true) for (const x of d.steps) if (x.amount !== undefined && "count" in x.amount && typeof x.amount.count === "string" && ofBoard(x.amount.count)) boardCounts.set(x.amount.count, new Map());
+  /** THE NUMBERS OF OUR BOARD some clause of the deck counts (`BoardNumber`), and what each card is worth to each; empty for every other deck. */
+  const boardCounts = new Map<BoardNumber, Map<DeckSlot, number>>();
+  /** The creature types of each card and token, where a clause counts the type it chooses. */
+  const kindred = new Map<DeckSlot, readonly string[] | "all">();
+  for (const ds of [...spellDefs.values(), ...trigDefs.values(), ...[...actDefs.values()].map((l) => l.map((s) => s.def))]) for (const d of ds) if (d.counted === true) for (const x of d.steps) if (x.amount !== undefined && "count" in x.amount && ofBoard(x.amount.count)) boardCounts.set(x.amount.count, new Map());
   if (bigOnly.size > 0 || boardCounts.size > 0 || triggers.some((d) => d.asks?.if !== undefined && d.asks.if.kind !== "cast")) for (const [cards, of] of [[readIn, slots], [pricedIn ?? [], extras]] as const) cards.forEach((dc, i) => {
     const slot = of[i]!, { leaves, low } = ownText(dc, ranOf.get(slot) ?? new Set<number>());
     if (leaves) leavers.add(slot);
     if (low.power < Infinity || low.toughness < Infinity) lowerers.set(slot, low);
   });
   // A permanent that may be gone by its own text counts for nothing, but an Island (a land is played as it is).
-  for (const [n, worth] of boardCounts) for (const [cards, of] of [[readIn, slots], [pricedIn ?? [], extras]] as const) cards.forEach((dc, i) => { const w = worthOf(n, dc); if (w !== undefined && (n === "islands" || !leavers.has(of[i]!))) worth.set(of[i]!, w); });
-  for (const [n, worth] of boardCounts) for (const [slot, dc] of tokenPairs) { const w = worthOf(n, dc); if (w !== undefined) worth.set(slot, w); }
+  // A token is asked as a card is.
+  const worthIn = (n: BoardNumber, worth: Map<DeckSlot, number>, slot: DeckSlot, dc: DeckCard): void => { const w = worthOf(n, dc); if (w === undefined) return; worth.set(slot, w); if (typeof n !== "string" && n.chosenType === true) kindred.set(slot, creatureTypesOf(dc)); };
+  for (const [n, worth] of boardCounts) {
+    for (const [cards, of] of [[readIn, slots], [pricedIn ?? [], extras]] as const) cards.forEach((dc, i) => { if (n === "islands" || !leavers.has(of[i]!)) worthIn(n, worth, of[i]!, dc); });
+    for (const [slot, dc] of tokenPairs) worthIn(n, worth, slot, dc);
+  }
   /** The mana value of a commander of ours: always on the battlefield or in the command zone here; the dearest of two. */
   const commanderWorth = Math.max(0, ...extras.map((x) => x.manaValue));
   /** Does the deck hold an activation the pilot may use? A deck with none asks nothing more. */
@@ -1527,7 +1533,24 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** The X of the X spell that is being cast and resolves (`castX`), 0 outside it: a creature that enters any other way has an X of 0 (CR 107.3m). */
     let xNow = 0;
     /** A NUMBER OF OUR BOARD, now. A power is asked with the -1/-1 counters our own clauses put on it, and beside a permanent of ours that makes our creatures smaller it is no more than what that one leaves (`lowerers`). */
-    const boardNow = (n: BoardCount): number => {
+    /** Whose ability asks now, for a count of "other" permanents. */
+    let asker: DeckSlot | null = null;
+    /** HOW MANY PERMANENTS OF A KIND ARE OURS, cards and tokens (`TypeCount`). With "power 4 or greater" what shrinks a creature is asked as it is of a greatest power; "of the type chosen": of the creature type most of them have. What a permanent is, is asked in one place, `worthOf`, of a card and of a token alike: a new kind of token needs only its counters handed to `one`. */
+    const kindNow = (f: TypeCount): number => {
+      const worth = boardCounts.get(f)!, least = f.stats?.[0]?.value, by = f.chosenType === true ? new Map<string, number>() : undefined;
+      if (least !== undefined && lowerers.size > 0 && game.battlefield.some((p) => p.card !== null && (lowerers.get(p.card)?.power ?? Infinity) < least)) return 0;
+      let n = 0;
+      const one = (c: DeckSlot, k: number, less: number): void => {
+        const w = worth.get(c), of = by === undefined ? undefined : kindred.get(c)!;
+        if (w === undefined || (f.other === true && c === asker) || (least !== undefined && w - less < least)) return;
+        if (of === undefined || of === "all") n += k; else for (const t of of) by!.set(t, (by!.get(t) ?? 0) + k);
+      };
+      for (const p of game.battlefield) if (p.card !== null) one(p.card, 1, p.counters?.["-1/-1"] ?? 0);
+      for (const r of game.tokens) one(tokenSlots.get(r.kind)!, r.n, countersOf(r, "-1/-1"));
+      return by === undefined ? n : n + Math.max(0, ...by.values());
+    };
+    const boardNow = (n: BoardNumber): number => {
+      if (typeof n !== "string") return kindNow(n);
       if (n === "commander-mana-value") return commanderWorth;
       const worth = boardCounts.get(n)!, by = countsBy(n);
       let most = 0;
@@ -1547,11 +1570,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** What a count is asked of now, with `hand` cards in ours. */
     const factsNow = (hand: number, oppHand = opponentHandSize(game.turn)): Facts => ({ hand, oppHand, discarded: 0, drawn: 0, board: boardNow, x: xNow });
     /** What the clause would do now, with `more` cards in the hand by then. */
-    const tellNow = (d: ClauseDef, more = 0): Told => (d.counted === true ? tell(d.steps, factsNow(handNow() + more)) : tell(d.steps));
+    const tellNow = (d: ClauseDef, more = 0, by = asker): Told => { if (d.counted !== true) return tell(d.steps); const was = asker; asker = by; const t = tell(d.steps, factsNow(handNow() + more)); asker = was; return t; };
     /** The lands the library still holds of those the clause's search may find. */
     const landsLeft = (d: ClauseDef): number => { const s = d.steps.find((x) => x.op === "search"); if (s === undefined) return 0; const names = searchPools.get(s)!.names; let n = 0; for (const c of game.library) if (c.isLand && names.has(c.name)) n++; return n; };
     /** DOES IT DRAW, OR FIND, ENOUGH NOW (`LEAST`)? What a search asks for is found only while the library holds it. And no more than the library holds, for life we can spare (`LIFE_FLOOR`). */
-    const enoughOf = (d: ClauseDef): boolean => { const t = tellNow(d); return t.draws + (t.finds === 0 ? 0 : Math.min(t.finds, landsLeft(d))) >= LEAST && t.draws <= game.library.length && (t.loses === 0 || game.life - t.loses >= LIFE_FLOOR); };
+    const enoughOf = (d: ClauseDef, by: DeckSlot | null = null): boolean => { const t = tellNow(d, 0, by); return t.draws + (t.finds === 0 ? 0 : Math.min(t.finds, landsLeft(d))) >= LEAST && t.draws <= game.library.length && (t.loses === 0 || game.life - t.loses >= LIFE_FLOOR); };
     enough = (c) => spellDefs.get(c)!.every((d) => d.least !== true || enoughOf(d));
     /** The turn has made its other plays: only now is a wheel looked at. `any`: could it be used, wanted or not (`payableAtOpen`)? */
     let wheeling: boolean | "any" = false;
@@ -1560,8 +1583,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const countedReady = (a: Act): boolean => {
       const d = a.spec.def;
       if (d.wheel === true) return wheeling === "any" || (wheeling && wheelWanted(d, handNow(), a));
-      if (d.least === true && a.spec.cost !== null) return enoughOf(d);
-      const told = tellNow(d);
+      if (d.least === true && a.spec.cost !== null) return enoughOf(d, a.bf.card);
+      // Nothing of the kind it counts is out: a use for nothing.
+      const was = asker;
+      asker = a.bf.card;
+      const none = d.steps.every((x) => x.amount !== undefined && "count" in x.amount && typeof x.amount.count !== "string" && kindNow(x.amount.count) === 0);
+      asker = was;
+      if (none) return false;
+      const told = tellNow(d, 0, a.bf.card);
       return told.draws <= game.library.length && (told.loses === 0 || game.life - told.loses >= LIFE_FLOOR);
     };
     /** The cards the clauses of `laterDraw` will draw this turn, asked at the end of the first main phase (a peek, with `endDrawN`).
@@ -1570,7 +1599,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       let n = 0;
       for (const p of game.battlefield) {
         const later = p.card === null ? undefined : readOf(p.card).later;
-        if (later !== undefined) for (const { def, n: k } of later) if (def.asks?.if === undefined || condHolds(def, p.card!)) n += def.moves === true ? tellNow(def, endDrawN + n).draws : k;
+        if (later !== undefined) for (const { def, n: k } of later) if (def.asks?.if === undefined || condHolds(def, p.card!)) n += def.moves === true ? tellNow(def, endDrawN + n, p.card).draws : k;
       }
       return n;
     };
@@ -2385,7 +2414,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
      *  Asked as the ability resolves, not as it goes on the stack (CR 700.2b): two of them that trigger together are then weighed one after the other, as a player who counts both would. */
     const modesNow = (d: ClauseDef): ClauseDef => { if (d.low === undefined) return d; const at = tellNow(d); return game.life - at.loses >= LIFE_FLOOR && at.draws <= game.library.length ? d : d.low; };
     /** A CLAUSE RUNS (`runClause`). */
-    const runDef = (d: ClauseDef, src: DeckSlot | null): void => {
+    const runDef = (d: ClauseDef, src: DeckSlot | null): void => { const was = asker; asker = src; runAsked(d, src); asker = was; };
+    const runAsked = (d: ClauseDef, src: DeckSlot | null): void => {
       if (!countCheck.on) { runClause(d, execEnv, src); return; }
       // Nothing puts a creature on the battlefield without a cast yet, so an X nobody paid is a cast that went around `castX`.
       if (d.x !== undefined && xNow === 0) throw new Error(`legacy: ${d.id} runs at T${game.turn} and no X was paid`);

@@ -19,7 +19,7 @@ import { resolveDeck } from "@edh-seer/matcher/orchestrate";
 import { planCard } from "@edh-seer/matcher/sim-clause-plan";
 import { CREATURE_MODE } from "@edh-seer/matcher/sim-clauses";
 import { deathsOf } from "@edh-seer/matcher/sim-half-card";
-import { readCard } from "@edh-seer/matcher/sim-more-triggers";
+import { readCard, readCounting } from "@edh-seer/matcher/sim-more-triggers";
 import { MANA_KINDS, kindsMade, withTokens } from "@edh-seer/matcher/sim-tokens";
 import { tokenUses } from "@edh-seer/matcher/sim-token-uses";
 import { simulateLegacy } from "@edh-seer/matcher/sim-engine-legacy";
@@ -72,7 +72,7 @@ for (const d of loaded) {
   const all = [...d.commanders, ...d.library], held = answerNames(all);
   const call = legacyCallOf(d.commanders, d.library, pairArmOptions({ trials, turns: TURNS, answers: held.answers, protection: held.protection, reportUnhandled: true, tokens: values.tokens }, 0));
   // The cards as the run reads them, in the order of `all`.
-  const read = values.tokens ? withTokens(all.map(readCard)) : all.map(readCard), deaths = deathsOf(read);
+  const read = values.tokens ? withTokens(all.map(readCounting)) : all.map(readCard), deaths = deathsOf(read);
   const did = new Set<string>(), seen: ReadonlySet<string>[] = [];
   const result = simulateLegacy(call.library, { ...call.options,
     clauseTrace: (e) => {

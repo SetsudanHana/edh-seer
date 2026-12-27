@@ -1,6 +1,7 @@
 /** COUNTED AMOUNTS (#1993): what a step moves when its clause counts it, by the name derive gave the printed phrase (`CountName`, `derive/our-share.ts`).
  *  ONE EVALUATOR (`numberOf`) answers for every reader: the clause as its step runs, once (CR 608.2h: the answer is determined only once, when the effect is applied), and everybody who asks in advance what a clause will draw (`tell`).
  *  Pure and browser-safe. */
+import type { SubjectFilter } from "@edh-seer/tagger";
 import type { BoardCount, CountName } from "@edh-seer/tagger/schema";
 import type { ClauseAmount, ClauseStep } from "./clauses.js";
 
@@ -18,30 +19,37 @@ export const COUNTS: Readonly<Record<CountName, "exact" | "floor" | "assumed">> 
   "greatest-mana-value": "floor", "greatest-mana-value-artifact": "floor", "greatest-mana-value-historic": "floor",
   islands: "exact", "commander-mana-value": "exact",
 };
+/** HOW MANY PERMANENTS OF A KIND WE CONTROL (#1993; derive `type-count.ts`): the filter itself is the count, one for each permanent of ours that satisfies it (`worthOf`). Read only under the option `tokens`: many of these numbers are mostly tokens.
+ *  CEILING: a floor, so a card is drawn too few, never too many: a permanent that may leave by its own words or is a creature only at times counts for none, a power is the printed one, and a token the engine does not make is not there. Measured 2026-12-27: 21 cards of the 277 decks have such a count read, 56 slots, and 40 slots of 12 of them draw by one that runs. */
+export type TypeCount = SubjectFilter;
+/** The count without its choice ("of the chosen type", which the number itself makes: the best one there is). */
+export const kindOnly = (f: TypeCount): SubjectFilter => { if (f.chosenType !== true) return f; const { chosenType: _t, chosenKind: _k, ...of } = f; return of; };
+/** A number of our board, by its name or by what is counted. */
+export type BoardNumber = BoardCount | TypeCount;
 /** WHEN A SPELL THAT DRAWS BY A COUNT OF OUR BOARD IS CAST (owner ruling 2026-12-25, of the greatest power: "3 or more"; read the same way for a mana value, for Islands and for lands found): once it would move this many cards. The same for an activated ability that costs mana; a trigger is never held back. An X spell that draws or finds lands is cast for an X of this at least (`xFor`, `legacy.ts`). */
 export const LEAST = 3;
 /** What a clause that counts an assumed number says of it. */
 export const ASSUMES_HANDS = "assumes the opponents' hands: 7 cards on turns 1 and 2, then 9 less the turn, never under 3";
 /** WHAT A COUNT IS ASKED OF: our hand and an opponent's as they are now, and what the steps of the clause before this one discarded and drew. */
-export interface Facts { hand: number; oppHand: number; discarded: number; drawn: number; /** A number of our board, now; absent where nobody has one. */ board?: (n: BoardCount) => number; /** The X the spell was cast for (CR 107.3a), 0 where it was not cast (CR 107.3m). */ x?: number }
+export interface Facts { hand: number; oppHand: number; discarded: number; drawn: number; /** A number of our board, now; absent where nobody has one. */ board?: (n: BoardNumber) => number; /** The X the spell was cast for (CR 107.3a), 0 where it was not cast (CR 107.3m). */ x?: number }
 /** A hand in the middle of a game, for what is asked of a card before there is one: does it draw more than it discards? */
 export const TYPICAL: Readonly<Facts> = { hand: 4, oppHand: 4, discarded: 0, drawn: 0, board: () => LEAST, x: LEAST };
 /** The opponents of a game of four. */
 export const OPPONENTS = 3;
 
 /** The amount is a number a step can move (`x`: of a clause whose X is paid with its spell, `ClauseDef.x`): a fixed one or a count of the list. The power of the creature itself is made a fixed one before (`withOwnPower`), or it is none. */
-export const countable = (a: ClauseAmount | undefined, x = false): boolean => a !== undefined && ("x" in a ? x : "fixed" in a ? a.fixed >= 0 : "count" in a && typeof a.count === "string" && a.count !== "own-power");
+export const countable = (a: ClauseAmount | undefined, x = false): boolean => a !== undefined && ("x" in a ? x : "fixed" in a ? a.fixed >= 0 : "count" in a && a.count !== "own-power");
 /** THE NUMBER, now. CR 107.1b: one that would be negative is zero. */
 export function numberOf(a: ClauseAmount | undefined, f: Readonly<Facts>): number {
   if (a !== undefined && "fixed" in a) return a.fixed;
   if (a !== undefined && "x" in a && f.x !== undefined) return f.x;
-  if (a === undefined || !("count" in a) || typeof a.count !== "string") throw new Error(`counts: ${JSON.stringify(a)} is no number a step can move`);
+  if (a === undefined || !("count" in a) || (typeof a.count !== "string" && f.board === undefined)) throw new Error(`counts: ${JSON.stringify(a)} is no number a step can move`);
   const n = a.count === "opponents" ? OPPONENTS : a.count === "hand" ? f.hand : a.count === "discarded" ? f.discarded : a.count === "drawn" ? f.drawn : a.count === "most-discarded" ? Math.max(f.discarded, f.oppHand) : f.board!(a.count);
-  return Math.max(0, n + (a.plus ?? 0));
+  return Math.max(0, n * (a.times ?? 1) + (a.plus ?? 0));
 }
 
 /** Is the count one of our board (and not of the hand, the seats or the steps before)? */
-export const ofBoard = (n: CountName): n is BoardCount => !["opponents", "hand", "discarded", "drawn", "most-discarded"].includes(n);
+export const ofBoard = (n: CountName | TypeCount): n is BoardNumber => typeof n !== "string" || !["opponents", "hand", "discarded", "drawn", "most-discarded"].includes(n);
 
 /** What a clause's steps draw, discard and lose, all of them taken, the hand they leave, and the cards a counted search finds at most. */
 export interface Told { draws: number; discards: number; loses: number; hand: number; finds: number }

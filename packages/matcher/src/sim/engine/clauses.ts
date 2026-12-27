@@ -25,7 +25,7 @@ import { E5B_TRIGGER_VERBS, asksOf, type SharedUnit, type TriggerAsks, engineRea
 import { MODE_OPS, chooseMode, landsPutBy, unrunnable } from "./clause-exec.js";
 import { boardGateOf, type BoardGate } from "../../gate.js";
 import { filterGaps } from "./object.js";
-import { ASSUMES_HANDS, COUNTS, countable, ofBoard, tell } from "./counts.js";
+import { ASSUMES_HANDS, COUNTS, countable, kindOnly, ofBoard, tell } from "./counts.js";
 import { throwsHand } from "./wheels.js";
 import type { TokenKind } from "./token-kinds.js";
 import type { TokenStep } from "./tokens.js";
@@ -41,7 +41,7 @@ const SEGMENT_RULES = new Set(["ability", "mode", "modal", "chapter", "granted",
 /** Trigger events whose subject is an object (a permanent or a spell); the others (upkeep, end-step, draw, discard, gain-life, lose-life, land-play) name a player or a step. */
 const TRIGGER_FIELDS_OK: ReadonlySet<string> = new Set(["verbs", "subject"]);
 
-export type ClauseAmount = { fixed: number } | { x: true } | { all: true } | { count: SubjectFilter | CountName; plus?: number };
+export type ClauseAmount = { fixed: number } | { x: true } | { all: true } | { count: SubjectFilter | CountName; plus?: number; times?: number };
 export interface ClauseStep {
   op: Op;
   amount?: ClauseAmount;
@@ -151,8 +151,8 @@ function amountOf(a: Amount | undefined): ClauseAmount | string | undefined {
   if ("fixed" in a) return { fixed: a.fixed };
   if ("x" in a) return { x: true };
   if ("count" in a) {
-    if (typeof a.count !== "string") { const g = filterGaps(a.count); if (g.length > 0) return g[0]!; }
-    return a.plus === undefined ? { count: a.count } : { count: a.count, plus: a.plus };
+    if (typeof a.count !== "string") { const g = filterGaps(kindOnly(a.count)); if (g.length > 0) return g[0]!; }
+    return { count: a.count, ...(a.plus === undefined ? {} : { plus: a.plus }), ...(a.times === undefined ? {} : { times: a.times }) };
   }
   return "amount: that-many";
 }
@@ -396,11 +396,11 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     if (def.activation !== undefined) def.activation.landsPut = landsPutBy(def.steps);
     if ((u as SharedUnit).x !== undefined) { def.x = (u as SharedUnit).x!; def.counted = true; }
     for (const x of def.steps) {
-      if (x.amount === undefined || !("count" in x.amount) || typeof x.amount.count !== "string") continue;
+      if (x.amount === undefined || !("count" in x.amount)) continue;
       def.counted = true;
       if (x.op === "draw" && x.amount.count !== "opponents") def.moves = true;
       if ((x.op === "draw" || x.op === "search") && ofBoard(x.amount.count) && !def.steps.some(throwsHand)) def.least = true;
-      if (COUNTS[x.amount.count] === "assumed") def.assumes = ASSUMES_HANDS;
+      if (typeof x.amount.count === "string" && COUNTS[x.amount.count] === "assumed") def.assumes = ASSUMES_HANDS;
       if (throwsHand(x)) { def.wheel = true; if ((u as SharedUnit).each === true) def.each = true; }
     }
     defs.push(def);
