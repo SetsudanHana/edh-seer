@@ -1,23 +1,23 @@
 /** "CHOOSE ONE OR MORE" AT OUR FIRST MAIN PHASE: Black Market Connections (#1993; owner ruling 2026-12-26; the option `tokens`). The row is the card as this tree derives it (`__fixtures__/token-cards.json`):
  *  "At the beginning of your first main phase, choose one or more —\n• Sell Contraband — Create a Treasure token. You lose 1 life.\n• Buy Information — Draw a card. You lose 2 life.\n• Hire a Mercenary — Create a 3/2 colorless Shapeshifter creature token with changeling. You lose 3 life. (It is every creature type.)"
- *  The Treasure and the card each turn, and the creature where the deck has a use for it; fewer where they would leave less than 10 life, the creature given up first and the card next; the Treasure alone below that. */
+ *  The Treasure and the card each turn, and the creature where a card in the hand or on the battlefield has a use for it (owner ruling 2026-12-27); fewer where they would leave less than 10 life, the creature given up first and the card next; the Treasure alone below that. */
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { CREATURE_IDLE, CREATURE_MODE, type ClauseDef } from "./clauses.js";
 import { planCard } from "./clause-plan.js";
 import { countCheck } from "./counts.js";
-import { EV_CAST, EV_CREATE_TOKEN, EV_DRAW, EV_ENTERS, EV_FIRST_MAIN, EV_LAND_PLAY, EV_SACRIFICE, EV_SECOND_MAIN } from "./events.js";
+import { EV_CAST, EV_CREATE_TOKEN, EV_DISCARD, EV_DRAW, EV_ENTERS, EV_FIRST_MAIN, EV_LAND_PLAY, EV_LEAVES, EV_SACRIFICE, EV_SECOND_MAIN } from "./events.js";
 import { NOTHING_DIES } from "./half-card.js";
 import { boardCheck, extraCheck, simulateLegacy, tokenCheck, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { heldUpCheck } from "./legacy-support.js";
 import { readCounting } from "./more-triggers.js";
-import { tokenUses } from "./token-uses.js";
+import { tokenUses, usesOf } from "./token-uses.js";
 import { kindsMade, tokenCardOf, withTokens } from "./tokens.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 const rowsIn = (f: string): Record<string, unknown> => JSON.parse(readFileSync(new URL(`./__fixtures__/${f}.json`, import.meta.url), "utf8")) as Record<string, unknown>;
-const fx = { ...rowsIn("clause-run-cards"), ...rowsIn("more-triggers-cards"), ...rowsIn("extra-cost-cards"), ...rowsIn("creature-token-cards"), ...rowsIn("token-cards"), ...rowsIn("type-count-cards") };
+const fx = { ...rowsIn("clause-run-cards"), ...rowsIn("board-count-cards"), ...rowsIn("trigger-asks-cards"), ...rowsIn("more-triggers-cards"), ...rowsIn("extra-cost-cards"), ...rowsIn("creature-token-cards"), ...rowsIn("token-cards"), ...rowsIn("type-count-cards") };
 const BMC = "Black Market Connections", ID = `${BMC}#1`, TREASURE = "Treasure Token", MERCENARY = "Shapeshifter Token";
 const real = (n = BMC, over: Record<string, unknown> = {}): DeckCard => { const d = structuredClone(fx[n]) as DeckCard; d.card = { ...d.card, ...over } as never; return d; };
 const cheap = (): DeckCard => real(BMC, { manaCost: "{1}", manaValue: 1 });
@@ -44,6 +44,26 @@ function uses(ev: Trace[]): Use[] {
     const mine = ev.slice(start, i + 1), emits = (k: number): number => mine.filter((x) => x.kind === "emit" && x.event === k).length;
     out.push({ trial: e.trial, turn: e.turn, from: mine[0]!.life, to: e.life, draws: emits(EV_DRAW), made: mine.filter((x) => x.kind === "emit" && x.event === EV_CREATE_TOKEN && x.card === TREASURE).length, born: mine.filter((x) => x.kind === "emit" && x.event === EV_CREATE_TOKEN && x.card === MERCENARY).length, lib: mine[0]!.lib, steps: mine.filter((x) => x.kind === "step").map((x) => x.card).join(), at: start, end: i });
     start = -1;
+  });
+  return out;
+}
+
+interface Held extends Use { hand: readonly string[]; out: readonly string[] }
+/** The same with what we hold and what we have out as the creature is weighed, both kept from the events: the hand as the last main phase left it, then each draw, discard and cast. Of the second turn on. */
+function held(deck: DeckCard[], extra: Partial<LegacyOptions> = {}): Held[] {
+  const ev: Trace[] = [], left = new Map<string, string[]>(), marks = new Map<number, string>();
+  simulateLegacy(deck, options({ clauseTrace: (e) => ev.push(e), observe: (g) => { left.set(`${g.trial}|${g.turn}`, g.hand.map((c) => c.name)); marks.set(ev.length, `${g.trial}|${g.turn}`); }, ...extra }));
+  const all = new Map(uses(ev).map((u) => [u.at, u])), out: Held[] = [];
+  let trial = -1, known = false, hand: string[] = [], board: string[] = [];
+  const drop = (from: string[], name: string): void => { const i = from.indexOf(name); if (i >= 0) from.splice(i, 1); };
+  ev.forEach((e, i) => {
+    if (e.trial !== trial) { trial = e.trial; known = false; hand = []; board = []; }
+    if (marks.has(i) && marks.get(i)!.startsWith(`${trial}|`)) { hand = [...left.get(marks.get(i)!)!]; known = true; }
+    const u = all.get(i);
+    if (u !== undefined && known) out.push({ ...u, hand: [...hand], out: [...board] });
+    if (e.kind !== "emit") return;
+    if (e.event === EV_DRAW) hand.push(e.card); else if (e.event === EV_DISCARD || e.event === EV_CAST) drop(hand, e.card);
+    else if (e.event === EV_ENTERS) board.push(e.card); else if (e.event === EV_LEAVES) drop(board, e.card);
   });
   return out;
 }
@@ -188,33 +208,115 @@ describe("in a game", () => {
   });
   /** What it takes with the creature on the list, by the life and the library. */
   const wanted = (life: number, lib: number): number[] => { for (const m of [[1, 1, 1], [1, 1, 0], [1, 0, 1], [1, 0, 0]]) if (life - m[0]! - 2 * m[1]! - 3 * m[2]! >= 10 && lib >= m[1]!) return m; return [1, 0, 0]; };
-  test("in a deck with a use for a creature, all three: 40 to 34, then what the life allows (at 16 all, at 15 and 13 the Treasure and the card, at 12 the Treasure)", () => {
+  test("with a use in the hand, all three: 40 to 34, then what the life allows (at 16 all, at 15 and 13 the Treasure and the card, at 12 the Treasure); with none in it, two at most", () => {
     // Phyrexian Arena takes a life each upkeep, so that every life is met.
-    const all = uses(play([use(), ...times(10, cheap), ...times(5, () => real("Phyrexian Arena", { manaCost: "{1}", manaValue: 1 })), ...times(8, (i) => spell(2 + (i % 6), `Bear ${i}`)), ...swamps(26)], { trials: 400, turns: 12 }));
-    for (const u of all) expect([u.made, u.draws, u.born, u.from - u.to]).toEqual([...wanted(u.from, u.lib), wanted(u.from, u.lib).reduce((n, x, i) => n + x * (i + 1), 0)]);
-    for (const [life, took] of [[40, [1, 1, 1]], [16, [1, 1, 1]], [15, [1, 1, 0]], [13, [1, 1, 0]], [12, [1, 0, 0]], [10, [1, 0, 0]]] as const) { const at = all.filter((u) => u.from === life && u.lib > 0); expect(at.length, `${life}`).toBeGreaterThan(5); for (const u of at) expect([u.made, u.draws, u.born], `${life}`).toEqual(took); }
+    const all = held([...times(3, use), ...times(10, cheap), ...times(5, () => real("Phyrexian Arena", { manaCost: "{1}", manaValue: 1 })), ...times(8, (i) => spell(2 + (i % 6), `Bear ${i}`)), ...swamps(26)], { trials: 400, turns: 12 }), has = (u: Held): boolean => u.hand.includes("Shamanic Revelation");
+    for (const u of all) { const w = has(u) ? wanted(u.from, u.lib) : u.from >= 13 && u.lib > 0 ? [1, 1, 0] : [1, 0, 0]; expect([u.made, u.draws, u.born, u.from - u.to]).toEqual([...w, w.reduce((n, x, i) => n + x * (i + 1), 0)]); }
+    for (const [life, took] of [[40, [1, 1, 1]], [16, [1, 1, 1]], [15, [1, 1, 0]], [13, [1, 1, 0]], [12, [1, 0, 0]], [10, [1, 0, 0]]] as const) { const at = all.filter((u) => u.from === life && u.lib > 0 && has(u)); expect(at.length, `${life}`).toBeGreaterThan(5); for (const u of at) expect([u.made, u.draws, u.born], `${life}`).toEqual(took); }
+    expect(all.filter((u) => !has(u) && u.from >= 16 && u.lib > 0).length).toBeGreaterThan(50);
   });
   test("with no card to draw, the Treasure and the creature", () => {
-    const all = uses(play([use(), ...times(3, cheap), ...times(3, (i) => spell(9, `Bear ${i}`)), ...swamps(6)], { trials: 200, turns: 10 })).filter((u) => u.lib === 0 && u.from >= 14);
+    const all = held([use(), ...times(3, cheap), ...times(3, (i) => spell(9, `Bear ${i}`)), ...swamps(6)], { trials: 200, turns: 10 }).filter((u) => u.lib === 0 && u.from >= 14 && u.hand.includes("Shamanic Revelation"));
     expect(all.length).toBeGreaterThan(5);
     for (const u of all) expect([u.made, u.draws, u.born]).toEqual([1, 0, 1]);
   });
-  test.each<[string, boolean, () => DeckCard[]]>([
+  test.each<[string, boolean, () => DeckCard[], ("no" | "once")?]>([
     ["nothing but creatures of ours", false, () => []], ["a count of creatures", true, () => [use()]], ["a count of the type chosen: it is of every type", true, () => [real("Distant Melody")]], ["a count of Demons: so is it", true, () => [real("Be'lakor, the Dark Master")]],
-    ["a trigger that hears one enter", true, () => [real("Ajani's Welcome")]], ["a sacrifice of a creature", true, () => [real("Deadly Dispute")]], ["counters on each creature", true, () => [real("Cathars' Crusade")]], ["mana for each Elf", true, () => [real("Elvish Archdruid")]],
+    ["a trigger that hears one enter: not from the hand", true, () => [real("Ajani's Welcome")], "no"], ["a sacrifice of a creature: one, and a Treasure is not it", true, () => [real("Deadly Dispute")], "once"], ["counters on each creature", true, () => [real("Cathars' Crusade")]], ["mana for each Elf", true, () => [real("Elvish Archdruid")]],
     ["a count of artifacts", false, () => [real("Filigree Angel")]], ["a count of creatures with a counter, which it has not", false, () => [real("Armorcraft Judge")]], ["a count of power 4 or greater alone", false, () => [strong(4)]], ["a count of power 3 or greater", true, () => [strong(3)]], ["a cast of a creature spell, which a token is not", false, () => [real("Beast Whisperer")]], ["a creature that dies, not a token (Grim Haruspex)", false, () => [real("Grim Haruspex")]],
-  ])("%s: %s", (_what, taken, beside) => {
-    const deck = [...times(8, cheap), ...beside().map((d) => { d.card = { ...d.card, manaCost: "{15}", manaValue: 15 }; return d; }), ...times(8, (i) => spell(2 + i, `Bear ${i}`)), ...swamps(24)], all = uses(play(deck, { trials: 20, turns: 5 }));
-    expect(all.length).toBeGreaterThan(10);
-    expect(new Set(all.filter((u) => u.from >= 16).map((u) => u.born))).toEqual(new Set([taken ? 1 : 0]));
+  ])("%s: %s", (_what, taken, beside, many) => {
+    const deck = [...times(8, cheap), ...[beside, beside, beside].flatMap((f) => f()).map((d) => { d.card = { ...d.card, manaCost: "{15}", manaValue: 15 }; return d; }), ...times(8, (i) => spell(2 + i, `Bear ${i}`)), ...swamps(24)], all = held(deck, { trials: 60, turns: 6, scalingLiteral: true }).filter((u) => u.from >= 16), name = beside()[0]?.card.name ?? "";
+    expect(all.length).toBeGreaterThan(30);
+    // It is never cast, so it is in the hand or in the library.
+    for (const u of all) expect(u.born).toBe(taken && u.hand.includes(name) && many !== "no" && !(many === "once" && u.out.includes(MERCENARY)) ? 1 : 0);
+    if (taken && many !== "no") expect(new Set(all.map((u) => u.born))).toEqual(new Set([0, 1]));
     const read = withTokens(deck.map(readCounting)), run = read.flatMap((dc) => planCard(dc, false, undefined, NOTHING_DIES).run);
     expect([...kindsMade(run)].filter((k) => k !== "treasure" && k.includes("shapeshifter")).map(tokenUses(read, run))).toEqual([taken]);
   });
-  test("\"this creature or another Zombie you control dies\" (Undead Augur) hears the changeling go; `extraCheck` says the same", () => {
-    const low = (n: string): DeckCard => real(n, { manaCost: "{1}", manaValue: 1 }), before = extraCheck.acts;
-    const ev = play([...times(6, cheap), ...times(4, () => low("Undead Augur")), ...times(4, () => low("Vampiric Rites")), ...times(6, () => low("Raise the Alarm")), ...times(8, (i) => spell(3 + i, `Bear ${i}`)), ...swamps(24)], { trials: 120, turns: 7 });
+  const deckOf = (more: DeckCard[], lands = 24): DeckCard[] => [...times(6, cheap), ...more, ...times(8, (i) => spell(3 + i, `Bear ${i}`)), ...swamps(lands)];
+  const low = (n: string, over: Record<string, unknown> = {}): DeckCard => real(n, { manaCost: "{1}", manaValue: 1, ...over });
+  /** Every use at a life that allows all three: is the creature made just when `want` says so, both answers met? */
+  const made = (deck: DeckCard[], want: (u: Held) => boolean, extra: Partial<LegacyOptions> = {}): Held[] => { const all = held(deck, { trials: 120, turns: 7, ...extra }).filter((u) => u.from >= 16 && u.lib > 0); for (const u of all) expect(u.born, JSON.stringify([u.trial, u.turn, u.hand, u.out])).toBe(want(u) ? 1 : 0); for (const b of [0, 1]) expect(all.filter((u) => u.born === b).length, `${b}`).toBeGreaterThan(10); return all; };
+  test("a use on the battlefield: one that hears it enter (Ajani's Welcome), and one that gives one up again and again (Vampiric Rites), however many are out", () => {
+    made(deckOf(times(3, () => low("Ajani's Welcome"))), (u) => u.out.includes("Ajani's Welcome"));
+    const all = made(deckOf([...times(3, () => low("Vampiric Rites", { manaCost: "{9}", manaValue: 9 })), ...times(3, () => low("Kinbinding"))]), (u) => u.hand.includes("Vampiric Rites") || u.out.includes("Vampiric Rites"));
+    expect(all.some((u) => u.born === 1 && u.out.includes(MERCENARY))).toBe(true);
+  });
+  test("what a card did as it came is no use of it any more (synthetic: Filigree Angel counting creatures)", () => {
+    const angel = (): DeckCard => { const d = low("Filigree Angel"); for (const u of d.tags!.units as never as { counted?: { steps: { amount?: { count: { type: string } } }[] } }[]) for (const x of u.counted?.steps ?? []) if (x.amount?.count?.type !== undefined) x.amount.count.type = "creature"; return d; };
+    const all = made(deckOf(times(4, angel)), (u) => u.hand.includes("Filigree Angel"));
+    expect(all.some((u) => u.born === 0 && u.out.includes("Filigree Angel"))).toBe(true);
+  });
+  test("a one-shot outlet with a creature token of any kind out needs no second (Village Rites; a Soldier serves it as well)", () => {
+    const rites = (): DeckCard => low("Village Rites", { manaCost: "{15}", manaValue: 15 }), other = (u: Held): boolean => u.out.some((n) => n.endsWith(" Token") && n !== TREASURE);
+    const all = made(deckOf([...times(3, rites), ...times(4, () => low("Raise the Alarm"))]), (u) => u.hand.includes("Village Rites") && !other(u));
+    expect(all.some((u) => u.born === 0 && u.hand.includes("Village Rites") && u.out.includes("Soldier Token"))).toBe(true);
+    // One that asks for two has a use for the second, not for a third (synthetic).
+    const two = (): DeckCard => { const d = JSON.parse(JSON.stringify(rites()).replace('"sacrifice":[{"amount":"1"', '"sacrifice":[{"amount":"2"')) as DeckCard; expect(planCard(d, false, undefined, NOTHING_DIES).cost!.extra!.sacrifice!.n).toBe(2); return d; };
+    const pair = made(deckOf(times(3, two)), (u) => u.hand.includes("Village Rites") && u.out.filter((n) => n === MERCENARY).length < 2);
+    expect(pair.some((u) => u.born === 1 && u.out.includes(MERCENARY))).toBe(true);
+  });
+  test("\"this creature or another Zombie you control dies\" (Undead Augur) hears the changeling go, and it goes first; `extraCheck` says the same", () => {
+    const before = extraCheck.acts, ev = play(deckOf([...times(4, () => low("Undead Augur")), ...times(4, () => low("Vampiric Rites")), ...times(6, () => low("Raise the Alarm"))]), { trials: 120, turns: 7 }), went = { mine: 0, other: 0 };
+    let trial = -1, out: string[] = [];
+    for (const e of ev) {
+      if (e.trial !== trial) { trial = e.trial; out = []; }
+      if (e.kind !== "emit") continue;
+      if (e.event === EV_SACRIFICE && [MERCENARY, "Soldier Token", "Undead Augur"].every((n) => out.includes(n))) { if (e.card === MERCENARY) went.mine++; else if (e.card === "Soldier Token") went.other++; }
+      if (e.event === EV_ENTERS) out.push(e.card); else if (e.event === EV_LEAVES) out.splice(out.indexOf(e.card), 1);
+    }
     expect(extraCheck.acts).toBeGreaterThan(before);
-    expect(ev.filter((e) => e.kind === "emit" && e.event === EV_SACRIFICE && e.card === MERCENARY).length).toBeGreaterThan(20);
+    expect([went.mine > 5, went.other]).toEqual([true, 0]);
+  });
+  test("\"this creature or another\" enters is a use while the card is out (synthetic: Eidolon of Blossoms, of creatures)", () => {
+    const eidolon = (): DeckCard => { const d = JSON.parse(JSON.stringify(rowsIn("clause-union-cards")["Eidolon of Blossoms"]).replaceAll('"type":"enchantment"', '"type":"creature"')) as DeckCard; d.card = { ...d.card, manaCost: "{1}", manaValue: 1 }; return d; };
+    made(deckOf(times(3, eidolon)), (u) => u.out.includes("Eidolon of Blossoms"));
+  });
+  test("a use that grows with each creature, with tokens out: taken", () => {
+    const all = made(deckOf([...times(3, use), ...times(4, () => low("Raise the Alarm"))]), (u) => u.hand.includes("Shamanic Revelation"));
+    expect(all.some((u) => u.born === 1 && u.out.includes("Soldier Token"))).toBe(true);
+  });
+  test("two copies resolve one after the other: the first makes the creature the one-shot outlet needs, the second none; for a count both do", () => {
+    const pairs = (all: Held[]): number[][] => { const by = new Map<string, number[]>(); for (const u of all) if (u.out.filter((n) => n === BMC).length === 2) by.set(`${u.trial}|${u.turn}`, [...(by.get(`${u.trial}|${u.turn}`) ?? []), u.born]); return [...by.values()].filter((x) => x.length === 2); };
+    const once = pairs(made(deckOf(times(3, () => low("Village Rites", { manaCost: "{15}", manaValue: 15 }))), (u) => u.hand.includes("Village Rites") && !u.out.includes(MERCENARY))), grows = pairs(made(deckOf(times(3, use)), (u) => u.hand.includes("Shamanic Revelation")));
+    expect(once.some(([a, b]) => a === 1 && b === 0)).toBe(true);
+    expect(once.some(([a, b]) => a === 1 && b === 1)).toBe(false);
+    expect(grows.some(([a, b]) => a === 1 && b === 1)).toBe(true);
+  });
+  test("a commander in the command zone is at hand from the turn its cost can be paid", () => {
+    const boss = (mv: number): Partial<LegacyOptions> => ({ alsoPrice: [real("Vampiric Rites", { name: "Boss", manaCost: `{${mv - 1}}{B}`, manaValue: mv, typeLine: "Legendary Enchantment" })] });
+    // The lands and the Treasures out, the Treasure this trigger makes and a land in the hand.
+    const mana = (u: Held): number => u.out.filter((n) => n === "Swamp" || n === TREASURE).length + 1 + (u.hand.includes("Swamp") ? 1 : 0);
+    const all = made(deckOf([], 26), (u) => u.out.includes("Boss") || mana(u) >= 7, boss(7));
+    expect(all.some((u) => u.born === 1 && !u.out.includes("Boss")) && all.some((u) => u.born === 0 && mana(u) === 6)).toBe(true);
+    expect(new Set(held(deckOf([], 26), { trials: 60, ...boss(30) }).map((u) => u.born))).toEqual(new Set([0]));
+    const red = { alsoPrice: [real("Vampiric Rites", { name: "Boss", manaCost: "{R}{R}{R}{R}{R}{R}", manaValue: 6, typeLine: "Legendary Enchantment" })] };
+    expect(held(deckOf([], 26), { trials: 60, ...red }).some((u) => mana(u) >= 6 && u.born === 0)).toBe(true);
+  });
+  test("... with the mana creatures that can tap this turn (Llanowar Elves of an earlier turn)", () => {
+    const dork = (): DeckCard => low("Llanowar Elves");
+    const mana = (u: Held): number => u.out.filter((n) => n === "Swamp" || n === TREASURE || n === "Llanowar Elves").length + 1 + (u.hand.includes("Swamp") ? 1 : 0), all = made(deckOf(times(10, dork), 22), (u) => u.out.includes("Boss") || mana(u) >= 6, { trials: 300, alsoPrice: [real("Vampiric Rites", { name: "Boss", manaCost: "{5}{B}", manaValue: 6, typeLine: "Legendary Enchantment" })] });
+    expect(all.some((u) => u.born === 1 && !u.out.includes("Boss") && u.out.includes("Llanowar Elves"))).toBe(true);
+  });
+  test("how many tokens a card has a use for (`usesOf`)", () => {
+    const kind = [...kindsMade(plan(real()).run)].find((k) => k !== "treasure")!;
+    const of = (n: string): number => { const [dc] = withTokens([readCounting(real(n))]), p = planCard(dc!, false, undefined, NOTHING_DIES); return usesOf({ costs: [p.cost?.extra], run: p.run, rules: [] })(kind); };
+    expect(["Village Rites", "Diabolic Intent", "Deadly Dispute", "Vampiric Rites", "Dockside Chef", "Smothering Abomination", "Shamanic Revelation", "Cathars' Crusade", "Rishkar's Expertise", "Armorcraft Judge", "Phyrexian Arena"].map((n) => [n, of(n)])).toEqual([["Village Rites", 1], ["Diabolic Intent", 1], ["Deadly Dispute", 1], ["Vampiric Rites", Infinity], ["Dockside Chef", Infinity], ["Smothering Abomination", Infinity], ["Shamanic Revelation", Infinity], ["Cathars' Crusade", Infinity], ["Rishkar's Expertise", 1], ["Armorcraft Judge", 0], ["Phyrexian Arena", 0]]);
+    const defs = (n: string): ClauseDef[] => planCard(withTokens([readCounting(real(n))])[0]!, false, undefined, NOTHING_DIES).run, uses = (run: ClauseDef[], unborn = false): number => usesOf({ costs: [], run, rules: [] }, unborn)(kind);
+    // From the hand it hears no creature enter that is made now; one that dies later it does.
+    expect([uses(defs("Ajani's Welcome")), uses(defs("Ajani's Welcome"), true), uses(defs("Moldervine Reclamation"), true)]).toEqual([Infinity, 0, Infinity]);
+    // No token is cast, discarded, drawn or played, a step is nobody's, and one that hears a counter put waits for what puts it.
+    const hearsAt = (verb: string): number => uses(defs("Ajani's Welcome").map((d) => ({ ...d, listen: [verb] })));
+    for (const v of ["enters", "create-token", "dies", "leaves", "sacrifice"]) expect([v, hearsAt(v)]).toEqual([v, Infinity]);
+    for (const v of ["cast", "discard", "draw", "land-play", "taps", "counter-added", "upkeep", "end-step", "gain-life", "lose-life", "first-main"]) expect([v, hearsAt(v)]).toEqual([v, 0]);
+    // "This creature or another ...": of its own as it comes, and of each other one after.
+    expect(uses(defs("Undead Augur"), true)).toBe(Infinity);
+    // An upkeep's sacrifice comes again; an outlet that gives itself up, or a card's own coming, does not; counters on each creature are for each.
+    const upkeep = defs("Smothering Abomination").filter((d) => d.listen.includes("upkeep")), rites = defs("Vampiric Rites")[0]!, crusade = defs("Cathars' Crusade")[0]!;
+    expect([uses(upkeep), uses(upkeep.map((d) => ({ ...d, self: true }))), uses(upkeep.map((d) => ({ ...d, self: true, filter: { control: "you", token: null, type: "creature" } as never }))), uses([{ ...rites, activation: { ...rites.activation!, sacrificeSelf: true } }]), uses([{ ...crusade, self: true, listen: ["upkeep"], filter: undefined }])]).toEqual([Infinity, 1, Infinity, 1, Infinity]);
+    // A condition is met by one, if its power is enough.
+    const majesty = (minPower: number): ClauseDef[] => defs("Colossal Majesty").map((d) => ({ ...d, asks: { ...d.asks!, if: { ...d.asks!.if!, minPower } as never } }));
+    expect([uses(majesty(3)), uses(majesty(4))]).toEqual([1, 0]);
   });
   test("no card is drawn from a library that has none", () => {
     const all = uses(play([...times(4, cheap), ...times(3, (i) => spell(9, `Bear ${i}`)), ...swamps(6)], { trials: 200, turns: 9 })), dry = all.filter((u) => u.from >= 13 && u.draws === 0);

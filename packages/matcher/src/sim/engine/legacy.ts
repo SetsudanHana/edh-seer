@@ -42,7 +42,7 @@ import { loseLife, payLife, resetSbaStats, SBA_TOUGHNESS, sbaStats } from "./sba
 import { SBA_BOARD, SBA_LIBRARY, SBA_LIFE, FX_CAST_MANA, FX_CLAUSE, FX_CLAUSE_PAID, FX_LANDFALL, FX_NONE, OBJ_ABILITY, OBJ_SPELL, OBJ_TRIGGER, newStack, priority, putOnStack, queueTrigger, resetStack, resolveTop, type StackHooks, type StackSink } from "./stack.js";
 import { defMakesMana, joinUnhandled } from "./unhandled.js";
 import { CREATURE_IDLE, type ClauseDef } from "./clauses.js";
-import { tokenUses } from "./token-uses.js";
+import { tokenUses, usesOf } from "./token-uses.js";
 import { planCard, WHOLE_CARD, type ClausePlan } from "./clause-plan.js";
 import { deathsOf, type Deaths } from "./half-card.js";
 import { MANA_KINDS, TOKEN_IDLE, TOKEN_TEXT, diesAsMade, isArtifactKind, kindsMade, payableExactly, tokenCardOf, tokenFacts, withTokens, type ExactSource, type TokenKind, type TokenRow } from "./tokens.js";
@@ -860,7 +860,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   /** THE TOKENS THIS DECK MAKES (`tokens.ts`): each kind as the one card the events about a token of it name, for every clause that hears it, asked with the deck's own cards before the first game, and as the permanent the counts of our board read. Empty with the option off, and for a deck no clause of which makes any. */
   const tokenSlots = new Map<TokenKind, DeckSlot>(), tokenPairs: (readonly [DeckSlot, DeckCard])[] = [], tokenPerms = new Map<TokenKind, Perm>();
   const runDefs = (): ClauseDef[] => [...spellDefs.values(), ...trigDefs.values(), ...[...actDefs.values()].map((l) => l.map((x) => x.def))].flat();
-  // A MODE THAT MAKES A CREATURE NO CARD OF THE DECK HAS A USE FOR is not taken (`ClauseDef.creature`; owner ruling 2026-12-26: "only if the deck uses creatures"). A use is what `tokenUses` says one is, asked of the clauses that run.
+  // A MODE THAT MAKES A CREATURE NO CARD OF THE DECK HAS A USE FOR is not taken (`ClauseDef.creature`; owner ruling 2026-12-26: "only if the deck uses creatures"), and its row says so; in the others each trigger asks whether one is at hand (`creatureUsed`). A use is what `tokenUses` says one is, asked of the clauses that run.
   const mercenaries = opts.tokens !== true ? [] : [...trigDefs.values()].flat().filter((d) => d.creature !== undefined);
   if (mercenaries.length > 0) {
     const uses = tokenUses([...readIn, ...(pricedIn ?? [])], runDefs()), idle = new Set(mercenaries.filter((d) => ![...kindsMade([d])].some((k) => !isArtifactKind(k) && uses(k))));
@@ -1070,6 +1070,21 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     for (const [s, l] of actDefs) for (const x of l) read(out, s, x.def);
     for (const [s, { def }] of scaleDefs) if ([...tokenPerms.values()].some((p) => contributes(def.rule, p, factsFor))) at(out, s).scale = def;
     return out.size + hand.size === 0 ? undefined : { out, hand };
+  })();
+  /** THE USES EACH CARD HAS FOR A TOKEN (`usesOf`), for the one choice made by them (`ClauseDef.creature`): in the hand (`hand`: the cost and the clauses of a card still to come) or on the battlefield (`out`: what it did as it came is done). Undefined in a deck without that choice. */
+  const usesAt = ![...trigDefs.values()].some((ds) => ds.some((d) => d.creature !== undefined)) ? undefined : (() => {
+    const kept = new Map<DeckSlot, { hand: ReturnType<typeof usesOf>; out: ReturnType<typeof usesOf> }>();
+    return (c: DeckSlot): { hand: ReturnType<typeof usesOf>; out: ReturnType<typeof usesOf> } => {
+      let u = kept.get(c);
+      if (u === undefined) {
+        const own = trigDefs.get(c) ?? [], acts = (actDefs.get(c) ?? []).map((x) => x.def), scale = scaleDefs.get(c), rules = scale === undefined ? [] : [scale.def.rule], cost = spellCosts.get(c)?.cost;
+        kept.set(c, (u = {
+          hand: usesOf({ costs: cost?.waits === undefined ? [cost?.extra] : [], run: [...(spellDefs.get(c) ?? []), ...own, ...acts], rules }, true),
+          out: usesOf({ costs: [], run: [...own.filter((d) => !(d.self && d.filter === undefined && (d.listen.includes("enters") || d.listen.includes("cast")))), ...acts], rules }),
+        }));
+      }
+      return u;
+    };
   })();
   /** Does a clause of the deck trigger at this step? The engine emits a step's event only then. */
   const listensAt = (verb: string): boolean => triggers.some((d) => d.listen.includes(verb));
@@ -2177,6 +2192,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     let payAt: PayAt = PAY_NEVER;
     /** THE PAYMENT A RESOLVING TRIGGER ASKS FOR (CR 118.12): made or not, once for this resolution; true when it was made. Set by the main phase's block, once per run. */
     let payFor: (d: ClauseDef) => boolean = () => false;
+    /** Can the mana of our first main phase, as it begins, cast this commander? Set by the turn's block. */
+    let castFromZone: (c: DeckSlot) => boolean = () => false;
     /** HOW MANY OF THE PAYMENTS `ds`, asked for in this order once the cost `by` is paid with `tokens`, are surely made, the first of them; and the same said by `extraCheck`, by the sources alone (`was` and `now`: the permanents of our counts before and after). Both set by the main phase's block, and 0 outside a main phase, where nothing is paid. */
     let surelyPaid: (ds: readonly ClauseDef[], tokens: readonly TokenRow[], by: PaidBy) => number = ZERO;
     let manaPays: (ds: readonly ClauseDef[], by: PaidBy, was: readonly Perm[], now: readonly Perm[]) => number = ZERO;
@@ -2431,7 +2448,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const toldLater = (d: ClauseDef): boolean => d.kind === "triggered" && d.moves !== true && d.pay === undefined && d.asks?.if === undefined && d.listen.some((v) => v === "end-step" || v === "begin-combat" || v === "second-main");
     /** THE MODES A "CHOOSE ONE OR MORE" TAKES NOW (`ClauseDef.fewer`; owner ruling 2026-12-26): the most wanted of them whose life together leaves `LIFE_FLOOR` and whose cards the library holds, else the cheapest alone, which is not refused for life: one must be chosen.
      *  Asked as the ability resolves, not as it goes on the stack (CR 700.2b): two of them that trigger together are then weighed one after the other, as a player who counts both would. */
-    const modesNow = (d: ClauseDef): ClauseDef => { if (d.fewer === undefined) return d; const fits = (x: ClauseDef): boolean => { const at = tellNow(x); return game.life - at.loses >= LIFE_FLOOR && at.draws <= game.library.length; }; return fits(d) ? d : d.fewer.find(fits) ?? d.fewer.at(-1)!; };
+    /** HAS A CARD AT HAND A USE FOR THE CREATURE `d` MAKES (owner ruling 2026-12-27): one in the hand or on the battlefield, or a commander in the command zone that this turn's mana casts (`castFromZone`)? One that uses only so many needs none while as many tokens it could use are out (a Treasure is mana, and none of them).
+     *  CEILING: each card is asked alone and of our tokens only, so of two spells that each give a creature up the second finds the first's token enough, and a creature CARD that would serve as well is not looked at. Nor is it asked whether a card in the hand can be cast soon, or ever. */
+    const creatureUsed = (d: ClauseDef): boolean => {
+      const kinds = [...kindsMade([d])].filter((k) => !isArtifactKind(k));
+      const by = (uses: (kind: TokenKind) => number): boolean => kinds.some((k) => { const n = uses(k); return n > 0 && game.tokens.reduce((out, r) => out + (!MANA_KINDS.has(r.kind) && uses(r.kind) > 0 ? r.n : 0), 0) < n; });
+      return game.battlefield.some((p) => p.card !== null && by(usesAt!(p.card).out)) || game.hand.some((c) => by(usesAt!(c).hand)) || liveCommanders().some((c) => !game.hand.includes(c) && by(usesAt!(c).hand) && castFromZone(c));
+    };
+    const modesNow = (of: ClauseDef): ClauseDef => { const d = of.creature === undefined || creatureUsed(of) ? of : of.creature.without; if (d.fewer === undefined) return d; const fits = (x: ClauseDef): boolean => { const at = tellNow(x); return game.life - at.loses >= LIFE_FLOOR && at.draws <= game.library.length; }; return fits(d) ? d : d.fewer.find(fits) ?? d.fewer.at(-1)!; };
     /** A CLAUSE RUNS (`runClause`). */
     const runDef = (d: ClauseDef, src: DeckSlot | null): void => { const was = asker; asker = src; runAsked(d, src); asker = was; };
     const runAsked = (d: ClauseDef, src: DeckSlot | null): void => {
@@ -5063,6 +5087,17 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const inHand = (): DeckSlot[] => game.hand.filter((c, i) => !isExtra(c) && (plainGone === null || (!plainGone.has(c) && !(i < handN && (cast.has(i) || castRituals.has(i))))));
       /** WHEN DO WE PAY (owner rulings 2026-12-24)? Mana: only if every spell the turn still plans can be cast after it. A card: only one we will not cast this turn, by `tradeIndex`. Outside our main phase no plan and no ledger is open, so nothing is paid.
        *  CEILING: the mana left at our upkeep, draw step and end step, and on another player's turn, pays for no trigger, and no card is discarded there. Measured 2026-12-24: 277 decks (39 with such a trigger), 200 games of 10 turns, both arms: 13 of 3,816 payments asked for. */
+      // Before the phase's own board is made, so one is made for this alone.
+      // CEILING: the Treasures out, the one the same trigger makes and a land in the hand are one mana of any colour each, so a land that enters tapped or makes another colour says yes a turn early; no tax is charged, as the engine charges none.
+      castFromZone = (c): boolean => {
+        if (c.cost === null) return false;
+        const wasTurn = turn;
+        turn = game.turn;
+        const board = buildBoard(), own = board.slice(0, board.length - refunds.length - temps.length);
+        turn = wasTurn;
+        const more = tokenMana + 1 + (game.hand.some((x) => x.isLand) ? 1 : 0);
+        return canPayNow(infoOf(c.cost).pips, own.concat(Array.from({ length: more }, (_, i) => ({ key: `zone${i}`, mana: 1, colors: COLORLESS - 1 }))));
+      };
       payFor = (d): boolean => {
         const wasUnder = underTurn, wasSeen = heldSeen;
         const why = payAt === PAY_NEVER || stubOn ? "not in our main phase" : tellNow(d).draws > game.library.length ? "the library is too small" : payNow(d);
