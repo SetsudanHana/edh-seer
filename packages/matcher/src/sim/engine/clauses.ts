@@ -129,7 +129,7 @@ export interface ClauseDef {
   modes?: { choose: number; upTo?: true; min?: 1; modes: ClauseStep[][]; chosen?: number };
   /** A "CHOOSE ONE OR MORE" (CR 700.2, CR 700.2d; `SharedUnit.many`): `steps` are those of every mode the pilot takes, in printed order, and this is the same clause with the one of them that costs the least life, taken alone where all of them would leave us under the life floor (owner ruling 2026-12-26: "only the Treasure when life is low"; at least one must be chosen). Absent where one mode is taken anyway. */
   low?: ClauseDef;
-  /** The modes of it that are never taken, by the clause that prints each, and why: a row each of the not-run list. */
+  /** What of it is not run, by the clause that prints it, and why: a row each of the not-run list. The modes of it that are never taken; or, on the clause itself, what it does beside its number (`SharedUnit.beside`). */
   leftOut?: { clause: number; reason: string }[];
 }
 export interface Skipped { card: string; clause: number; /** The first reason, in the module's order. */ reason: string; /** Every reason the unit has (`read.unread`, then the engine's), `reason` first: what a fix has to clear for the unit to compile. */ all: string[]; /** `mana`: the mana-line path's, no gap. */ class: "unhandled" | "mana"; verbs: string[] }
@@ -350,6 +350,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     if (asks !== undefined && Object.keys(asks).length > 0) def.asks = asks;
     // Before the modes are judged: a mode of an activation is run like any other (`unrunnable`).
     if (u.kind === "activated") def.activation = activationOf(u, typeof paid === "string" ? undefined : paid);
+    if ((u as SharedUnit).beside !== undefined) def.leftOut = (u as SharedUnit).beside!.map((v) => ({ clause: seg.id, reason: `unit: ${v}` }));
     if (u.modes === undefined) {
       const r = compileSteps(u.steps);
       if (typeof r === "string") { skip(r); continue; }

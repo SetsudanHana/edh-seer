@@ -119,7 +119,7 @@ export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate
     // Otherwise one row: the reading reason, else the plan's (`unrunnable`, the compile skip, `whole-card: <first refusing clause>`).
     // One the pilot never uses is in the plan and does nothing: its row says why (`declined`, by clause).
     if (plan.ran.has(seg.id)) {
-      // The modes of a "choose one or more" that are never taken (`ClauseDef.leftOut`), each on the clause that prints it.
+      // What of it is not run (`ClauseDef.leftOut`): a mode that is never taken, on the clause that prints it, or what the clause does beside its number, on itself.
       for (const x of plan.run.find((d) => d.clause === seg.id)?.leftOut ?? []) { const mode = segs.find((g) => g.id === x.clause)!; unhandled.push({ card: name, clause: x.clause, sentence: mode.text, sentenceCount: sentenceCount(mode.text), reason: x.reason, class: cls }); }
       const why = declined?.get(seg.id); if (why !== undefined) unhandled.push(row(why, cls)); continue; }
     // EXTRA COSTS: the cost of a card that is never cast says why it waits (`withCost`), whatever else its clause leaves unread.

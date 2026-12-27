@@ -91,8 +91,8 @@ const enters = (printed: string, names: readonly string[]): boolean => { const m
 /** What the step counts, or undefined for a fixed number. */
 const counts = (s: Step): unknown => (s.amount !== undefined && "count" in s.amount ? s.amount.count : undefined);
 const CHOOSES = /^choose a creature type$/i;
-/** What a clause does beside its number that no reader of it plays: a pump of our creatures for the turn. */
-const PUMP = /^Creatures you control get \+\d+\/\+\d+ until end of turn$/;
+/** What a clause does beside its number that no reader of it plays: a pump of our creatures for the turn, or indestructible for the ones counted. The stored steps still name it (`op: other`), and the simulator lists it as not run (`SharedUnit.beside`). */
+const BESIDE = /^(?:Creatures you control get \+\d+\/\+\d+|Those creatures gain indestructible) until end of turn$/;
 const HOLDS = "each player who controls a permanent named ", DREW = "each player who drew a card this way ";
 /** "Draws two cards, loses 2 life, then discards a card": the acts of a sentence, in order. */
 const PARTS = /, then |, and |, | then | and /;
@@ -130,7 +130,7 @@ export function ourShareOf(text: string, kind: "spell" | "activated" | "triggere
   for (const said of t.slice(0, -1).split(". ")) {
     if (NOT_OURS.some((f) => f(said, step !== null))) { named = true; continue; }
     if (CHOOSES.test(said)) { if (chosen || steps.length > 0) return undefined; chosen = true; continue; }
-    if (typed && PUMP.test(said)) continue;
+    if (typed && BESIDE.test(said)) continue;
     // Blue Sun's Zenith: the spell itself, once what it does is done.
     if (kind === "spell" && steps.length > 0 && names.some((n) => said === `Shuffle ${n} into its owner's library`)) { steps.push({ op: "shuffle", object: "self", to: "library" }); again = `${said}.`; continue; }
     if (again !== "") return undefined;

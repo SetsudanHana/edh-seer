@@ -129,6 +129,7 @@ const TESTED: Record<string, string> = {
   "111.7": "sim/engine/creature-tokens.test.ts — a Thopter given up sends its sacrifice, leave and die events and is nowhere after them, and what watches a creature die hears it (#1993)",
   "701.7a": "sim/engine/tokens.test.ts — creating two tokens puts two onto the battlefield at once, one batch for 'one or more tokens' (Marneus Calgar; #1993)",
   "704.5d": "sim/engine/tokens.test.ts — a token that leaves sends its events and is in no graveyard (Perilous Research; #1993)",
+  "704.5q": "sim/engine/type-counts.test.ts — a creature with as many -1/-1 counters as +1/+1 has none left, so a count of creatures with a +1/+1 counter leaves it out (#1993)",
   "111.1": "edges.test.ts — a token is never cast (CR 111.1), so it is never reduced",
   "702.16j": "interaction-fog.test.ts — protection from everything prevents all damage dealt to the player, so Teferi's Protection and The Stasis Coffin say 'so all damage to you is prevented' (#1886)",
   "903.5b": "legality.test.ts — 903.5b flags a repeated nonbasic",

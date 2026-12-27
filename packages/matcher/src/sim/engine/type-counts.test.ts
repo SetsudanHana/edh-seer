@@ -56,12 +56,23 @@ describe("which clauses run", () => {
   test.each<[string, number, string, true | undefined]>([
     ["Shamanic Revelation", 1, "draw", true], ["Shamanic Revelation", 2, "gain-life", undefined], ["Distant Melody", 1, "draw", true], ["Collective Unconscious", 1, "draw", true], ["Camaraderie", 1, "gain-life,draw", true],
     ["Be'lakor, the Dark Master", 2, "draw,lose-life", true], ["Champion of Dusk", 1, "draw,lose-life", true], ["Earthshaker Dreadmaw", 2, "draw", true], ["Regal Force", 1, "draw", true], ["Honden of Seeing Winds", 1, "draw", true],
-    ["Filigree Angel", 2, "gain-life", undefined], ["Tomb of the Spirit Dragon", 2, "gain-life", undefined], ["Riptide Director", 1, "draw", true], ["Intelligence Bobblehead", 2, "draw", true],
+    ["Inspiring Call", 1, "draw", true], ["Armorcraft Judge", 1, "draw", true], ["Filigree Angel", 2, "gain-life", undefined], ["Tomb of the Spirit Dragon", 2, "gain-life", undefined], ["Riptide Director", 1, "draw", true], ["Intelligence Bobblehead", 2, "draw", true],
   ])("%s #%i, with the option alone", (name, clause, ops, least) => {
     const d = plan(real(name)).run.find((x) => x.clause === clause)!, off = plan(real(name), false);
     expect([d.steps.map((s) => s.op).join(), d.least, d.counted]).toEqual([ops, least, true]);
     expect(off.ran.has(clause)).toBe(false);
     expect(off.reasons.get(clause)).toMatch(/^(?:link: for-each|later: counted amount|op: modify-pt)$/);
+  });
+  test("what the clause does beside its number and nobody plays is a row of the not-run list, on the clause itself", () => {
+    const left = (name: string): unknown => plan(real(name)).run.find((d) => d.clause === 1)!.leftOut;
+    expect([left("Inspiring Call"), left("Camaraderie"), left("Shamanic Revelation")]).toEqual([[{ clause: 1, reason: "unit: grant-ability" }], [{ clause: 1, reason: "unit: modify-pt" }], undefined]);
+    // A clause read for every run (synthetic: a fixed number in place of the count) says nothing new.
+    const fixed = real("Camaraderie");
+    (fixed.tags!.units as never as { counted: object }[])[0]!.counted = { steps: [{ op: "draw", amount: { fixed: 1 } }] };
+    expect(plan(fixed).run.map((d) => [d.steps.length, d.leftOut])).toEqual([[1, undefined]]);
+    const rows = simulateLegacy([...times(4, () => real("Inspiring Call")), ...swamps(30)], options({ trials: 1, reportUnhandled: true })).unhandled!;
+    expect(rows.map((r) => [r.card, r.clause, r.reason, r.class])).toEqual([["Inspiring Call", 1, "unit: grant-ability", "benefit"]]);
+    expect(rows[0]!.sentence).toMatch(/^Draw a card for each .*indestructible until end of turn\./);
   });
 });
 
@@ -108,12 +119,19 @@ describe("what is counted", () => {
   test("the count again from the printed type lines (`countCheck`): the most there can be", () => {
     const board = ["Elvish Warrior", "Grizzled Outrider", "Grizzly Bears", "Woodland Changeling", "Darksteel Relic", "Stone Golem"].map((n) => real(n).card), most = (f: Partial<TypeCount>): number => printedMost(ours(f), board), best: Partial<TypeCount> = { type: "permanent", chosenType: true };
     expect([most(best), most({ subtype: "elf" }), most({ subtype: "equipment" }), most({ type: "artifact" }), most({ allTypes: ["artifact", "creature"] }), most({ type: "permanent" })]).toEqual([3, 3, 0, 2, 1, 6]);
+    // A changeling is one Shapeshifter too, not two.
+    const any = real("Woodland Changeling").card;
+    expect(printedMost(ours(best), [any, any])).toBe(2);
     // A type of two words is one type.
     const two = real("Grizzly Bears", { typeLine: "Creature — Time Lord" }).card;
     expect([printedMost(ours(best), [two, two]), printedMost(ours({ subtype: "time lord" }), [two, two])]).toEqual([2, 2]);
     const before = countCheck.kinds;
     play([...times(6, at("Shamanic Revelation", 2)), ...cheap(14, "Grizzly Bears"), ...swamps(24)]);
     expect(countCheck.kinds - before).toBeGreaterThan(40);
+    // A row whose stored types are not the printed ones (synthetic) is found out.
+    const wrong = at("Grizzly Bears", 1)();
+    (wrong.tags!.characteristics as { subtypes: string[] }).subtypes = ["bear", "demon"];
+    expect(() => play([...times(6, at("Be'lakor, the Dark Master", 2)), ...times(20, () => structuredClone(wrong)), ...swamps(24)])).toThrow(/permanents are counted .* by their type lines there are/);
   });
   test("one card, read for both runs", () => {
     const dc = real("Collective Unconscious"), ran = (read: DeckCard): number => planCard(read, false, undefined, NOTHING_DIES).run.length;
@@ -127,6 +145,13 @@ describe("what is counted", () => {
 });
 
 describe("in a game", () => {
+  /** Golden Bear, which puts these counters on itself as it enters (synthetic). */
+  const pet = (kinds: string[]) => (): DeckCard => {
+    const d = at("Golden Bear", 1, { toughness: "4", oracleText: `When this creature enters, put a ${kinds.join(" counter and a ")} counter on it.` })(), subject = { control: "you", token: null };
+    d.tags = { ...d.tags!, units: [{ clause: 1, read: { complete: true, unread: [] }, kind: "triggered", trigger: { events: ["enters"], self: true, actor: "you" }, steps: kinds.map((_, i) => ({ op: "add-counter", object: "self", amount: { fixed: 1 }, abilities: [i] })) }],
+      abilities: kinds.map((kind) => ({ clause: 1, repeats: "per-cycle", count: { floor: 1, ceiling: 1 }, amount: "1", kind: "triggered", trigger: { verbs: ["enters"], subject }, effect: { kind: "" }, emits: [{ verb: "counter-added", subject: { ...subject, self: true, counter: kind } }] })) } as never;
+    return d;
+  };
   const bears = (n: number): DeckCard[] => cheap(n, "Grizzly Bears");
   test("Shamanic Revelation waits for three creatures and draws one for each; without the option it does nothing", () => {
     const deck = [...times(6, at("Shamanic Revelation", 2)), ...bears(14), ...cheap(6, "Darksteel Relic"), ...swamps(24)], all = uses(play(deck), "Shamanic Revelation#1");
@@ -149,16 +174,42 @@ describe("in a game", () => {
     expect(all.some((u) => u.gained > 0) && all.some((u) => u.gained === 0)).toBe(true);
   });
   test("a -1/-1 counter our own clause put takes a creature of power 4 below it (synthetic, as in board-counts.test.ts)", () => {
-    const pet = (kind: string) => (): DeckCard => {
-      const d = at("Golden Bear", 1, { toughness: "4", oracleText: `When this creature enters, put a ${kind} counter on it.` })(), subject = { control: "you", token: null };
-      d.tags = { ...d.tags!, units: [{ clause: 1, read: { complete: true, unread: [] }, kind: "triggered", trigger: { events: ["enters"], self: true, actor: "you" }, steps: [{ op: "add-counter", object: "self", amount: { fixed: 1 }, abilities: [0] }] }],
-        abilities: [{ clause: 1, repeats: "per-cycle", count: { floor: 1, ceiling: 1 }, amount: "1", kind: "triggered", trigger: { verbs: ["enters"], subject }, effect: { kind: "" }, emits: [{ verb: "counter-added", subject: { ...subject, self: true, counter: kind } }] }] } as never;
-      return d;
-    };
-    const gained = (kind: string): number[] => uses(play([...times(6, at("Shamanic Revelation", 2)), ...times(14, pet(kind)), ...swamps(24)]), "Shamanic Revelation#2").map((u) => u.gained);
+    const gained = (kind: string): number[] => uses(play([...times(6, at("Shamanic Revelation", 2)), ...times(14, pet([kind])), ...swamps(24)]), "Shamanic Revelation#2").map((u) => u.gained);
     const less = gained("-1/-1"), same = gained("stun");
     expect([less.length > 20, same.length > 20]).toEqual([true, true]);
     expect([less.every((n) => n === 0), same.every((n) => n >= 12)]).toEqual([true, true]);
+  });
+  test("Armorcraft Judge and Inspiring Call: only the creatures a clause of ours put a +1/+1 counter on", () => {
+    // Each Coatl out as a card is drawn gets a counter: by the draw step of the next turn every one of an earlier turn has one. The bears have none.
+    for (const name of ["Armorcraft Judge", "Inspiring Call"]) {
+      const ev = play([...times(6, at(name, 2)), ...cheap(12, "Lorescale Coatl"), ...cheap(6, "Grizzly Bears"), ...swamps(24)]), id = `${name}#1`;
+      let trial = -1, out = 0, grown = 0, uses = 0, some = 0, open: { want: number; got: number } | undefined;
+      const close = (): void => { if (open !== undefined) { expect(open.got, name).toBe(open.want); if (open.want > 0) some++; uses++; } open = undefined; };
+      for (const e of ev) {
+        if (e.trial !== trial) { close(); trial = e.trial; out = 0; grown = 0; }
+        if (open !== undefined && e.kind !== "fire" && !(e.kind === "emit" && e.event === EV_DRAW)) close();
+        if (e.kind === "step" && e.clause === id) open = { want: Math.min(e.lib, grown), got: 0 };
+        else if (e.kind === "emit" && e.event === EV_ENTERS && e.card === "Lorescale Coatl") out++;
+        else if (e.kind === "emit" && e.event === EV_DRAW) { if (open !== undefined) open.got++; grown = out; }
+      }
+      close();
+      expect(uses, name).toBeGreaterThan(20);
+      expect(some, name).toBeGreaterThan(10);
+    }
+  });
+  test("a creature with as many -1/-1 counters as +1/+1 has none left (CR 704.5q), and no other kind counts (synthetic)", () => {
+    const draws = (kinds: string[]): number[] => uses(play([...times(6, at("Armorcraft Judge", 2)), ...times(14, pet(kinds)), ...swamps(24)]), "Armorcraft Judge#1").map((u) => u.draws - Math.min(u.lib, has(u.out, /^Golden/)));
+    const plus = draws(["+1/+1"]), both = draws(["+1/+1", "-1/-1"]), more = draws(["+1/+1", "+1/+1", "-1/-1"]), stun = draws(["stun"]);
+    for (const x of [plus, both, more, stun]) expect(x.length).toBeGreaterThan(20);
+    expect([plus.every((n) => n === 0), more.every((n) => n === 0)]).toEqual([true, true]);
+    // Nothing is counted: nothing is drawn.
+    for (const x of [both, stun]) expect(x.some((n) => n < 0)).toBe(true);
+  });
+  test("a token has no counter (synthetic: Filigree Angel asked for the artifacts with one)", () => {
+    const angel = (): DeckCard => { const d = at("Filigree Angel", 3)(); (d.tags!.units as never as { clause: number; counted: { steps: { amount: { count: { counter?: string } } }[] } }[]).find((u) => u.clause === 2)!.counted.steps[0]!.amount.count.counter = "+1/+1"; return d; };
+    const all = uses(play([...times(6, angel), ...times(8, at("Rapacious Dragon", 2)), ...swamps(28)]), "Filigree Angel#2");
+    expect(all.some((u) => has(u.out, /^Treasure/) > 1)).toBe(true);
+    for (const u of all) expect(u.gained).toBe(0);
   });
   test("a creature that may be gone by its own words is not counted (Ball Lightning)", () => {
     const all = uses(play([...times(6, at("Shamanic Revelation", 2)), ...bears(8), ...cheap(6, "Ball Lightning"), ...swamps(24)]), "Shamanic Revelation#1");

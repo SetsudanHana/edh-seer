@@ -178,8 +178,8 @@ export function countedCard(dc: DeckCard, kinds = false): DeckCard {
   const readOne = (u: Unit): Unit => {
     if (!ours(u)) return free?.has(u.clause) !== true ? u : { ...u, read: { ...u.read, unread: u.read.unread.filter((r) => r !== ALTERNATIVE) } };
     const { counted, header: _was, ...kept } = u, { steps, header, cost, each, mode } = counted!, unread = u.read.unread.filter((r) => r === HEADER_READ);
-    const { modes: _modes, ...one } = kept, rest = mode === undefined ? kept : one;
-    return { ...rest, ...(header === undefined ? {} : { header }), ...(cost === undefined ? {} : { cost }), ...(each === undefined ? {} : { each }), ...(mode === undefined ? {} : { mode }), steps: withOwnPower(dc, steps), read: { complete: unread.length === 0, unread } } as Unit;
+    const { modes: _modes, ...one } = kept, rest = mode === undefined ? kept : one, beside = countsKind(u) ? u.steps.flatMap((s) => (s.op === "other" && s.verb !== undefined ? [s.verb] : [])) : [];
+    return { ...rest, ...(beside.length === 0 ? {} : { beside }), ...(header === undefined ? {} : { header }), ...(cost === undefined ? {} : { cost }), ...(each === undefined ? {} : { each }), ...(mode === undefined ? {} : { mode }), steps: withOwnPower(dc, steps), read: { complete: unread.length === 0, unread } } as Unit;
   };
   const k = xInCost(dc), next = units.map((was): Unit => { const u = readOne(was); return k > 0 && u.read.complete && paidX(u) ? { ...u, x: k } as Unit : u; });
   const out = { ...dc, tags: { ...dc.tags!, units: next } };

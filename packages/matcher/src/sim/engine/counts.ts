@@ -20,10 +20,11 @@ export const COUNTS: Readonly<Record<CountName, "exact" | "floor" | "assumed">> 
   islands: "exact", "commander-mana-value": "exact",
 };
 /** HOW MANY PERMANENTS OF A KIND WE CONTROL (#1993; derive `type-count.ts`): the filter itself is the count, one for each permanent of ours that satisfies it (`worthOf`). Read only under the option `tokens`: many of these numbers are mostly tokens.
- *  CEILING: a floor, so a card is drawn too few, never too many: a permanent that may leave by its own words or is a creature only at times counts for none, a power is the printed one, and a token the engine does not make is not there. Measured 2026-12-27: 21 cards of the 277 decks have such a count read, 56 slots, and 40 slots of 12 of them draw by one that runs. */
+ *  CEILING: a floor, so a card is drawn too few, never too many: a permanent that may leave by its own words or is a creature only at times counts for none, a power is the printed one, and a token the engine does not make is not there.
+ *  A "+1/+1 counter on it" (`counter`) is one a clause the engine runs has put, or a proliferate added to: none a creature enters with, none of an Adapt or a card that is not run. Measured 2026-12-27: 23 cards of the 277 decks have a count of a kind read, 70 slots, and 54 slots of 14 of them draw by one that runs. 14 of those, in 12 decks, ask for the counter (Inspiring Call, Armorcraft Judge): 4 of the decks run a clause that puts one on each of several creatures, 4 run one that puts it on one creature at a time, and 4 run none, so there the count is always 0 and the spell stays in the hand. */
 export type TypeCount = SubjectFilter;
-/** The count without its choice ("of the chosen type", which the number itself makes: the best one there is). */
-export const kindOnly = (f: TypeCount): SubjectFilter => { if (f.chosenType !== true) return f; const { chosenType: _t, chosenKind: _k, ...of } = f; return of; };
+/** The count without what is no question of the card: its choice ("of the chosen type", which the number itself makes: the best one there is) and the counters it must have, which the board is asked. */
+export const kindOnly = (f: TypeCount): SubjectFilter => { if (f.chosenType !== true && f.counter === undefined) return f; const { chosenType: _t, chosenKind: _k, counter: _c, ...of } = f; return of; };
 /** A number of our board, by its name or by what is counted. */
 export type BoardNumber = BoardCount | TypeCount;
 /** WHEN A SPELL THAT DRAWS BY A COUNT OF OUR BOARD IS CAST (owner ruling 2026-12-25, of the greatest power: "3 or more"; read the same way for a mana value, for Islands and for lands found): once it would move this many cards. The same for an activated ability that costs mana; a trigger is never held back. An X spell that draws or finds lands is cast for an X of this at least (`xFor`, `legacy.ts`). */

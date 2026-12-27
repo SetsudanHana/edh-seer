@@ -1547,11 +1547,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (w === undefined || (f.other === true && c === asker) || (least !== undefined && w - less < least)) return;
         if (of === undefined || of === "all") n += k; else for (const t of of) by!.set(t, (by!.get(t) ?? 0) + k);
       };
-      for (const p of game.battlefield) if (p.card !== null) one(p.card, 1, p.counters?.["-1/-1"] ?? 0);
-      for (const r of game.tokens) one(tokenSlots.get(r.kind)!, r.n, countersOf(r, "-1/-1"));
+      // CR 704.5q: a +1/+1 and a -1/-1 counter take each other away, which the engine does not do, so the ones left are asked, of a card and of a token.
+      const kind = f.counter, holds = (x: { counters?: Record<string, number> }): boolean => (x.counters?.[kind!] ?? 0) > (kind === "+1/+1" ? x.counters?.["-1/-1"] ?? 0 : 0);
+      const on = kind === undefined ? game.battlefield : game.battlefield.filter(holds), made = kind === undefined ? game.tokens : game.tokens.filter(holds);
+      for (const p of on) if (p.card !== null) one(p.card, 1, p.counters?.["-1/-1"] ?? 0);
+      for (const r of made) one(tokenSlots.get(r.kind)!, r.n, countersOf(r, "-1/-1"));
       const all = by === undefined ? n : n + Math.max(0, ...by.values());
       if (countCheck.on) {
-        const out = [...game.battlefield.flatMap((p) => (p.card === null ? [] : [printedOf.get(p.card)!])), ...game.tokens.flatMap((r) => Array.from({ length: r.n }, () => printedOf.get(tokenSlots.get(r.kind)!)!))], most = printedMost(f, out);
+        const out = [...on.flatMap((p) => (p.card === null ? [] : [printedOf.get(p.card)!])), ...made.flatMap((r) => Array.from({ length: r.n }, () => printedOf.get(tokenSlots.get(r.kind)!)!))], most = printedMost(f, out);
         if (all > most) throw new Error(`legacy: ${all} permanents are counted at T${game.turn} for ${JSON.stringify(f)}, and by their type lines there are ${most}`);
         countCheck.kinds++;
       }

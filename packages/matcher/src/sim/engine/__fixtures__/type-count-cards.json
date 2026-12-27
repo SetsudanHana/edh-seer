@@ -4365,6 +4365,21 @@
     {
      "clause": 1,
      "kind": "spell",
+     "counted": {
+      "steps": [
+       {
+        "op": "draw",
+        "amount": {
+         "count": {
+          "control": "you",
+          "token": null,
+          "type": "creature",
+          "counter": "+1/+1"
+         }
+        }
+       }
+      ]
+     },
      "steps": [
       {
        "op": "draw",
@@ -4502,6 +4517,21 @@
       ],
       "self": true,
       "actor": "you"
+     },
+     "counted": {
+      "steps": [
+       {
+        "op": "draw",
+        "amount": {
+         "count": {
+          "control": "you",
+          "token": null,
+          "type": "creature",
+          "counter": "+1/+1"
+         }
+        }
+       }
+      ]
      },
      "steps": [
       {
