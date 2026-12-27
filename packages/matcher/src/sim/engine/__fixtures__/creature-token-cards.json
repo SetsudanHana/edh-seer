@@ -10144,5 +10144,1631 @@
    "segmentHash": "d11c7b3fa90f82c309dc54150a3a46a1a5e4910d0b709f844c415cf9640d60b1",
    "clauseSource": "grammar"
   }
+ },
+ "Smothering Abomination": {
+  "card": {
+   "_id": "c3db28e5-6162-4642-a1c9-a7ace0737950",
+   "name": "Smothering Abomination",
+   "typeLine": "Creature — Eldrazi",
+   "oracleText": "Devoid (This card has no color.)\nFlying\nAt the beginning of your upkeep, sacrifice a creature.\nWhenever you sacrifice a creature, draw a card.",
+   "keywords": [
+    "Flying",
+    "Devoid"
+   ],
+   "colors": [],
+   "manaValue": 4,
+   "colorIdentity": [
+    "B"
+   ],
+   "power": "4",
+   "toughness": "3",
+   "tags": {
+    "produces": [
+     "sacrifice-event",
+     "card-draw",
+     "tribe:eldrazi",
+     "tribe-nontoken:eldrazi"
+    ],
+    "cares": [
+     "sacrifice-fodder"
+    ]
+   },
+   "searchNames": [
+    "smothering abomination"
+   ],
+   "edhrecRank": 3894,
+   "manaCost": "{2}{B}{B}",
+   "layout": "normal",
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "not_legal",
+    "timeless": "not_legal",
+    "gladiator": "not_legal",
+    "pioneer": "legal",
+    "modern": "legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "not_legal",
+    "competitivebrawl": "not_legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "not_legal"
+   },
+   "releasedAt": "2026-04-24",
+   "gameChanger": false,
+   "reserved": false,
+   "artCrop": "https://cards.scryfall.io/art_crop/front/a/a/aac33238-e4bd-4c72-aecc-9905232c3ab4.jpg?1783903780",
+   "edhrecSaltiness": 0.28,
+   "rulings": [
+    {
+     "date": "2015-08-25",
+     "text": "A card with devoid is just colorless. It's not colorless and the colors of mana in its mana cost."
+    },
+    {
+     "date": "2015-08-25",
+     "text": "Cards with devoid use frames that are variations of the transparent frame traditionally used for Eldrazi. The top part of the card features some color over a background based on the texture of the hedrons that once imprisoned the Eldrazi. This coloration is intended to aid deckbuilding and game play."
+    },
+    {
+     "date": "2015-08-25",
+     "text": "Devoid works in all zones, not just on the battlefield."
+    },
+    {
+     "date": "2015-08-25",
+     "text": "If Smothering Abomination is the only creature you control as its first triggered ability resolves, you must sacrifice it."
+    },
+    {
+     "date": "2015-08-25",
+     "text": "If a card loses devoid, it will still be colorless. This is because effects that change an object's color (like the one created by devoid) are considered before the object loses devoid."
+    },
+    {
+     "date": "2015-08-25",
+     "text": "Other cards and abilities can give a card with devoid color. If that happens, it's just the new color, not that color and colorless."
+    },
+    {
+     "date": "2015-08-25",
+     "text": "Sacrificing Smothering Abomination will cause its last ability to trigger."
+    },
+    {
+     "date": "2015-08-25",
+     "text": "You choose which creature you control to sacrifice as the first triggered ability resolves. Players can respond to this ability triggering, but once you choose a creature to sacrifice, it's too late for anyone to respond."
+    }
+   ],
+   "subtypes": [
+    "Eldrazi"
+   ],
+   "types": [
+    "Creature"
+   ]
+  },
+  "tags": {
+   "_id": "6a932a5bf6eb344af194396e",
+   "oracleId": "c3db28e5-6162-4642-a1c9-a7ace0737950",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "eldrazi"
+    ],
+    "layout": "normal",
+    "colors": [],
+    "identity": [
+     "B"
+    ],
+    "cmc": 4,
+    "power": "4",
+    "toughness": "3",
+    "token": false,
+    "keywords": [
+     "flying",
+     "devoid"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": ""
+     },
+     "trigger": {
+      "verbs": [
+       "upkeep"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "sacrifice",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "creature"
+       }
+      },
+      {
+       "verb": "dies",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "creature"
+       }
+      }
+     ],
+     "clause": 3,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "sacrifice"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 4,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 3,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "upkeep"
+      ],
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "sacrifice",
+       "object": {
+        "control": "you",
+        "token": null,
+        "type": "creature"
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 4,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "sacrifice"
+      ],
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger (header read whole)"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 647,
+   "normalizeVersion": 14,
+   "segmentHash": "26c4459ce50125f07795cb6cd378190ef3b840ceaab68b3bae00efb1fe422252",
+   "clauseSource": "grammar"
+  }
+ },
+ "Flaming Fist Officer": {
+  "card": {
+   "_id": "bf06b2a8-2bb5-4eae-8306-d051c5d9f462",
+   "name": "Flaming Fist Officer",
+   "typeLine": "Creature — Gnome Soldier",
+   "oracleText": "Whenever another creature you control leaves the battlefield, put a +1/+1 counter on this creature.",
+   "keywords": [],
+   "colors": [
+    "W"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "W"
+   ],
+   "power": "2",
+   "toughness": "2",
+   "tags": {
+    "produces": [
+     "counter:+1/+1",
+     "tribe:gnome",
+     "tribe-nontoken:gnome",
+     "tribe:soldier",
+     "tribe-nontoken:soldier"
+    ],
+    "cares": []
+   },
+   "searchNames": [
+    "flaming fist officer"
+   ],
+   "edhrecRank": 20922,
+   "manaCost": "{2}{W}",
+   "layout": "normal",
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "legal",
+    "timeless": "legal",
+    "gladiator": "legal",
+    "pioneer": "not_legal",
+    "modern": "not_legal",
+    "legacy": "legal",
+    "pauper": "legal",
+    "vintage": "legal",
+    "penny": "not_legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "legal",
+    "competitivebrawl": "legal",
+    "alchemy": "not_legal",
+    "paupercommander": "legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "legal"
+   },
+   "releasedAt": "2022-06-10",
+   "gameChanger": false,
+   "reserved": false,
+   "artCrop": "https://cards.scryfall.io/art_crop/front/9/8/98722a04-0674-4083-b6f5-51bb88a99814.jpg?1783922815",
+   "edhrecSaltiness": 0,
+   "subtypes": [
+    "Gnome",
+    "Soldier"
+   ],
+   "types": [
+    "Creature"
+   ]
+  },
+  "tags": {
+   "_id": "6aa131c522a4c97a52ebe86e",
+   "oracleId": "bf06b2a8-2bb5-4eae-8306-d051c5d9f462",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "gnome",
+     "soldier"
+    ],
+    "layout": "normal",
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "cmc": 3,
+    "power": "2",
+    "toughness": "2",
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "counter-placement",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "leaves"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "other": true
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "counter-added",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "counter": "+1/+1",
+        "self": true
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "leaves"
+      ],
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "add-counter",
+       "object": "self",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger (header read whole)"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 647,
+   "normalizeVersion": 19,
+   "segmentHash": "0d0d853eeccfd38433088169c418bcf807900dcc870ed2a0cf1e3864a514e83b",
+   "clauseSource": "grammar"
+  }
+ },
+ "Sai, Master Thopterist": {
+  "card": {
+   "_id": "52241b9c-7a69-4176-9234-8bdab09d8e64",
+   "name": "Sai, Master Thopterist",
+   "typeLine": "Legendary Creature — Human Artificer",
+   "oracleText": "Whenever you cast an artifact spell, create a 1/1 colorless Thopter artifact creature token with flying.\n{1}{U}, Sacrifice two artifacts: Draw a card.",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "U"
+   ],
+   "power": "1",
+   "toughness": "4",
+   "tags": {
+    "produces": [
+     "token",
+     "creature-etb",
+     "sacrifice-fodder",
+     "card-draw",
+     "tribe:human",
+     "tribe-nontoken:human",
+     "tribe:artificer",
+     "tribe-nontoken:artificer"
+    ],
+    "cares": [
+     "artifact"
+    ]
+   },
+   "searchNames": [
+    "sai master thopterist"
+   ],
+   "edhrecRank": 797,
+   "manaCost": "{2}{U}",
+   "layout": "normal",
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "legal",
+    "timeless": "legal",
+    "gladiator": "legal",
+    "pioneer": "legal",
+    "modern": "legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "legal",
+    "competitivebrawl": "legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "legal"
+   },
+   "releasedAt": "2024-11-15",
+   "gameChanger": false,
+   "reserved": false,
+   "allParts": [
+    {
+     "component": "token",
+     "name": "Thopter",
+     "typeLine": "Token Artifact Creature — Thopter",
+     "printingId": "bfd6132f-c96b-4ce0-ac4d-c46356afc767"
+    }
+   ],
+   "artCrop": "https://cards.scryfall.io/art_crop/front/a/1/a1091e0e-a179-4241-8be0-ea92d86f4c08.jpg?1783908851",
+   "edhrecSaltiness": 0.24,
+   "leadershipSkills": {
+    "brawl": false,
+    "commander": true,
+    "oathbreaker": false,
+    "pauper_commander": false,
+    "predh": false
+   },
+   "rulings": [
+    {
+     "date": "2018-07-13",
+     "text": "Sai's triggered ability resolves before the spell that caused it to trigger. It resolves even if that spell is countered."
+    }
+   ],
+   "subtypes": [
+    "Human",
+    "Artificer"
+   ],
+   "supertypes": [
+    "Legendary"
+   ],
+   "types": [
+    "Creature"
+   ]
+  },
+  "tags": {
+   "_id": "6a736ac8f6eb344af1221f2a",
+   "oracleId": "52241b9c-7a69-4176-9234-8bdab09d8e64",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "legendary",
+     "creature"
+    ],
+    "subtypes": [
+     "human",
+     "artificer"
+    ],
+    "layout": "normal",
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "cmc": 3,
+    "power": "1",
+    "toughness": "4",
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "you",
+       "token": true,
+       "type": [
+        "creature",
+        "artifact"
+       ],
+       "allTypes": [
+        "artifact",
+        "creature"
+       ],
+       "subtype": "thopter",
+       "colors": [
+        "C"
+       ],
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 1
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 1
+        }
+       ],
+       "keyword": [
+        "flying"
+       ]
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "cast"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "artifact"
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "flying"
+        ],
+        "colors": [
+         "C"
+        ],
+        "type": [
+         "creature",
+         "artifact"
+        ],
+        "allTypes": [
+         "artifact",
+         "creature"
+        ],
+        "subtype": "thopter",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 1
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ]
+       }
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "flying"
+        ],
+        "colors": [
+         "C"
+        ],
+        "type": [
+         "creature",
+         "artifact"
+        ],
+        "allTypes": [
+         "artifact",
+         "creature"
+        ],
+        "subtype": "thopter",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 1
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ]
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "{1}{U}, Sacrifice two artifacts",
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "sacrifice",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "selection": "counted",
+        "type": "artifact",
+        "scope": "all"
+       },
+       "instantSpeed": true
+      },
+      {
+       "verb": "dies",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "selection": "counted",
+        "type": "artifact",
+        "scope": "all"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 2,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     },
+     "payment": {
+      "mana": "{1}{U}",
+      "sacrifice": [
+       {
+        "amount": "2",
+        "subject": {
+         "control": "you",
+         "token": null,
+         "type": "artifact"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "cost": "{1}{U}, Sacrifice two artifacts",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 2,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{1}{U}",
+      "sacrifice": [
+       {
+        "amount": "2",
+        "subject": {
+         "control": "you",
+         "token": null,
+         "type": "artifact"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "cast"
+      ],
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "create",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger (header read whole)"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "cost": {
+      "mana": "{1}{U}",
+      "sacrifice": [
+       {
+        "amount": "2",
+        "subject": {
+         "control": "you",
+         "token": null,
+         "type": "artifact"
+        }
+       }
+      ]
+     },
+     "costAbilities": [
+      1
+     ],
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        2
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 647,
+   "normalizeVersion": 12,
+   "segmentHash": "3c2a0609fae58e783d77df1cc0a8e4efab9fcc4aa45c6eb7f29f7cec636f62a1",
+   "clauseSource": "grammar"
+  }
+ },
+ "Moonstone Eulogist": {
+  "card": {
+   "_id": "cf9190e0-6f53-44fb-8afa-c16f5bf9829e",
+   "name": "Moonstone Eulogist",
+   "typeLine": "Creature — Bat Warlock",
+   "oracleText": "Flying\nWhenever a creature an opponent controls dies, you create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")\nWhenever you sacrifice an artifact, put a +1/+1 counter on this creature and you gain 1 life.",
+   "keywords": [
+    "Flying"
+   ],
+   "colors": [
+    "B"
+   ],
+   "manaValue": 5,
+   "colorIdentity": [
+    "B"
+   ],
+   "power": "4",
+   "toughness": "4",
+   "tags": {
+    "produces": [
+     "counter:+1/+1",
+     "lifegain",
+     "card-draw",
+     "tribe:bat",
+     "tribe-nontoken:bat",
+     "tribe:warlock",
+     "tribe-nontoken:warlock"
+    ],
+    "cares": []
+   },
+   "searchNames": [
+    "moonstone eulogist"
+   ],
+   "edhrecRank": 8435,
+   "manaCost": "{3}{B}{B}",
+   "layout": "normal",
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "not_legal",
+    "timeless": "not_legal",
+    "gladiator": "not_legal",
+    "pioneer": "not_legal",
+    "modern": "not_legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "not_legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "not_legal",
+    "competitivebrawl": "not_legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "not_legal"
+   },
+   "releasedAt": "2024-08-02",
+   "gameChanger": false,
+   "reserved": false,
+   "allParts": [
+    {
+     "component": "token",
+     "name": "Blood",
+     "typeLine": "Token Artifact — Blood",
+     "printingId": "f90d1006-e8f9-4f62-b58b-6e711129e992"
+    },
+    {
+     "component": "combo_piece",
+     "name": "Moonstone Eulogist",
+     "typeLine": "Creature — Bat Warlock",
+     "printingId": "7e6c666b-e31f-4fd6-ac12-d69de316cd47"
+    }
+   ],
+   "artCrop": "https://cards.scryfall.io/art_crop/front/1/3/13158f3b-9d85-4689-9afa-7d9a8a2d1b09.jpg?1783910733",
+   "edhrecSaltiness": 0.11,
+   "rulings": [
+    {
+     "date": "2024-07-26",
+     "text": "If Moonstone Eulogist and one or more creatures opponents control die at the same time, its second ability will trigger for each of those creatures opponents controlled that died."
+    },
+    {
+     "date": "2025-01-24",
+     "text": "If an effect refers to a Blood token, it means any artifact token with the subtype Blood, even if it has gained other subtypes."
+    },
+    {
+     "date": "2025-01-24",
+     "text": "Some triggered abilities trigger \"whenever you sacrifice a Blood token.\" These abilities trigger regardless of why you sacrificed that Blood token."
+    },
+    {
+     "date": "2025-01-24",
+     "text": "You can't sacrifice a Blood token to pay multiple costs."
+    }
+   ],
+   "subtypes": [
+    "Bat",
+    "Warlock"
+   ],
+   "types": [
+    "Creature"
+   ]
+  },
+  "tags": {
+   "_id": "6a932a56f6eb344af193f16e",
+   "oracleId": "cf9190e0-6f53-44fb-8afa-c16f5bf9829e",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "bat",
+     "warlock"
+    ],
+    "layout": "normal",
+    "colors": [
+     "B"
+    ],
+    "identity": [
+     "B"
+    ],
+    "cmc": 5,
+    "power": "4",
+    "toughness": "4",
+    "token": false,
+    "keywords": [
+     "flying"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "you",
+       "token": true,
+       "subtype": "blood"
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "dies"
+      ],
+      "subject": {
+       "control": "opp",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "subtype": "blood",
+        "type": "artifact"
+       }
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "subtype": "blood",
+        "type": "artifact"
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "counter-placement",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "sacrifice"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "artifact"
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "counter-added",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "counter": "+1/+1",
+        "self": true
+       }
+      }
+     ],
+     "clause": 3,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "lifegain",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "sacrifice"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "artifact"
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "gain-life",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 3,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "dies"
+      ],
+      "actor": "each-opponent"
+     },
+     "steps": [
+      {
+       "op": "create",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger (header read whole)"
+      ]
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "sacrifice"
+      ],
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "add-counter",
+       "object": "self",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      },
+      {
+       "op": "gain-life",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        2
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger (header read whole)"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 647,
+   "normalizeVersion": 14,
+   "segmentHash": "25ba790d46911621ce024d0292fc15147acb0409728b503517b65085de0aef39",
+   "clauseSource": "grammar"
+  }
+ },
+ "Camellia, the Seedmiser": {
+  "card": {
+   "_id": "312c7a7b-2084-42b0-9b13-0a6d3e43a73d",
+   "name": "Camellia, the Seedmiser",
+   "typeLine": "Legendary Creature — Squirrel Warlock",
+   "oracleText": "Menace\nOther Squirrels you control have menace.\nWhenever you sacrifice one or more Foods, create a 1/1 green Squirrel creature token.\n{2}, Forage: Put a +1/+1 counter on each other Squirrel you control. (To forage, exile three cards from your graveyard or sacrifice a Food.)",
+   "keywords": [
+    "Forage",
+    "Menace"
+   ],
+   "colors": [
+    "B",
+    "G"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "B",
+    "G"
+   ],
+   "power": "3",
+   "toughness": "3",
+   "tags": {
+    "produces": [
+     "token",
+     "creature-etb",
+     "sacrifice-fodder",
+     "counter:+1/+1",
+     "tribe:squirrel",
+     "tribe-nontoken:squirrel",
+     "tribe:warlock",
+     "tribe-nontoken:warlock"
+    ],
+    "cares": [
+     "graveyard"
+    ]
+   },
+   "searchNames": [
+    "camellia the seedmiser"
+   ],
+   "edhrecRank": 2762,
+   "manaCost": "{1}{B}{G}",
+   "layout": "normal",
+   "legalities": {
+    "standard": "legal",
+    "future": "not_legal",
+    "historic": "legal",
+    "timeless": "legal",
+    "gladiator": "legal",
+    "pioneer": "legal",
+    "modern": "legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "legal",
+    "brawl": "legal",
+    "competitivebrawl": "legal",
+    "alchemy": "legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "legal"
+   },
+   "releasedAt": "2024-08-02",
+   "gameChanger": false,
+   "reserved": false,
+   "allParts": [
+    {
+     "component": "combo_piece",
+     "name": "Camellia, the Seedmiser",
+     "typeLine": "Legendary Creature — Squirrel Warlock",
+     "printingId": "44f59ece-1ba5-422b-820d-e80c83f46290"
+    },
+    {
+     "component": "token",
+     "name": "Squirrel",
+     "typeLine": "Token Creature — Squirrel",
+     "printingId": "5a6ec62e-0e9b-4312-bfe8-cc85d76fd9e0"
+    }
+   ],
+   "artCrop": "https://cards.scryfall.io/art_crop/front/2/c/2c16eaec-924c-42f6-9fea-07edd7ed93b9.jpg?1783910799",
+   "edhrecSaltiness": 0.37,
+   "leadershipSkills": {
+    "brawl": true,
+    "commander": true,
+    "oathbreaker": false,
+    "pauper_commander": false,
+    "predh": false
+   },
+   "rulings": [
+    {
+     "date": "2024-11-08",
+     "text": "Food is an artifact type. Even though it appears on some creatures, it's never a creature type."
+    },
+    {
+     "date": "2024-11-08",
+     "text": "Whatever you do, don't eat the delicious cards."
+    },
+    {
+     "date": "2024-11-08",
+     "text": "You can't sacrifice a Food to pay multiple costs. For example, you can't sacrifice a Food token to activate its own ability and also to activate Maraleaf Rider's ability."
+    }
+   ],
+   "subtypes": [
+    "Squirrel",
+    "Warlock"
+   ],
+   "supertypes": [
+    "Legendary"
+   ],
+   "types": [
+    "Creature"
+   ]
+  },
+  "tags": {
+   "_id": "6a932a58f6eb344af1940d22",
+   "oracleId": "312c7a7b-2084-42b0-9b13-0a6d3e43a73d",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "legendary",
+     "creature"
+    ],
+    "subtypes": [
+     "squirrel",
+     "warlock"
+    ],
+    "layout": "normal",
+    "colors": [
+     "B",
+     "G"
+    ],
+    "identity": [
+     "B",
+     "G"
+    ],
+    "cmc": 3,
+    "power": "3",
+    "toughness": "3",
+    "token": false,
+    "keywords": [
+     "forage",
+     "menace"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "static",
+     "effect": {
+      "kind": "keyword-grant",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "other": true,
+       "subtype": "squirrel",
+       "scope": "all"
+      }
+     },
+     "clause": 2,
+     "repeats": "continuous",
+     "grants": [
+      "menace"
+     ]
+    },
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "you",
+       "token": true,
+       "type": "creature",
+       "subtype": "squirrel",
+       "colors": [
+        "G"
+       ],
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 1
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 1
+        }
+       ]
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "sacrifice"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "subtype": "food",
+       "scope": "all"
+      },
+      "batched": true
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "colors": [
+         "G"
+        ],
+        "type": "creature",
+        "subtype": "squirrel",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 1
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ]
+       }
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "colors": [
+         "G"
+        ],
+        "type": "creature",
+        "subtype": "squirrel",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 1
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ]
+       }
+      }
+     ],
+     "clause": 3,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "{2}, Forage",
+     "emits": [
+      {
+       "verb": "forage",
+       "subject": {
+        "control": "any",
+        "token": null
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 4,
+     "repeats": "repeatable",
+     "payment": {
+      "mana": "{2}",
+      "other": [
+       "Forage"
+      ]
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "counter-placement",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "subtype": "squirrel",
+       "scope": "each",
+       "other": true
+      }
+     },
+     "cost": "{2}, Forage",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "counter-added",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "other": true,
+        "subtype": "squirrel",
+        "scope": "each",
+        "counter": "+1/+1"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 4,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{2}",
+      "other": [
+       "Forage"
+      ]
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "static",
+     "steps": [
+      {
+       "op": "other",
+       "verb": "grant-ability",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: grant-ability"
+      ]
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "sacrifice"
+      ],
+      "actor": "you"
+     },
+     "header": {
+      "events": [
+       "sacrifice"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "subtype": "food"
+      },
+      "batch": true
+     },
+     "steps": [
+      {
+       "op": "create",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger",
+       "later: counted amount"
+      ]
+     }
+    },
+    {
+     "clause": 4,
+     "kind": "activated",
+     "cost": {
+      "mana": "{2}",
+      "other": [
+       "Forage"
+      ]
+     },
+     "steps": [
+      {
+       "op": "other",
+       "verb": "forage",
+       "abilities": [
+        2
+       ]
+      },
+      {
+       "op": "add-counter",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        3
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: forage",
+       "cost: words left over"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 647,
+   "normalizeVersion": 14,
+   "segmentHash": "fef5855879c7503cfd9989d1b7afceb7ef0475b63617c4c46e5de56bf06023bb",
+   "clauseSource": "grammar"
+  }
  }
 }

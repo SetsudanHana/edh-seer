@@ -47,7 +47,7 @@ import { deathsOf, type Deaths } from "./half-card.js";
 import { MANA_KINDS, TOKEN_IDLE, TOKEN_TEXT, diesAsMade, isArtifactKind, kindsMade, payableExactly, tokenCardOf, tokenFacts, withTokens, type ExactSource, type TokenKind, type TokenRow } from "./tokens.js";
 import { ownText, type Lowered } from "./own-text.js";
 import { askedOf, cardFacts, countsBy, growsItself, hearing, raisesOthers, readCard, worthOf, xInCost, type Asked } from "./more-triggers.js";
-import { createDispatcher, factsOfCard, type Dispatcher, type Sub } from "./dispatch.js";
+import { hears, createDispatcher, factsOfCard, type Dispatcher, type Sub } from "./dispatch.js";
 import { LEAST, countCheck, ofBoard, tell, type Facts, type Told } from "./counts.js";
 import { asItIsCast, profitsFromDraws, type Punisher } from "./wheels.js";
 import { PROLIFERATE_KINDS, landsPutBy, runClause, type ExecEnv } from "./clause-exec.js";
@@ -370,6 +370,12 @@ interface Act { bf: Bf; spec: ActSpec; /** Its uses on turn `usedTurn`, for a li
 const ACT_BOUND = 1000;
 /** What one card of ours reads of our board, where a token of the deck may count (`tokenReads`). */
 interface TokenRead { counts: BoardCount[]; ifs: ClauseDef[]; scale: ScaleDef | undefined }
+/** WHAT A TRIGGER GIVES, for the order tokens are given up in ("play as a good player would, payoffs first", owner 2026-12-27): the cards it draws, and one for each other step that brings a card, a land, a token or its mana; 0 for one that only gains or costs life, puts counters or looks at the library. A number the board sets is taken as `tell` takes it. */
+const payoffOf = (d: ClauseDef): number => tell(d.steps).draws + d.steps.filter((x) => x.op === "create" || x.op === "search" || x.op === "return" || x.op === "land-play").length;
+/** `extraCheck`: the steps that are no such payoff, said from the other side; a search and its `put` are one. */
+const LESSER = new Set(["gain-life", "lose-life", "add-counter", "proliferate", "scry", "surveil", "mill", "discard", "sacrifice", "shuffle", "reveal", "put"]);
+/** The place of a token in that order (`placeOf`), the lowest first. */
+type Place = [number, number, number, number];
 /** The trigger verbs that hear what a step does, for `LATE_TOKEN`. */
 const SENDS: Readonly<Record<string, readonly string[]>> = { draw: ["draw"], "gain-life": ["gain-life"], "lose-life": ["lose-life"], "add-counter": ["counter-added"], proliferate: ["counter-added"], sacrifice: ["sacrifice", "dies", "leaves"], discard: ["discard"], scry: ["scry"], surveil: ["surveil"], shuffle: ["shuffle"], put: ["enters"], return: ["enters"] };
 export const LATE_TOKEN = "later: a token made after the main phase would draw a card";
@@ -1866,24 +1872,32 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       return [rows, board];
     };
     const powerOf = (r: TokenRow): number | undefined => { const p = slotFacts.get(tokenSlots.get(r.kind)!)!.power; return p === undefined ? undefined : sizeOf(r, p); };
-    /** ITS PLACE IN THE ORDER THEY ARE GIVEN UP IN (`tokens.ts`), the lowest first: the triggers of ours it would set off, the most first; whether what we have reads less without it; then Food, a creature by its power, the rest. */
-    const placeOf = (r: TokenRow, gone: readonly TokenRow[]): [number, number, number] => {
-      const c = tokenSlots.get(r.kind)!, fires = [EV_SACRIFICE, EV_LEAVES, EV_DIES].reduce((n, e) => n + disp.wouldFire(e, c, (s) => !asksOn || s.def.asks === undefined || answers(s, e, true)), 0);
-      let used = 0;
-      if (tokenReads !== undefined) { const now = readsWith(...without(gone)); if (now.length > 0 && readsWith(...without([...gone, r])).some((x, i) => x < now[i]!)) used = 1; }
-      return [-fires, used, r.kind === "food" ? -Infinity : powerOf(r) ?? Infinity];
+    /** ITS PLACE IN THE ORDER THEY ARE GIVEN UP IN (`tokens.ts`), the lowest first: the payoffs it would set off, by what they give (`payoffOf`), the most first; whether what we have reads less without it; then Food, a creature by its power, the rest. */
+    const placeOf = (r: TokenRow, gone: readonly TokenRow[], chosen: readonly TokenRow[]): Place => {
+      const c = tokenSlots.get(r.kind)!, away = [...gone, ...chosen];
+      let cards = 0, rest = 0, used = 0;
+      for (const e of [EV_SACRIFICE, EV_LEAVES, EV_DIES]) for (const s of disp.wouldHear(e, c)) {
+        const a = s.def.asks, set = (by: readonly TokenRow[]): boolean => by.some((x) => hears(s, e, tokenSlots.get(x.kind)!));
+        // What the tokens before it set off for the whole turn, or for the whole batch, it does not set off again. (No effect that runs sacrifices several, so the batch is a cost's.)
+        if (a !== undefined && (!answers(s, e, true) || (a.batch === true && set(chosen)) || ((a.oncePerTurn === true || a.doOnce === true) && set(away)))) continue;
+        const worth = payoffOf(s.def);
+        if (worth > 0) cards += worth; else rest++;
+      }
+      if (tokenReads !== undefined) { const now = readsWith(...without(away)); if (now.length > 0 && readsWith(...without([...away, r])).some((x, i) => x < now[i]!)) used = 1; }
+      return [-cards, -rest, used, r.kind === "food" ? -Infinity : powerOf(r) ?? Infinity];
     };
-    /** The token of ours to be given up for `f`, the oldest of the lowest place, one that makes mana after every other; every sacrifice asks here. `gone`: the ones given up already, of the rows as they stand. No place is asked while there is one kind to choose from. */
-    const spareToken = (f: SubjectFilter, gone: readonly TokenRow[] = []): TokenRow | undefined => {
-      let best: TokenRow | undefined, at: [number, number, number] | undefined;
+    /** The token of ours to be given up for `f`, the oldest of the lowest place, one that makes mana after every other; every sacrifice asks here. `gone`: the ones given up already, of the rows as they stand; `chosen`: those chosen before it for the same cost. No place is asked while there is one kind to choose from. */
+    const spareToken = (f: SubjectFilter, gone: readonly TokenRow[] = [], chosen: readonly TokenRow[] = []): TokenRow | undefined => {
+      let best: TokenRow | undefined, at: Place | undefined;
+      const away = [...gone, ...chosen];
       for (const r of game.tokens) {
-        if (!objectSatisfies(f, factsAs(tokenSlots.get(r.kind)!, null)) || (gone.length > 0 && r.n <= gone.reduce((n, x) => n + (x === r ? 1 : 0), 0))) continue;
+        if (!objectSatisfies(f, factsAs(tokenSlots.get(r.kind)!, null)) || (away.length > 0 && r.n <= away.reduce((n, x) => n + (x === r ? 1 : 0), 0))) continue;
         if (best === undefined) { best = r; continue; }
         const mana = MANA_KINDS.has(best.kind);
         if (mana !== MANA_KINDS.has(r.kind)) { if (mana) { best = r; at = undefined; } continue; }
         if (r.kind === best.kind && powerOf(r) === powerOf(best)) continue;
-        at ??= placeOf(best, gone);
-        const to = placeOf(r, gone), k = to.findIndex((x, i) => x !== at![i]);
+        at ??= placeOf(best, gone, chosen);
+        const to = placeOf(r, gone, chosen), k = to.findIndex((x, i) => x !== at![i]);
         if (k >= 0 && to[k]! < at[k]!) { best = r; at = to; }
       }
       return best;
@@ -1891,10 +1905,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** The tokens a cost of `n` permanents takes, chosen before any goes; fewer where there are no more. */
     const spareTokens = (f: SubjectFilter, n: number, gone: readonly TokenRow[] = []): TokenRow[] => {
       const out: TokenRow[] = [];
-      while (out.length < n) { const r = game.tokens.length === 0 ? undefined : spareToken(f, [...gone, ...out]); if (r === undefined) break; out.push(r); }
+      while (out.length < n) { const r = game.tokens.length === 0 ? undefined : spareToken(f, gone, out); if (r === undefined) break; out.push(r); }
       return out;
     };
-    /** `extraCheck`: the `n` tokens of ours `f` admits that are to go, said again from the ruling and not by `placeOf`: the triggers are counted from the cards on the battlefield, and each token is really taken off the board to see what reads less. Undefined where a trigger asks more than its event: then nothing is said. */
+    /** `extraCheck`: the `n` tokens of ours `f` admits that are to go, said again from the ruling and not by `placeOf`: the payoffs are counted from the cards on the battlefield, those that only gain or lose life, put counters or look at the library apart, and each token is really taken off the board to see what reads less. Undefined where a trigger asks more than its event: then nothing is said. */
     const inOrder = (f: SubjectFilter, n: number): string[] | undefined => {
       const leave = [EV_SACRIFICE, EV_LEAVES, EV_DIES], rows = [...game.tokens], many = rows.map((r) => r.n), was = perms, out: string[] = [];
       const ours = game.battlefield.flatMap((p) => (p.card === null ? [] : (trigDefs.get(p.card) ?? []))).filter((d) => !d.self && d.listen.some((v) => leave.includes(EVENT_OF_VERB[v]!)));
@@ -1903,14 +1917,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const groupOf = (k: TokenKind): number => (isArtifactKind(k) ? (k === "food" ? 0 : k === "treasure" || k === "gold" ? 3 : 2) : 1);
       while (out.length < n) {
         const all = game.tokens.filter((r) => objectSatisfies(f, factsAs(tokenSlots.get(r.kind)!, null))).map((r) => {
-          const c = tokenSlots.get(r.kind)!, sets = ours.flatMap((d) => d.listen.map((v) => EVENT_OF_VERB[v]!).filter((e) => leave.includes(e)).map((e) => heardBy?.get(d)?.[e])).filter((s) => s === undefined || s.has(c)).length;
+          const c = tokenSlots.get(r.kind)!, sets = ours.filter((d) => d.listen.some((v) => leave.includes(EVENT_OF_VERB[v]!) && heardBy?.get(d)?.[EVENT_OF_VERB[v]!]?.has(c) !== false)), small = sets.filter((d) => d.steps.every((x) => LESSER.has(x.op))).length;
+          const big = sets.flatMap((d) => d.steps).reduce((k, x) => k + (LESSER.has(x.op) ? 0 : x.op === "draw" ? tell([x]).draws : 1), 0);
           const before = tokenReads === undefined ? [] : readsWith(game.tokens, perms);
           take(r, 1);
           const after = tokenReads === undefined ? [] : readsWith(game.tokens, perms);
           take(r, -1);
-          return { r, sets, kept: before.some((x, i) => x > after[i]!), group: groupOf(r.kind), power: isArtifactKind(r.kind) ? 0 : Number(tokenCardOf(r.kind).card.power) + (r.counters?.["+1/+1"] ?? 0) - (r.counters?.["-1/-1"] ?? 0) };
+          return { r, big, small, kept: before.some((x, i) => x > after[i]!), group: groupOf(r.kind), power: isArtifactKind(r.kind) ? 0 : Number(tokenCardOf(r.kind).card.power) + (r.counters?.["+1/+1"] ?? 0) - (r.counters?.["-1/-1"] ?? 0) };
         });
-        all.sort((a, b) => Number(a.group === 3) - Number(b.group === 3) || b.sets - a.sets || Number(a.kept) - Number(b.kept) || a.group - b.group || a.power - b.power);
+        all.sort((a, b) => Number(a.group === 3) - Number(b.group === 3) || b.big - a.big || b.small - a.small || Number(a.kept) - Number(b.kept) || a.group - b.group || a.power - b.power);
         if (all[0] === undefined) break;
         out.push(named(all[0].r));
         take(all[0].r, 1);

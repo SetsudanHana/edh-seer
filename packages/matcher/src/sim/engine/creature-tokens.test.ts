@@ -286,6 +286,86 @@ describe("the order tokens are given up in", () => {
     expect(Math.min(seen.open, seen.spent), JSON.stringify(seen)).toBeGreaterThan(5);
   });
   const quietly = (n: string): DeckCard => real(n, { manaCost: "{1}", manaValue: 1, typeLine: "Enchantment" });
+  /** With both kinds out, what each Deadly Dispute took, by whether `payoffs` were all out. */
+  const either = (a: string, b: string, payoffs: string[], deck: DeckCard[], take: string | RegExp, without: string): void => {
+    const seen = { payoff: 0, none: 0 };
+    sacs(deck, (took, out) => {
+      if (out(a) === 0 || out(b) === 0) return;
+      const all = payoffs.every((p) => out(p) > 0);
+      if (!all && payoffs.length > 1) return;
+      expect(took).toMatch(all ? take : without);
+      seen[all ? "payoff" : "none"]++;
+    });
+    expect(seen.payoff, JSON.stringify(seen)).toBeGreaterThan(5);
+    if (payoffs.length === 1) expect(seen.none, JSON.stringify(seen)).toBeGreaterThan(5);
+  };
+  const soldiers = (): DeckCard[] => times(6, () => cheap("Raise the Alarm"));
+  test("a sacrifice is heard as one: Smothering Abomination draws for a creature and for no Food", () => either("Food Token", THOPTER, ["Smothering Abomination"], [...food(), ...thopters(), ...times(4, () => cheap("Smothering Abomination"))], THOPTER, "Food Token"));
+  test("and a creature that leaves: Flaming Fist Officer", () => either("Food Token", THOPTER, ["Flaming Fist Officer"], [...food(), ...thopters(), ...times(4, () => cheap("Flaming Fist Officer"))], THOPTER, "Food Token"));
+  test("a card is worth more than a counter and a life: Moldervine Reclamation (a creature dies) over Moonstone Eulogist (an artifact is sacrificed), though there are two of these", () => {
+    either("Food Token", "Soldier Token", ["Moldervine Reclamation", "Moonstone Eulogist"], [...food(), ...soldiers(), ...times(3, () => cheap("Moldervine Reclamation")), ...times(6, () => cheap("Moonstone Eulogist"))], "Soldier Token", "");
+  });
+  test("a token is worth a card, and two cards are worth more: Camellia, the Seedmiser (a Squirrel for a Food) and Moldervine Reclamation", () => {
+    const camellia = (vine: () => DeckCard): DeckCard[] => [...food(), ...soldiers(), ...times(1, () => cheap("Camellia, the Seedmiser")), ...times(1, vine)];
+    const two = (): DeckCard => { const d = cheap("Moldervine Reclamation"); for (const u of d.tags!.units as never as { steps: { op: string; amount?: unknown }[] }[]) for (const s of u.steps) if (s.op === "draw") s.amount = { fixed: 2 }; return d; };
+    // One card against one token is a tie (the life of the same trigger adds nothing), so the Food goes, as it would with neither.
+    either("Food Token", "Soldier Token", ["Camellia, the Seedmiser", "Moldervine Reclamation"], camellia(() => cheap("Moldervine Reclamation")), "Food Token", "");
+    either("Food Token", "Soldier Token", ["Camellia, the Seedmiser", "Moldervine Reclamation"], camellia(two), /^(Soldier|Squirrel) Token$/, "");
+  });
+  test("a sacrifice that is an effect keeps the order: Smothering Abomination's upkeep takes the 1/1 and not the older 4/4", () => {
+    const ev = play([...times(8, () => quietly("Rampaging Baloths")), ...times(6, () => quietly("Whirler Rogue")), ...times(6, () => cheap("Smothering Abomination")), ...forests(20)], { trials: 200 });
+    let both = 0;
+    walk(ev, (e, out, at) => {
+      if (e.kind !== "step" || !e.clause!.startsWith("Smothering Abomination#3") || out(THOPTER) === 0 || out("Beast Token") === 0) return;
+      expect(ev[at + 1]).toMatchObject({ kind: "emit", event: EV_SACRIFICE, card: THOPTER });
+      both++;
+    });
+    expect(both).toBeGreaterThan(5);
+  });
+  /** The two tokens each use of Sai's "{1}{U}, Sacrifice two artifacts" took, with what was out before. */
+  const pairs = (deck: DeckCard[], see: (took: string[], before: (n: string) => number, e: Trace) => void): void => {
+    let last: { card: string; out: Map<string, number> }[] = [];
+    walk(play([...deck, ...times(6, () => cheap("Sai, Master Thopterist")), ...times(20, () => land("Island", "U"))], { trials: 200 }), (e, out) => {
+      if (e.kind === "emit" && e.event === EV_SACRIFICE) last.push({ card: e.card, out: new Map(["Food Token", "Clue Token", THOPTER, "Thopter Shop", "Vengeful Townsfolk", "Dina, Essence Brewer"].map((n) => [n, out(n)])) });
+      if (e.kind !== "step" || !e.clause!.startsWith("Sai, Master Thopterist#2")) return;
+      const two = last.slice(-2);
+      last = [];
+      see(two.map((x) => x.card), (n) => two[0]!.out.get(n)!, e);
+    });
+  };
+  test("one cost of two takes two tokens and not one twice: Sai and the Clues of two Inspectors", () => {
+    let n = 0;
+    pairs(times(8, () => cheap("Thraben Inspector")), (took, before) => { if (before("Clue Token") >= 2) { n++; expect(took).toEqual(["Clue Token", "Clue Token"]); } });
+    expect(n).toBeGreaterThan(5);
+  });
+  test("and a payoff that comes once is counted once: beside Thopter Shop (once each turn) one Thopter goes, and then a Food", () => {
+    let n = 0, turn = "";
+    pairs([...food(), ...thopters(), ...times(5, () => cheap("Thopter Shop"))], (took, before, e) => {
+      const first = turn !== `${e.trial}|${e.turn}`;
+      turn = `${e.trial}|${e.turn}`;
+      if (!first || before("Thopter Shop") === 0 || before(THOPTER) < 2 || before("Food Token") === 0) return;
+      n++;
+      expect(took).toEqual([THOPTER, "Food Token"]);
+    });
+    expect(n).toBeGreaterThan(5);
+  });
+  test("a trigger of the whole batch alone, and one that is once a turn alone: Vengeful Townsfolk, and Dina, Essence Brewer", () => {
+    let folk = 0, dina = 0;
+    pairs([...food(), ...thopters(), ...times(5, () => cheap("Vengeful Townsfolk"))], (took, before) => {
+      if (before("Vengeful Townsfolk") === 0 || before(THOPTER) < 2 || before("Food Token") === 0) return;
+      folk++;
+      expect(took).toEqual([THOPTER, "Food Token"]);
+    });
+    let turn = "";
+    pairs([...food(), ...thopters(), ...times(5, () => cheap("Dina, Essence Brewer"))], (took, before, e) => {
+      const first = turn !== `${e.trial}|${e.turn}`;
+      turn = `${e.trial}|${e.turn}`;
+      if (!first || before("Dina, Essence Brewer") === 0 || before(THOPTER) < 2 || before("Food Token") === 0) return;
+      dina++;
+      expect(took).toEqual([THOPTER, "Food Token"]);
+    });
+    expect(Math.min(folk, dina), `${folk} ${dina}`).toBeGreaterThan(5);
+  });
   test("then what is read stays: the 4/4 Beast goes before the 1/1 Elf beside Elvish Archdruid, and after it without", () => {
     const seen = { druid: 0, none: 0 };
     sacs([...times(6, () => quietly("Rampaging Baloths")), ...times(6, () => cheap("Imperious Perfect")), ...times(3, () => cheap("Elvish Archdruid")), ...forests(10)], (took, out) => {
