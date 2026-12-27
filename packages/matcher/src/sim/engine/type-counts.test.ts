@@ -109,12 +109,28 @@ describe("what is counted", () => {
     let n = 0;
     for (const name of Object.keys(fx)) {
       const dc = real(name), [left, right] = dc.card.typeLine!.split(" — ");
-      if (!/Creature/.test(left!) || dc.tags?.characteristics?.creatureOnlyIf === true || dc.card.keywords?.includes("Changeling") === true) continue;
+      if (!/Creature/.test(left!) || dc.tags?.characteristics?.creatureOnlyIf === true || dc.card.keywords?.includes("Changeling") === true || name === "Stonework Packbeast") continue;
       expect(creatureTypesOf(dc), name).toEqual(right!.toLowerCase().split(" "));
       expect(cardFacts(dc).subtypes, name).toEqual(right!.toLowerCase().split(" "));
       n++;
     }
     expect(n).toBeGreaterThan(20);
+  });
+  test("a card that says it is also a Cleric, Rogue, Warrior, and Wizard is each of them, in the count and in the check of it (Stonework Packbeast)", () => {
+    const beast = real("Stonework Packbeast"), types = ["beast", "cleric", "rogue", "warrior", "wizard"];
+    expect([...creatureTypesOf(beast)].sort()).toEqual(types);
+    expect(types.map((t) => [worthOf(ours({ subtype: t }), beast), printedMost(ours({ subtype: t }), [beast.card])])).toEqual(types.map(() => [1, 1]));
+    expect(printedMost(ours({ type: "permanent", chosenType: true }), [beast.card, real("Fugitive Wizard").card, real("Elvish Warrior").card])).toBe(2);
+    // A name with a title is cut short in the text (Burakos, Party Leader; synthetic here).
+    expect(printedMost(ours({ subtype: "wizard" }), [{ ...beast.card, name: "Stonework Packbeast, Party Leader" }])).toBe(1);
+    // What the text says of another object, or of no type, is none of its own.
+    const says = (oracleText: string): number[] => ["orc", "wizard"].map((t) => printedMost(ours({ subtype: t }), [{ ...beast.card, oracleText }]));
+    expect([says("Amass Orcs 1. It's also an Orc."), says("Other creatures are Orcs. Stonework Packbeast is a Wizard at heart."), says("Stonework Packbeast is also an Orc. Draw a card for each Wizard you control.")]).toEqual([[0, 0], [0, 0], [1, 0]]);
+    // `countCheck` throws where the two do not agree.
+    const director = uses(play([...times(6, at("Riptide Director", 1)), ...cheap(10, "Stonework Packbeast"), ...times(24, () => real("Island"))], { turns: 9 }), "Riptide Director#1"), melody = uses(play([...times(6, at("Distant Melody", 2)), ...cheap(7, "Stonework Packbeast"), ...cheap(7, "Fugitive Wizard"), ...swamps(24)]), "Distant Melody#1");
+    expect([director.length > 20, melody.length > 20]).toEqual([true, true]);
+    for (const u of director) expect(u.draws).toBe(has(u.out, /^(?:Stonework|Riptide)/));
+    for (const u of melody) expect(u.draws).toBe(has(u.out, /^(?:Stonework|Fugitive)/));
   });
   test("the count again from the printed type lines (`countCheck`): the most there can be", () => {
     const board = ["Elvish Warrior", "Grizzled Outrider", "Grizzly Bears", "Woodland Changeling", "Darksteel Relic", "Stone Golem"].map((n) => real(n).card), most = (f: Partial<TypeCount>): number => printedMost(ours(f), board), best: Partial<TypeCount> = { type: "permanent", chosenType: true };

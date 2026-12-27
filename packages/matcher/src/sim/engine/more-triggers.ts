@@ -145,9 +145,19 @@ export function creatureTypesOf(dc: DeckCard): readonly string[] | "all" {
   return types.every((l) => l.length === CREATURE_TYPES.size) ? "all" : types[0]!.filter((t) => types.every((l) => l.includes(t)));
 }
 
-/** TESTS (`countCheck`): the most permanents of the kind there can be among `cards`, counted again from the printed cards alone and from none of the lists above: the words of the type line, both faces of it, and every creature type for a card that says it has them. What else the count asks (a colour, a power) can only take away. */
+/** The types a card says it has beside those of its line: "Burakos is also a Cleric, Rogue, Warrior, and Wizard." Only of itself by name, so an Army that "is also an Orc" is another object's.
+ *  Read over the corpus 2026-12-27: 4 cards say it (Burakos, Stonework Packbeast, Tajuru Paragon, Veteran Adventurer), and with "is every creature type" they are all whose stored row has a type the line does not. The other wordings give a type the engine does not count, so the check never asks for them: "is the chosen type in addition to its other types" (Adaptive Automaton, Metallic Mimic, Roaming Throne, Titan of Littjara, Thran Portal), and one that holds "as long as" something does (Weatherlight Compleated, Ezio). */
+function alsoIs(card: DeckCard["card"]): string {
+  const text = card.oracleText ?? "";
+  for (const name of [card.name, card.name.split(",")[0]!]) {
+    const at = text.indexOf(`${name} is also a`);
+    if (at >= 0) return text.slice(at + name.length + " is also ".length).split(".")[0]!.replace(/,/g, " ").toLowerCase();
+  }
+  return "";
+}
+/** TESTS (`countCheck`): the most permanents of the kind there can be among `cards`, counted again from the printed cards alone and from none of the lists above: the words of the type line, both faces of it, the types its text adds (`alsoIs`), and every creature type for a card that says it has them. What else the count asks (a colour, a power) can only take away. */
 export function printedMost(f: TypeCount, cards: readonly DeckCard["card"][]): number {
-  const said = cards.map((c) => { const line = ` ${(c.typeLine ?? "").toLowerCase()} `; return (t: string): boolean => line.includes(` ${t} `); }), any = cards.map((c) => /\bchangeling\b|\bevery creature type\b/i.test(`${(c.keywords ?? []).join()} ${c.oracleText ?? ""}`));
+  const said = cards.map((c) => { const line = ` ${(c.typeLine ?? "").toLowerCase()} ${alsoIs(c)} `; return (t: string): boolean => line.includes(` ${t} `); }), any = cards.map((c) => /\bchangeling\b|\bevery creature type\b/i.test(`${(c.keywords ?? []).join()} ${c.oracleText ?? ""}`));
   const list = (x: string | string[] | undefined): string[] => (x === undefined ? [] : [x].flat()), types = [...list(f.type), ...list(f.allTypes)].filter((t) => t !== "permanent"), sub = list(f.subtype);
   const kind = cards.map((_, i) => i).filter((i) => types.every((t) => said[i]!(t)) && (sub.length === 0 || sub.some((t) => said[i]!(t) || (any[i]! && CREATURE_TYPES.has(t)))));
   if (f.chosenType !== true) return kind.length;
