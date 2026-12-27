@@ -766,13 +766,13 @@ test.each<[string, string, boolean]>([
   ["Mentor of the Meek hears it", "Mentor of the Meek", true], ["Dockside Chef eats it", "Dockside Chef", true], ["Deadly Dispute's cost takes it", "Deadly Dispute", true], ["Cathars' Crusade puts a counter on it", "Cathars' Crusade", true],
   ["Rishkar's Expertise counts its power", "Rishkar's Expertise", true], ["Colossal Majesty asks for power 4", "Colossal Majesty", false], ["Elvish Archdruid counts Elves", "Elvish Archdruid", false], ["Grim Haruspex: nontoken", "Grim Haruspex", false],
 ])("has a deck a use of a Thopter (`tokenUses`)? %s", (_what, name, want) => {
-  const cards = withTokens([real("Whirler Rogue"), real(name)].map(readCard)), run = cards.flatMap((dc) => planCard(dc, false, undefined, deathsOf(cards)).run);
-  expect([...kindsMade(run.filter((d) => d.card === "Whirler Rogue"))].map(tokenUses(cards, run))).toEqual([want]);
+  const cards = withTokens([real("Whirler Rogue"), real(name)].map(readCard)), plans = cards.map((dc) => planCard(dc, false, undefined, deathsOf(cards))), run = plans.flatMap((p) => p.run);
+  expect([...kindsMade(run.filter((d) => d.card === "Whirler Rogue"))].map(tokenUses(cards, plans.map((p) => p.cost), run))).toEqual([want]);
 });
 
 test("and of an Elf Warrior, Elvish Archdruid is one", () => {
   const cards = withTokens([real("Imperious Perfect"), real("Elvish Archdruid")].map(readCard)), run = cards.flatMap((dc) => planCard(dc, false, undefined, NOTHING_DIES).run);
-  expect([...kindsMade(run)].map(tokenUses(cards, run))).toEqual([true]);
+  expect([...kindsMade(run)].map(tokenUses(cards, [], run))).toEqual([true]);
 });
 
 test("the pair's arms may share their games", () => {

@@ -42,7 +42,7 @@ import { loseLife, payLife, resetSbaStats, SBA_TOUGHNESS, sbaStats } from "./sba
 import { SBA_BOARD, SBA_LIBRARY, SBA_LIFE, FX_CAST_MANA, FX_CLAUSE, FX_CLAUSE_PAID, FX_LANDFALL, FX_NONE, OBJ_ABILITY, OBJ_SPELL, OBJ_TRIGGER, newStack, priority, putOnStack, queueTrigger, resetStack, resolveTop, type StackHooks, type StackSink } from "./stack.js";
 import { defMakesMana, joinUnhandled } from "./unhandled.js";
 import { CREATURE_IDLE, type ClauseDef } from "./clauses.js";
-import { tokenUses, usesOf } from "./token-uses.js";
+import { moreUsed, tokenUses, usesOf } from "./token-uses.js";
 import { planCard, WHOLE_CARD, type ClausePlan } from "./clause-plan.js";
 import { deathsOf, type Deaths } from "./half-card.js";
 import { MANA_KINDS, TOKEN_IDLE, TOKEN_TEXT, diesAsMade, isArtifactKind, kindsMade, payableExactly, tokenCardOf, tokenFacts, withTokens, type ExactSource, type TokenKind, type TokenRow } from "./tokens.js";
@@ -863,7 +863,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // A MODE THAT MAKES A CREATURE NO CARD OF THE DECK HAS A USE FOR is not taken (`ClauseDef.creature`; owner ruling 2026-12-26: "only if the deck uses creatures"), and its row says so; in the others each trigger asks whether one is at hand (`creatureUsed`). A use is what `tokenUses` says one is, asked of the clauses that run.
   const mercenaries = opts.tokens !== true ? [] : [...trigDefs.values()].flat().filter((d) => d.creature !== undefined);
   if (mercenaries.length > 0) {
-    const uses = tokenUses([...readIn, ...(pricedIn ?? [])], runDefs()), idle = new Set(mercenaries.filter((d) => ![...kindsMade([d])].some((k) => !isArtifactKind(k) && uses(k))));
+    const cast = <T>(m: ReadonlyMap<DeckSlot, T>): T[] => [...m].filter(([c]) => marksOf.get(c)?.held === undefined).map(([, x]) => x), run = [...cast(spellDefs), ...cast(trigDefs), ...cast(actDefs).map((l) => l.map((x) => x.def))].flat(); // a held card is never cast
+    const uses = tokenUses([...readIn, ...(pricedIn ?? [])], cast(spellCosts).map((x) => x.cost), run), idle = new Set(mercenaries.filter((d) => ![...kindsMade([d])].some((k) => !isArtifactKind(k) && uses(k))));
     for (const d of idle) declined.set(d.card, (declined.get(d.card) ?? new Map<number, string>()).set(d.creature!.clause, CREATURE_IDLE));
     if (idle.size > 0) for (const [slot, ds] of trigDefs) if (ds.some((d) => idle.has(d))) trigDefs.set(slot, ds.map((d) => (idle.has(d) ? d.creature!.without : d)));
   }
@@ -1077,9 +1078,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     return (c: DeckSlot): { hand: ReturnType<typeof usesOf>; out: ReturnType<typeof usesOf> } => {
       let u = kept.get(c);
       if (u === undefined) {
-        const own = trigDefs.get(c) ?? [], acts = (actDefs.get(c) ?? []).map((x) => x.def), scale = scaleDefs.get(c), rules = scale === undefined ? [] : [scale.def.rule], cost = spellCosts.get(c)?.cost;
+        const own = trigDefs.get(c) ?? [], acts = (actDefs.get(c) ?? []).map((x) => x.def), scale = scaleDefs.get(c), rules = scale === undefined ? [] : [scale.def.rule], cost = spellCosts.get(c)?.cost, held = marksOf.get(c)?.held !== undefined;
         kept.set(c, (u = {
-          hand: usesOf({ costs: cost?.waits === undefined ? [cost?.extra] : [], run: [...(spellDefs.get(c) ?? []), ...own, ...acts], rules }, true),
+          hand: usesOf(held ? { costs: [], run: [], rules: [] } : { costs: cost?.waits === undefined ? [cost?.extra] : [], run: [...(spellDefs.get(c) ?? []), ...own, ...acts], rules }, true),
           out: usesOf({ costs: [], run: [...own.filter((d) => !(d.self && d.filter === undefined && (d.listen.includes("enters") || d.listen.includes("cast")))), ...acts], rules }),
         }));
       }
@@ -2448,11 +2449,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const toldLater = (d: ClauseDef): boolean => d.kind === "triggered" && d.moves !== true && d.pay === undefined && d.asks?.if === undefined && d.listen.some((v) => v === "end-step" || v === "begin-combat" || v === "second-main");
     /** THE MODES A "CHOOSE ONE OR MORE" TAKES NOW (`ClauseDef.fewer`; owner ruling 2026-12-26): the most wanted of them whose life together leaves `LIFE_FLOOR` and whose cards the library holds, else the cheapest alone, which is not refused for life: one must be chosen.
      *  Asked as the ability resolves, not as it goes on the stack (CR 700.2b): two of them that trigger together are then weighed one after the other, as a player who counts both would. */
-    /** HAS A CARD AT HAND A USE FOR THE CREATURE `d` MAKES (owner ruling 2026-12-27): one in the hand or on the battlefield, or a commander in the command zone that this turn's mana casts (`castFromZone`)? One that uses only so many needs none while as many tokens it could use are out (a Treasure is mana, and none of them).
+    /** HAS A CARD AT HAND A USE FOR THE CREATURE `d` MAKES (owner ruling 2026-12-27): one in the hand or on the battlefield, or a commander in the command zone that this turn's mana casts (`castFromZone`)? Not while the tokens out serve it (`moreUsed`; a Treasure is mana, and none of them).
      *  CEILING: each card is asked alone and of our tokens only, so of two spells that each give a creature up the second finds the first's token enough, and a creature CARD that would serve as well is not looked at. Nor is it asked whether a card in the hand can be cast soon, or ever. */
     const creatureUsed = (d: ClauseDef): boolean => {
       const kinds = [...kindsMade([d])].filter((k) => !isArtifactKind(k));
-      const by = (uses: (kind: TokenKind) => number): boolean => kinds.some((k) => { const n = uses(k); return n > 0 && game.tokens.reduce((out, r) => out + (!MANA_KINDS.has(r.kind) && uses(r.kind) > 0 ? r.n : 0), 0) < n; });
+      const out = game.tokens.filter((r) => !MANA_KINDS.has(r.kind)).map((r) => ({ kind: r.kind, n: r.n, power: powerOf(r) ?? 0 })), by = (uses: ReturnType<typeof usesOf>): boolean => kinds.some((k) => moreUsed(uses, k, out));
       return game.battlefield.some((p) => p.card !== null && by(usesAt!(p.card).out)) || game.hand.some((c) => by(usesAt!(c).hand)) || liveCommanders().some((c) => !game.hand.includes(c) && by(usesAt!(c).hand) && castFromZone(c));
     };
     const modesNow = (of: ClauseDef): ClauseDef => { const d = of.creature === undefined || creatureUsed(of) ? of : of.creature.without; if (d.fewer === undefined) return d; const fits = (x: ClauseDef): boolean => { const at = tellNow(x); return game.life - at.loses >= LIFE_FLOOR && at.draws <= game.library.length; }; return fits(d) ? d : d.fewer.find(fits) ?? d.fewer.at(-1)!; };

@@ -85,7 +85,9 @@ for (const d of loaded) {
   const marks = markDeck(library, (i) => countsAsLand(library[i]!.card), d.commanders, { gateDeck: library, vanillaUnread: true, ...held });
   const isHeld = new Set(library.filter((_, i) => marks.library[i]!.held !== undefined).map((dc) => dc.card.name));
   const deck = emptyDeck(), done = new Set<string>();
-  const uses = values.tokens ? tokenUses(read, all.flatMap((dc, i) => planCard(read[i]!, commander.has(dc.card.name), countsAsLand(dc.card) ? "tapped" : undefined, deaths).run.filter((x) => !notRun.has(`${dc.card.name}#${x.clause}`)))) : undefined;
+  // Of the cards that are cast: a held one never is, and a cost the run declined is a row of it.
+  const plans = !values.tokens ? [] : all.map((dc, i) => ({ name: dc.card.name, ...planCard(read[i]!, commander.has(dc.card.name), countsAsLand(dc.card) ? "tapped" : undefined, deaths) })).filter((p) => !isHeld.has(p.name));
+  const uses = values.tokens ? tokenUses(read, plans.map((p) => (p.cost !== undefined && notRun.has(`${p.name}#${p.cost.clause}`) ? undefined : p.cost)), plans.flatMap((p) => p.run.filter((x) => !notRun.has(`${p.name}#${x.clause}`)))) : undefined;
   for (const [at, dc] of all.entries()) {
     const name = dc.card.name, clauses = clausesOfCard.get(name)!;
     if (clauses.length === 0) continue;
