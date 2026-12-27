@@ -299,7 +299,7 @@ export function paysAndKeeps(pips: readonly PayPip[], board: readonly PaySource[
   return false;
 }
 /** The two costs as one, made once for the pair of arrays (kept beside what is read of the first, on the rule `readPips` rests on). */
-function bothOf(a: readonly PayPip[], b: readonly PayPip[]): readonly PayPip[] {
+export function bothOf(a: readonly PayPip[], b: readonly PayPip[]): readonly PayPip[] {
   if (pipsCheck.on) return [...a, ...b];
   const e = readPips(a);
   let v = (e.both ??= new Map<readonly PayPip[], readonly PayPip[]>()).get(b);

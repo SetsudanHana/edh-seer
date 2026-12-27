@@ -48,7 +48,8 @@ function first(k: number, total: number, ok: boolean, cmds: number, cmdLeft: num
   first(k + 1, total, ok, cmds, cmdLeft - c);
 }
 
-export function choosePlainFast(spells: readonly ChoiceSpell[], mana: number, payable: Payable, rank?: (i: number) => number): Choice {
+/** `floor` (0: none): a set worth no more is not looked for, and with none worth more the answer is no spell and that total. It only cuts phase 1, whose bound starts there: a set worth more is reached by the same prefixes, and phase 2 reads nothing of phase 1 but the total. */
+export function choosePlainFast(spells: readonly ChoiceSpell[], mana: number, payable: Payable, rank?: (i: number) => number, floor = 0): Choice {
   // The spells that fit, the most mana value first, then hand order (by insertion: a handful, and the order is total).
   fit = []; n = 0;
   for (const s of spells) {
@@ -58,13 +59,13 @@ export function choosePlainFast(spells: readonly ChoiceSpell[], mana: number, pa
     while (j > 0 && (s.mv > fit[j - 1]!.mv || (s.mv === fit[j - 1]!.mv && s.i < fit[j - 1]!.i))) { fit[j] = fit[j - 1]!; j--; }
     fit[j] = s;
   }
-  if (n === 0) return { rituals: [], spells: [], total: 0 };
-  if (n === 1) { const s = fit[0]!; return s.mv > 0 && payable(NO_RITUALS, [s.i]) ? { rituals: [], spells: [s.i], total: s.mv } : { rituals: [], spells: [], total: 0 }; }
-  ask = payable; cap = mana; top = 0; found = null;
+  if (n === 0) return { rituals: [], spells: [], total: floor };
+  if (n === 1) { const s = fit[0]!; return s.mv > floor && payable(NO_RITUALS, [s.i]) ? { rituals: [], spells: [s.i], total: s.mv } : { rituals: [], spells: [], total: floor }; }
+  ask = payable; cap = mana; top = floor; found = null;
   chosen.length = 0; asc.length = 0;
   sums();
   most(0, 0);
-  if (top === 0) return { rituals: [], spells: [], total: 0 };
+  if (top === floor) return { rituals: [], spells: [], total: floor };
   // By index or by rank, equal ranks in the order they stand (an insertion sort is stable, as `sort` is): a handful of spells, sorted at every choice.
   for (let k = 1; k < n; k++) {
     const s = fit[k]!, r = rank === undefined ? s.i : rank(s.i);

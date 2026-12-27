@@ -3,6 +3,7 @@
  *  engine owns the deck, E4). WHAT IS NOT HERE, because legacy does not track it: damage and per-turn use (nothing reads them); counters are on a `Permanent` (E5b T3). */
 import type { Step } from "./turn.js";
 import { STARTING_LIFE } from "./sba.js";
+import type { TokenRow } from "./tokens.js";
 
 /** The pool, one slot per colour in `COLORS` order plus colourless (CR 106.4): W U B R G C. */
 export const POOL_SLOTS = 6;
@@ -33,6 +34,8 @@ export interface Game<C = unknown, P extends Permanent<C> = Permanent<C>> {
   landsAllowed: number;
   /** Everything on the battlefield, in the order it entered. The board arrays legacy.ts reads are views of it, kept by its one `enter()`. */
   battlefield: P[];
+  /** THE TOKENS OF OURS (`tokens.ts`), one row for each effect that made some, in that order: beside the battlefield, never in it. Empty unless the option `tokens` is on. */
+  tokens: TokenRow[];
   /** Top first (index 0 is the next draw). Made per trial by the shuffle: a reset lets go of the old one. */
   library: C[];
   /** The hand, in the order the cards arrived. A commander that makes mana is in it for its mana (legacy.ts treats it as the command zone's: its def's `startsInCommand`). */
@@ -48,7 +51,7 @@ export interface Game<C = unknown, P extends Permanent<C> = Permanent<C>> {
 }
 
 export function newGame<C = unknown, P extends Permanent<C> = Permanent<C>>(): Game<C, P> {
-  return { turn: 0, step: 0 as Step, active: 0, pool: new Int32Array(POOL_SLOTS), attackers: 0, landsPlayed: 0, landsAllowed: 1, battlefield: [], library: [], hand: [], command: [], graveyard: [], exile: [], life: STARTING_LIFE };
+  return { turn: 0, step: 0 as Step, active: 0, pool: new Int32Array(POOL_SLOTS), attackers: 0, landsPlayed: 0, landsAllowed: 1, battlefield: [], tokens: [], library: [], hand: [], command: [], graveyard: [], exile: [], life: STARTING_LIFE };
 }
 
 /** Back to before turn 1, in place. */
@@ -61,6 +64,7 @@ export function resetGame<C, P extends Permanent<C>>(g: Game<C, P>): void {
   g.landsPlayed = 0;
   g.landsAllowed = 1;
   g.battlefield.length = 0;
+  g.tokens.length = 0;
   g.command.length = 0;
   g.graveyard.length = 0;
   g.exile.length = 0;

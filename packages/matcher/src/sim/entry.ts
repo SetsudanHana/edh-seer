@@ -86,12 +86,14 @@ export interface SimEntryOptions {
   scalingLiteral?: boolean;
   /** `LegacyOptions.scalingTrace` (counting only): the payments a literally read scaling source could make with units other than the old value, for the move instrument's attribution. */
   scalingTrace?: LegacyOptions["scalingTrace"];
+  /** `LegacyOptions.tokens` (#1993): the engine makes the artifact tokens of `tokens.ts`. Default false, so every banked figure is what it was. */
+  tokens?: boolean;
   /** `LegacyOptions.observe`, for the falsifiers that read the board of each game-turn (unit 4.5d, SYN-U): it changes nothing in the game. */
   observe?: LegacyOptions["observe"];
 }
 
 /** THE NO-OPPONENTS PRESET (unit 4.2) plus the cards-available counter (unit 4.3) the do-nothing counter (unit 4.4) the held-with-mana-up counter (unit 4.5) and the lands-in-hand and never-castable counters (unit 4.5c), the one place they are named: the instruments that must run the entry's own options call this rather than copy it. */
-export function noOpponentsOptions(o: Pick<SimEntryOptions, "answers" | "protection" | "cardsAvailable" | "doNothing" | "heldManaUp" | "landsInHand" | "neverCastable" | "payableShareBins" | "unreadAsPrinted" | "reportUnhandled" | "castTriggerMana" | "castTriggerTrace" | "scalingLiteral" | "scalingTrace">): LegacyOptions {
+export function noOpponentsOptions(o: Pick<SimEntryOptions, "answers" | "protection" | "cardsAvailable" | "doNothing" | "heldManaUp" | "landsInHand" | "neverCastable" | "payableShareBins" | "unreadAsPrinted" | "reportUnhandled" | "castTriggerMana" | "castTriggerTrace" | "scalingLiteral" | "scalingTrace" | "tokens">): LegacyOptions {
   return {
     // plain spells cast, {X} at 1 and the hand cut to seven at cleanup are the fork's own (`engine/legacy.ts`); answers are held.
     answers: o.answers, protection: o.protection,
@@ -111,6 +113,7 @@ export function noOpponentsOptions(o: Pick<SimEntryOptions, "answers" | "protect
     ...(o.castTriggerTrace ? { castTriggerTrace: o.castTriggerTrace } : {}),
     ...(o.scalingLiteral ? { scalingLiteral: true } : {}),
     ...(o.scalingTrace ? { scalingTrace: o.scalingTrace } : {}),
+    ...(o.tokens ? { tokens: true } : {}),
   };
 }
 

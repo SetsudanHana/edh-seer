@@ -241,8 +241,8 @@ export interface ChoicePolicy<S> {
   tutored(may: ReadonlySet<S>, production: () => number): S | undefined;
   /** The tie ranks of the plain choice, asked BEFORE its candidates are built: under a per-game stream a uniformly random rank for every candidate index; none under "run" or when there is nothing to break. */
   plainRank(nSpells: number, nRituals: number, nCandidates: number): ((i: number) => number) | undefined;
-  /** The set of plain spells and rituals to cast (`plain-choice.ts`). */
-  choosePlainSpells(spells: readonly ChoiceSpell[], rituals: readonly ChoiceRitual[], mana: number, payable: Payable, rank: ((i: number) => number) | undefined): Choice;
+  /** The set of plain spells and rituals to cast (`plain-choice.ts`). `floor`: a set worth no more is of no use to the caller, and with no ritual it need not be looked for: the answer is then no spell and that total. */
+  choosePlainSpells(spells: readonly ChoiceSpell[], rituals: readonly ChoiceRitual[], mana: number, payable: Payable, rank: ((i: number) => number) | undefined, floor?: number): Choice;
 }
 
 export function makeChoicePolicy<S extends ChoiceSlot>(env: ChoiceEnv<S>): ChoicePolicy<S> {
@@ -339,12 +339,12 @@ export function makeChoicePolicy<S extends ChoiceSlot>(env: ChoiceEnv<S>): Choic
       perm.forEach((v, k) => { r[v] = k; });
       return (i: number): number => r[i]!;
     },
-    choosePlainSpells(spells, rituals, mana, payable, rankOf): Choice {
+    choosePlainSpells(spells, rituals, mana, payable, rankOf, floor = 0): Choice {
       if (rituals.length > 0) return choosePlain(spells, rituals, mana, payable, rankOf);
-      const pick = choosePlainFast(spells, mana, payable, rankOf);
+      const pick = choosePlainFast(spells, mana, payable, rankOf, floor);
       if (env.check === true) {
         const ref = choosePlain(spells, rituals, mana, payable, rankOf);
-        if (JSON.stringify(ref) !== JSON.stringify(pick)) throw new Error(`policy: the plain choice is ${JSON.stringify(ref)} and the fast one says ${JSON.stringify(pick)}`);
+        if (ref.total <= floor && floor > 0 ? pick.total !== floor || pick.spells.length > 0 : JSON.stringify(ref) !== JSON.stringify(pick)) throw new Error(`policy: the plain choice is ${JSON.stringify(ref)} and the fast one says ${JSON.stringify(pick)}`);
       }
       return pick;
     },
