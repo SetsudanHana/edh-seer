@@ -4474,15 +4474,18 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       };
       /** THE SET WITH TREASURES (owner ruling 2026-12-26): when all of them make a set worth more mana than `was`, the one without, the fewest that make one worth as much, and they are sacrificed; else the set without. The ranks are those of the first choice, so nothing more is drawn from the policy's stream.
        *  Its spells are one payment where they can be (`jointRuns`), in both arms: a payment is exact, and spells paid one by one can leave a colour short that one Treasure less would have paid. */
-      const morePlain = (rest: readonly number[], rankOf: Parameters<typeof choices.choosePlainSpells>[4], was: ReturnType<typeof pickPlain>): ReturnType<typeof pickPlain> => {
+      const morePlain = (rest: readonly number[], rankOf: Parameters<typeof choices.choosePlainSpells>[4], was: ReturnType<typeof pickPlain>, free: boolean): ReturnType<typeof pickPlain> => {
         const most = mostMana();
+        // A SPELL THAT COSTS NOTHING WAS CAST FIRST (`free`): it can draw a held instant or set off a trigger, and `was` was chosen under the reserve as it stood before. Each question then reads everything afresh, the last one for the set without too, which may be another than `was`. Every set worth more has a card `was` has not, and costs no more than there is.
+        if (free && ritualsIn.length === 0 && !rest.some((i) => slotAt(i).cost!.total <= most + tokenMana && !was.spells.includes(i))) return was;
         // SPEED (#1993): A SET WORTH MORE costs more than `was` is worth and no more than the bound with all of them (`mostMana`: that many units more, less the reserve they now leave alone), and has a card `was` has not. No such total among the costs (`reachable`): nothing is asked. `tokenCheck` asks all the same.
         const mv = countOf(PR), top = most + Math.max(0, mv - tokenMana) + tokenMana - mv;
-        const none = ritualsIn.length === 0 && !reachable(rest, was.total, top);
+        const none = !free && ritualsIn.length === 0 && !reachable(rest, was.total, top);
         if (none && !tokenCheck.on) return was;
         // `floor`: a set worth no more than that is not looked for (`choosePlainSpells`).
         const again = (k: number, floor: number): ReturnType<typeof pickPlain> => {
           offer(k);
+          if (free) { freshPlain(); freshChoice(); }
           if (payMemo.size !== 0) payMemo.clear();
           if (witness.size !== 0) witness.clear();
           if (choiceMemo.size !== 0) choiceMemo.clear();
@@ -4490,7 +4493,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           PR = reserveNow(); jointOn = true; noJoint = false; trigRoom = undefined; scaleAsk = undefined;
           return pickPlain(rest, scaleOn && scaleLive > 0 && scaleMixNow(), rankOf, floor);
         };
-        // WHAT THE FIRST CHOICE KEPT IS PUT ASIDE, for the mostly "no" that follows: the set without is then as it was, orders and all, and is not chosen again (`tokenCheck` does, and compares).
+        // WHAT THE FIRST CHOICE KEPT IS PUT ASIDE, for the mostly "no" that follows: nothing is played between it and here, so the set without is as it was, orders and all, and is not chosen again (`tokenCheck` does, and compares). Not so with `free`: it is chosen again.
         const kept = { payMemo, witness, choiceMemo, noGateMemo, PR, jointOn, trigRoom, scaleAsk };
         ({ payMemo, witness, choiceMemo, noGateMemo } = spare);
         // CEILING: a set that is not one payment (a ritual, a cast trigger, a permanent a count reads) is paid spell by spell, and one more Treasure could change a tap so that a later spell fails; only the set with all of them is asked for its total. Measured 2026-12-26: asked with every number too, no game of 120 decks changed (60 random decks of makers and 60 of the 277, 60 games of 10 turns, both arms).
@@ -4500,6 +4503,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           ({ payMemo, witness, choiceMemo, noGateMemo, PR, jointOn, trigRoom, scaleAsk } = kept);
           noJoint = false;
           offer(0);
+          if (free) { freshPlain(); freshChoice(); return pickPlain(rest, scaleOn && scaleLive > 0 && scaleMixNow(), rankOf); }
           if (tokenCheck.on) {
             const order = JSON.stringify([orderOf(was), jointOn]);
             freshPlain(); freshChoice();
@@ -4546,7 +4550,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       /** THE TURN'S PLAN AS IT STANDS, by the turn's own choices, in their order, or null when the engine cannot tell.
        *  Before the plain step: the accelerants, the draw spells and tutors that can be paid, each after the ones before it (`castAccelerants`, `chooseDrawOrTutor`), then the set the plain step would choose from what they leave (`pickPlain`). In the plain step: what is left of the chosen order. Then, in both, the spells that cost more than mana. After them nothing is planned: an ability is no spell (owner ruling 2026-12-24).
        *  Last, the instants and cards with flash the end step before our next turn casts from the mana the turn leaves (`planLate`): planned spells too.
-       *  It is asked of a copy of the turn's steps, and no answer kept of the copy is one of the turn's: the board is numbered anew after it, and `asked`, which with a keeper of mana (and under `memoCheck`) names a board by what is on it, is emptied.
+       *  It is asked of a copy of the turn's steps, and no answer kept of the copy is one of the turn's: the board is numbered anew after it, and `asked`, which under `memoCheck` names a board by what is on it, is emptied.
        *  CEILING: a card the plan would draw is not in it, and null is wide: any accelerant, fixer or ramp ability that could be paid for and changes the turn's mana, a keeper of mana or a land search at the end step (`planLate`). Nothing is paid then, where a player who counts it would. Measured 2026-12-24: 277 decks (39 with such a trigger), 200 games of 10 turns, both arms: 199 of 3,816 payments asked for. */
       const planNow = (): TurnPlan | null => {
         const board = ledgerBoard();
@@ -4986,13 +4990,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const scaleMix = scaleOn && scaleLive > 0 && scaleMixNow();
         if (opts.scalingHelp !== undefined && scaleOn && scaleLive > 0) for (const i of plain) { const q = permAt(slotAt(i)); if (q != null && scaleRaise(q)) opts.scalingHelp({ trial: t, turn, card: slotAt(i).name, sources: scaleLiveNow().filter((x) => raises(x.def.rule, perms, q, factsFor, x.def.name)).map((x) => x.def.name), joint: jointOn, mix: scaleMix }); }
         let pick = pickPlain(rest, scaleMix, rankOf);
-        if (tokenMana !== 0 && pick.spells.length < rest.length) pick = morePlain(rest, rankOf, pick);
+        if (tokenMana !== 0 && pick.spells.length < rest.length) pick = morePlain(rest, rankOf, pick, nFree !== 0);
         noJoint = mayFire(pick.rituals, pick.spells);
         if (pick.spells.length > 0) {
           const order = orderOf(pick);
           stampR = PR;
-          // Read by the payments of the arm that holds instants alone (`pushStep`).
-          stampHold = direct && !heldMode ? null : heldBoard(boardAfter(order.filter((x) => !x.ritual).map((x) => x.i)), true);
+          // Read by the payments of the arm that holds instants (`pushStep`), and in both arms by the plan a payment as a trigger resolves is weighed against (`planNow`).
+          stampHold = direct && !heldMode && !payOn ? null : heldBoard(boardAfter(order.filter((x) => !x.ritual).map((x) => x.i)), true);
           const runs = jointRuns(order);
           if (payOn) { payAt = PAY_PLAIN; payRuns = runs; payRun = -1; }
           for (const g of runs) {
