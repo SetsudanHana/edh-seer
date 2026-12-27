@@ -121,6 +121,8 @@ export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate
     if (plan.ran.has(seg.id)) {
       // What of it is not run (`ClauseDef.leftOut`): a mode that is never taken, on the clause that prints it, or what the clause does beside its number, on itself.
       for (const x of plan.run.find((d) => d.clause === seg.id)?.leftOut ?? []) { const mode = segs.find((g) => g.id === x.clause)!; unhandled.push({ card: name, clause: x.clause, sentence: mode.text, sentenceCount: sentenceCount(mode.text), reason: x.reason, class: cls }); }
+      // A mode of it this deck has no use for (`ClauseDef.creature`).
+      for (const mode of segs) { const no = mode.kind === "mode" && mode.parentId === seg.id ? declined?.get(mode.id) : undefined; if (no !== undefined) unhandled.push({ card: name, clause: mode.id, sentence: mode.text, sentenceCount: sentenceCount(mode.text), reason: no, class: cls }); }
       const why = declined?.get(seg.id); if (why !== undefined) unhandled.push(row(why, cls)); continue; }
     // EXTRA COSTS: the cost of a card that is never cast says why it waits (`withCost`), whatever else its clause leaves unread.
     if (plan.cost?.waits !== undefined && plan.cost.clause === seg.id) { unhandled.push(row(plan.reasons.get(seg.id)!, cls)); continue; }

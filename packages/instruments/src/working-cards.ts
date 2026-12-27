@@ -98,7 +98,7 @@ for (const d of loaded) {
       held: isHeld.has(name),
       declined: (c) => reason(c)?.startsWith("declined:") === true,
       // The steps that RUN must do the job: a "choose one" runs one mode, and it may be another one.
-      runs: (c, job) => { if (reason(c) !== undefined) return false; const def = defs.find((x) => x.clause === c); if (job === "tokens" && def?.leftOut?.some((x) => x.reason === CREATURE_MODE) === true) return false; if (job === "clueFood" && def?.steps.some((x) => x.token !== undefined && !MANA_KINDS.has(x.token)) === true) return false; return def === undefined ? fetch && job === "ramp" : def.modes === undefined || def.steps.some((x) => DOES[x.op]?.includes(job) === true && (job !== "ramp" || x.to === "battlefield")); },
+      runs: (c, job) => { if (reason(c) !== undefined) return false; const def = defs.find((x) => x.clause === c); if (job === "tokens" && (def?.leftOut?.some((x) => x.reason === CREATURE_MODE) === true || (def?.creature !== undefined && reason(def.creature.clause) !== undefined))) return false; if (job === "clueFood" && def?.steps.some((x) => x.token !== undefined && !MANA_KINDS.has(x.token)) === true) return false; return def === undefined ? fetch && job === "ramp" : def.modes === undefined || def.steps.some((x) => DOES[x.op]?.includes(job) === true && (job !== "ramp" || x.to === "battlefield")); },
     };
     for (const job of JOBS) {
       const s = stateOf(clauses, job, run);

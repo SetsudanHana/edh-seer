@@ -4,16 +4,16 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { planCard } from "./clause-plan.js";
 import { LEAST, countCheck, numberOf, type TypeCount } from "./counts.js";
-import { EV_CREATE_TOKEN, EV_DRAW, EV_ENTERS, EV_GAIN_LIFE, EV_LEAVES, EV_LOSE_LIFE } from "./events.js";
+import { EV_CREATE_TOKEN, EV_DRAW, EV_ENTERS, EV_GAIN_LIFE, EV_LEAVES, EV_LOSE_LIFE, EV_SACRIFICE } from "./events.js";
 import { NOTHING_DIES } from "./half-card.js";
-import { boardCheck, extraCheck, simulateLegacy, tokenCheck, zoneCheck, type LegacyOptions } from "./legacy.js";
+import { LATE_TOKEN, boardCheck, extraCheck, simulateLegacy, tokenCheck, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { heldUpCheck } from "./legacy-support.js";
 import { cardFacts, creatureTypesOf, printedMost, readCard, readCounting, worthOf } from "./more-triggers.js";
 import { tokenCardOf, withTokens } from "./tokens.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 const load = (f: string): Record<string, unknown> => JSON.parse(readFileSync(new URL(`./__fixtures__/${f}`, import.meta.url), "utf8")) as Record<string, unknown>;
-const fx = { ...load("token-cards.json"), ...load("type-count-cards.json") };
+const fx = { ...load("creature-token-cards.json"), ...load("token-cards.json"), ...load("type-count-cards.json") };
 const real = (n: string, over: Record<string, unknown> = {}): DeckCard => { const d = structuredClone(fx[n]) as DeckCard; if (d === undefined) throw new Error(n); d.card = { ...d.card, ...over } as never; return d; };
 const at = (n: string, cost: number, over: Record<string, unknown> = {}) => (): DeckCard => real(n, { manaCost: `{${cost}}`, manaValue: cost, ...over });
 const times = (n: number, f: (i: number) => DeckCard): DeckCard[] => Array.from({ length: n }, (_, i) => f(i));
@@ -88,15 +88,28 @@ describe("what is counted", () => {
     expect(worth(ours({ type: "creature", colors: ["G"] }))).toEqual([1, 1, _, _, _, _]);
     expect(worth(ours({ type: "creature", notColors: ["W", "U", "B", "R", "G"] }))).toEqual([_, _, 1, _, _, _]);
     expect(worth(ours({ type: "permanent", notType: ["creature"] }))).toEqual([_, _, _, 1, 1, 1]);
-    // The power itself, which the run asks again with what shrinks it; a star is no number, so never "4 or greater" (a card too few).
+    // The power itself, 3 too: the run asks whether it is enough, with the counters it has. A star is no number, so never "4 or greater" (a card too few).
     const four = ours({ type: "creature", stats: [{ metric: "power", op: "gte", value: 4 }] });
-    expect(["5", "4", "3", "*"].map((power) => worthOf(four, real("Golden Bear", { power })))).toEqual([5, 4, undefined, undefined]);
+    expect(["5", "4", "3", "*"].map((power) => worthOf(four, real("Golden Bear", { power })))).toEqual([5, 4, 3, undefined]);
   });
   test("a token is asked as a card is", () => {
     const treasure = tokenCardOf("treasure");
     expect([ours({ type: "artifact" }), ours({ subtype: "treasure" }), ours({ type: "permanent" }), ours({ type: "artifact", token: true }), ours({ type: "artifact", token: false }), creature].map((f) => worthOf(f, treasure))).toEqual([1, 1, 1, 1, undefined, undefined]);
     expect(worthOf(ours({ type: "artifact", token: false }), real("Darksteel Relic"))).toBe(1);
     expect(worthOf(ours({ type: "artifact", token: true }), real("Darksteel Relic"))).toBeUndefined();
+  });
+  test("... and a creature token too", () => {
+    const token = (n: string, clause: number): DeckCard => tokenCardOf(plan(real(n)).run.find((d) => d.clause === clause)!.steps.find((x) => x.op === "create")!.token!), insect = token("Hornet Queen", 2), elf = token("Imperious Perfect", 2), any = token("Maskwood Nexus", 2), beast = token("Rampaging Baloths", 2), thopter = token("Whirler Rogue", 1), _ = undefined;
+    const worth = (f: Partial<TypeCount>): unknown[] => [insect, elf, any, beast, thopter].map((dc) => worthOf(ours(f), dc));
+    expect(worth({ type: "creature" })).toEqual([1, 1, 1, 1, 1]);
+    expect(worth({ type: "creature", token: false })).toEqual([_, _, _, _, _]);
+    expect(worth({ type: "creature", token: true })).toEqual([1, 1, 1, 1, 1]);
+    expect(worth({ subtype: "elf" })).toEqual([_, 1, 1, _, _]);
+    expect(worth({ type: "artifact" })).toEqual([_, _, _, _, 1]);
+    expect(worth({ type: "creature", colors: ["U"] })).toEqual([_, _, 1, _, _]);
+    expect(worth({ type: "creature", notColors: ["W", "U", "B", "R", "G"] })).toEqual([_, _, _, _, 1]);
+    expect(worth({ type: "creature", stats: [{ metric: "power", op: "gte", value: 4 }] })).toEqual([1, 1, 2, 4, 1]);
+    expect([insect, elf, any].map((dc) => creatureTypesOf(dc))).toEqual([["insect"], ["elf", "warrior"], "all"]);
   });
   test("the creature types a card is of", () => {
     expect(creatureTypesOf(real("Elvish Warrior"))).toEqual(["elf", "warrior"]);
@@ -281,5 +294,81 @@ describe("in a game", () => {
     const gained = tomb(cheap(12, "Stone Golem"));
     expect(gained.length).toBeGreaterThan(20);
     for (const u of gained) { expect(u.gained).toBe(has(u.out, /^Stone Golem$/)); expect(u.gained).toBeGreaterThan(0); }
+  });
+});
+
+describe("creature tokens are counted as cards are", () => {
+  test("Shamanic Revelation with one creature and Hornet Queen's four: a card for each of the five", () => {
+    const all = uses(play([...times(6, at("Shamanic Revelation", 2)), ...times(5, at("Hornet Queen", 2)), ...swamps(28)]), "Shamanic Revelation#1");
+    expect(all.length).toBeGreaterThan(40);
+    for (const u of all) expect(u.draws).toBe(Math.min(u.lib, has(u.out, /^(?:Hornet Queen|Insect Token)$/)));
+    expect(all.some((u) => u.draws === 5 && has(u.out, /^Hornet Queen$/) === 1 && has(u.out, /^Insect Token$/) === 4)).toBe(true);
+  });
+  test("Distant Melody: a changeling token is of the best type, whichever that is (Maskwood Nexus)", () => {
+    const all = uses(play([...times(6, at("Distant Melody", 2)), ...times(4, at("Maskwood Nexus", 1)), ...cheap(6, "Grizzly Bears"), ...cheap(6, "Elvish Warrior"), ...swamps(24)], { turns: 9 }), "Distant Melody#1");
+    expect(all.length).toBeGreaterThan(40);
+    for (const u of all) expect(u.draws).toBe(Math.min(u.lib, Math.max(has(u.out, /^Grizzly Bears$/), has(u.out, /^Elvish/)) + has(u.out, /^Shapeshifter Token$/)));
+    expect(all.some((u) => has(u.out, /^Shapeshifter Token$/) > 1)).toBe(true);
+  });
+  /** Cathars' Crusade with so many counters of a kind (synthetic): "whenever a creature you control enters, put ... on each creature you control". */
+  const crusade = (kind: string, n: number) => (): DeckCard => {
+    const d = at("Cathars' Crusade", 1)(), t = d.tags as never as { units: { steps: { op: string; amount: object }[] }[]; abilities: { emits?: { verb: string; subject?: { counter?: string } }[] }[] };
+    for (const u of t.units) for (const s of u.steps) if (s.op === "add-counter") s.amount = { fixed: n };
+    for (const a of t.abilities) for (const e of a.emits ?? []) if (e.subject?.counter !== undefined) e.subject.counter = kind;
+    return d;
+  };
+  /** The life each use of Shamanic Revelation's second clause gives, and what it should: 4 for each creature whose power and counters come to 4. `power`: of the names on the board. */
+  const checked = (ev: Trace[], id: string, power: Readonly<Record<string, number>>, delta: number, want: (sizes: { size: number; grown: boolean }[]) => number, what: "gained" | "draws"): number => {
+    const all = uses(ev, id);
+    let trial = -1, at = 0, moved = 0, board: { name: string; size: number; grown: boolean }[] = [], inside = false;
+    for (const e of ev) {
+      if (e.trial !== trial) { trial = e.trial; board = []; inside = false; }
+      if (e.kind === "step" && e.clause === id) { if (!inside) { const w = want(board), u = all[at++]!; expect(u[what]).toBe(what === "draws" ? Math.min(w, u.lib) : w); if (w > 0 && board.some((c) => c.grown)) moved++; } inside = true; } else if (e.kind !== "emit" || ![EV_DRAW, EV_GAIN_LIFE, EV_LOSE_LIFE].includes(e.event)) inside = false;
+      if (e.kind === "emit" && e.event === EV_ENTERS && power[e.card] !== undefined) { board.push({ name: e.card, size: power[e.card]!, grown: false }); }
+      // Each trigger of each Crusade puts its counters on every creature out as it resolves.
+      if (e.kind === "step" && e.card === "add-counter") for (const c of board) { c.size += delta; c.grown = true; }
+      if (e.kind === "emit" && e.event === EV_LEAVES && power[e.card] !== undefined) board.splice(board.findIndex((c) => c.name === e.card && c.size === Math.min(...board.filter((x) => x.name === e.card).map((x) => x.size))), 1);
+    }
+    expect(at).toBe(all.length);
+    return moved;
+  };
+  test("power 4 or greater with the counters put on it, of a token and of a card, up and down (Cathars' Crusade)", () => {
+    const four = (b: { size: number }[]): number => 4 * b.filter((c) => c.size >= 4).length;
+    const up = play([...times(6, at("Shamanic Revelation", 2)), ...times(3, crusade("+1/+1", 3)), ...times(4, at("Hornet Queen", 2)), ...cheap(5, "Raptor Companion"), ...swamps(26)]);
+    expect(checked(up, "Shamanic Revelation#2", { "Hornet Queen": 2, "Insect Token": 1, "Raptor Companion": 3 }, 3, four, "gained")).toBeGreaterThan(20);
+    const down = play([...times(6, at("Shamanic Revelation", 2)), ...times(3, crusade("-1/-1", 1)), ...times(6, at("Rampaging Baloths", 2)), ...cheap(5, "Golden Bear"), ...swamps(26)]);
+    expect(checked(down, "Shamanic Revelation#2", { "Rampaging Baloths": 6, "Beast Token": 4, "Golden Bear": 4 }, -1, four, "gained")).toBeGreaterThan(20);
+  });
+  test("a +1/+1 counter on a token is one (Inspiring Call beside Cathars' Crusade)", () => {
+    const ev = play([...times(6, at("Inspiring Call", 1)), ...times(3, at("Cathars' Crusade", 1)), ...times(4, at("Hornet Queen", 2)), ...cheap(5, "Raptor Companion"), ...swamps(26)]);
+    expect(checked(ev, "Inspiring Call#1", { "Hornet Queen": 2, "Insect Token": 1, "Raptor Companion": 3 }, 1, (b) => b.filter((c) => c.grown).length, "draws")).toBeGreaterThan(20);
+  });
+  test("a creature token made at combat is not made where our end step draws for each creature (`LATE_TOKEN`; synthetic: Honden of Seeing Winds)", () => {
+    const honden = (kind: Partial<TypeCount>): DeckCard => {
+      const d = at("Honden of Seeing Winds", 1, { oracleText: "At the beginning of your end step, draw a card for each creature you control." })(), u = (d.tags!.units as never as { trigger: { events: string[] }; counted: { steps: { amount: { count: unknown } }[] } }[])[0]!;
+      u.trigger.events = ["end-step"]; u.counted.steps[0]!.amount.count = ours(kind);
+      (d.tags!.abilities[0]!.trigger as { verbs: string[] }).verbs = ["end-step"];
+      return d;
+    };
+    const why = (kind: Partial<TypeCount>): string[] => { const deck = [...times(4, at("Kinbinding", 1)), honden(kind), ...swamps(28)]; return simulateLegacy(deck, { answers: new Set(), protection: new Set(), trials: 1, turns: 1, seed: 5, holdUp: 0, mulligan: false, tokens: true, reportUnhandled: true }).unhandled!.filter((x) => x.card === "Kinbinding" && x.clause === 2).map((x) => x.reason); };
+    expect([why({ type: "creature" }), why({ type: "creature", token: false }), why({ type: "enchantment" })]).toEqual([[LATE_TOKEN], [], []]);
+  });
+  test("a token a card of ours counts is kept, and one that is not goes first (Deadly Dispute; Riptide Director asked for Insects, synthetic)", () => {
+    const director = (kind: string) => (): DeckCard => { const d = at("Riptide Director", 1)(); (d.tags!.units as never as { counted: { steps: { amount: { count: { subtype: string } } }[] } }[])[0]!.counted.steps[0]!.amount.count.subtype = kind; return d; };
+    const went = (kind: string): { insect: number; beast: number } => {
+      const ev = play([...times(5, director(kind)), ...times(5, at("Hornet Queen", 1)), ...times(5, at("Rampaging Baloths", 1)), ...times(6, at("Deadly Dispute", 1)), ...times(26, () => real("Island", { name: "Any Land", typeLine: "Land", oracleText: "{T}: Add one mana of any color.", producedMana: ["W", "U", "B", "R", "G"] }))]), n = { insect: 0, beast: 0 };
+      let trial = -1, out: string[] = [];
+      for (const e of ev) {
+        if (e.trial !== trial) { trial = e.trial; out = []; }
+        if (e.kind !== "emit") continue;
+        const both = has(out, /^Insect Token$/) > 0 && has(out, /^Beast Token$/) > 0 && has(out, /^Riptide/) > 0;
+        if (e.event === EV_SACRIFICE && both) { if (e.card === "Insect Token") n.insect++; else if (e.card === "Beast Token") n.beast++; }
+        if (e.event === EV_ENTERS) out.push(e.card);
+        if (e.event === EV_LEAVES) out.splice(out.indexOf(e.card), 1);
+      }
+      return n;
+    };
+    const counted = went("insect"), not = went("wizard");
+    expect([counted.beast > 5, counted.insect, not.insect > 5, not.beast]).toEqual([true, 0, true, 0]);
   });
 });

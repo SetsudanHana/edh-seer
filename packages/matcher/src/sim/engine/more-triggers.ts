@@ -131,8 +131,8 @@ const LOOKS_AT: Readonly<Partial<Record<BoardCount, { of: Partial<EngineFilter>;
 export const countsBy = (n: BoardNumber): "power" | "mana-value" | "one" | undefined => (typeof n === "string" ? LOOKS_AT[n]?.by : "one");
 /** What the card is worth to the count as a permanent of ours; undefined: it is not looked at. A creature nobody may target is no target of ours either (CR 702.18a; a protection is taken for one, whatever it is from). */
 export function worthOf(n: BoardNumber, dc: DeckCard): number | undefined {
-  // Permanents of a kind, cards and tokens alike: one each, or the power it prints where the count asks for one (the run asks that again with what shrinks it). "Other" is the run's to ask.
-  if (typeof n !== "string") { const as = asPermanent(dc), of = kindOnly(n); return as.every((f) => objectSatisfies(of, f)) ? n.stats === undefined ? 1 : Math.min(...as.map((f) => f.power!)) : undefined; }
+  // Permanents of a kind, cards and tokens alike: one each, or the power it prints where the count asks for one (the run asks whether that is enough, with its counters and what shrinks it). "Other" is the run's to ask.
+  if (typeof n !== "string") { const as = asPermanent(dc), of = kindOnly(n); return !as.every((f) => objectSatisfies(of, f)) ? undefined : n.stats === undefined ? 1 : as.some((f) => f.power === undefined) ? undefined : Math.min(...as.map((f) => f.power!)); }
   const at = LOOKS_AT[n], f = permanentFacts(dc) ?? cardFacts(dc);
   if (at === undefined || !objectSatisfies(at.of as SubjectFilter, f)) return undefined;
   if (n === "target-power" && (dc.card.keywords ?? []).some((k) => /^(?:shroud|protection)\b/i.test(k))) return undefined;
