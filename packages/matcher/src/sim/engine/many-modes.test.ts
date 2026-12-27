@@ -17,7 +17,7 @@ import { kindsMade, tokenCardOf, withTokens } from "./tokens.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 const rowsIn = (f: string): Record<string, unknown> => JSON.parse(readFileSync(new URL(`./__fixtures__/${f}.json`, import.meta.url), "utf8")) as Record<string, unknown>;
-const fx = { ...rowsIn("clause-run-cards"), ...rowsIn("creature-token-cards"), ...rowsIn("token-cards"), ...rowsIn("type-count-cards") };
+const fx = { ...rowsIn("clause-run-cards"), ...rowsIn("more-triggers-cards"), ...rowsIn("extra-cost-cards"), ...rowsIn("creature-token-cards"), ...rowsIn("token-cards"), ...rowsIn("type-count-cards") };
 const BMC = "Black Market Connections", ID = `${BMC}#1`, TREASURE = "Treasure Token", MERCENARY = "Shapeshifter Token";
 const real = (n = BMC, over: Record<string, unknown> = {}): DeckCard => { const d = structuredClone(fx[n]) as DeckCard; d.card = { ...d.card, ...over } as never; return d; };
 const cheap = (): DeckCard => real(BMC, { manaCost: "{1}", manaValue: 1 });
@@ -202,13 +202,19 @@ describe("in a game", () => {
   test.each<[string, boolean, () => DeckCard[]]>([
     ["nothing but creatures of ours", false, () => []], ["a count of creatures", true, () => [use()]], ["a count of the type chosen: it is of every type", true, () => [real("Distant Melody")]], ["a count of Demons: so is it", true, () => [real("Be'lakor, the Dark Master")]],
     ["a trigger that hears one enter", true, () => [real("Ajani's Welcome")]], ["a sacrifice of a creature", true, () => [real("Deadly Dispute")]], ["counters on each creature", true, () => [real("Cathars' Crusade")]], ["mana for each Elf", true, () => [real("Elvish Archdruid")]],
-    ["a count of artifacts", false, () => [real("Filigree Angel")]], ["a count of creatures with a counter, which it has not", false, () => [real("Armorcraft Judge")]], ["a count of power 4 or greater alone", false, () => [strong(4)]], ["a count of power 3 or greater", true, () => [strong(3)]], ["a creature that dies, not a token (Grim Haruspex)", false, () => [real("Grim Haruspex")]],
+    ["a count of artifacts", false, () => [real("Filigree Angel")]], ["a count of creatures with a counter, which it has not", false, () => [real("Armorcraft Judge")]], ["a count of power 4 or greater alone", false, () => [strong(4)]], ["a count of power 3 or greater", true, () => [strong(3)]], ["a cast of a creature spell, which a token is not", false, () => [real("Beast Whisperer")]], ["a creature that dies, not a token (Grim Haruspex)", false, () => [real("Grim Haruspex")]],
   ])("%s: %s", (_what, taken, beside) => {
     const deck = [...times(8, cheap), ...beside().map((d) => { d.card = { ...d.card, manaCost: "{15}", manaValue: 15 }; return d; }), ...times(8, (i) => spell(2 + i, `Bear ${i}`)), ...swamps(24)], all = uses(play(deck, { trials: 20, turns: 5 }));
     expect(all.length).toBeGreaterThan(10);
     expect(new Set(all.filter((u) => u.from >= 16).map((u) => u.born))).toEqual(new Set([taken ? 1 : 0]));
     const read = withTokens(deck.map(readCounting)), run = read.flatMap((dc) => planCard(dc, false, undefined, NOTHING_DIES).run);
     expect([...kindsMade(run)].filter((k) => k !== "treasure" && k.includes("shapeshifter")).map(tokenUses(read, run))).toEqual([taken]);
+  });
+  test("\"this creature or another Zombie you control dies\" (Undead Augur) hears the changeling go; `extraCheck` says the same", () => {
+    const low = (n: string): DeckCard => real(n, { manaCost: "{1}", manaValue: 1 }), before = extraCheck.acts;
+    const ev = play([...times(6, cheap), ...times(4, () => low("Undead Augur")), ...times(4, () => low("Vampiric Rites")), ...times(6, () => low("Raise the Alarm")), ...times(8, (i) => spell(3 + i, `Bear ${i}`)), ...swamps(24)], { trials: 120, turns: 7 });
+    expect(extraCheck.acts).toBeGreaterThan(before);
+    expect(ev.filter((e) => e.kind === "emit" && e.event === EV_SACRIFICE && e.card === MERCENARY).length).toBeGreaterThan(20);
   });
   test("no card is drawn from a library that has none", () => {
     const all = uses(play([...times(4, cheap), ...times(3, (i) => spell(9, `Bear ${i}`)), ...swamps(6)], { trials: 200, turns: 9 })), dry = all.filter((u) => u.from >= 13 && u.draws === 0);

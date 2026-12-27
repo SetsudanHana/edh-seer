@@ -159,7 +159,7 @@ function amountOf(a: Amount | undefined): ClauseAmount | string | undefined {
   return "amount: that-many";
 }
 
-/** The mode of a "choose one or more" that makes a creature. CEILING: never taken, whatever the deck does with creatures: the engine makes no creature token on this path yet. Once it does, the mode is taken where the deck uses creatures (owner ruling 2026-12-26), and that question stands here. Measured 2026-12-27: 1 card (Black Market Connections, "Hire a Mercenary"). */
+/** Why a mode of a "choose one or more" (`ClauseDef.leftOut`) is not run though the others are: the creature token it makes is one whose words the engine does not know whole (`kindOf`, tokens.ts), so none is made and the life for it is not paid. One it knows is a mode like the others (`ClauseDef.creature`). */
 export const CREATURE_MODE = "mode: makes a creature token, which is not made";
 /** ... and of one whose creature no card of the deck has a use for (`ClauseDef.creature`), so the life for it is not paid. */
 export const CREATURE_IDLE = "mode: makes a creature token the deck has no use for";

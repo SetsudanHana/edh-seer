@@ -663,6 +663,11 @@ describe("a token made after the main phase that would draw", () => {
     expect(reasons(lib([cheap("Ajani's Welcome"), cheap("Archangel of Thune"), cheap("Exemplar of Light")]))).toEqual([LATE_TOKEN]);
     expect(reasons(lib([cheap("Cathars' Crusade"), cheap("Ajani's Welcome"), cheap("Archangel of Thune")]))).toEqual([]);
   });
+  test("a card that hears \"this creature or another\" enter hears the token too (synthetic: Eidolon of Blossoms, of creatures)", () => {
+    const eidolon = (type: string): DeckCard => JSON.parse(JSON.stringify({ ...rows("clause-union-cards")["Eidolon of Blossoms"] as object }).replaceAll('"type":"enchantment"', `"type":"${type}"`)) as DeckCard;
+    expect(planCard(withTokens([readCard(eidolon("creature"))])[0]!, false, undefined, NOTHING_DIES).run.map((d) => [d.self, d.filter?.type])).toEqual([[true, "creature"]]);
+    expect([reasons(lib([eidolon("creature")])), reasons(lib([eidolon("enchantment")]))]).toEqual([[LATE_TOKEN], []]);
+  });
   test("or where a draw of a later step asks for a creature: Drumhunter (end step), not Colossal Majesty (upkeep)", () => {
     expect(reasons(lib([cheap("Drumhunter")]))).toEqual([LATE_TOKEN]);
     expect(reasons(lib([cheap("Colossal Majesty")]))).toEqual([]);
