@@ -1983,7 +1983,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       return [rows, board];
     };
     /** DOES A PERMANENT OF OURS USE A TOKEN OF THIS KIND: it triggers as one is made or enters, an ability of it gives one up, or it counts it (`tokenReads`: a number, a condition, mana that scales)?
-     *  CEILING: one that asks for mana as the token enters (Mentor of the Meek) is none, for the X takes all the mana there is; nor is one whose text the engine does not run (an anthem, a drain). */
+     *  One that asks for mana as the token enters (Mentor of the Meek) is a use where that mana is there too, which `cardsOf` says of each X.
+     *  CEILING: one whose text the engine does not run (an anthem, a drain) is none. */
     const usedInPlay = (kind: TokenKind): boolean => {
       const s = tokenSlots.get(kind)!, perm = tokenPerms.get(kind);
       if ([EV_CREATE_TOKEN, EV_ENTERS].some((e) => disp.heard(e) && disp.wouldHear(e, s).some((x) => x.def.pay === undefined && helpsUs(x.def) && (x.def.asks === undefined || answers(x, e, true))))) return true;
@@ -5350,7 +5351,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
        *  The bound is read off the state, not searched for: the most pips one more payment can have (`roomNow`), less the rest of the cost, over the number of {X}. It is mostly the answer; where the colours or the reserve say no, the answer is found by halves, for a cost that is payable stays so with less in it.
        *  CEILING: what the same card says beside it is not played: Improvise and Convoke pay for nothing, no reduction is read, and Sporocyst's own draw for an X of 5 is not drawn: an under-claim. Measured 2026-12-25 over the 277 decks: 4 slots print one of these (Universal Surveillance, Sporocyst). */
       const xFor = (c: DeckSlot): number => {
-        const k = xCount.get(c)!, cost = c.cost!, least = leastX(c);
+        const k = xCount.get(c)!, cost = c.cost!, draws = fxRaw(c).after === "made" ? cardsOf(c) : null, least = draws === null ? leastX(c) : 1;
         if (c.cost === null) return 0;
         let hi = Math.floor(((counts ? roomNow() : ledgerBoard().reduce((n, x) => n + unitsMax(x), 0)) - cost.total + k) / k);
         if (hi < least) return 0;
@@ -5366,7 +5367,43 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (pays(mid)) lo = mid; else hi = mid; }
         // The same, by trying every one from the bound down.
         if (countCheck.on) for (let n = top; n > lo; n--) if (pays(n)) throw new Error(`legacy: ${c.name} is cast at T${turn} for X = ${lo}, and ${n} can be paid`);
-        return lo;
+        if (draws === null) return lo;
+        // The most cards, and of those the most tokens: from the bound down, a later X only for more.
+        let at = 0, most = 0;
+        for (let n = lo; n > 0; n--) { const got = draws(n).cards; if (got > most) { at = n; most = got; } }
+        return most > 0 ? at : lo >= leastX(c) ? lo : 0;
+      };
+      /** WHAT THE TOKENS OF AN X SPELL DRAW FOR MANA (owner ruling 2026-12-26, "payoffs first"): a permanent of ours that asks for mana as one enters, "you may pay {1}. If you do, draw a card" (Mentor of the Meek), is a payoff where that mana is there beside the spell's own. Null where there is none; else, for an X, the payments that are made after it, the cheapest first, and their cards.
+       *  They are counted before the spell is cast, with all of its mana spent and the reserve kept (`canAfford`), and no more than the library holds. The first is surely made (`countCheck`, in `castX`); after it a card it drew may want the mana, and has it.
+       *  None at the end step before our turn, where no trigger is paid for (`payFor`).
+       *  CEILING: none either where a permanent of ours asks for something as the token enters and gives no card for it: it could take the mana that is kept. Two cards of the 277 decks do, in one deck each (Myrsmith, Emperor Mihail II; 2026-12-27). */
+      const cardsOf = (c: DeckSlot): ((x: number) => { of: ClauseDef[]; cards: number }) | null => {
+        if (stubOn || payCosts.size === 0 || c.cost === null) return null;
+        const asks: { def: ClauseDef; cost: Cost; once: boolean; of: ClauseDef["steps"][number] }[] = [];
+        for (const d of clausesCast(c)) if (d.x !== undefined) for (const s of d.steps) if (s.op === "create" && s.token !== undefined) {
+          const token = tokenSlots.get(s.token as TokenKind)!;
+          for (const e of [EV_CREATE_TOKEN, EV_ENTERS]) if (disp.heard(e)) for (const x of disp.wouldHear(e, token)) {
+            const cost = payCosts.get(x.def), a = x.def.asks;
+            if (cost === undefined || (a !== undefined && !answers(x, e, true))) continue;
+            if (cost === null || tell(x.def.steps).draws === 0) return null;
+            asks.push({ def: x.def, cost, once: a !== undefined && (a.oncePerTurn === true || a.doOnce === true || a.batch === true), of: s });
+          }
+        }
+        if (asks.length === 0) return null;
+        asks.sort((a, b) => a.cost.total - b.cost.total);
+        return (x) => {
+          const own = xCost(c, x), of: ClauseDef[] = [];
+          let total = own.total, pips = own.pips, cards = 0;
+          for (const a of asks) {
+            const amount = a.of.amount, more = tell(a.def.steps).draws, made = amount !== undefined && "x" in amount ? x : amount !== undefined && "fixed" in amount ? amount.fixed : 1;
+            for (let n = a.once ? 1 : made; n > 0; n--) {
+              total += a.cost.total; pips = [...pips, ...a.cost.pips];
+              if (cards + more > game.library.length || !canAfford(total, { total, pips })) return { of, cards };
+              of.push(a.def); cards += more;
+            }
+          }
+          return { of, cards };
+        };
       };
       /** THE MOST X CAN BE whatever the mana: the cards the library holds, or the lands of those the search may find, and the life we can spare (`LIFE_FLOOR`). 0 with another cost beside the mana, which `castX` does not pay. */
       const xMost = (c: DeckSlot): number => {
@@ -5384,6 +5421,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const xCommander = (of: "x" | "made" = "x"): DeckSlot | undefined => (anyXCommander ? liveCommanders().find((e) => fxRaw(e).after === of && (xOf = xFor(e)) > 0) : undefined);
       /** The X of the last commander found by `xCommander`. */
       let xOf = 0;
+      /** `countCheck`: the payments counted on as the X spell in progress was cast (`cardsOf`), and the turn's draws by then. */
+      let owedX: { of: ClauseDef[]; drawn: number } | null = null;
       /** The X `okAfter` last found of each X card of the hand. */
       const xKept = new Map<DeckSlot, number>();
       /** AN X SPELL IS CAST for the most it can be, from the hand or, a commander, from the command zone. */
@@ -5392,7 +5431,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // The X the choice just found, where the caller has it: nothing has moved since.
         const least = leastX(c), x = known ?? xFor(c), cost = xCost(c, x), at = ledgerSteps.length;
         if (countCheck.on && known !== undefined && xFor(c) !== known) throw new Error(`legacy: ${c.name} was chosen at T${turn} for X = ${known} and is now cast for ${xFor(c)}`);
-        if (x < least) throw new Error(`legacy: ${c.name} is chosen at T${turn} and refused`);
+        owedX = countCheck.on && fxRaw(c).after === "made" ? { of: cardsOf(c)?.(x).of ?? [], drawn: drawsNow } : null;
+        if (x < 1 || (x < least && (countCheck.on ? owedX === null || owedX.of.length === 0 : fxRaw(c).after !== "made"))) throw new Error(`legacy: ${c.name} is chosen at T${turn} and refused`);
         plays++;
         // One more of the turn's row (`plainCast`), which counts cards of the hand: the main phase writes it as it ends, so a cast at the end step moves the game up one.
         if (isExtra(c)) { cmdCast.add(c); leaveCommand(c); cmdNow?.push(c.name); }
@@ -5412,6 +5452,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         runSpell(c);
         if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
         xNow = 0;
+        if (owedX !== null && owedX.of.length > 0 && drawsNow === owedX.drawn) throw new Error(`legacy: ${c.name} is cast at T${turn} for X = ${x}, and ${owedX.of[0]!.id}, counted on for ${owedX.of.length} card(s), drew none`);
+        owedX = null;
         if (countCheck.on) {
           // X PAID IS X DRAWN OR FOUND: the pips of the payment, less the rest of the cost, over the number of {X}; and the cards that moved.
           const k = xCount.get(c)!, pips = ledgerSteps[at]!.pips.length, paidFor = (pips - (c.cost!.total - k)) / k, tokens = fxRaw(c).after === "made", moved = tokens ? xMade : xDrew + xFound;

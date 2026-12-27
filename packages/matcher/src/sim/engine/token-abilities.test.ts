@@ -240,6 +240,66 @@ describe("a spell of X tokens", () => {
     for (const c of casts) if (c.out("Cathars' Crusade") === 0) expect(c.n).toBeGreaterThanOrEqual(LEAST);
     expect(casts.filter((c) => c.n < LEAST).length).toBeGreaterThan(20);
   });
+  /** The casts of Secure the Wastes on a turn that casts nothing else, with a Mentor out: the mana, the Mentors, the tokens and the cards the payments drew. */
+  const withMentors = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): { mana: number; mentors: number; life: number; n: number; drawn: number; asked: number }[] => {
+    const land = new Map<string, number>(), others = new Set<string>(), got: { mana: number; mentors: number; life: number; n: number; drawn: number; asked: number }[] = [];
+    const ev = play(deck, { trials: 400, observe: (g) => land.set(`${g.trial}|${g.turn}`, g.landsOnBoard), ...extra });
+    for (const e of of(ev, EV_CAST)) if (e.card !== "Secure the Wastes") others.add(`${e.trial}|${e.turn}`);
+    walk(ev, (e, out, i) => {
+      const turn = `${e.trial}|${e.turn}`;
+      if (e.kind !== "step" || e.clause !== "Secure the Wastes#1" || others.has(turn) || out("Mentor of the Meek") + out("Mentor of Life") === 0) return;
+      const end = ev.findIndex((x, k) => k > i && (x.turn !== e.turn || x.trial !== e.trial || (x.kind === "emit" && (x.event === EV_CAST || x.event === EV_END_STEP)))), rest = ev.slice(i + 1, end);
+      if (ev.slice(0, i).some((x) => x.trial === e.trial && x.turn === e.turn && x.kind === "step" && x.clause === e.clause)) return;
+      const pays = rest.filter((x) => x.kind === "pay");
+      got.push({ mana: land.get(turn)!, mentors: out("Mentor of the Meek"), life: out("Mentor of Life"), n: rest.filter((x) => x.kind === "emit" && x.event === EV_CREATE_TOKEN).length, drawn: pays.filter((x) => x.event === 1).length, asked: pays.length });
+    });
+    return got;
+  };
+  test("beside a payoff that asks for mana as a token enters (Mentor of the Meek: {1}, a card): the X that draws the most cards, then the most tokens", () => {
+    const casts = withMentors([...times(10, () => real("Secure the Wastes")), ...times(8, () => real("Mentor of the Meek")), ...dear(12), ...lands(30)]);
+    const want = (mana: number, mentors: number): [number, number] => { let best: [number, number] = [0, 0]; for (let x = 1; x < mana; x++) { const cards = Math.min(x * mentors, mana - 1 - x); if (cards >= best[1]) best = [x, cards]; } return best; };
+    expect(want(6, 1)).toEqual([3, 2]);
+    expect(want(3, 1)).toEqual([1, 1]);
+    expect(casts.length).toBeGreaterThan(50);
+    for (const c of casts) { expect([c.n, c.drawn], JSON.stringify(c)).toEqual(want(c.mana, c.mentors)); expect(c.asked).toBe(c.n * c.mentors); }
+    for (const [mana, mentors] of [[3, 1], [4, 1], [6, 1], [7, 1], [6, 2]]) expect(casts.filter((c) => c.mana === mana && c.mentors === mentors).length, `${mana} mana, ${mentors} out`).toBeGreaterThan(0);
+  });
+  test("and with cards the draws can bring: the payments are made, or the card drawn is cast", () => {
+    const deck = (): DeckCard[] => [...times(10, () => real("Secure the Wastes")), ...times(8, () => real("Mentor of the Meek", { manaCost: "{2}", manaValue: 2 })), ...times(6, () => cheap("Thraben Inspector")), ...bears(14), ...lands(28)];
+    // `countCheck` throws where the first payment counted on is not made.
+    for (const extra of [{}, { holdUp: "held", answers: new Set(["Bear 1"]) }] as Partial<LegacyOptions>[]) expect(steps(play(deck(), { trials: 300, ...extra }), "Mentor of the Meek#1").length).toBeGreaterThan(30);
+  });
+  test("a token it does not hear, or a card it cannot draw, holds no mana back (Entreat the Angels: power 4)", () => {
+    const casts = made([...times(8, () => real("Entreat the Angels", { manaCost: "{X}{W}", manaValue: 1 })), ...times(8, () => real("Mentor of the Meek", { manaCost: "{40}", manaValue: 40 })), ...times(8, () => cheap("Mentor of the Meek")), ...lands(28)], "Entreat the Angels", "Angel Token").filter((c) => c.out("Mentor of the Meek") > 0);
+    expect(casts.length).toBeGreaterThan(20);
+    for (const c of casts) expect(c.n).toBeGreaterThanOrEqual(LEAST);
+  });
+  test("one that is asked once each turn holds back one mana, a library with no card none, and the end step before our turn none", () => {
+    // The Mentor with "triggers only once each turn": no card of the decks asks so.
+    const once = (): DeckCard => { const d = real("Mentor of the Meek"), u = (d.tags!.units as unknown as { trigger: Record<string, unknown> }[])[0]!; u.trigger = { ...u.trigger, oncePerTurn: true }; return d; };
+    const casts = withMentors([...times(10, () => real("Secure the Wastes")), ...times(8, once), ...dear(12), ...lands(30)]).filter((c) => c.mentors === 1 && c.mana >= 3);
+    expect(casts.length).toBeGreaterThan(30);
+    for (const c of casts) expect([c.n, c.drawn], JSON.stringify(c)).toEqual([c.mana - 2, 1]);
+    // Asked already for another token of the turn, it is asked no more: `castX` throws where it is counted on.
+    const twice = play([...times(10, () => real("Secure the Wastes")), ...times(8, once), ...times(10, () => cheap("Raise the Alarm")), ...dear(4), ...lands(28)], { trials: 300 });
+    expect(steps(twice, "Secure the Wastes#1").length).toBeGreaterThan(50);
+    // One that gives life for the mana is no reason to hold any back.
+    const life = (): DeckCard => { const d = real("Mentor of the Meek"), u = (d.tags!.units as unknown as { steps: { op: string }[] }[])[0]!; u.steps[0]!.op = "gain-life"; d.card = { ...d.card, name: "Mentor of Life", oracleText: d.card.oracleText!.replace("draw a card", "you gain 1 life") }; return d; };
+    expect(plan(life()).run[0]).toMatchObject({ pay: { mana: "{1}" }, steps: [{ op: "gain-life" }] });
+    // Nor is any held back beside one that draws: it could take the mana.
+    for (const others of [[], times(5, () => real("Mentor of the Meek"))]) {
+      const beside = withMentors([...times(10, () => real("Secure the Wastes")), ...times(5, life), ...others, ...dear(10), ...lands(30)]).filter((c) => c.life > 0 && c.mana > 3 && (c.mentors > 0) === (others.length > 0));
+      expect(beside.length).toBeGreaterThan(10);
+      for (const c of beside) expect(c.n, JSON.stringify(c)).toBe(c.mana - 1);
+    }
+    // `castX` throws where a payment counted on is refused for the library.
+    const small = withMentors([...times(5, () => real("Secure the Wastes")), ...times(4, () => real("Mentor of the Meek")), ...lands(9)], { turns: 14 });
+    expect(small.filter((c) => c.drawn === 0 && c.n === c.mana - 1).length).toBeGreaterThan(5);
+    const ev = play([...times(10, () => real("Secure the Wastes")), ...times(8, () => cheap("Mentor of the Meek")), ...times(8, () => real("Counterspell", { manaCost: "{2}", manaValue: 2 })), ...dear(4), ...lands(30)], { holdUp: "held", answers: new Set(["Counterspell"]), trials: 300 });
+    let late = 0, ended = false;
+    for (const e of ev) { if (e.kind === "emit" && e.event === EV_END_STEP) ended = true; else if (e.kind === "emit" && e.event === EV_UPKEEP) ended = false; else if (e.kind === "step" && e.clause === "Secure the Wastes#1" && ended) late++; }
+    expect(late).toBeGreaterThan(5);
+  });
   test("after the spells and the Clues of the turn", () => {
     let n = 0, was = "";
     walk(play([...secure(), ...times(10, () => cheap("Thraben Inspector")), ...bears(10), ...lands(28)], { trials: 200 }), (e, out) => {
