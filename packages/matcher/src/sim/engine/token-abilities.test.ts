@@ -220,7 +220,7 @@ describe("a spell of X tokens", () => {
     const got: { n: number; at: Trace; out: (k: string) => number }[] = [], ev = play(deck, { trials: 200, ...extra });
     walk(ev, (e, out, i) => {
       if (e.kind !== "step" || e.clause !== `${name}#1`) return;
-      const was = new Map([...new Set(deck.map((d) => d.card.name))].map((k) => [k, out(k)])), rest = ev.slice(i + 1), end = rest.findIndex((x) => x.kind === "step" || x.turn !== e.turn || (x.kind === "emit" && x.event === EV_CAST));
+      const was = new Map([...new Set([...deck.map((d) => d.card.name), token])].map((k) => [k, out(k)])), rest = ev.slice(i + 1), end = rest.findIndex((x) => x.kind === "step" || x.turn !== e.turn || (x.kind === "emit" && x.event === EV_CAST));
       got.push({ n: (end < 0 ? rest : rest.slice(0, end)).filter((x) => x.kind === "emit" && x.event === EV_CREATE_TOKEN && x.card === token).length, at: e, out: (k) => was.get(k)! });
     });
     return got;
@@ -261,6 +261,8 @@ describe("a spell of X tokens", () => {
     expect(want(6, 1)).toEqual([3, 2]);
     expect(want(3, 1)).toEqual([1, 1]);
     expect(casts.length).toBeGreaterThan(50);
+    // With two mana there is none left for the card, and one token is not worth the spell.
+    expect(Math.min(...casts.map((c) => c.mana))).toBe(3);
     for (const c of casts) { expect([c.n, c.drawn], JSON.stringify(c)).toEqual(want(c.mana, c.mentors)); expect(c.asked).toBe(c.n * c.mentors); }
     for (const [mana, mentors] of [[3, 1], [4, 1], [6, 1], [7, 1], [6, 2]]) expect(casts.filter((c) => c.mana === mana && c.mentors === mentors).length, `${mana} mana, ${mentors} out`).toBeGreaterThan(0);
   });
@@ -317,10 +319,33 @@ describe("a spell of X tokens", () => {
     ["it draws a card for each creature (the Majesty's condition made its number: no card of the decks is one)", "Counting Majesty", "Secure the Wastes", "Warrior Token", 1],
     ["it asks for a creature of power 4, and the token is one", "Colossal Majesty", "Entreat the Angels", "Angel Token", 1],
     ["it asks for a creature of power 4, and the token is none", "Colossal Majesty", "Secure the Wastes", "Warrior Token", LEAST],
+    ["an ability of it puts a counter on each creature", "Gavony Township", "Secure the Wastes", "Warrior Token", 1],
+    ["it hears a creature enter", "Ajani's Welcome", "Secure the Wastes", "Warrior Token", 1],
+    ["it only makes us give one up", "Smothering Abomination", "Secure the Wastes", "Warrior Token", LEAST],
   ])("what counts as a use in play: %s (%s, %s)", (_what, name, x, token, least) => {
-    const casts = made([...times(8, () => real(x, { manaCost: "{X}{W}", manaValue: 1 })), ...times(12, () => (name === "Gaea's Cradle" ? real(name) : name === "Counting Majesty" ? counting() : cheap(name))), ...dear(6), ...lands(20), ...lands(8, "Swamp", "B")], x, token, { scalingLiteral: true, turns: 7 }).filter((c) => c.out(name) > 0);
+    const casts = made([...times(8, () => real(x, { manaCost: "{X}{W}", manaValue: 1 })), ...times(12, () => (name === "Gaea's Cradle" || name === "Gavony Township" ? real(name) : name === "Counting Majesty" ? counting() : cheap(name))), ...dear(6), ...lands(20), ...lands(8, "Swamp", "B")], x, token, { scalingLiteral: true, turns: 7 }).filter((c) => c.out(name) > 0);
     expect(casts.length).toBeGreaterThan(20);
     expect(Math.min(...casts.map((c) => c.n))).toBe(least);
+  });
+  test("one that hears a creature enter once each turn is no use on a turn that made one", () => {
+    // Ajani's Welcome with "triggers only once each turn": no card of the decks is one.
+    const once = (): DeckCard => { const d = cheap("Ajani's Welcome"), u = (d.tags!.units as unknown as { trigger: Record<string, unknown> }[])[0]!; u.trigger = { ...u.trigger, oncePerTurn: true }; return d; };
+    const alarm = new Set<string>(), seen = { fresh: 0, used: 0 };
+    const ev = play([...times(8, () => real("Secure the Wastes")), ...times(8, once), ...times(8, () => cheap("Raise the Alarm")), ...dear(4), ...lands(28)], { trials: 1000 });
+    walk(ev, (e, out, i) => {
+      const turn = `${e.trial}|${e.turn}`;
+      if (e.kind === "step" && e.clause === "Ajani's Welcome#1") alarm.add(turn);
+      if (e.kind !== "step" || e.clause !== "Secure the Wastes#1" || out("Ajani's Welcome") !== 1) return;
+      const end = ev.findIndex((x, k) => k > i && (x.kind === "step" || x.turn !== e.turn || (x.kind === "emit" && x.event === EV_CAST))), n = ev.slice(i + 1, end).filter((x) => x.kind === "emit" && x.event === EV_CREATE_TOKEN).length;
+      if (alarm.has(turn)) { seen.used++; expect(n, turn).toBeGreaterThanOrEqual(LEAST); } else if (n < LEAST) seen.fresh++;
+    });
+    expect(Math.min(seen.fresh, seen.used), JSON.stringify(seen)).toBeGreaterThan(5);
+  });
+  test("a permanent that asks for one creature of power 4 has no use for a second (Colossal Majesty, Entreat the Angels)", () => {
+    const casts = made([...times(8, () => real("Entreat the Angels", { manaCost: "{X}{W}", manaValue: 1 })), ...times(12, () => cheap("Colossal Majesty")), ...dear(6), ...lands(28)], "Entreat the Angels", "Angel Token").filter((c) => c.out("Colossal Majesty") > 0), first = casts.filter((c) => c.out("Angel Token") === 0), more = casts.filter((c) => c.out("Angel Token") > 0);
+    expect(first.filter((c) => c.n < LEAST).length).toBeGreaterThan(20);
+    expect(more.length).toBeGreaterThan(20);
+    for (const c of more) expect(c.n).toBeGreaterThanOrEqual(LEAST);
   });
   test("an instant takes the mana kept for an answer at the end step before our turn", () => {
     tokenCheck.xSpells = 0;

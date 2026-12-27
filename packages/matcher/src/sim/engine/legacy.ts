@@ -1087,16 +1087,18 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     for (const [s, { def }] of scaleDefs) if ([...tokenPerms.values()].some((p) => contributes(def.rule, p, factsFor))) at(out, s).scale = def;
     return out.size + hand.size === 0 ? undefined : { out, hand };
   })();
-  /** THE USES EACH CARD HAS FOR A TOKEN (`usesOf`), for the one choice made by them (`ClauseDef.creature`): in the hand (`hand`: the cost and the clauses of a card still to come) or on the battlefield (`out`: what it did as it came is done). Undefined in a deck without that choice. */
-  const usesAt = ![...trigDefs.values()].some((ds) => ds.some((d) => d.creature !== undefined)) ? undefined : (() => {
-    const kept = new Map<DeckSlot, { hand: ReturnType<typeof usesOf>; out: ReturnType<typeof usesOf> }>();
-    return (c: DeckSlot): { hand: ReturnType<typeof usesOf>; out: ReturnType<typeof usesOf> } => {
+  /** THE USES EACH CARD HAS FOR A TOKEN (`usesOf`), for the two choices made by them, the creature of a mode (`ClauseDef.creature`) and the least X of a spell that makes tokens (`usedInPlay`): in the hand (`hand`: the cost and the clauses of a card still to come) or on the battlefield (`out`: what it did as it came is done; `there`: the same but for what it hears come, which `usedInPlay` asks of the game, and without a trigger that asks for mana, which `cardsOf` counts, or one that is no help). Undefined in a deck that makes no token. */
+  const usesAt = tokenSlots.size === 0 ? undefined : (() => {
+    const kept = new Map<DeckSlot, { hand: ReturnType<typeof usesOf>; out: ReturnType<typeof usesOf>; there: ReturnType<typeof usesOf> }>();
+    return (c: DeckSlot): { hand: ReturnType<typeof usesOf>; out: ReturnType<typeof usesOf>; there: ReturnType<typeof usesOf> } => {
       let u = kept.get(c);
       if (u === undefined) {
         const own = trigDefs.get(c) ?? [], acts = (actDefs.get(c) ?? []).map((x) => x.def), scale = scaleDefs.get(c), rules = scale === undefined ? [] : [scale.def.rule], cost = spellCosts.get(c)?.cost, held = marksOf.get(c)?.held !== undefined;
+        const stays = own.filter((d) => !(d.self && d.filter === undefined && (d.listen.includes("enters") || d.listen.includes("cast"))));
         kept.set(c, (u = {
           hand: usesOf(held ? { costs: [], run: [], rules: [] } : { costs: cost?.waits === undefined ? [cost?.extra] : [], run: [...(spellDefs.get(c) ?? []), ...own, ...acts], rules }, true),
-          out: usesOf({ costs: [], run: [...own.filter((d) => !(d.self && d.filter === undefined && (d.listen.includes("enters") || d.listen.includes("cast")))), ...acts], rules }),
+          out: usesOf({ costs: [], run: [...stays, ...acts], rules }),
+          there: usesOf({ costs: [], run: [...stays.filter((d) => d.pay === undefined && helpsUs(d)), ...acts], rules }, true),
         }));
       }
       return u;
@@ -1982,17 +1984,16 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       for (const r of gone) { const at = board.lastIndexOf(tokenPerms.get(r.kind)!); if (at >= 0) board.splice(at, 1); }
       return [rows, board];
     };
-    /** DOES A PERMANENT OF OURS USE A TOKEN OF THIS KIND: it triggers as one is made or enters, an ability of it gives one up, or it counts it (`tokenReads`: a number, a condition, mana that scales)?
+    /** Our tokens as `moreUsed` asks of them: a Treasure is mana, and none of them. */
+    const outNow = (): { kind: TokenKind; n: number; power: number }[] => game.tokens.filter((r) => !MANA_KINDS.has(r.kind)).map((r) => ({ kind: r.kind, n: r.n, power: powerOf(r) ?? 0 }));
+    /** HAS A PERMANENT OF OURS A USE FOR ONE MORE TOKEN OF THIS KIND: it triggers as one is made or enters, asked of the game, for a trigger may have had its turn; or a use of the shared rule (`moreUsed`, token-uses.ts): an ability of it gives one up, it puts a counter on it, it counts it, or it asks for one and none is out.
      *  One that asks for mana as the token enters (Mentor of the Meek) is a use where that mana is there too, which `cardsOf` says of each X.
      *  CEILING: one whose text the engine does not run (an anthem, a drain) is none. */
     const usedInPlay = (kind: TokenKind): boolean => {
-      const s = tokenSlots.get(kind)!, perm = tokenPerms.get(kind);
+      const s = tokenSlots.get(kind)!;
       if ([EV_CREATE_TOKEN, EV_ENTERS].some((e) => disp.heard(e) && disp.wouldHear(e, s).some((x) => x.def.pay === undefined && helpsUs(x.def) && (x.def.asks === undefined || answers(x, e, true))))) return true;
-      if (acts.some((a) => { const x = a.spec.def.activation!.extra?.sacrifice; return x !== undefined && fits(x.filter, s); })) return true;
-      return tokenReads !== undefined && game.battlefield.some((p) => {
-        const r = p.card === null ? undefined : tokenReads.out.get(p.card);
-        return r !== undefined && (r.counts.some((n) => boardCounts.get(n)?.has(s)) || r.ifs.some((d) => { const c = d.asks!.if!; return c.kind === "control" && (asked.get(d)!.cond!.get(s) ?? -1) >= (c.minPower ?? 0); }) || (r.scale !== undefined && perm !== undefined && contributes(r.scale.rule, perm, factsFor)));
-      });
+      const out = outNow();
+      return game.battlefield.some((p) => p.card !== null && moreUsed(usesAt!(p.card).there, kind, out));
     };
     /** Does what we have read less without this token (`tokenReads`)? */
     const readLess = (r: TokenRow): boolean => { if (tokenReads === undefined) return false; const was = readsWith(...without([])); return was.length > 0 && readsWith(...without([r])).some((x, i) => x < was[i]!); };
@@ -2487,7 +2488,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
      *  CEILING: each card is asked alone and of our tokens only, so of two spells that each give a creature up the second finds the first's token enough, and a creature CARD that would serve as well is not looked at. Nor is it asked whether a card in the hand can be cast soon, or ever. */
     const creatureUsed = (d: ClauseDef): boolean => {
       const kinds = [...kindsMade([d])].filter((k) => !isArtifactKind(k));
-      const out = game.tokens.filter((r) => !MANA_KINDS.has(r.kind)).map((r) => ({ kind: r.kind, n: r.n, power: powerOf(r) ?? 0 })), by = (uses: ReturnType<typeof usesOf>): boolean => kinds.some((k) => moreUsed(uses, k, out));
+      const out = outNow(), by = (uses: ReturnType<typeof usesOf>): boolean => kinds.some((k) => moreUsed(uses, k, out));
       return game.battlefield.some((p) => p.card !== null && by(usesAt!(p.card).out)) || game.hand.some((c) => by(usesAt!(c).hand)) || liveCommanders().some((c) => !game.hand.includes(c) && by(usesAt!(c).hand) && castFromZone(c));
     };
     const modesNow = (of: ClauseDef): ClauseDef => { const d = of.creature === undefined || creatureUsed(of) ? of : of.creature.without; if (d.fewer === undefined) return d; const fits = (x: ClauseDef): boolean => { const at = tellNow(x); return game.life - at.loses >= LIFE_FLOOR && at.draws <= game.library.length; }; return fits(d) ? d : d.fewer.find(fits) ?? d.fewer.at(-1)!; };
