@@ -12576,5 +12576,365 @@
    "segmentHash": "d1476b1f851f7ea363feed52637c3178eb5c17036d13baae27ee606a0a5f096d",
    "clauseSource": "grammar"
   }
+ },
+ "Victory's Envoy": {
+  "card": {
+   "_id": "fbdff913-8f86-4fcb-87c3-de2011fd036d",
+   "name": "Victory's Envoy",
+   "typeLine": "Creature — Human Cleric",
+   "oracleText": "At the beginning of your upkeep, put a +1/+1 counter on each other creature you control.",
+   "keywords": [],
+   "colors": [
+    "W"
+   ],
+   "manaValue": 5,
+   "colorIdentity": [
+    "W"
+   ],
+   "power": "3",
+   "toughness": "3",
+   "tags": {
+    "produces": [
+     "counter:+1/+1",
+     "tribe:human",
+     "tribe-nontoken:human",
+     "tribe:cleric",
+     "tribe-nontoken:cleric"
+    ],
+    "cares": []
+   },
+   "searchNames": [
+    "victorys envoy"
+   ],
+   "edhrecRank": 10376,
+   "manaCost": "{3}{W}{W}",
+   "layout": "normal",
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "legal",
+    "timeless": "legal",
+    "gladiator": "legal",
+    "pioneer": "legal",
+    "modern": "legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "legal",
+    "competitivebrawl": "legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "not_legal"
+   },
+   "releasedAt": "2021-09-24",
+   "gameChanger": false,
+   "reserved": false,
+   "artCrop": "https://cards.scryfall.io/art_crop/front/b/9/b9fd4bad-0227-484d-ba48-4e7f75bb804d.jpg?1783925348",
+   "edhrecSaltiness": 0,
+   "subtypes": [
+    "Human",
+    "Cleric"
+   ],
+   "types": [
+    "Creature"
+   ]
+  },
+  "tags": {
+   "_id": "6a932a54f6eb344af193cf00",
+   "oracleId": "fbdff913-8f86-4fcb-87c3-de2011fd036d",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "human",
+     "cleric"
+    ],
+    "layout": "normal",
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "cmc": 5,
+    "power": "3",
+    "toughness": "3",
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "counter-placement",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "scope": "each",
+       "other": true
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "upkeep"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "counter-added",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "other": true,
+        "type": "creature",
+        "scope": "each",
+        "counter": "+1/+1"
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "upkeep"
+      ],
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "add-counter",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 647,
+   "normalizeVersion": 14,
+   "segmentHash": "93fd9141349fe9ffcda096881b05e0c04150942d5b454c7d6829dc79a1cacfb7",
+   "clauseSource": "grammar"
+  }
+ },
+ "Agent Phil Coulson": {
+  "card": {
+   "_id": "dae20bcd-dc24-4f9d-9400-a6f013b49f14",
+   "name": "Agent Phil Coulson",
+   "typeLine": "Legendary Creature — Human Spy Hero",
+   "oracleText": "Vigilance\n{T}: Put a +1/+1 counter on each other Hero you control.",
+   "keywords": [
+    "Vigilance"
+   ],
+   "colors": [
+    "W"
+   ],
+   "manaValue": 2,
+   "colorIdentity": [
+    "W"
+   ],
+   "power": "2",
+   "toughness": "2",
+   "tags": {
+    "produces": [
+     "counter:+1/+1",
+     "tribe:human",
+     "tribe-nontoken:human",
+     "tribe:spy",
+     "tribe-nontoken:spy",
+     "tribe:hero",
+     "tribe-nontoken:hero"
+    ],
+    "cares": []
+   },
+   "searchNames": [
+    "agent phil coulson"
+   ],
+   "edhrecRank": 10025,
+   "manaCost": "{1}{W}",
+   "layout": "normal",
+   "legalities": {
+    "standard": "legal",
+    "future": "legal",
+    "historic": "legal",
+    "timeless": "legal",
+    "gladiator": "legal",
+    "pioneer": "legal",
+    "modern": "legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "legal",
+    "brawl": "legal",
+    "competitivebrawl": "legal",
+    "alchemy": "legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "legal"
+   },
+   "releasedAt": "2026-06-26",
+   "gameChanger": false,
+   "reserved": false,
+   "artCrop": "https://cards.scryfall.io/art_crop/front/1/3/1383e587-df58-4b45-9067-b9399e90b9ed.jpg?1783902979",
+   "edhrecSaltiness": 0,
+   "leadershipSkills": {
+    "brawl": true,
+    "commander": true,
+    "oathbreaker": false,
+    "pauper_commander": false,
+    "predh": false
+   },
+   "subtypes": [
+    "Human",
+    "Spy",
+    "Hero"
+   ],
+   "supertypes": [
+    "Legendary"
+   ],
+   "types": [
+    "Creature"
+   ]
+  },
+  "tags": {
+   "_id": "6a932a5cf6eb344af19451ce",
+   "oracleId": "dae20bcd-dc24-4f9d-9400-a6f013b49f14",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "legendary",
+     "creature"
+    ],
+    "subtypes": [
+     "human",
+     "spy",
+     "hero"
+    ],
+    "layout": "normal",
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "cmc": 2,
+    "power": "2",
+    "toughness": "2",
+    "token": false,
+    "keywords": [
+     "vigilance"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "counter-placement",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "subtype": "hero",
+       "scope": "each",
+       "other": true
+      }
+     },
+     "cost": "{T}",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "counter-added",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "other": true,
+        "subtype": "hero",
+        "scope": "each",
+        "counter": "+1/+1"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 2,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "tap": true
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "activated",
+     "cost": {
+      "tap": true
+     },
+     "steps": [
+      {
+       "op": "add-counter",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 647,
+   "normalizeVersion": 14,
+   "segmentHash": "ee9d2726782c3c7d38846e7cf1b7b15c1c2bb9b563938f39ad21ba2d99f3962a",
+   "clauseSource": "grammar"
+  }
  }
 }

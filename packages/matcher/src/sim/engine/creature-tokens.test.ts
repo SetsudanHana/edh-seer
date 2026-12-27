@@ -601,6 +601,39 @@ describe("the numbers of a token move with its counters", () => {
   });
 });
 
+describe("\"each other\" leaves out the permanent that says it", () => {
+  const plains = (n: number): DeckCard[] => times(n, () => land("Plains", "W"));
+  test("Victory's Envoy puts a counter on each other creature, another Envoy and the tokens among them, and none on itself", () => {
+    const ev = play([...times(10, () => cheap("Victory's Envoy", 2)), ...times(10, () => cheap("Raise the Alarm")), ...dear(8), ...plains(32)]);
+    let alone = 0, more = 0;
+    walk(ev, (e, out, at) => {
+      if (e.kind !== "step" || e.clause !== "Victory's Envoy#1") return;
+      const next = ev.slice(at + 1), end = next.findIndex((x) => x.kind !== "emit" || x.event !== EV_COUNTER_ADDED), got = next.slice(0, end), envoys = out("Victory's Envoy"), soldiers = out("Soldier Token");
+      expect(got.filter((x) => x.card === "Victory's Envoy")).toHaveLength(envoys - 1);
+      expect(got.filter((x) => x.card === "Soldier Token")).toHaveLength(soldiers);
+      if (envoys === 1 && soldiers === 0) alone++;
+      if (envoys > 1 && soldiers > 0) more++;
+    });
+    expect(Math.min(alone, more)).toBeGreaterThan(5);
+  });
+  test("Agent Phil Coulson's ability is not used while he is the only Hero out, and is with another", () => {
+    /** His uses, and the turns left to him once he was out. */
+    const uses = (heroes: number): { used: number; could: number } => {
+      const ev = play([real("Agent Phil Coulson"), ...times(heroes, () => spell(1, "Hero", "Creature — Human Hero")), ...dear(20 - heroes), ...plains(20)], { trials: 200 });
+      let used = 0, could = 0;
+      walk(ev, (e, out) => {
+        if (e.kind === "step" && e.clause === "Agent Phil Coulson#2") { used++; expect(out("Hero")).toBeGreaterThan(0); }
+        if (e.kind === "emit" && e.event === EV_ENTERS && e.card === "Agent Phil Coulson") could += 8 - e.turn;
+      });
+      return { used, could };
+    };
+    const alone = uses(0);
+    expect(alone.could).toBeGreaterThan(50);
+    expect(alone.used).toBe(0);
+    expect(uses(12).used).toBeGreaterThan(50);
+  });
+});
+
 test("a card that leaves takes no token out of the counts: Elvish Archdruid counts the Elf tokens after Mind Stone is gone", () => {
   const out = new Map<string, number>(), at: { units: number; elves: number; born: number; gone: boolean }[] = [];
   let t = -1, gone = false;
