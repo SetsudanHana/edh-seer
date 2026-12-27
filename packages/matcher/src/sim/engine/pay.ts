@@ -55,6 +55,9 @@ export const unitsMax = (s: PaySource): number => {
   return m;
 };
 
+/** Does every way one tap of `s` comes out make the same number of units? (A bonus of a tap for {C} alone: tapped for a colour it makes one less.) */
+export const isEven = (s: PaySource): boolean => { if (s.bonus === undefined) return true; const m = unitsMax(s); for (const v of variantsFor(s)) if (v.length !== m) return false; return true; };
+
 function same(a: PaySource, b: PaySource): boolean {
   if (a === b) return true;
   if (a.mana !== b.mana || a.colors !== b.colors) return false;

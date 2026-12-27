@@ -6,7 +6,7 @@ import { planCard } from "./clause-plan.js";
 import { LEAST, countCheck } from "./counts.js";
 import { EV_CAST, EV_CREATE_TOKEN, EV_DISCARD, EV_DRAW, EV_END_STEP, EV_ENTERS, EV_LEAVES, EV_SACRIFICE, EV_UPKEEP } from "./events.js";
 import { NOTHING_DIES } from "./half-card.js";
-import { boardCheck, extraCheck, simulateLegacy, tokenCheck, zoneCheck, type LegacyOptions } from "./legacy.js";
+import { boardCheck, extraCheck, settleCheck, simulateLegacy, tokenCheck, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { heldUpCheck } from "./legacy-support.js";
 import { hearing, readCard } from "./more-triggers.js";
 import { TOKEN_ABILITY, TOKEN_KEPT, TOKEN_TEXT, tokenCardOf, withTokens } from "./tokens.js";
@@ -298,4 +298,43 @@ describe("a Clue put into a graveyard (#2122)", () => {
     });
     expect(Math.min(n, again)).toBeGreaterThan(10);
   });
+});
+
+describe("the steps of the turn are made again after a Clue only where they can play something", () => {
+  const counted = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): typeof settleCheck => { Object.assign(settleCheck, { passes: 0, idle: 0, acts: 0, sure: 0 }); play(deck, extra); return { ...settleCheck }; };
+  const clues = (): DeckCard[] => times(10, () => cheap("Thraben Inspector"));
+  // Under `memoCheck` (`play` has it on) a pass that is said to play nothing is made all the same, and throws if it played; a payment the count answers is asked in full.
+  const decks: [string, () => DeckCard[], Partial<LegacyOptions>][] = [
+    ["an ability that asks for mana", () => [...clues(), ...times(10, () => cheap("Dawn of Hope")), ...dear(10), ...lands(28)], {}],
+    ["one that taps, and only on a turn that made a token", () => [...clues(), ...times(8, () => cheap("Idol of Oblivion")), ...bears(10), ...lands(28)], {}],
+    ["Treasures", () => [...clues(), ...times(6, () => cheap("Dawn of Hope")), ...times(6, () => cheap("Long-Bodied Grey Dog", 2)), ...bears(8), ...lands(28)], {}],
+    ["mana kept for an answer", () => [...clues(), ...times(8, () => cheap("Dawn of Hope")), ...times(6, () => real("Counterspell", { manaCost: "{2}", manaValue: 2 })), ...bears(8), ...lands(28)], { holdUp: "held", answers: new Set(["Counterspell"]) }],
+  ];
+  test.each(decks)("with %s in the deck most passes are left out, none of them plays anything, and the play is the same as without the checks", (_what, deck, extra) => {
+    const seen = counted(deck(), { trials: 200, ...extra });
+    expect(seen.acts, JSON.stringify(seen)).toBeGreaterThan(100);
+    // With mana kept, many a card the count allows cannot be paid for: that is asked of the card, not of the whole pass.
+    expect(seen.idle / seen.passes, JSON.stringify(seen)).toBeGreaterThan(extra.holdUp === "held" ? 0.8 : 0.6);
+    expect(seen.passes - seen.idle, JSON.stringify(seen)).toBeGreaterThan(20);
+    for (const c of CHECKS) c.on = false;
+    let plain: Trace[];
+    try { plain = play(deck(), { trials: 200, memoCheck: false, ...extra }); } finally { for (const c of CHECKS) c.on = true; }
+    expect(plain).toEqual(play(deck(), { trials: 200, ...extra }));
+  });
+  const others: [string, () => DeckCard[], Partial<LegacyOptions>][] = [
+    ["Foods beside the Clues, and what pays for the sacrifice of each", () => [...clues(), ...times(5, () => cheap("Academy Manufactor")), ...times(5, () => cheap("Rapacious Guest")), ...times(4, () => cheap("Ulvenwald Mysteries")), ...dear(6), ...lands(28)], {}],
+    ["a ritual and what it pays for", () => [...clues(), ...times(10, () => cheap("Dark Ritual")), ...times(12, (i) => spell(4 + (i % 3), `Six ${i}`)), ...lands(24, "Swamp", "B")], {}],
+    ["Foods and nothing that pays for them", () => [...clues(), ...times(8, () => cheap("Killer Service")), ...dear(10), ...lands(28)], {}],
+    ["a Food worth more than a Clue (each Dawn of Hope, {2}: a card for the life)", () => [...times(6, () => cheap("Thraben Inspector")), ...times(8, () => cheap("Killer Service")), ...times(12, () => cheap("Dawn of Hope")), ...dear(6), ...lands(30)], { turns: 11 }],
+    ["a commander that waits for its mana", () => [...clues(), ...dear(20), ...lands(30)], { alsoPrice: [spell(5, "Boss")] }],
+  ];
+  test.each(others)("and the same play with %s", (_what, deck, extra) => {
+    expect(counted(deck(), { trials: 200, ...extra }).idle).toBeGreaterThan(50);
+    for (const c of CHECKS) c.on = false;
+    let plain: Trace[];
+    try { plain = play(deck(), { trials: 200, memoCheck: false, ...extra }); } finally { for (const c of CHECKS) c.on = true; }
+    // With the checks on, what a crack sets off is always read.
+    expect(plain).toEqual(play(deck(), { trials: 200, ...extra }));
+  });
+  test("a Clue's {2} is answered by the count where nothing is kept back", () => { expect(counted([...clues(), ...bears(20), ...lands(28)]).sure).toBeGreaterThan(100); });
 });

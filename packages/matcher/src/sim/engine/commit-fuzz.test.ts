@@ -4,7 +4,7 @@ import type { PaySource } from "../pay-ledger.js";
 import type { PoolStep } from "../pay-pool.js";
 import { referenceCommitTaps, referenceCommittedPayable } from "./commit-reference.js";
 import { poolPayable } from "../pay-pool.js";
-import { committedHeadroom, committedPayable, committedPayableCounted, releaseCommitted, replayStamped, stampStep, tapStep, type HeldStep } from "./commit.js";
+import { committedHeadroom, committedPayable, committedPayableCounted, headroomSure, releaseCommitted, replayStamped, stampStep, tapStep, type HeldStep } from "./commit.js";
 import { refCommittedPayableCosts } from "./commit-hold-reference.js";
 import { variantsOf } from "../pay-ledger.js";
 import { canPayNow, commitTaps, unitsMax, variantsFor, type PayPip } from "./pay.js";
@@ -290,5 +290,66 @@ describe("#2023: committedHeadroom is never below what committed taps can pay af
     expect(held, "paid turns that keep a hold-up").toBeGreaterThan(1000);
     expect(tight, "the bound is met with equality: it is not slack by construction").toBeGreaterThan(100);
     expect(rejected, "and it does refuse turns").toBeGreaterThan(1000);
+  }, 120_000);
+});
+
+describe("headroomSure: where it says so, the count is the answer to a generic cost with nothing kept back", () => {
+  const src = (key: string, colors: number, more: Partial<PaySource> = {}): PaySource => ({ key, mana: 1, colors, ...more });
+  const any = (n: number): PayPip[] => Array.from({ length: n }, (): PayPip => "any");
+  const pays = (steps: readonly PoolStep[], board: readonly PaySource[], n: number): boolean => { releaseCommitted(); return committedPayable([...steps, { board, pips: any(n) }], { board: [], mana: 0 }); };
+  const a = src("a", BIT.W), b = src("b", BIT.U), c = src("c", BIT.B);
+
+  test("not where a source a bare step may have tapped is gone since, makes another count now, or can be tapped for fewer units than its most", () => {
+    const board = [a, b, c];
+    expect(headroomSure([{ board, pips: ["any"] }], board)).toBe(true);
+    // Gone: the count still lists it, and no payment is made from it.
+    const gone: PoolStep[] = [{ board, pips: [BIT.W] }, { board, pips: [BIT.U] }];
+    expect(headroomSure(gone, [a, b])).toBe(false);
+    expect([committedHeadroom(gone, [a, b]), pays(gone, [a, b], 1)]).toEqual([1, false]);
+    // It made one unit when it was tapped and would make three now.
+    const more = [{ ...a, mana: 3 }, b], grown: PoolStep[] = [{ board: [a, b], pips: [BIT.W] }];
+    expect(headroomSure(grown, more)).toBe(false);
+    expect([committedHeadroom(grown, more), pays(grown, more, 3)]).toEqual([3, false]);
+    // {C} and one more, or one unit of white: tapped for the white it makes one.
+    const two = src("t", BIT.C | BIT.W, { bonus: [{ colors: BIT.G, ifColourless: true }] }), uneven: PoolStep[] = [{ board: [two, b], pips: [BIT.W] }];
+    expect(headroomSure(uneven, [two, b])).toBe(false);
+    expect([committedHeadroom(uneven, [two, b]), pays(uneven, [two, b], 2)]).toEqual([2, false]);
+    // On the board and tapped by nothing it makes its most.
+    expect(headroomSure([], [two, b])).toBe(true);
+    expect([committedHeadroom([], [two, b]), pays([], [two, b], 3)]).toEqual([3, true]);
+  });
+  test("not where a bare step stands before a stamped one, or a step is of another phase", () => {
+    const board = [a, b, c], first: PoolStep = { board, pips: [BIT.W] };
+    expect(headroomSure([first, stampStep([], board, [BIT.U], board, [])], board)).toBe(false);
+    expect(headroomSure([{ board, pips: [BIT.W], phase: 1 }], board)).toBe(false);
+  });
+  test("8000 random turns that are paid: every generic cost up to the count is paid, and none above it", () => {
+    const r = rng(0x5ec1), g = gen(r);
+    let sure = 0, bare = 0, grew = 0, unsure = 0, slack = 0;
+    for (let t = 0; t < 8000; t++) {
+      let board = Array.from({ length: 2 + Math.floor(r() * 5) }, g.source);
+      const ledger: PoolStep[] = [], stamps = r() < 0.5;
+      let grown = false;
+      for (let k = Math.floor(r() * 4); k > 0; k--) {
+        const pips = g.pips(), st: PoolStep = stamps ? stampStep(ledger, board, pips, board, []) : { board, pips };
+        releaseCommitted();
+        if (!committedPayable([...ledger, { board, pips }], { board: [], mana: 0 })) continue;
+        ledger.push(st);
+        const next = r();
+        if (next < 0.4) { board = [...board, g.source()]; grown = true; }
+        else if (next < 0.46) board = board.slice(1);
+        else if (next < 0.52) board = board.map((x, i) => (i === 0 ? { ...x, mana: x.mana + 1 } : x));
+      }
+      const room = committedHeadroom(ledger, board), most = pays(ledger, board, room);
+      if (!headroomSure(ledger, board)) { unsure++; if (!most) slack++; continue; }
+      sure++; if (!stamps && ledger.length > 0) { bare++; if (grown) grew++; }
+      for (let n = 1; n <= room; n++) expect(pays(ledger, board, n), `turn ${t}, ${n} of ${room}`).toBe(true);
+      expect(pays(ledger, board, room + 1), `turn ${t}`).toBe(false);
+    }
+    expect(sure).toBeGreaterThan(4000);
+    expect(bare, "turns of bare steps").toBeGreaterThan(1000);
+    expect(grew, "with a source that came after one of them").toBeGreaterThan(200);
+    expect(unsure).toBeGreaterThan(200);
+    expect(slack, "turns it leaves alone where the count says more than can be paid").toBeGreaterThan(50);
   }, 120_000);
 });
