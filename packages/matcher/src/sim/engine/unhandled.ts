@@ -118,7 +118,10 @@ export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate
     // BY CLAUSE ID (E5b T4). HANDLED iff the clause engine runs THIS clause in this call (its card is whole and the clause compiled to a run def), or one of the kept non-clause paths does (`defVerbs` is `keptVerbsOf`: mana, E4a, a fetchland).
     // Otherwise one row: the reading reason, else the plan's (`unrunnable`, the compile skip, `whole-card: <first refusing clause>`).
     // One the pilot never uses is in the plan and does nothing: its row says why (`declined`, by clause).
-    if (plan.ran.has(seg.id)) { const why = declined?.get(seg.id); if (why !== undefined) unhandled.push(row(why, cls)); continue; }
+    if (plan.ran.has(seg.id)) {
+      // The modes of a "choose one or more" that are never taken (`ClauseDef.leftOut`), each on the clause that prints it.
+      for (const x of plan.run.find((d) => d.clause === seg.id)?.leftOut ?? []) { const mode = segs.find((g) => g.id === x.clause)!; unhandled.push({ card: name, clause: x.clause, sentence: mode.text, sentenceCount: sentenceCount(mode.text), reason: x.reason, class: cls }); }
+      const why = declined?.get(seg.id); if (why !== undefined) unhandled.push(row(why, cls)); continue; }
     // EXTRA COSTS: the cost of a card that is never cast says why it waits (`withCost`), whatever else its clause leaves unread.
     if (plan.cost?.waits !== undefined && plan.cost.clause === seg.id) { unhandled.push(row(plan.reasons.get(seg.id)!, cls)); continue; }
     // R3 (E5b-F3): an opponent's trigger header is a needs-opponents row whatever else it leaves unread (it never fires in a goldfish), so it is asked before the reading.

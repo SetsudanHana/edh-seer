@@ -752,10 +752,10 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
     const readAs = additional === undefined ? unread : [];
     const costOf = additional === undefined ? d.costAbilities : [...new Set([...d.costAbilities, ...steps.flatMap((s) => s.abilities ?? [])])];
     if (readAs.length === 0) counts.readComplete++;
-    // THE HEADER READ WHOLE (`trigger-form.ts`): kept when the clause with a plain header in its place has no reason left.
-    const formed = unitKind === "triggered" && input.triggerVerbOf !== undefined && clauses.length === 1 && kinds.length === 0 && unread.some((r) => r === "cond: trigger" || r === "cond: if") ? triggerFormOf(parts[0]!.text, input.cardName ?? "", trigger, storedTriggers, input.triggerVerbOf) : undefined;
+    // THE HEADER READ WHOLE (`trigger-form.ts`): kept when the clause with a plain header in its place has no reason left. A modal trigger's header is its own clause up to the choice (CR 700.2), and every mode under it must be read too.
+    const formed = unitKind === "triggered" && input.triggerVerbOf !== undefined && (clauses.length === 1 || m !== undefined) && kinds.length === 0 && unread.some((r) => r === "cond: trigger" || r === "cond: if") ? triggerFormOf(parts[0]!.text, input.cardName ?? "", trigger, storedTriggers, input.triggerVerbOf) : undefined;
     const ofSelf = formed?.form.self === true;
-    const header = formed !== undefined && residueOf({ ...residue, parts: [{ ...parts[0]!, text: formed.plain }], headerRead: true, triggerEvents: 1, selfTrigger: ofSelf, selfPlaced: residue.selfPlaced === true || ofSelf, foundPuts: foundPut }).every((r) => r === HEADER_READ) ? formed.form : undefined;
+    const header = formed !== undefined && residueOf({ ...residue, parts: [{ ...parts[0]!, text: formed.plain }, ...parts.slice(1)], headerRead: true, triggerEvents: 1, selfTrigger: ofSelf, selfPlaced: residue.selfPlaced === true || ofSelf, foundPuts: foundPut }).every((r) => r === HEADER_READ) ? formed.form : undefined;
     // OUR SHARE OF A CLAUSE THAT NAMES OTHER PLAYERS (`our-share.ts`): its steps are made from the printed words, all of them, so what the records say of it (their order, an action nothing claimed) is not asked; every other reason still keeps it unread (each flag of the unit among them: a cost not settled, a clause no record was found for), and so does a header no reader holds.
     // A search for up to N basic lands in words of its own (`land-search.ts`) is read the same way, and so is a clause of ours alone with a counted number of cards.
     const readable = unread.length > 0 && kinds.length === 0;

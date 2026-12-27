@@ -115,6 +115,30 @@ describe("the form, one word at a time", () => {
   });
 });
 
+describe("a modal trigger: the header is read, and each mode must be too", () => {
+  /** The unit of the card with other printed text, off the grammar alone (no stored answer matches it). */
+  const printed = (name: string, change: (text: string) => string): Unit => { const f = F[name]!; return deriveAsCorpus({ doc: { oracleId: name, name, canonical: f.canonical, segmentHash: "another text" } as never, source: { ...f.source, oracleText: change(f.source.oracleText) }, isToken: false }).tags.units!.find((u) => u.clause === 1)!; };
+  test("Black Market Connections: the first main phase, one or more of three modes, each with the life it costs", () => {
+    const u = unit("Black Market Connections", "At the beginning of your first main phase");
+    expect(u.header).toEqual({ events: ["first-main"] });
+    expect([u.modes!.choose, u.modes!.upTo, u.modes!.min]).toEqual([3, true, 1]);
+    expect(u.modes!.modes.map((m) => m.map((s) => [s.op, s.amount]))).toEqual([[["create", { fixed: 1 }], ["lose-life", { fixed: 1 }]], [["draw", { fixed: 1 }], ["lose-life", { fixed: 2 }]], [["create", { fixed: 1 }], ["lose-life", { fixed: 3 }]]]);
+    // The reason it had stays beside it, for a reader that does not ask for the header.
+    expect(u.read).toEqual({ complete: false, unread: ["cond: trigger"] });
+  });
+  test("Cosmogrand Zenith: a count before a \"choose one\"", () => { expect(unit("Cosmogrand Zenith", "your second spell").header).toMatchObject({ events: ["cast"], nth: 2 }); });
+  test("another player's phase, a word more in the header, a choice nobody counts, or a mode with more than is read keeps it out", () => {
+    const B = "Black Market Connections";
+    expect(printed(B, (t) => t).header).toEqual({ events: ["first-main"] });
+    for (const [from, to] of [["your first main phase", "each player's first main phase"], ["phase, choose", "phase, if you control an outlaw, choose"], ["choose one or more", "choose one that hasn't been chosen"], ["Draw a card. You lose 2 life.", "Draw a card. You lose 2 life unless you control a Swamp."], ["Draw a card.", "Each opponent draws a card."]] as const) {
+      const text = F[B]!.source.oracleText;
+      expect(text).toContain(from);
+      const u = printed(B, (t) => t.replace(from, to));
+      expect([u.kind, u.header, u.read.complete], to).toEqual(["triggered", undefined, false]);
+    }
+  });
+});
+
 /** The second reading of a plain header (T3, moved here from the matcher): the words the stored subject makes are the words printed. */
 test("headerPrinted: \"a colorless spell\", a list with a subtype, and a word more", () => {
   const ask = (text: string, event: string, subject: object, more: object = {}): boolean => headerPrinted(`${text}, draw a card.`, { events: [event], actor: "you", ...more } as Unit["trigger"], [{ verbs: [event], subject: { ...MINE, ...subject } as SubjectFilter }]);

@@ -19,7 +19,7 @@ import { TOKENS_ONLY } from "./half-card.js";
 import type { ClauseDef } from "./clauses.js";
 import { asksCard, factsOfCard, namesType, type Heard } from "./dispatch.js";
 import { perCard } from "./per-card.js";
-import { EVENT_OF_VERB, EV_CAST, EV_DIES, EV_DISCARD } from "./events.js";
+import { EVENT_OF_VERB, EV_CAST, EV_DIES, EV_DISCARD, TURN_STEPS } from "./events.js";
 import { filterGaps, objectSatisfies, type EngineFilter, type ObjectFacts } from "./object.js";
 import { PAYABLE_SYMBOL, dropParens, type AskingUnit, type TriggerAsks } from "./unit-gaps.js";
 import { segment } from "@edh-seer/tagger/segment";
@@ -102,6 +102,9 @@ function askingUnit(u: Unit): { unit: AskingUnit; subject?: SubjectFilter } | un
   if (u.trigger?.oncePerTurn === true) asks.oncePerTurn = true;
   if (u.limits?.doOnce === true) asks.doOnce = true;
   if (h === undefined) return { unit: { ...u, asks } };
+  // A MODAL TRIGGER'S SUBJECT HAS NOWHERE TO STAND: the filter is read off the abilities of the header's own clause (`triggerOf`, clauses.ts), and a header has none, its modes do. A step of our turn has no subject.
+  // CEILING: any other header of a modal trigger stays unread. Measured 2026-12-27 over the corpus: 1 card (Cosmogrand Zenith, "your second spell each turn, choose one").
+  if (u.modes !== undefined && !events.every((e) => TURN_STEPS.has(e))) return undefined;
   const subject: SubjectFilter = h.self === true ? { control: "you", token: null, self: true } : h.subject ?? { control: "you", token: null };
   return { unit: { ...u, trigger: { events, ...(h.self === true ? { self: true as const } : {}), actor: "you" }, asks, read: { complete: true, unread: [] } }, subject };
 }
@@ -183,7 +186,9 @@ export function trustedCard(dc: DeckCard): DeckCard {
     const abilities = [...dc.tags!.abilities], unknown = [...(dc.tags!.unknownTriggers ?? [])];
     const next = units.map((u): Unit => {
       if ((u.face ?? 0) !== face || u.kind !== "triggered") return u;
-      const mine = abilities.flatMap((a, i) => (a.clause === u.clause && a.kind === "triggered" ? [i] : [])), own = mine.filter((i) => abilities[i]!.trigger !== undefined);
+      // A modal header's abilities are its modes', each on the clause of its mode.
+      const ofModes = u.modes === undefined || u.header === undefined ? undefined : new Set(u.modes.modes.flat().flatMap((s) => s.abilities ?? []));
+      const mine = abilities.flatMap((a, i) => ((ofModes === undefined ? a.clause === u.clause : ofModes.has(i)) && a.kind === "triggered" ? [i] : [])), own = mine.filter((i) => abilities[i]!.trigger !== undefined);
       const paid = paidUnit(u, texts?.get(u.clause) ?? ""), asking = askingUnit(paid ?? u), read = asking?.unit ?? paid ?? u;
       // A plain header ("whenever you cast a spell") asks for a rewritten subject too.
       if (read === u && !u.read.complete && !u.read.unread.includes(HEADER_READ)) return u;
@@ -199,7 +204,9 @@ export function trustedCard(dc: DeckCard): DeckCard {
       if (tokens && unread.length === 0) unread.push(TOKENS_ONLY);
       if (read === u && unread.length === u.read.unread.length && !asks && !tokens) return u;
       changed = true;
-      if (u.trigger === undefined) { const at = unknown.findIndex((x) => refusedAs(events).includes(x)); if (at >= 0) unknown.splice(at, 1); }
+      // Derive lists a refused header once, a modal one again for each of its modes: those go together where no other clause of the card could have given them.
+      const again = u.modes !== undefined && !units.some((x) => x !== u && x.kind === "triggered" && x.trigger === undefined);
+      if (u.trigger === undefined) for (let at = unknown.findIndex((x) => refusedAs(events).includes(x)); at >= 0; at = again ? unknown.findIndex((x) => refusedAs(events).includes(x)) : -1) unknown.splice(at, 1);
       return { ...read, read: { ...read.read, complete: unread.length === 0, unread } };
     });
     // THE CARD'S OWN ROW says that some trigger of it is refused: with every one of them read, it says nothing.

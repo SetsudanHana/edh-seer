@@ -2381,6 +2381,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** `countCheck`: the cards the clause that is resolving has drawn, and those an X spell has drawn for its X. */
     let ownDraws = 0, xDrew = 0;
     const toldLater = (d: ClauseDef): boolean => d.kind === "triggered" && d.moves !== true && d.pay === undefined && d.asks?.if === undefined && d.listen.some((v) => v === "end-step" || v === "begin-combat" || v === "second-main");
+    /** THE MODES A "CHOOSE ONE OR MORE" TAKES NOW (`ClauseDef.low`; owner ruling 2026-12-26): all of them while the life they cost leaves `LIFE_FLOOR` and the library holds what they draw, else the cheapest alone, which is not refused for life: one must be chosen.
+     *  Asked as the ability resolves, not as it goes on the stack (CR 700.2b): two of them that trigger together are then weighed one after the other, as a player who counts both would. */
+    const modesNow = (d: ClauseDef): ClauseDef => { if (d.low === undefined) return d; const at = tellNow(d); return game.life - at.loses >= LIFE_FLOOR && at.draws <= game.library.length ? d : d.low; };
     /** A CLAUSE RUNS (`runClause`). */
     const runDef = (d: ClauseDef, src: DeckSlot | null): void => {
       if (!countCheck.on) { runClause(d, execEnv, src); return; }
@@ -2423,7 +2426,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           // CR 603.4: the condition is asked again, and an ability whose condition is false now does nothing. "Do this only once each turn" is spent as it is done: a payment refused spends nothing, and one done since this triggered leaves nothing to do.
           const asks = asksOn ? sub.def.asks : undefined;
           if (asks === undefined || ((asks.if === undefined || condHolds(sub.def, sub.card)) && (asks.doOnce !== true || sub.done !== turnNo))) {
-            if (fx === FX_CLAUSE || payFor(sub.def)) { if (asks?.doOnce === true) sub.done = turnNo; runDef(sub.def, sub.card); }
+            if (fx === FX_CLAUSE || payFor(sub.def)) { if (asks?.doOnce === true) sub.done = turnNo; runDef(modesNow(sub.def), sub.card); }
           }
           if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "resolve-end", event: 0, card: sub.card.name, clause: sub.def.id, hand: game.hand.length });
         }

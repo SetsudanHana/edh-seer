@@ -14,6 +14,7 @@
 import type { SubjectFilter } from "@edh-seer/tagger";
 import type { Step, Unit } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
+import type { SharedUnit } from "./unit-gaps.js";
 import type { ClauseDef } from "./clauses.js";
 import { compileClauses } from "./clauses.js";
 import { unrunnable } from "./clause-exec.js";
@@ -77,13 +78,17 @@ function kindOf(dc: DeckCard, s: Step): TokenKind | undefined {
 }
 /** "CREATE A 0/0 ... PUT A +1/+1 COUNTER ON IT": the record gives the counter to any permanent at all (Recon Craft Theta), so beside a `create` such a step cannot be played, and nothing of its clause is marked. One that names a class can ("on each Fractal you control"). */
 const putsOnIt = (dc: DeckCard, s: Step): boolean => s.op === "add-counter" && s.object !== "self" && (s.abilities ?? []).some((i) => { const f = dc.tags!.abilities[i]?.effect?.subject; return f !== undefined && f.self !== true && f.type === undefined && f.allTypes === undefined && f.subtype === undefined; });
+/** A "CHOOSE ONE OR MORE" THE PILOT TAKES SEVERAL MODES OF (`SharedUnit.many`; Black Market Connections, owner ruling 2026-12-26): a trigger of our first main phase, any number of its modes from one up (CR 700.2b, CR 700.2d), of a card that makes a token of the table. Which are taken is `ClauseDef.low`.
+ *  CEILING: every other "choose one or more" stays `kind: modal`: a spell's modes would have to be weighed as it is cast, and what a trigger of a later step draws is told in advance (`laterDraws`, legacy.ts), which a choice made by our life is not. Measured 2026-12-27 over the 71 cards of the corpus with such a header: Black Market Connections is the one card this holds. */
+const severalOf = (u: Unit): boolean => u.kind === "triggered" && u.modes?.min === 1 && u.modes.choose === u.modes.modes.length && u.trigger?.events.join() === "first-main";
 /** The card with the kind written on each `create` step that has one; itself where none does. */
 const marked = perCard((dc): DeckCard => {
   const units = dc.tags?.units as readonly Unit[] | undefined;
   if (units === undefined) return dc;
   let any = false;
   const mark = (s: Step): Step => { const token = kindOf(dc, s); if (token === undefined) return s; any = true; return { ...s, token } as TokenStep; };
-  const next = units.map((u): Unit => ((u.face ?? 0) > 0 || u.steps.some((s) => putsOnIt(dc, s)) ? u : { ...u, steps: u.steps.map(mark), ...(u.modes === undefined ? {} : { modes: { ...u.modes, modes: u.modes.modes.map((m) => m.map(mark)) } }) }));
+  const kinds = units.map((u): Unit => ((u.face ?? 0) > 0 || u.steps.some((s) => putsOnIt(dc, s)) ? u : { ...u, steps: u.steps.map(mark), ...(u.modes === undefined ? {} : { modes: { ...u.modes, modes: u.modes.modes.map((m) => m.map(mark)) } }) }));
+  const next = kinds.map((u): Unit => (severalOf(u) ? { ...u, many: true } as SharedUnit : u));
   return any ? { ...dc, tags: { ...dc.tags!, units: next } } : dc;
 });
 /** The kinds the clauses make. */
