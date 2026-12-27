@@ -5297,13 +5297,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         };
         return ask(steps, board, rits);
       };
-      /** IS THE HAND BAD (owner 2026-12-25; the reading is the session's, `wheels.ts`)? With the turn's other plays made, no spell in it could be cast this turn or next: next turn's mana is what stands, and a land drop only if the hand holds a land. A held answer we could pay for is worth keeping; a land alone is not, nor is another wheel, which waits for the same question, nor a draw that waits for a bigger board (`LEAST`), nor a ritual that pays for no other spell of the hand. An empty hand is bad. */
-      const handBad = (self: DeckSlot | null): boolean => {
+      /** IS THE HAND BAD (owner 2026-12-25; the reading is the session's, `wheels.ts`)? With the turn's other plays made, no spell in it could be cast this turn or next: next turn's mana is what stands, and a land drop only if the hand holds a land. A held answer we could pay for is worth keeping; a land alone is not, nor is another wheel, which waits for the same question, nor a draw that waits for a bigger board (`LEAST`), nor a ritual that pays for no other spell of the hand. An empty hand is bad. `bosses`: the commanders still to cast that count as cards of the hand: for a wheel none (it throws none away), for a Treasure that would pay for a Clue all of them. */
+      const handBad = (self: DeckSlot | null, bosses: readonly DeckSlot[] = []): boolean => {
         const hand = game.hand.filter((c) => !isExtra(c)), drops = hand.filter((c) => c.isLand);
         const boards = drops.length === 0 ? [nextSources(null)] : drops.map((l) => nextSources(l));
         const rits = !anyRitual ? [] : hand.filter((c) => { const f = fxOf(c); return f.ritual !== undefined && f.held === undefined && c.cost !== null && (f.extra === undefined || extraReady(c, f.extra)); });
-        return hand.every((c) => {
-          const f = fxOf(c);
+        return [...hand, ...bosses].every((c) => {
+          const f = fxRaw(c);
           if (c === self || c.isLand || c.cost === null || f.after === "wheel" || ((f.after === "x" || f.after === "made") && xMost(c) < leastX(c)) || (f.least !== undefined && !enough(c)) || (f.extra !== undefined && !extraReady(c, f.extra)) || (f.ritual !== undefined && f.held === undefined)) return true;
           const cost = f.after === "x" || f.after === "made" ? xCost(c, leastX(c)) : c.cost, pips = infoOf(cost).pips;
           if (f.held !== undefined ? payCheck([...ledgerSteps, { board: plusTokens(ledgerBoard()), pips }], NO_HOLD) : canAfford(c.manaValue, cost)) return false;
@@ -5713,7 +5713,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         }
       };
       /** A CLUE, A FOOD OR A BLOOD TO CRACK NOW (owner ruling 2026-12-26: Clues, and "a good player, payoffs first"), or undefined. All of it is mana the turn's spells left, the held answer kept (`canAfford`).
-       *  A CLUE always, while the library holds a card. A TREASURE HELPS PAY, as few as do, only with a payoff of ours in play for the draw or for the sacrifice, or with a hand that holds nothing we could cast this turn or next (`handBad`), and never at the end step.
+       *  A CLUE always, while the library holds a card. A TREASURE HELPS PAY, as few as do, only with a payoff of ours in play for the draw or for the sacrifice, or with nothing we could cast this turn or next in the hand or the command zone (`handBad`), and never at the end step.
        *  A FOOD only for such a payoff, of the sacrifice or of the life, and not where something of ours counts it; a BLOOD only with a card to spare: no spell in the hand, and a land beside the one the next turn plays. Neither with a Treasure.
        *  Of several the one that gives the most cards, then the most of the rest; a Clue before a Blood before a Food among equals. A payoff that asks for mana is one only where that mana is there beside the token's own.
        *  CEILING: a payoff the engine does not run is none ("each opponent loses 1 life"), so a Food beside one is kept. */
@@ -5744,7 +5744,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           const pays = at.cards > (draws ? 1 : 0) || at.rest > 0;
           if (kind === "food" && (!pays || readLess(r))) continue;
           if (more) {
-            if (!pays && !handBad(null)) continue;
+            if (!pays && !handBad(null, liveCommanders())) continue;
             for (let k = 1; k <= Math.min(tokenMana, infoOf(cost).pips.length) && at.treasures === 0; k++) { offer(k); if (canAfford(cost.total, cost)) at.treasures = k; }
             offer(0);
             if (at.treasures > 0) treasure = at;

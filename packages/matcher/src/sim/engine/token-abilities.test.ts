@@ -106,6 +106,21 @@ describe("a Clue", () => {
     expect(seen.cast).toBeGreaterThan(5);
     expect(seen.waited).toBe(0);
   });
+  test("nor where the commander could be cast this turn or next: its mana is kept, as a spell's of the hand is", () => {
+    const land = new Map<string, number>(), seen = { kept: 0, spent: 0 }, home = new Set<number>();
+    const ev = play([...times(10, () => cheap("Thraben Inspector")), ...times(12, () => cheap("Rapacious Dragon")), ...dear(16), ...lands(20)], { trials: 600, alsoPrice: [spell(6, "Boss")], observe: (g) => land.set(`${g.trial}|${g.turn}`, g.landsOnBoard) });
+    walk(ev, (e, out, at) => {
+      if (e.kind === "emit" && e.event === EV_CAST && e.card === "Boss") home.add(e.trial);
+      if (e.kind !== "emit" || e.event !== EV_SACRIFICE || e.card !== TREASURE || home.has(e.trial)) return;
+      const by = ev.slice(at + 1).find((x) => (x.kind === "emit" && x.event === EV_CAST) || (x.kind === "step" && / Token#1$/.test(x.clause!)));
+      if (by?.kind !== "step") return;
+      seen.spent++;
+      // One more than it costs, for a land the Clue itself may have brought.
+      if (land.get(`${e.trial}|${e.turn}`)! + out(TREASURE) >= 7) seen.kept++;
+    });
+    expect(seen.spent, JSON.stringify(seen)).toBeGreaterThan(20);
+    expect(seen.kept, JSON.stringify(seen)).toBe(0);
+  });
   test("never with mana kept for an answer: in both plays the checks hold, and at the end step before our turn the mana that was kept cracks it", () => {
     const deck = [...times(10, () => cheap("Thraben Inspector")), ...times(8, () => real("Counterspell", { manaCost: "{2}", manaValue: 2 })), ...bears(12), ...lands(28)];
     Object.assign(tokenCheck, { cracks: 0, late: 0, paid: 0 });
