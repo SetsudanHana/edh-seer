@@ -8,7 +8,7 @@ import { EV_CREATE_TOKEN, EV_DRAW, EV_ENTERS, EV_GAIN_LIFE, EV_LEAVES, EV_LOSE_L
 import { NOTHING_DIES } from "./half-card.js";
 import { boardCheck, extraCheck, simulateLegacy, tokenCheck, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { heldUpCheck } from "./legacy-support.js";
-import { creatureTypesOf, readCard, readCounting, worthOf } from "./more-triggers.js";
+import { cardFacts, creatureTypesOf, printedMost, readCard, readCounting, worthOf } from "./more-triggers.js";
 import { tokenCardOf, withTokens } from "./tokens.js";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -17,8 +17,9 @@ const fx = { ...load("token-cards.json"), ...load("type-count-cards.json") };
 const real = (n: string, over: Record<string, unknown> = {}): DeckCard => { const d = structuredClone(fx[n]) as DeckCard; if (d === undefined) throw new Error(n); d.card = { ...d.card, ...over } as never; return d; };
 const at = (n: string, cost: number, over: Record<string, unknown> = {}) => (): DeckCard => real(n, { manaCost: `{${cost}}`, manaValue: cost, ...over });
 const times = (n: number, f: (i: number) => DeckCard): DeckCard[] => Array.from({ length: n }, (_, i) => f(i));
-const card = (name: string, typeLine: string, over: Record<string, unknown> = {}): DeckCard => ({ card: { name, typeLine, oracleText: "", keywords: [], colors: [], colorIdentity: [], manaValue: 1, manaCost: "{1}", layout: "normal", ...(/Creature/.test(typeLine) ? { power: "1", toughness: "1" } : {}), ...over }, tags: null }) as unknown as DeckCard;
-const swamps = (n: number): DeckCard[] => times(n, () => card("Swamp", "Basic Land — Swamp", { oracleText: "({T}: Add {B}.)", colorIdentity: ["B"], producedMana: ["B"], manaValue: 0, manaCost: "" }));
+/** So many of the real card, each for one mana of any kind. */
+const cheap = (n: number, name: string, over: Record<string, unknown> = {}): DeckCard[] => times(n, at(name, 1, over));
+const swamps = (n: number): DeckCard[] => times(n, () => real("Swamp"));
 const ours = (f: Partial<TypeCount>): TypeCount => ({ control: "you", token: null, ...f });
 
 type Trace = Parameters<NonNullable<LegacyOptions["clauseTrace"]>>[0];
@@ -65,32 +66,54 @@ describe("which clauses run", () => {
 });
 
 describe("what is counted", () => {
-  const creature = ours({ type: "creature" }), god = card("God", "Legendary Enchantment Creature — God", { oracleText: "As long as your devotion to black is less than five, God isn't a creature." });
-  god.tags = { characteristics: { creatureOnlyIf: true } } as never;
+  const creature = ours({ type: "creature" }), god = real("Erebos, God of the Dead");
   test("a kind, a subtype, a colour, no colour; what is a creature only at times is none, a changeling is every type", () => {
-    const elf = card("Elf", "Creature — Elf", { colors: ["G"], manaCost: "{G}" }), any = card("Any", "Creature — Shapeshifter", { keywords: ["Changeling"] }), car = card("Car", "Artifact — Vehicle", { power: "3", toughness: "3" }), aura = card("Aura", "Enchantment — Aura");
-    const worth = (f: TypeCount): unknown[] => [elf, any, car, aura, god].map((dc) => worthOf(f, dc));
-    expect(worth(creature)).toEqual([1, 1, undefined, undefined, undefined]);
-    expect(worth(ours({ subtype: "elf" }))).toEqual([1, 1, undefined, undefined, undefined]);
-    expect(worth(ours({ subtype: "vehicle" }))).toEqual([undefined, undefined, 1, undefined, undefined]);
-    expect(worth(ours({ type: "creature", colors: ["G"] }))).toEqual([1, undefined, undefined, undefined, undefined]);
-    expect(worth(ours({ type: "creature", notColors: ["W", "U", "B", "R", "G"] }))).toEqual([undefined, 1, undefined, undefined, undefined]);
-    expect(worth(ours({ type: "permanent", notType: ["creature"] }))).toEqual([undefined, undefined, 1, 1, 1]);
+    const elf = real("Elvish Warrior"), any = real("Woodland Changeling"), golem = real("Stone Golem"), car = real("Smuggler's Copter"), aura = real("Rancor");
+    const worth = (f: TypeCount): unknown[] => [elf, any, golem, car, aura, god].map((dc) => worthOf(f, dc));
+    const _ = undefined;
+    expect(worth(creature)).toEqual([1, 1, 1, _, _, _]);
+    expect(worth(ours({ subtype: "elf" }))).toEqual([1, 1, _, _, _, _]);
+    expect(worth(ours({ subtype: "vehicle" }))).toEqual([_, _, _, 1, _, _]);
+    expect(worth(ours({ type: "creature", colors: ["G"] }))).toEqual([1, 1, _, _, _, _]);
+    expect(worth(ours({ type: "creature", notColors: ["W", "U", "B", "R", "G"] }))).toEqual([_, _, 1, _, _, _]);
+    expect(worth(ours({ type: "permanent", notType: ["creature"] }))).toEqual([_, _, _, 1, 1, 1]);
     // The power itself, which the run asks again with what shrinks it; a star is no number, so never "4 or greater" (a card too few).
     const four = ours({ type: "creature", stats: [{ metric: "power", op: "gte", value: 4 }] });
-    expect(["5", "4", "3", "*"].map((power) => worthOf(four, card("Big", "Creature — Bear", { power })))).toEqual([5, 4, undefined, undefined]);
+    expect(["5", "4", "3", "*"].map((power) => worthOf(four, real("Golden Bear", { power })))).toEqual([5, 4, undefined, undefined]);
   });
   test("a token is asked as a card is", () => {
     const treasure = tokenCardOf("treasure");
     expect([ours({ type: "artifact" }), ours({ subtype: "treasure" }), ours({ type: "permanent" }), ours({ type: "artifact", token: true }), ours({ type: "artifact", token: false }), creature].map((f) => worthOf(f, treasure))).toEqual([1, 1, 1, 1, undefined, undefined]);
-    expect(worthOf(ours({ type: "artifact", token: false }), card("Ring", "Artifact"))).toBe(1);
-    expect(worthOf(ours({ type: "artifact", token: true }), card("Ring", "Artifact"))).toBeUndefined();
+    expect(worthOf(ours({ type: "artifact", token: false }), real("Darksteel Relic"))).toBe(1);
+    expect(worthOf(ours({ type: "artifact", token: true }), real("Darksteel Relic"))).toBeUndefined();
   });
   test("the creature types a card is of", () => {
-    expect(creatureTypesOf(card("E", "Creature — Elf Warrior"))).toEqual(["elf", "warrior"]);
-    expect(creatureTypesOf(card("C", "Creature — Shapeshifter", { keywords: ["Changeling"] }))).toBe("all");
-    expect(creatureTypesOf(card("V", "Artifact — Vehicle"))).toEqual([]);
+    expect(creatureTypesOf(real("Elvish Warrior"))).toEqual(["elf", "warrior"]);
+    expect(creatureTypesOf(real("Woodland Changeling"))).toBe("all");
+    expect(creatureTypesOf(real("Smuggler's Copter"))).toEqual([]);
     expect(creatureTypesOf(god)).toEqual([]);
+  });
+  test("every real row of the fixtures is of the types its line prints, each once", () => {
+    // Derive's row lists the types of the type line again: a list of both had each type twice, and the best type of the board two for each creature.
+    let n = 0;
+    for (const name of Object.keys(fx)) {
+      const dc = real(name), [left, right] = dc.card.typeLine!.split(" — ");
+      if (!/Creature/.test(left!) || dc.tags?.characteristics?.creatureOnlyIf === true || dc.card.keywords?.includes("Changeling") === true) continue;
+      expect(creatureTypesOf(dc), name).toEqual(right!.toLowerCase().split(" "));
+      expect(cardFacts(dc).subtypes, name).toEqual(right!.toLowerCase().split(" "));
+      n++;
+    }
+    expect(n).toBeGreaterThan(20);
+  });
+  test("the count again from the printed type lines (`countCheck`): the most there can be", () => {
+    const board = ["Elvish Warrior", "Grizzled Outrider", "Grizzly Bears", "Woodland Changeling", "Darksteel Relic", "Stone Golem"].map((n) => real(n).card), most = (f: Partial<TypeCount>): number => printedMost(ours(f), board), best: Partial<TypeCount> = { type: "permanent", chosenType: true };
+    expect([most(best), most({ subtype: "elf" }), most({ subtype: "equipment" }), most({ type: "artifact" }), most({ allTypes: ["artifact", "creature"] }), most({ type: "permanent" })]).toEqual([3, 3, 0, 2, 1, 6]);
+    // A type of two words is one type.
+    const two = real("Grizzly Bears", { typeLine: "Creature — Time Lord" }).card;
+    expect([printedMost(ours(best), [two, two]), printedMost(ours({ subtype: "time lord" }), [two, two])]).toEqual([2, 2]);
+    const before = countCheck.kinds;
+    play([...times(6, at("Shamanic Revelation", 2)), ...cheap(14, "Grizzly Bears"), ...swamps(24)]);
+    expect(countCheck.kinds - before).toBeGreaterThan(40);
   });
   test("one card, read for both runs", () => {
     const dc = real("Collective Unconscious"), ran = (read: DeckCard): number => planCard(read, false, undefined, NOTHING_DIES).run.length;
@@ -104,31 +127,31 @@ describe("what is counted", () => {
 });
 
 describe("in a game", () => {
-  const bears = (n: number): DeckCard[] => times(n, (i) => card(`Bear ${i}`, "Creature — Bear"));
+  const bears = (n: number): DeckCard[] => cheap(n, "Grizzly Bears");
   test("Shamanic Revelation waits for three creatures and draws one for each; without the option it does nothing", () => {
-    const deck = [...times(6, at("Shamanic Revelation", 2)), ...bears(14), ...times(6, (i) => card(`Rock ${i}`, "Artifact")), ...swamps(24)], all = uses(play(deck), "Shamanic Revelation#1");
+    const deck = [...times(6, at("Shamanic Revelation", 2)), ...bears(14), ...cheap(6, "Darksteel Relic"), ...swamps(24)], all = uses(play(deck), "Shamanic Revelation#1");
     expect(all.length).toBeGreaterThan(40);
-    for (const u of all) { expect(u.draws).toBe(has(u.out, /^Bear/)); expect(u.draws).toBeGreaterThanOrEqual(LEAST); }
+    for (const u of all) { expect(u.draws).toBe(has(u.out, /^Grizzly Bears$/)); expect(u.draws).toBeGreaterThanOrEqual(LEAST); }
     expect(new Set(all.map((u) => u.draws)).size).toBeGreaterThan(2);
     expect(uses(play(deck, { tokens: false }), "Shamanic Revelation#1")).toEqual([]);
   });
   test("... and 4 life for each with power 4 or greater, by the power each prints", () => {
-    const big = times(8, (i) => card(`Big ${i}`, "Creature — Bear", { power: String(3 + (i % 3)) })), powers = (out: string[]): number => out.filter((n) => /^Big/.test(n) && Number(n.slice(4)) % 3 > 0).length;
+    // Of power 4, 5 and 3.
+    const big = [...cheap(3, "Golden Bear"), ...cheap(3, "Grizzled Outrider"), ...cheap(3, "Raptor Companion")];
     const all = uses(play([...times(6, at("Shamanic Revelation", 2)), ...bears(8), ...big, ...swamps(24)]), "Shamanic Revelation#2");
     expect(all.length).toBeGreaterThan(40);
-    for (const u of all) expect(u.gained).toBe(4 * powers(u.out));
+    for (const u of all) expect(u.gained).toBe(4 * has(u.out, /^(?:Golden Bear|Grizzled Outrider)$/));
     expect(new Set(all.map((u) => u.gained)).size).toBeGreaterThan(2);
   });
-  test("a creature that shrinks the others takes them below 4 (synthetic)", () => {
-    // Its own words, on no card of the fixtures: "Creatures you control get -1/-1."
-    const low = card("Low", "Enchantment", { oracleText: "Creatures you control get -1/-1." }), all = uses(play([...times(6, at("Shamanic Revelation", 2)), ...times(14, (i) => card(`Big ${i}`, "Creature — Bear", { power: "4" })), ...times(4, () => low), ...swamps(24)]), "Shamanic Revelation#2");
-    for (const u of all) expect(u.gained).toBe(has(u.out, /^Low/) > 0 ? 0 : 4 * has(u.out, /^Big/));
+  test("an enchantment that shrinks our creatures takes them below 4 (Heartless Summoning)", () => {
+    const all = uses(play([...times(6, at("Shamanic Revelation", 2)), ...cheap(14, "Golden Bear"), ...cheap(4, "Heartless Summoning"), ...swamps(24)]), "Shamanic Revelation#2");
+    for (const u of all) expect(u.gained).toBe(has(u.out, /^Heartless/) > 0 ? 0 : 4 * has(u.out, /^Golden/));
     expect(all.some((u) => u.gained > 0) && all.some((u) => u.gained === 0)).toBe(true);
   });
   test("a -1/-1 counter our own clause put takes a creature of power 4 below it (synthetic, as in board-counts.test.ts)", () => {
-    const pet = (kind: string) => (i: number): DeckCard => {
-      const d = card(`Big ${i}`, "Creature — Bear", { power: "4", toughness: "4", oracleText: `When this creature enters, put a ${kind} counter on it.` }), subject = { control: "you", token: null };
-      d.tags = { ...structuredClone(real("Collective Unconscious").tags!), units: [{ clause: 1, read: { complete: true, unread: [] }, kind: "triggered", trigger: { events: ["enters"], self: true, actor: "you" }, steps: [{ op: "add-counter", object: "self", amount: { fixed: 1 }, abilities: [0] }] }],
+    const pet = (kind: string) => (): DeckCard => {
+      const d = at("Golden Bear", 1, { toughness: "4", oracleText: `When this creature enters, put a ${kind} counter on it.` })(), subject = { control: "you", token: null };
+      d.tags = { ...d.tags!, units: [{ clause: 1, read: { complete: true, unread: [] }, kind: "triggered", trigger: { events: ["enters"], self: true, actor: "you" }, steps: [{ op: "add-counter", object: "self", amount: { fixed: 1 }, abilities: [0] }] }],
         abilities: [{ clause: 1, repeats: "per-cycle", count: { floor: 1, ceiling: 1 }, amount: "1", kind: "triggered", trigger: { verbs: ["enters"], subject }, effect: { kind: "" }, emits: [{ verb: "counter-added", subject: { ...subject, self: true, counter: kind } }] }] } as never;
       return d;
     };
@@ -137,28 +160,28 @@ describe("in a game", () => {
     expect([less.length > 20, same.length > 20]).toEqual([true, true]);
     expect([less.every((n) => n === 0), same.every((n) => n >= 12)]).toEqual([true, true]);
   });
-  test("a creature that may be gone by its own words is not counted (Ball Lightning's sentence, on a synthetic card)", () => {
-    const all = uses(play([...times(6, at("Shamanic Revelation", 2)), ...bears(8), ...times(6, (i) => card(`Ball ${i}`, "Creature — Elemental", { oracleText: "At the beginning of the end step, sacrifice this creature." })), ...swamps(24)]), "Shamanic Revelation#1");
+  test("a creature that may be gone by its own words is not counted (Ball Lightning)", () => {
+    const all = uses(play([...times(6, at("Shamanic Revelation", 2)), ...bears(8), ...cheap(6, "Ball Lightning"), ...swamps(24)]), "Shamanic Revelation#1");
     expect(all.some((u) => has(u.out, /^Ball/) > 0)).toBe(true);
-    for (const u of all) expect(u.draws).toBe(has(u.out, /^Bear/));
+    for (const u of all) expect(u.draws).toBe(has(u.out, /^Grizzly Bears$/));
   });
   test("Distant Melody: the best creature type there is, a changeling with all of them, an artifact with none", () => {
-    const deck = [...times(6, at("Distant Melody", 2)), ...bears(7), ...times(6, (i) => card(`Elf ${i}`, "Creature — Elf Druid")), ...times(3, (i) => card(`Any ${i}`, "Creature — Shapeshifter", { keywords: ["Changeling"] })), ...times(4, (i) => card(`Rock ${i}`, "Artifact — Equipment")), ...swamps(24)];
+    const deck = [...times(6, at("Distant Melody", 2)), ...bears(7), ...cheap(6, "Elvish Warrior"), ...cheap(3, "Woodland Changeling"), ...cheap(4, "Darksteel Relic"), ...swamps(24)];
     const all = uses(play(deck), "Distant Melody#1");
     expect(all.length).toBeGreaterThan(40);
-    for (const u of all) expect(u.draws).toBe(Math.max(has(u.out, /^Bear/), has(u.out, /^Elf/)) + has(u.out, /^Any/));
-    expect(all.some((u) => has(u.out, /^Elf/) > has(u.out, /^Bear/)) && all.some((u) => has(u.out, /^Any/) > 0)).toBe(true);
+    for (const u of all) expect(u.draws).toBe(Math.max(has(u.out, /^Grizzly Bears$/), has(u.out, /^Elvish/)) + has(u.out, /^Woodland/));
+    expect(all.some((u) => has(u.out, /^Elvish/) > has(u.out, /^Grizzly Bears$/)) && all.some((u) => has(u.out, /^Woodland/) > 0)).toBe(true);
   });
   test("Be'lakor, the Dark Master: a card and a life for each Demon, itself among them, and a trigger is not held back", () => {
-    const all = uses(play([...times(6, at("Be'lakor, the Dark Master", 3)), ...times(8, (i) => card(`Demon ${i}`, "Creature — Demon")), ...bears(8), ...swamps(26)]), "Be'lakor, the Dark Master#2");
+    const all = uses(play([...times(6, at("Be'lakor, the Dark Master", 3)), ...cheap(8, "Renegade Demon"), ...bears(8), ...swamps(26)]), "Be'lakor, the Dark Master#2");
     expect(all.length).toBeGreaterThan(40);
-    for (const u of all) expect([u.draws, u.lost]).toEqual(Array(2).fill(has(u.out, /^(?:Demon|Be'lakor)/)));
+    for (const u of all) expect([u.draws, u.lost]).toEqual(Array(2).fill(has(u.out, /^(?:Renegade Demon|Be'lakor)/)));
     expect(all.some((u) => u.draws === 1)).toBe(true);
   });
   test("Earthshaker Dreadmaw: each OTHER Dinosaur, another copy of itself too", () => {
-    const all = uses(play([...times(8, at("Earthshaker Dreadmaw", 3)), ...times(8, (i) => card(`Dino ${i}`, "Creature — Dinosaur")), ...swamps(60)]), "Earthshaker Dreadmaw#2");
+    const all = uses(play([...times(8, at("Earthshaker Dreadmaw", 3)), ...cheap(4, "Raptor Companion"), ...cheap(4, "Orazca Frillback"), ...swamps(60)]), "Earthshaker Dreadmaw#2");
     expect(all.length).toBeGreaterThan(40);
-    for (const u of all) expect(u.draws).toBe(has(u.out, /^(?:Dino|Earthshaker)/) - 1);
+    for (const u of all) expect(u.draws).toBe(has(u.out, /^(?:Raptor|Orazca|Earthshaker)/) - 1);
     expect(all.some((u) => u.draws === 0) && all.some((u) => has(u.out, /^Earthshaker/) > 1)).toBe(true);
   });
   test("a later step of the turn is told what it will draw, the asking permanent left out of \"other\" (synthetic: Honden of Seeing Winds at our end step)", () => {
@@ -183,15 +206,13 @@ describe("in a game", () => {
     expect(all.some((u) => has(u.out, /^Treasure/) > 1)).toBe(true);
   });
   test("an ability with nothing to count is not used, and one that draws for mana waits for three", () => {
-    const wizards = (n: number): DeckCard[] => times(n, (i) => card(`Wizard ${i}`, "Creature — Wizard"));
-    const director = at("Riptide Director", 1, { oracleText: real("Riptide Director").card.oracleText }), all = uses(play([...times(6, director), ...wizards(10), ...times(24, () => card("Island", "Basic Land — Island", { oracleText: "({T}: Add {U}.)", colorIdentity: ["U"], producedMana: ["U"], manaValue: 0, manaCost: "" }))], { turns: 9 }), "Riptide Director#1");
+    const director = at("Riptide Director", 1, { oracleText: real("Riptide Director").card.oracleText }), all = uses(play([...times(6, director), ...cheap(10, "Fugitive Wizard"), ...times(24, () => real("Island"))], { turns: 9 }), "Riptide Director#1");
     expect(all.length).toBeGreaterThan(20);
-    for (const u of all) { expect(u.draws).toBe(has(u.out, /^(?:Wizard|Riptide)/)); expect(u.draws).toBeGreaterThanOrEqual(LEAST); }
+    for (const u of all) { expect(u.draws).toBe(has(u.out, /^(?:Fugitive Wizard|Riptide)/)); expect(u.draws).toBeGreaterThanOrEqual(LEAST); }
     const tomb = (n: DeckCard[]): Use[] => uses(play([...times(10, () => real("Tomb of the Spirit Dragon")), ...n, ...swamps(16)]), "Tomb of the Spirit Dragon#2");
-    const green = times(12, (i) => card(`Green ${i}`, "Creature — Bear", { colors: ["G"] }));
-    expect(tomb(green)).toEqual([]);
-    const gained = tomb(bears(12));
+    expect(tomb(bears(12))).toEqual([]);
+    const gained = tomb(cheap(12, "Stone Golem"));
     expect(gained.length).toBeGreaterThan(20);
-    for (const u of gained) { expect(u.gained).toBe(has(u.out, /^Bear/)); expect(u.gained).toBeGreaterThan(0); }
+    for (const u of gained) { expect(u.gained).toBe(has(u.out, /^Stone Golem$/)); expect(u.gained).toBeGreaterThan(0); }
   });
 });

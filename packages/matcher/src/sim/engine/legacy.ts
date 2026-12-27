@@ -46,7 +46,7 @@ import { planCard, WHOLE_CARD, type ClausePlan } from "./clause-plan.js";
 import { deathsOf, type Deaths } from "./half-card.js";
 import { MANA_KINDS, TOKEN_IDLE, TOKEN_TEXT, diesAsMade, isArtifactKind, kindsMade, payableExactly, tokenCardOf, tokenFacts, withTokens, type ExactSource, type TokenKind, type TokenRow } from "./tokens.js";
 import { ownText, type Lowered } from "./own-text.js";
-import { askedOf, cardFacts, countsBy, creatureTypesOf, growsItself, hearing, raisesOthers, readCard, readCounting, worthOf, xInCost, type Asked } from "./more-triggers.js";
+import { askedOf, cardFacts, countsBy, creatureTypesOf, growsItself, hearing, printedMost, raisesOthers, readCard, readCounting, worthOf, xInCost, type Asked } from "./more-triggers.js";
 import { hears, createDispatcher, factsOfCard, type Dispatcher, type Sub } from "./dispatch.js";
 import { LEAST, countCheck, ofBoard, tell, type BoardNumber, type Facts, type Told, type TypeCount } from "./counts.js";
 import { asItIsCast, profitsFromDraws, type Punisher } from "./wheels.js";
@@ -1039,6 +1039,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   let fireHook: (sub: Sub<DeckSlot>, kind: number, card: DeckSlot | null) => void = (): void => {};
   // A token whose own ability is not played says so in the not-run list, once a kind; a creature token has none.
   if (tokenSlots.size > 0) for (const kind of kindsMade(runDefs())) if (isArtifactKind(kind) && !MANA_KINDS.has(kind)) unhandledFields?.unhandled.push({ card: tokenSlots.get(kind)!.name, clause: 1, sentence: TOKEN_TEXT[kind], sentenceCount: 1, reason: TOKEN_IDLE, class: "benefit" });
+  /** `countCheck`: the printed card of each card and token, to count a kind again from its type line (`printedMost`). */
+  const printedOf = new Map<DeckSlot, DeckCard["card"]>(countCheck.on ? [...readIn.map((dc, i) => [slots[i]!, dc.card] as const), ...(pricedIn ?? []).map((dc, i) => [extras[i]!, dc.card] as const), ...tokenPairs.map(([s, dc]) => [s, dc.card] as const)] : []);
   /** Which cards each filtered clause hears, asked of every card once, before the first game. */
   const heardBy = trigDefs.size === 0 ? undefined : hearing(triggers, [...readIn.map((dc, i) => [slots[i]!, dc] as const), ...(pricedIn ?? []).map((dc, i) => [extras[i]!, dc] as const), ...tokenPairs]);
   /** WHAT THE TRIGGERS ASK BESIDE THEIR EVENT (`ClauseDef.asks`): per clause, the cards its count and its condition need. A deck with none asks `asksOn` and keeps no count. */
@@ -1547,7 +1549,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       };
       for (const p of game.battlefield) if (p.card !== null) one(p.card, 1, p.counters?.["-1/-1"] ?? 0);
       for (const r of game.tokens) one(tokenSlots.get(r.kind)!, r.n, countersOf(r, "-1/-1"));
-      return by === undefined ? n : n + Math.max(0, ...by.values());
+      const all = by === undefined ? n : n + Math.max(0, ...by.values());
+      if (countCheck.on) {
+        const out = [...game.battlefield.flatMap((p) => (p.card === null ? [] : [printedOf.get(p.card)!])), ...game.tokens.flatMap((r) => Array.from({ length: r.n }, () => printedOf.get(tokenSlots.get(r.kind)!)!))], most = printedMost(f, out);
+        if (all > most) throw new Error(`legacy: ${all} permanents are counted at T${game.turn} for ${JSON.stringify(f)}, and by their type lines there are ${most}`);
+        countCheck.kinds++;
+      }
+      return all;
     };
     const boardNow = (n: BoardNumber): number => {
       if (typeof n !== "string") return kindNow(n);

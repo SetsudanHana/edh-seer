@@ -20,7 +20,7 @@ import type { ClauseDef } from "./clauses.js";
 import { asksCard, factsOfCard, namesType, type Heard } from "./dispatch.js";
 import { perCard } from "./per-card.js";
 import { EVENT_OF_VERB, EV_CAST, EV_DIES, EV_DISCARD, TURN_STEPS } from "./events.js";
-import { kindOnly, type BoardNumber } from "./counts.js";
+import { kindOnly, type BoardNumber, type TypeCount } from "./counts.js";
 import { filterGaps, objectSatisfies, type EngineFilter, type ObjectFacts } from "./object.js";
 import { PAYABLE_SYMBOL, dropParens, type AskingUnit, type TriggerAsks } from "./unit-gaps.js";
 import { segment } from "@edh-seer/tagger/segment";
@@ -142,7 +142,18 @@ export function worthOf(n: BoardNumber, dc: DeckCard): number | undefined {
 /** The creature types of the card as a permanent of ours ("all": every one, CR 702.73a), for a count of the type chosen. */
 export function creatureTypesOf(dc: DeckCard): readonly string[] | "all" {
   const types = asPermanent(dc).map((f) => f.subtypes.filter((t) => CREATURE_TYPES.has(t)));
-  return types.every((l) => new Set(l).size === CREATURE_TYPES.size) ? "all" : types[0]!.filter((t) => types.every((l) => l.includes(t)));
+  return types.every((l) => l.length === CREATURE_TYPES.size) ? "all" : types[0]!.filter((t) => types.every((l) => l.includes(t)));
+}
+
+/** TESTS (`countCheck`): the most permanents of the kind there can be among `cards`, counted again from the printed cards alone and from none of the lists above: the words of the type line, both faces of it, and every creature type for a card that says it has them. What else the count asks (a colour, a power) can only take away. */
+export function printedMost(f: TypeCount, cards: readonly DeckCard["card"][]): number {
+  const said = cards.map((c) => { const line = ` ${(c.typeLine ?? "").toLowerCase()} `; return (t: string): boolean => line.includes(` ${t} `); }), any = cards.map((c) => /\bchangeling\b|\bevery creature type\b/i.test(`${(c.keywords ?? []).join()} ${c.oracleText ?? ""}`));
+  const list = (x: string | string[] | undefined): string[] => (x === undefined ? [] : [x].flat()), types = [...list(f.type), ...list(f.allTypes)].filter((t) => t !== "permanent"), sub = list(f.subtype);
+  const kind = cards.map((_, i) => i).filter((i) => types.every((t) => said[i]!(t)) && (sub.length === 0 || sub.some((t) => said[i]!(t) || (any[i]! && CREATURE_TYPES.has(t)))));
+  if (f.chosenType !== true) return kind.length;
+  const best = new Map<string, number>();
+  for (const i of kind) if (!any[i]!) for (const t of CREATURE_TYPES) if (said[i]!(t)) best.set(t, (best.get(t) ?? 0) + 1);
+  return kind.filter((i) => any[i]!).length + Math.max(0, ...best.values());
 }
 
 /** X PAID (#1993, owner ruling 2026-12-25): the unit draws as many cards, or finds as many lands, as the X its spell is cast for: a clause of the spell itself, or what the creature it becomes does as it enters (CR 107.3m). The front face alone: a cost is read off that one. An activated ability's X is its own cost's, which the pilot does not choose, and a tutor for "mana value X or less" is not this. */
@@ -258,7 +269,8 @@ export function cardFacts(dc: DeckCard): ObjectFacts {
   const { card } = dc, faces = (card.typeLine ?? "").split("//"), front = faces.length > 1 && card.layout !== "split";
   const f = factsOfCard(front ? { ...dc, card: { ...card, typeLine: faces[0]!.trim() } as DeckCard["card"] } : dc);
   const own = dc.tags?.characteristics, every = isEveryCreatureType(own ?? card);
-  const subtypes = every ? [...f.subtypes, ...CREATURE_SUBTYPES] : faces.length > 1 ? f.subtypes : [...f.subtypes, ...(own?.subtypes ?? [])];
+  // Each type once: derive's row has those of the type line too, and a reader may count them (`creatureTypesOf`).
+  const subtypes = [...new Set(every ? [...f.subtypes, ...CREATURE_SUBTYPES] : faces.length > 1 ? f.subtypes : [...f.subtypes, ...(own?.subtypes ?? [])])];
   return { ...f, subtypes, ...(front && (card.colors ?? []).length > 0 && (costParts(card)[0] !== "" || /\bLand\b/.test(faces[0]!)) ? { colors: coloursOf(costParts(card)[0]!) } : {}) };
 }
 /** THE CARD AS THE SPELL IT IS CAST AS, or as the permanent that spell becomes: every object it may be, and a filter must hold for each of them.
