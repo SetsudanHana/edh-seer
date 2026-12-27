@@ -366,6 +366,70 @@ describe("the order tokens are given up in", () => {
     });
     expect(Math.min(folk, dina), `${folk} ${dina}`).toBeGreaterThan(5);
   });
+  /** Decks with Kels, Fight Fixer ("whenever you sacrifice a creature, you may pay {U/B}. If you do, draw a card"), Foods and Soldiers: each sacrifice with a Kels and both kinds out, and whether a Kels was paid for it, by the cost `by` that asked. */
+  const kels = (more: DeckCard[], by: RegExp, see: (took: string, paid: number, asked: number, out: (n: string) => number) => void): void => {
+    const ev = play([...times(4, () => cheap("Kels, Fight Fixer")), ...food(), ...soldiers(), ...more, ...dear(4), ...swamps(22)], { trials: 300, turns: 9 });
+    walk(ev, (e, out, at) => {
+      if (e.kind !== "emit" || e.event !== EV_SACRIFICE || out("Kels, Fight Fixer") === 0 || out("Food Token") === 0 || out("Soldier Token") === 0) return;
+      // Up to the draw of the spell or the ability that asked: the triggers resolve above it.
+      const rest = ev.slice(at + 1), end = rest.findIndex((x) => x.trial !== e.trial || (x.kind === "emit" && x.event === EV_SACRIFICE) || (x.kind === "step" && by.test(x.clause!)));
+      if (end < 0 || rest[end]!.kind !== "step") return;
+      const pays = rest.slice(0, end).filter((x) => x.kind === "pay" && x.clause === "Kels, Fight Fixer#2");
+      see(e.card, pays.filter((x) => x.event === 1).length, pays.length, out);
+    });
+  };
+  test("a payoff that costs mana counts only where the mana is there: Kels, Fight Fixer and Deadly Dispute", () => {
+    const seen = { paid: 0, not: 0 };
+    kels(times(8, () => cheap("Deadly Dispute")), /^Deadly Dispute#/, (took, paid, asked) => {
+      if (took === "Soldier Token") { expect(asked).toBeGreaterThan(0); expect(paid).toBeGreaterThan(0); seen.paid++; } else { expect(took).toBe("Food Token"); expect(paid).toBe(0); seen.not++; }
+    });
+    expect(Math.min(seen.paid, seen.not), JSON.stringify(seen)).toBeGreaterThan(5);
+  });
+  test("payoffs that ask for the same mana count as far as it goes: Tablets of Epityr (an artifact, {1}: a life) for a Food against Flaming Fist Officers (a creature: a counter) for a Soldier", () => {
+    const seen = { food: 0, short: 0 };
+    let asked: { food: boolean; officers: number; tablets: number; paid: number } | undefined;
+    // A Food goes only where at least as many Tablets are then paid as there are Officers.
+    const close = (): void => {
+      if (asked === undefined) return;
+      if (asked.food) { expect(asked.paid).toBeGreaterThanOrEqual(asked.officers); seen.food++; } else if (asked.tablets >= asked.officers) seen.short++;
+      asked = undefined;
+    };
+    walk(play([...food(), ...soldiers(), ...times(8, () => cheap("Tablet of Epityr")), ...times(5, () => cheap("Flaming Fist Officer")), ...times(8, () => cheap("Deadly Dispute")), ...dear(4), ...swamps(22)], { trials: 300, turns: 9 }), (e, out) => {
+      if (e.kind === "emit" && e.event === EV_SACRIFICE) {
+        close();
+        if (out("Food Token") > 0 && out("Soldier Token") > 0 && out("Flaming Fist Officer") > 1 && out("Tablet of Epityr") > 1) asked = { food: e.card === "Food Token", officers: out("Flaming Fist Officer"), tablets: out("Tablet of Epityr"), paid: 0 };
+      } else if (e.kind === "pay" && e.event === 1 && asked !== undefined) asked.paid++;
+      else if (e.kind === "step" && /^Deadly Dispute#/.test(e.clause!)) close();
+    });
+    expect(Math.min(seen.food, seen.short), JSON.stringify(seen)).toBeGreaterThan(3);
+  });
+  test("a payment that sets off another is the last one counted on: the life of a Tablet has Dawn of Hope ask for {2}, so two Tablets are worth no more than one", () => {
+    // `extraCheck` throws where a payment that was counted on is not made.
+    let one = 0;
+    walk(play([...food(), ...soldiers(), ...times(8, () => cheap("Tablet of Epityr")), ...times(5, () => cheap("Flaming Fist Officer")), ...times(4, () => cheap("Dawn of Hope")), ...times(8, () => cheap("Deadly Dispute")), ...dear(4), ...swamps(22)], { trials: 300, turns: 9 }), (e, out) => {
+      if (e.kind !== "emit" || e.event !== EV_SACRIFICE || out("Food Token") === 0 || out("Soldier Token") === 0 || out("Dawn of Hope") === 0 || out("Flaming Fist Officer") < 2 || out("Tablet of Epityr") < 2) return;
+      expect(e.card).not.toBe("Food Token");
+      if (e.card === "Soldier Token") one++;
+    });
+    expect(one).toBeGreaterThan(5);
+  });
+  test("while mana is kept for an answer a payoff that costs mana is not counted on: the payment takes the Food the look before it named", () => {
+    // A Counterspell in hand and payable as the turn before ended, and as this one did, was kept for all through this one. A deck with no answer keeps nothing.
+    const run = (answers: string[]): { food: number; soldier: number } => {
+      const kept = new Set<string>(), seen = { food: 0, soldier: 0 };
+      const deck = [...times(4, () => cheap("Kels, Fight Fixer")), ...food(), ...soldiers(), ...times(8, () => cheap("Deadly Dispute")), ...times(8, () => real("Counterspell", { manaCost: "{B}", manaValue: 1 })), ...dear(4), ...swamps(22)];
+      const ev = play(deck, { holdUp: "held", answers: new Set(answers), trials: 300, turns: 9, holdTrace: (g) => { if (!g.under && g.heldInstants.length > 0) kept.add(`${g.trial}|${g.turn}`); } });
+      walk(ev, (e, out) => {
+        if (e.kind !== "emit" || e.event !== EV_SACRIFICE || out("Kels, Fight Fixer") === 0 || out("Food Token") === 0 || out("Soldier Token") === 0 || (answers.length > 0 && ![e.turn - 1, e.turn].every((n) => kept.has(`${e.trial}|${n}`)))) return;
+        if (e.card === "Food Token") seen.food++; else if (e.card === "Soldier Token") seen.soldier++;
+      });
+      return seen;
+    };
+    const kept = run(["Counterspell"]);
+    expect(kept.food, JSON.stringify(kept)).toBeGreaterThan(5);
+    expect(kept.soldier, JSON.stringify(kept)).toBe(0);
+    expect(run([]).soldier).toBeGreaterThan(5);
+  });
   test("then what is read stays: the 4/4 Beast goes before the 1/1 Elf beside Elvish Archdruid, and after it without", () => {
     const seen = { druid: 0, none: 0 };
     sacs([...times(6, () => quietly("Rampaging Baloths")), ...times(6, () => cheap("Imperious Perfect")), ...times(3, () => cheap("Elvish Archdruid")), ...forests(10)], (took, out) => {

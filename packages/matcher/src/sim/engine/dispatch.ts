@@ -28,6 +28,8 @@ export interface Dispatcher<S> {
   emit(kind: number, card: S | null): void;
   /** The subscriptions that hear an event of `kind` about `card`. Nothing is fired. */
   wouldHear(kind: number, card: S): Sub<S>[];
+  /** Does anything subscribed hear `kind` at all? */
+  heard(kind: number): boolean;
   /** The card left the battlefield: every subscription of it goes (E5b T3). Emit the leave's events first (CR 603.10a). */
   unsubscribe(card: S): void;
   /** A new game: nothing is subscribed. */
@@ -100,6 +102,7 @@ export function createDispatcher<S>(env: DispatchEnv<S>): Dispatcher<S> {
       }
     },
     wouldHear: (kind, card) => subs[kind]!.filter((s) => hears(s, kind, card)),
+    heard: (kind) => subs[kind]!.length > 0,
     unsubscribe(card): void {
       for (const l of subs) for (let i = l.length - 1; i >= 0; i--) if (l[i]!.card === card) l.splice(i, 1);
     },

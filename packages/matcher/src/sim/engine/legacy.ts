@@ -51,7 +51,7 @@ import { hears, createDispatcher, factsOfCard, type Dispatcher, type Sub } from 
 import { LEAST, countCheck, ofBoard, tell, type Facts, type Told } from "./counts.js";
 import { asItIsCast, profitsFromDraws, type Punisher } from "./wheels.js";
 import { PROLIFERATE_KINDS, landsPutBy, runClause, type ExecEnv } from "./clause-exec.js";
-import { type ActionEventKind, EVENT_OF_VERB, EV_BEGIN_COMBAT, EV_CAST, EV_CREATE_TOKEN, EV_COUNTER_ADDED, EV_DIES, EV_DISCARD, EV_DRAW, EV_DRAW_STEP, EV_END_STEP, EV_FIRST_MAIN, EV_SECOND_MAIN, TURN_STEPS, EV_ENTERS, EV_GAIN_LIFE, EV_LEAVES, EV_LOSE_LIFE, EV_SACRIFICE, EV_UPKEEP } from "./events.js";
+import { type ActionEventKind, EVENT_OF_VERB, EV_BEGIN_COMBAT, EV_CAST, EV_CREATE_TOKEN, EV_COUNTER_ADDED, EV_DIES, EV_DISCARD, EV_DRAW, EV_DRAW_STEP, EV_END_STEP, EV_FIRST_MAIN, EV_SECOND_MAIN, TURN_STEPS, EV_ENTERS, EV_GAIN_LIFE, EV_LEAVES, EV_LOSE_LIFE, EV_SACRIFICE, EV_SCRY, EV_SHUFFLE, EV_SURVEIL, EV_UPKEEP } from "./events.js";
 import { objectSatisfies, type ObjectFacts } from "./object.js";
 import type { SubjectFilter } from "@edh-seer/tagger";
 import type { BoardCount } from "@edh-seer/tagger/schema";
@@ -374,6 +374,10 @@ interface TokenRead { counts: BoardCount[]; ifs: ClauseDef[]; scale: ScaleDef | 
 const payoffOf = (d: ClauseDef): number => tell(d.steps).draws + d.steps.filter((x) => x.op === "create" || x.op === "search" || x.op === "return" || x.op === "land-play").length;
 /** `extraCheck`: the steps that are no such payoff, said from the other side; a search and its `put` are one. */
 const LESSER = new Set(["gain-life", "lose-life", "add-counter", "proliferate", "scry", "surveil", "mill", "discard", "sacrifice", "shuffle", "reveal", "put"]);
+/** What our triggers can hear of each of them as it is done; a step that is not here (`put`) may be heard as anything. */
+const HEARD_AS: Readonly<Record<string, readonly ActionEventKind[]>> = { "gain-life": [EV_GAIN_LIFE], "lose-life": [EV_LOSE_LIFE], "add-counter": [EV_COUNTER_ADDED], proliferate: [EV_COUNTER_ADDED], scry: [EV_SCRY], surveil: [EV_SURVEIL], shuffle: [EV_SHUFFLE], discard: [EV_DISCARD], sacrifice: [EV_SACRIFICE, EV_LEAVES, EV_DIES], mill: [], reveal: [] };
+/** The spell, or the ability of `src`, whose cost is being paid. */
+interface PaidBy { card: DeckSlot; src: Bf | null }
 /** The place of a token in that order (`placeOf`), the lowest first. */
 type Place = [number, number, number, number];
 /** The trigger verbs that hear what a step does, for `LATE_TOKEN`. */
@@ -1872,22 +1876,40 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       return [rows, board];
     };
     const powerOf = (r: TokenRow): number | undefined => { const p = slotFacts.get(tokenSlots.get(r.kind)!)!.power; return p === undefined ? undefined : sizeOf(r, p); };
+    /** The triggers of ours that `r` sets off as it goes, in the order they are queued. */
+    const setOff = (r: TokenRow, gone: readonly TokenRow[], chosen: readonly TokenRow[]): Sub<DeckSlot>[] => [EV_SACRIFICE, EV_LEAVES, EV_DIES].flatMap((e) => disp.wouldHear(e, tokenSlots.get(r.kind)!).filter((s) => {
+      const a = s.def.asks, set = (by: readonly TokenRow[]): boolean => by.some((x) => hears(s, e, tokenSlots.get(x.kind)!));
+      // What the tokens before it set off for the whole turn, or for the whole batch, it does not set off again. (No effect that runs sacrifices several, so the batch is a cost's.)
+      return a === undefined || (answers(s, e, true) && !(a.batch === true && set(chosen)) && !((a.oncePerTurn === true || a.doOnce === true) && set([...gone, ...chosen])));
+    }));
+    /** Does what `d` does change what the turn can do, or set off anything of ours? */
+    const stirs = (d: ClauseDef): boolean => payoffOf(d) > 0 || d.steps.some((x) => HEARD_AS[x.op] === undefined || HEARD_AS[x.op]!.some((e) => disp.heard(e)));
+    /** How many of the payments that what `tokens` sets off asks for are surely made, the first of them in their order: none but as the cost `by` is paid. */
+    const paidOf = (tokens: readonly TokenRow[], gone: readonly TokenRow[], by: PaidBy | null): number => {
+      if (by === null || payCosts.size === 0) return 0;
+      const subs = tokens.flatMap((r, i) => setOff(r, gone, tokens.slice(0, i))), pays = subs.filter((s) => s.def.pay !== undefined);
+      // A card drawn or a token made before the payment is asked for may be one the turn wants the mana for, and so may what else is set off then.
+      const other = (s: Sub<DeckSlot>): boolean => stirs(s.def);
+      if (pays.length === 0 || subs.some((s) => s.def.pay === undefined && other(s)) || (by.src === null && (disp.wouldHear(EV_CAST, by.card).some((s) => s.def.pay !== undefined || other(s)) || (castOn && game.battlefield.some((p) => p.card !== null && castDefs.has(p.card)))))) return 0;
+      return surelyPaid(pays.map((s) => s.def), tokens, by);
+    };
     /** ITS PLACE IN THE ORDER THEY ARE GIVEN UP IN (`tokens.ts`), the lowest first: the payoffs it would set off, by what they give (`payoffOf`), the most first; whether what we have reads less without it; then Food, a creature by its power, the rest. */
-    const placeOf = (r: TokenRow, gone: readonly TokenRow[], chosen: readonly TokenRow[]): Place => {
-      const c = tokenSlots.get(r.kind)!, away = [...gone, ...chosen];
+    const placeOf = (r: TokenRow, gone: readonly TokenRow[], chosen: readonly TokenRow[], by: PaidBy | null): Place => {
+      const away = [...gone, ...chosen];
       let cards = 0, rest = 0, used = 0;
-      for (const e of [EV_SACRIFICE, EV_LEAVES, EV_DIES]) for (const s of disp.wouldHear(e, c)) {
-        const a = s.def.asks, set = (by: readonly TokenRow[]): boolean => by.some((x) => hears(s, e, tokenSlots.get(x.kind)!));
-        // What the tokens before it set off for the whole turn, or for the whole batch, it does not set off again. (No effect that runs sacrifices several, so the batch is a cost's.)
-        if (a !== undefined && (!answers(s, e, true) || (a.batch === true && set(chosen)) || ((a.oncePerTurn === true || a.doOnce === true) && set(away)))) continue;
+      const subs = setOff(r, gone, chosen);
+      // A payoff that costs mana is one only where that is there, after what the tokens before it set off was paid.
+      let paid = subs.some((s) => s.def.pay !== undefined) ? paidOf([...chosen, r], gone, by) - paidOf(chosen, gone, by) : 0;
+      for (const s of subs) {
+        if (s.def.pay !== undefined && paid-- <= 0) continue;
         const worth = payoffOf(s.def);
         if (worth > 0) cards += worth; else rest++;
       }
       if (tokenReads !== undefined) { const now = readsWith(...without(away)); if (now.length > 0 && readsWith(...without([...away, r])).some((x, i) => x < now[i]!)) used = 1; }
       return [-cards, -rest, used, r.kind === "food" ? -Infinity : powerOf(r) ?? Infinity];
     };
-    /** The token of ours to be given up for `f`, the oldest of the lowest place, one that makes mana after every other; every sacrifice asks here. `gone`: the ones given up already, of the rows as they stand; `chosen`: those chosen before it for the same cost. No place is asked while there is one kind to choose from. */
-    const spareToken = (f: SubjectFilter, gone: readonly TokenRow[] = [], chosen: readonly TokenRow[] = []): TokenRow | undefined => {
+    /** The token of ours to be given up for `f`, the oldest of the lowest place, one that makes mana after every other; every sacrifice asks here. `gone`: the ones given up already, of the rows as they stand; `chosen`: those chosen before it for the same cost; `by`: the cost being paid, null for a look or an effect. No place is asked while there is one kind to choose from. */
+    const spareToken = (f: SubjectFilter, gone: readonly TokenRow[] = [], chosen: readonly TokenRow[] = [], by: PaidBy | null = null): TokenRow | undefined => {
       let best: TokenRow | undefined, at: Place | undefined;
       const away = [...gone, ...chosen];
       for (const r of game.tokens) {
@@ -1896,28 +1918,42 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const mana = MANA_KINDS.has(best.kind);
         if (mana !== MANA_KINDS.has(r.kind)) { if (mana) { best = r; at = undefined; } continue; }
         if (r.kind === best.kind && powerOf(r) === powerOf(best)) continue;
-        at ??= placeOf(best, gone, chosen);
-        const to = placeOf(r, gone, chosen), k = to.findIndex((x, i) => x !== at![i]);
+        at ??= placeOf(best, gone, chosen, by);
+        const to = placeOf(r, gone, chosen, by), k = to.findIndex((x, i) => x !== at![i]);
         if (k >= 0 && to[k]! < at[k]!) { best = r; at = to; }
       }
       return best;
     };
     /** The tokens a cost of `n` permanents takes, chosen before any goes; fewer where there are no more. */
-    const spareTokens = (f: SubjectFilter, n: number, gone: readonly TokenRow[] = []): TokenRow[] => {
+    const spareTokens = (f: SubjectFilter, n: number, gone: readonly TokenRow[] = [], by: PaidBy | null = null): TokenRow[] => {
       const out: TokenRow[] = [];
-      while (out.length < n) { const r = game.tokens.length === 0 ? undefined : spareToken(f, gone, out); if (r === undefined) break; out.push(r); }
+      while (out.length < n) { const r = game.tokens.length === 0 ? undefined : spareToken(f, gone, out, by); if (r === undefined) break; out.push(r); }
       return out;
     };
     /** `extraCheck`: the `n` tokens of ours `f` admits that are to go, said again from the ruling and not by `placeOf`: the payoffs are counted from the cards on the battlefield, those that only gain or lose life, put counters or look at the library apart, and each token is really taken off the board to see what reads less. Undefined where a trigger asks more than its event: then nothing is said. */
-    const inOrder = (f: SubjectFilter, n: number): string[] | undefined => {
-      const leave = [EV_SACRIFICE, EV_LEAVES, EV_DIES], rows = [...game.tokens], many = rows.map((r) => r.n), was = perms, out: string[] = [];
+    const inOrder = (f: SubjectFilter, n: number, by: PaidBy | null): string[] | undefined => {
+      const leave = [EV_SACRIFICE, EV_LEAVES, EV_DIES], rows = [...game.tokens], many = rows.map((r) => r.n), was = perms, out: string[] = [], kinds: TokenKind[] = [];
       const ours = game.battlefield.flatMap((p) => (p.card === null ? [] : (trigDefs.get(p.card) ?? []))).filter((d) => !d.self && d.listen.some((v) => leave.includes(EVENT_OF_VERB[v]!)));
       if (ours.some((d) => d.asks !== undefined)) return undefined;
       const take = (r: TokenRow, by: number): void => { r.n -= by; game.tokens = rows.filter((x) => x.n > 0); perms = [...was]; rows.forEach((x, i) => { for (let k = x.n; k < many[i]!; k++) { const at = perms.indexOf(tokenPerms.get(x.kind)!); if (at >= 0) perms.splice(at, 1); } }); };
+      const verbs = new Set(game.battlefield.flatMap((p) => (p.card === null ? [] : (trigDefs.get(p.card) ?? []).flatMap((d) => d.listen))));
+      const leads = (d: ClauseDef): boolean => d.steps.some((x) => !LESSER.has(x.op) || x.op === "put" || (x.op === "proliferate" ? verbs.has("counter-added") : x.op === "add-counter" ? verbs.has("counter-added") : x.op === "sacrifice" ? ["sacrifice", "leaves", "dies"].some((v) => verbs.has(v)) : verbs.has(x.op)));
+      /** `ask` with every token still there. */
+      const whole = (ask: () => number): number => { const left = rows.map((x) => x.n), of = game.tokens, p = perms; rows.forEach((x, i) => { x.n = many[i]!; }); game.tokens = rows; perms = was; const n = ask(); rows.forEach((x, i) => { x.n = left[i]!; }); game.tokens = of; perms = p; return n; };
       const groupOf = (k: TokenKind): number => (isArtifactKind(k) ? (k === "food" ? 0 : k === "treasure" || k === "gold" ? 3 : 2) : 1);
       while (out.length < n) {
         const all = game.tokens.filter((r) => objectSatisfies(f, factsAs(tokenSlots.get(r.kind)!, null))).map((r) => {
-          const c = tokenSlots.get(r.kind)!, sets = ours.filter((d) => d.listen.some((v) => leave.includes(EVENT_OF_VERB[v]!) && heardBy?.get(d)?.[EVENT_OF_VERB[v]!]?.has(c) !== false)), small = sets.filter((d) => d.steps.every((x) => LESSER.has(x.op))).length;
+          // As they are queued: what hears a sacrifice, then what hears the token leave, then what hears it die.
+          const hear = (k: TokenKind): ClauseDef[] => leave.flatMap((e) => ours.filter((d) => d.listen.some((v) => EVENT_OF_VERB[v] === e) && heardBy?.get(d)?.[e]?.has(tokenSlots.get(k)!) !== false));
+          // Of the triggers that ask for mana, as many as the mana left pays for: with those of the tokens before it, less what those take. One that draws, or that something else of ours hears, is the last, and beside another such none is sure.
+          const due = (kinds: readonly TokenKind[], left: readonly Perm[]): number => {
+            const ds = kinds.flatMap(hear), costs = ds.filter((d) => d.pay !== undefined), first = costs.findIndex(leads);
+            return by === null || costs.length === 0 || ds.some((d) => d.pay === undefined && leads(d)) || (by.src === null && game.battlefield.some((p) => p.card !== null && (castDefs.has(p.card) || (trigDefs.get(p.card) ?? []).some((d) => d.listen.includes("cast") && heardBy?.get(d)?.[EV_CAST]?.has(by.card) !== false && (d.pay !== undefined || leads(d)))))) ? 0 : whole(() => manaPays(costs.slice(0, first < 0 ? undefined : first + 1), by, was, left));
+          };
+          take(r, 1);
+          const without = [...perms];
+          take(r, -1);
+          const heard = hear(r.kind), asks = heard.filter((d) => d.pay !== undefined), sets = asks.length === 0 ? heard : [...heard.filter((d) => d.pay === undefined), ...asks.slice(0, Math.max(0, due([...kinds, r.kind], without) - due(kinds, perms)))], small = sets.filter((d) => d.steps.every((x) => LESSER.has(x.op))).length;
           const big = sets.flatMap((d) => d.steps).reduce((k, x) => k + (LESSER.has(x.op) ? 0 : x.op === "draw" ? tell([x]).draws : 1), 0);
           const before = tokenReads === undefined ? [] : readsWith(game.tokens, perms);
           take(r, 1);
@@ -1928,6 +1964,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         all.sort((a, b) => Number(a.group === 3) - Number(b.group === 3) || b.big - a.big || b.small - a.small || Number(a.kept) - Number(b.kept) || a.group - b.group || a.power - b.power);
         if (all[0] === undefined) break;
         out.push(named(all[0].r));
+        kinds.push(all[0].r.kind);
         take(all[0].r, 1);
       }
       rows.forEach((r, i) => { r.n = many[i]!; });
@@ -2054,6 +2091,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     let payAt: PayAt = PAY_NEVER;
     /** THE PAYMENT A RESOLVING TRIGGER ASKS FOR (CR 118.12): made or not, once for this resolution; true when it was made. Set by the main phase's block, once per run. */
     let payFor: (d: ClauseDef) => boolean = () => false;
+    /** HOW MANY OF THE PAYMENTS `ds`, asked for in this order once the cost `by` is paid with `tokens`, are surely made, the first of them; and the same said by `extraCheck`, by the sources alone (`was` and `now`: the permanents of our counts before and after). Both set by the main phase's block, and 0 outside a main phase, where nothing is paid. */
+    let surelyPaid: (ds: readonly ClauseDef[], tokens: readonly TokenRow[], by: PaidBy) => number = ZERO;
+    let manaPays: (ds: readonly ClauseDef[], by: PaidBy, was: readonly Perm[], now: readonly Perm[]) => number = ZERO;
     // THE PLAIN STEP'S HAND: its casts are indices into the hand, so a clause's discard cannot move a card there. `plainProtect` are the cards the step may cast (never discarded), `plainGone` the cards discarded mid-step, taken out of the hand when the step ends.
     // CEILING: a discard inside the plain step never takes a card the step could cast, and takes nothing when every card of the hand is one. Measured 2026-12-18 over the 277 decks (554 runs x 100 games, flag on): 2 discard clauses run in the plain step, on 2 cards (Faithless Looting, a net-zero loot the old extractors do not read as a draw: 1,142 discards; Bellowing Crier, whose enters trigger resolves in the plain step: 31); 1,173 discards in all, every one in the plain step, none found the hand empty.
     // SPEED (E5b T7): `plainProtect` is asked, not built: it answers from the step's own lists (`plain`, `ritualsIn`, the hand's first `handN` cards, none of which moves inside the step), and `plainGone` is one set per run, emptied when a step used it. Neither is made per turn.
@@ -2069,6 +2109,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (out.isLand) landsDiscarded++;
       emit(EV_DISCARD, out);
     };
+    /** `extraCheck`: the triggers counted on to be paid for as the last cost was paid (`paidOf`), until each has been. */
+    let promised: ClauseDef[] = [];
     /** The payment made since the last cast or activation (`extraCheck`): what was discarded, what was sacrificed and the life paid for it. */
     let extraPaid: { card: DeckSlot; cards: DeckSlot[]; gone: Bf[]; tokens: TokenKind[]; /** `extraCheck`: the tokens given up and those that were to be, `inOrder`. */ order: [string[], string[] | undefined]; life: number } | null = null;
     /** The card given up for a cost that asks for `f` when no token is (`spareToken`), of those `mayGiveUp` allows: a token first, then the order of `fodder`, and among equals the sacrifice choice every clause makes (`chooseSacrifice`). */
@@ -2081,15 +2123,19 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       }
       return best.length < 2 ? best[0] : chooseSacrifice(best);
     };
-    /** THE COST BESIDE MANA `x` OF `c` IS PAID, once, after its mana and before the spell is cast (CR 601.2h, 601.2i) or the ability is on the stack (CR 602.2b), a spell out of the hand already. `extraReady` said it can be. The cards are the cleanup's choice (`discardIndex`), of the lands when only a land pays; the permanents are tokens while one will do, a Treasure last of them (`spareToken`; owner ruling 2026-12-26), then `pickVictim`'s, one after another. What a payment triggers waits for the caller's priority, above the spell (CR 603.3).
+    /** THE COST BESIDE MANA `x` OF `c` IS PAID, once, after its mana and before the spell is cast (CR 601.2h, 601.2i) or the ability is on the stack (CR 602.2b), a spell out of the hand already. `extraReady` said it can be. The cards are the cleanup's choice (`discardIndex`), of the lands when only a land pays; the permanents are tokens while one will do, a Treasure last of them (`spareToken`; owner ruling 2026-12-26), then `pickVictim`'s, one after another. `sole`: the source is no part of the cost itself. What a payment triggers waits for the caller's priority, above the spell (CR 603.3).
      *  The mana was paid from the board as it stood with them (CR 601.2h). None of them is a source, so no step of the ledger names one, but for a LAND: that one has made its mana this turn (`giveLand`), and what is left of it stays in the pool. */
-    const payExtra = (c: DeckSlot, x: ExtraCost | null | undefined = fxOf(c).extra, src: Bf | null = null): void => {
+    const payExtra = (c: DeckSlot, x: ExtraCost | null | undefined = fxOf(c).extra, src: Bf | null = null, sole = true): void => {
       if (x == null || extraPaid !== null) throw new Error(`legacy: ${c.name} is cast at T${game.turn} with ${x == null ? "a cost nothing pays" : "a payment left over"}`);
       const d = x.discard, life = lifeOf(x), real = src === null || handEmpty(), was = extraCheck.on ? { hand: game.hand.length, field: game.battlefield.length } : undefined;
       // At the end step before our turn no land can be played (CR 305.3), so the turn's land play is no longer open.
       if (extraCheck.on && !stubOn && d?.land === true && game.landsPlayed < game.landsAllowed) throw new Error(`legacy: ${c.name} discards a land at T${game.turn} with a land drop open`);
-      const cards: DeckSlot[] = [], gone: Bf[] = [], tokens: TokenKind[] = [], spare = x.sacrifice === undefined || landCost(x) ? [] : spareTokens(x.sacrifice.filter, x.sacrifice.n);
-      const order: [string[], string[] | undefined] = [extraCheck.on ? spare.map(named) : [], extraCheck.on && x.sacrifice !== undefined && !landCost(x) ? inOrder(x.sacrifice.filter, x.sacrifice.n) : []];
+      const cards: DeckSlot[] = [], gone: Bf[] = [], tokens: TokenKind[] = [], by: PaidBy | null = d === undefined && life === 0 && sole ? { card: c, src } : null, spare = x.sacrifice === undefined || landCost(x) ? [] : spareTokens(x.sacrifice.filter, x.sacrifice.n, [], by);
+      const order: [string[], string[] | undefined] = [extraCheck.on ? spare.map(named) : [], extraCheck.on && x.sacrifice !== undefined && !landCost(x) ? inOrder(x.sacrifice.filter, x.sacrifice.n, by) : []];
+      if (extraCheck.on && payCosts.size > 0) {
+        if (promised.length > 0) throw new Error(`legacy: ${promised[0]!.id} was counted on as a cost was paid, and never asked for its mana`);
+        if (spare.length === x.sacrifice?.n) promised = spare.flatMap((r, i) => setOff(r, [], spare.slice(0, i))).map((s) => s.def).filter((q) => q.pay !== undefined).slice(0, paidOf(spare, [], by));
+      }
       together(true);
       if (d !== undefined) for (let k = 0; k < d.n; k++) {
         const from = game.hand.filter((h) => !isExtra(h) && (d.land !== true || h.isLand));
@@ -3785,7 +3831,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (d.tap) p.tapped = true;
         if (s.cost !== null) { pool -= s.cost.total; paidCost(s.cost.total, s.cost); }
         stampR = null; stampHold = null;
-        if (d.extra !== undefined) payExtra(p.card!, d.extra, p);
+        if (d.extra !== undefined) payExtra(p.card!, d.extra, p, !d.sacrificeSelf);
         if (d.sacrificeSelf) { renameGone(p); leave(p, true); }
         if (extraCheck.on) { checkExtra(p.card!, s.def); if (d.sacrificeSelf) checkRock(p, s.def); if (actN > extraCheck.most) extraCheck.most = actN; }
         extraPaid = null;
@@ -4925,6 +4971,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const why = payAt === PAY_NEVER || stubOn ? "not in our main phase" : tellNow(d).draws > game.library.length ? "the library is too small" : payNow(d);
         // A payment not made leaves no trace, nor does a card given up: the reserve was read to answer, and no mana was spent under it.
         if (why !== null || payCosts.get(d) === null) { underTurn = wasUnder; heldSeen = wasSeen; }
+        const due = promised.indexOf(d);
+        if (due >= 0) { promised.splice(due, 1); if (why !== null) throw new Error(`legacy: ${d.id} was counted on at T${turn} as a cost was paid, and is not paid for: ${why}`); }
         if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "pay", event: why === null ? 1 : 0, card: why ?? payAhead.map((c) => c.name).join(" | "), clause: d.id, hand: game.hand.length });
         return why === null;
       };
@@ -4943,18 +4991,67 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         }
         return null;
       };
+      /** The turn's plan as it stands, if a trigger may be paid `cost` beside it, or why not. */
+      const planBeside = (cost: Cost): TurnPlan | string => {
+        if (!canAfford(cost.total, cost)) return "no mana for it";
+        const plan = planNow();
+        if (plan === null) return "the turn's mana is not known yet";
+        // The plan is the one without Treasures: a card they would cast beside it needs the mana too.
+        if (tokenMana !== 0 && [...inHand(), ...liveCommanders()].some((c) => !plan.cards.has(c) && castableAfter(plan, c))) return "a Treasure would cast a card with it";
+        return spares(plan, infoOf(cost).pips) ? plan : "a planned spell needs the mana";
+      };
+      /** `ask` of the turn as it will stand when the triggers of the cost `by` resolve: the spell or the ability is on the stack. Nothing it does stays. 0 where no payment is sure: outside the main phase's casting, and while mana is kept for a held answer, for there the look before the cost (`holdAfter`) and the payment must take the same tokens, and the look does not know what is paid.  */
+      const asResolving = (by: PaidBy, ask: () => number): number => {
+        if (payAt === PAY_NEVER || stubOn || (owed !== null && typeof owed !== "number" && owed.costs.length > 0)) return 0;
+        const real = ledgerSteps, wasPool = pool, wasUnder = underTurn, wasSeen = heldSeen, at = stk.depth;
+        stk.kind[at] = by.src === null ? OBJ_SPELL : OBJ_ABILITY; stk.fx[at] = FX_NONE; stk.src[at] = by.src ?? by.card; stk.depth++;
+        ledgerSteps = real.slice();
+        const n = ask();
+        ledgerSteps = real; pool = wasPool; underTurn = wasUnder; heldSeen = wasSeen;
+        stk.src[at] = null; stk.depth = at;
+        boardOk = false; asked.clear();
+        return n;
+      };
+      surelyPaid = (ds, tokens, by) => asResolving(by, () => {
+        // A token that feeds a source takes its mana with it: that board is another, and is not asked.
+        if ((boardGates.length > 0 || scaleLive > 0) && holdWithout([], tokens) !== null) return 0;
+        let n = 0;
+        for (const d of ds) {
+          const cost = payCosts.get(d);
+          if (cost == null || tellNow(d).draws > game.library.length || typeof planBeside(cost) === "string") break;
+          n++;
+          // A card it draws may be one the turn then wants the mana for, and what it sets off may ask for it.
+          if (stirs(d)) break;
+          const board = ledgerBoard(), pips = infoOf(cost).pips, R = reserveNow();
+          ledgerSteps.push(heldMode ? stampStep(ledgerSteps, board, pips, heldBoard(board, true), typeof R === "number" ? [] : R.costs) : { board, pips });
+          pool -= cost.total;
+          boardOk = false;
+        }
+        return n;
+      });
+      manaPays = (ds, by, was, now) => asResolving(by, () => {
+        const costs = ds.map((d) => payCosts.get(d)), until = costs.findIndex((x) => x == null), most = until < 0 ? costs.length : until, board = ledgerBoard();
+        if (most === 0 || ds.reduce((n, d) => n + tell(d.steps).draws, 0) > game.library.length) return 0;
+        const real = perms, acc = scaleAcc.slice();
+        const made = (of: readonly Perm[]): number => { perms = [...of]; scaleAcc.fill(-1); return buildBoard().reduce((n, x) => n + x.mana, 0); };
+        const less = made(now) < made(was);
+        perms = real; for (let k = 0; k < acc.length; k++) scaleAcc[k] = acc[k]!;
+        const plan = less ? null : planNow();
+        if (plan === null || (tokenMana !== 0 && [...inHand(), ...liveCommanders()].some((c) => !plan.cards.has(c) && castableAfter(plan, c)))) return 0;
+        for (let k = most; k > 0; k--) {
+          const steps = [...ledgerSteps, ...costs.slice(0, k).map((x) => ({ board, pips: infoOf(x!).pips })), ...plan.steps];
+          if (payCheck(steps, holdArg(plan.hold, plan.R)) && keepsLate(plan, planTaps(plan, steps.slice(ledgerSteps.length)))) return k;
+        }
+        return 0;
+      });
       /** Pay what `d` asks for, or say why not. */
       const payNow = (d: ClauseDef): string | null => {
         if ("sacrifice" in d.pay!) return payLand(d, d.pay.sacrifice);
         const cost = payCosts.get(d)!;
         if (cost !== null) {
-          if (!canAfford(cost.total, cost)) return "no mana for it";
-          const plan = planNow();
-          if (plan === null) return "the turn's mana is not known yet";
-          // The plan is the one without Treasures: a card they would cast beside it needs the mana too.
-          if (tokenMana !== 0 && [...inHand(), ...liveCommanders()].some((c) => !plan.cards.has(c) && castableAfter(plan, c))) return "a Treasure would cast a card with it";
+          const plan = planBeside(cost);
+          if (typeof plan === "string") return plan;
           const pips = infoOf(cost).pips, n = ledgerSteps.length;
-          if (!spares(plan, pips)) return "a planned spell needs the mana";
           pool -= cost.total;
           plays++;
           paidCost(cost.total, cost);
