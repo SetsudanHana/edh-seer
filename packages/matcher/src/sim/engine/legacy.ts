@@ -4514,8 +4514,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         }
         if (none) throw new Error(`legacy: a set worth ${all.total} is payable with Treasures at T${turn}, and the costs say none is worth more than ${was.total}`);
         spare = { payMemo: kept.payMemo, witness: kept.witness, choiceMemo: kept.choiceMemo, noGateMemo: kept.noGateMemo };
-        // From none on: as one payment the set may need no Treasure at all. With all of them the answer is there.
-        let k = ritualsIn.length === 0 ? Math.max(0, all.total - most) : 0, pick = all;
+        // THE FEWEST THAT DO (owner ruling 2026-12-26: as few as possible), from none on: as one payment the set may need no Treasure at all. With all of them the answer is there. `most` is a bound to start from only where it was counted under the reserve the set is paid under: after a free spell it was not (`free`), and none is asked first.
+        let k = ritualsIn.length === 0 && !free ? Math.max(0, all.total - most) : 0, pick = all;
         for (; k < tokenMana || offered !== tokenMana; k++) { pick = again(k, all.total - 1); if (pick.total >= all.total) break; }
         if (k > 0) crack(tokenCheck.on && pick.rituals.length === 0 && !mayFire(pick.rituals, pick.spells) && !pick.spells.some(helpsOf) ? runPips(pick.spells.map((i) => ({ i }))) : null);
         return pick;

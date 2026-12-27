@@ -414,10 +414,10 @@ describe("Treasure pays for a spell (owner ruling 2026-12-26)", () => {
   describe("the fast path keeps what it may: every answer it saves is asked again, with held instants", () => {
     const answers = new Set(["Counterspell", "Dear Counter", "Waste Counter"]);
     const deck = (blue: number, held: DeckCard[], blues = 0, beside: DeckCard[] = mountains(24 - blue)): DeckCard[] => [...times(9, () => cheap("Rapacious Dragon", 2)), ...held, ...times(14, (i) => spell(2 + (i % 6), `Any ${i}`)), ...times(4, (i) => spell(3, `Red ${i}`, "Creature — Bear", "{1}{R}{R}")), ...times(blues, (i) => spell(1 + i, `Blue ${i}`, "Creature — Bear", `${i === 0 ? "" : `{${i}}`}{U}`)), ...times(blue, () => land("Island", "U")), ...beside];
-    const asked = (d: DeckCard[]): void => {
+    const asked = (d: DeckCard[], trials = 60): void => {
       const before = boardCheck.checked;
       sharedCheck.on = true;
-      try { expect(() => simulatePair([], d, { trials: 60, turns: 8, answers, protection: new Set(), tokens: true })).not.toThrow(); } finally { sharedCheck.on = false; }
+      try { expect(() => simulatePair([], d, { trials, turns: 8, answers, protection: new Set(), tokens: true })).not.toThrow(); } finally { sharedCheck.on = false; }
       expect(boardCheck.checked - before).toBeGreaterThan(1000);
     };
     test("and cards of many costs", () => {
@@ -425,6 +425,10 @@ describe("Treasure pays for a spell (owner ruling 2026-12-26)", () => {
     });
     test("a spell that costs nothing draws the held one while a Treasure is out: the set is chosen again under what is held then", () => {
       asked([...times(30, () => land("Island", "U")), ...times(24, (i) => spell(0, `Free ${i}`)), ...times(10, () => cheap("Beast Whisperer")), ...counter(8), ...times(8, () => cheap("Rapacious Dragon")), ...times(19, (i) => spell(2 + (i % 3), `Any ${i}`))]);
+    });
+    test("a spell that costs nothing draws a cheaper held one: no more Treasures are spent than its smaller reserve asks for", () => {
+      const dear = (): DeckCard => real("Counterspell", { name: "Dear Counter", manaCost: "{3}{U}{U}", manaValue: 5 });
+      asked([...times(32, () => land("Island", "U")), ...times(22, (i) => spell(0, `Free ${i}`)), ...times(10, () => cheap("Beast Whisperer")), ...times(9, dear), ...counter(7), ...times(8, () => cheap("Rapacious Dragon")), ...times(11, (i) => spell(2 + (i % 3), `Any ${i}`))], 200);
     });
     test("a held one that costs {C} is kept by no Treasure", () => {
       const waste = (): DeckCard => real("Counterspell", { name: "Waste Counter", manaCost: "{C}", manaValue: 1 });
