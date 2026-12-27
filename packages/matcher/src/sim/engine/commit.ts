@@ -282,9 +282,10 @@ export function committedHeadroom(steps: readonly PoolStep[], board: readonly Pa
   }
   if (hold !== board && hold.length > 0 && (others === null || !others.includes(hold))) (others ??= []).push(hold);
   // One board: a key names one source on a board, so each untapped source is counted once.
-  if (others === null) { for (const x of board) if (tapped === null || !tapped.has(x.key)) room += unitsOf(x); return room; }
+  // SPEED (#1993): by index, here and in `see`: the lists are walked for every cost asked, and an iterator each time is garbage.
+  if (others === null) { for (let i = 0; i < board.length; i++) { const x = board[i]!; if (tapped === null || !tapped.has(x.key)) room += unitsOf(x); } return room; }
   const most = new Map<string, number>();
-  const see = (b: readonly PaySource[]): void => { for (const x of b) { if (tapped !== null && tapped.has(x.key)) continue; const u = unitsOf(x); if ((most.get(x.key) ?? 0) < u) most.set(x.key, u); } };
+  const see = (b: readonly PaySource[]): void => { for (let i = 0; i < b.length; i++) { const x = b[i]!; if (tapped !== null && tapped.has(x.key)) continue; const u = unitsOf(x); if ((most.get(x.key) ?? 0) < u) most.set(x.key, u); } };
   see(board);
   for (const b of others) see(b);
   for (const u of most.values()) room += u;

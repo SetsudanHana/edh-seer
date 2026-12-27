@@ -379,7 +379,8 @@ const HEARD_AS: Readonly<Record<string, readonly ActionEventKind[]>> = { "gain-l
 /** The spell, or the ability of `src`, whose cost is being paid. */
 interface PaidBy { card: DeckSlot; src: Bf | null }
 /** The place of a token in that order (`placeOf`), the lowest first. */
-type Place = [number, number, number, number];
+interface Place { r: TokenRow; /** The cards what it sets off gives, and the lesser payoffs. */ cards: number; rest: number; /** 1: what we have reads less without it; 0: no less; -1: not asked. */ used: number; /** Food, then a creature by its power, then the rest. */ last: number }
+const LEAVE = [EV_SACRIFICE, EV_LEAVES, EV_DIES] as const, NO_SUBS: readonly never[] = [];
 /** The trigger verbs that hear what a step does, for `LATE_TOKEN`. */
 const SENDS: Readonly<Record<string, readonly string[]>> = { draw: ["draw"], "gain-life": ["gain-life"], "lose-life": ["lose-life"], "add-counter": ["counter-added"], proliferate: ["counter-added"], sacrifice: ["sacrifice", "dies", "leaves"], discard: ["discard"], scry: ["scry"], surveil: ["surveil"], shuffle: ["shuffle"], put: ["enters"], return: ["enters"] };
 export const LATE_TOKEN = "later: a token made after the main phase would draw a card";
@@ -752,6 +753,16 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const landTypesOf = (c: DeckSlot): readonly string[] => slotFacts.get(c)!.subtypes;
   /** The facts of a card for an object test; it is `src` itself when the question is about it ("another", "this"). */
   const factsAs = (c: DeckSlot, src: DeckSlot | null): ObjectFacts => { const f = slotFacts.get(c)!; f.isSelf = c === src; return f; };
+  /** SPEED (#1993): DOES `c` SATISFY `f`, as a card or a token that is not the one asking? What is read of either is written before the first game and is the same all run (`slotFacts`: the printed card, no counter and no tap), so the answer is kept for the run and nothing makes it stale. `tokenCheck` asks each again. */
+  const fitsOf = new Map<SubjectFilter, Map<DeckSlot, boolean>>();
+  const fits = (f: SubjectFilter, c: DeckSlot): boolean => {
+    let m = fitsOf.get(f);
+    if (m === undefined) fitsOf.set(f, (m = new Map()));
+    let yes = m.get(c);
+    if (yes === undefined) m.set(c, (yes = objectSatisfies(f, factsAs(c, null))));
+    else if (tokenCheck.on && yes !== objectSatisfies(f, factsAs(c, null))) throw new Error(`legacy: ${c.name} was kept as ${yes ? "one" : "none"} of ${JSON.stringify(f)} and is not`);
+    return yes;
+  };
   deck.forEach((dc, i) => slotFacts.set(slots[i]!, factsOfCard(dc)));
   // The commanders emit cast and enters events too, so a filtered clause of the library meets them: they need facts as well.
   (alsoPrice ?? []).forEach((dc, i) => slotFacts.set(extras[i]!, factsOfCard(dc)));
@@ -1130,10 +1141,23 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   sbaStats.exempt = deckDefs.sbaExempt.map((c) => c.name).sort();
   /** THE POLICY'S CHOICES (E4f, `policy.ts`), one for the run: the discard, the accelerant, fixer, draw and tutor picks, the plain choice's call. The stream is read live (`policyRand` is set at the top of each game). */
   /** CAN THE COST BESIDE MANA OF `c`, A CARD OF THE HAND OR A PERMANENT WHOSE ABILITY IS ASKED FOR, BE PAID NOW: enough other cards to discard, enough permanents to sacrifice, and life that stays at `LIFE_FLOOR` or more (a cost of 0 life can always be paid: CR 118.3b). (A land pays only once the turn's land is down, which every place that asks sees to: `castAccelerants` plays a drawn land first. `extraCheck` asks it.) */
+  /** The tokens of ours made and gone so far, as a number: what is kept of them is good while it stands. */
+  let tokenVer = 0;
+  /** SPEED (#1993): HOW MANY OF OUR TOKENS A COST THAT ASKS FOR `f` COULD TAKE, and how many of those are Treasures; kept until a token is made or leaves (`tokenVer`, which only rises: a new game begins with none, and its first is made). `tokenCheck` counts again. */
+  const fitting = new Map<SubjectFilter, { ver: number; n: number; mana: number }>();
+  const tokensFor = (f: SubjectFilter): { ver: number; n: number; mana: number } => {
+    let k = fitting.get(f);
+    if (k === undefined) fitting.set(f, (k = { ver: -1, n: 0, mana: 0 }));
+    if (k.ver === tokenVer && !tokenCheck.on) return k;
+    let n = 0, mana = 0;
+    for (const r of game.tokens) if (fits(f, tokenSlots.get(r.kind)!)) { n += r.n; if (MANA_KINDS.has(r.kind)) mana += r.n; }
+    if (k.ver === tokenVer && (k.n !== n || k.mana !== mana)) throw new Error(`legacy: ${k.n} token(s) and ${k.mana} Treasure(s) were kept for ${JSON.stringify(f)} at T${game.turn}, and there are ${n} and ${mana}`);
+    k.ver = tokenVer; k.n = n; k.mana = mana;
+    return k;
+  };
   const extraReady = (c: DeckSlot, extra: ExtraCost | null, src: Bf | null = null): boolean => {
     if (extra === null) return false;
     const d = extra.discard, s = extra.sacrifice;
-    let mana = 0;
     if (d !== undefined) {
       let n = 0;
       for (const h of game.hand) if (h !== c && !isExtra(h) && (d.land !== true || h.isLand)) n++;
@@ -1145,11 +1169,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (n < s.n || landsBack(c) < s.n) return false;
     } else if (s !== undefined) {
       let n = 0;
-      const real = src === null || handEmpty();
-      for (const r of game.tokens) if (objectSatisfies(s.filter, factsAs(tokenSlots.get(r.kind)!, null))) { n += r.n; if (MANA_KINDS.has(r.kind)) mana += r.n; }
       // The Treasures offered for mana are used up by it.
-      if (mana > 0) n -= Math.min(offered, mana);
-      if (n < s.n && (real || anyToken)) for (const p of game.battlefield) if (mayGiveUp(p, s.filter, src, real)) n++;
+      if (game.tokens.length !== 0) { const k = tokensFor(s.filter); n = k.n - Math.min(offered, k.mana); }
+      if (n < s.n && (anyToken || src === null || handEmpty())) { const real = src === null || handEmpty(); for (const p of game.battlefield) if (mayGiveUp(p, s.filter, src, real)) n++; }
       if (n < s.n) return false;
     }
     const life = lifeOf(extra);
@@ -1174,8 +1196,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     if (p.card === null || p === src) return false;
     const facts = slotFacts.get(p.card)!;
     if (!facts.token && !(real && fodder.has(p.card))) return false;
-    facts.isSelf = false;
-    return objectSatisfies(f, facts);
+    return fits(f, p.card);
   };
   /** SPEED (#1993): does any card of the run carry the token fact? With none, and no real card allowed, nothing can be given up and the battlefield is not walked. */
   const anyToken = deck.some((_, i) => slotFacts.get(slots[i]!)!.token);
@@ -1461,8 +1482,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const power = p.card === null ? undefined : which.get(p.card);
         if (power !== undefined && (on.minPower === undefined || power + (p.counters?.["+1/+1"] ?? 0) - (p.counters?.["-1/-1"] ?? 0) >= on.minPower)) n++;
       }
-      for (const r of game.tokens) {
-        const power = which.get(tokenSlots.get(r.kind)!);
+      for (let i = 0; i < game.tokens.length; i++) {
+        const r = game.tokens[i]!, power = which.get(tokenSlots.get(r.kind)!);
         if (power !== undefined && (on.minPower === undefined || sizeOf(r, power) >= on.minPower)) n += r.n;
       }
       return n >= on.need;
@@ -1811,6 +1832,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       tokensRun += n;
       if (tokenCheck.on) { const m = tokenCheck.most; m.run = Math.max(m.run, tokensRun); m.board = Math.max(m.board, out + n); }
       game.tokens.push({ kind, n, first: tokenN, tapped: false, enteredTurn: game.turn });
+      tokenVer++;
       tokenN += n;
       // One more source for what is paid from here on: no board made before it is one of these.
       if (MANA_KINDS.has(kind)) { tokenMana += n; tokenSources = null; boardChanged(); }
@@ -1833,6 +1855,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** A TOKEN LEAVES, the last of its row, sacrificed or not: its events are a card's (`leave`), and it is nowhere after them (CR 111.7, 704.5d). */
     const giveToken = (r: TokenRow, sacrificed = true): void => {
       if (--r.n === 0) game.tokens.splice(game.tokens.indexOf(r), 1);
+      tokenVer++;
       if (MANA_KINDS.has(r.kind)) { tokenMana--; tokenSources = null; boardChanged(); }
       const c = tokenSlots.get(r.kind)!, q = tokenPerms.get(r.kind);
       // A deck with a keeper of mana knows its board by the number of permanents: one that entered since the board was made is as many again.
@@ -1878,11 +1901,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     };
     const powerOf = (r: TokenRow): number | undefined => { const p = slotFacts.get(tokenSlots.get(r.kind)!)!.power; return p === undefined ? undefined : sizeOf(r, p); };
     /** The triggers of ours that `r` sets off as it goes, in the order they are queued. */
-    const setOff = (r: TokenRow, gone: readonly TokenRow[], chosen: readonly TokenRow[]): Sub<DeckSlot>[] => [EV_SACRIFICE, EV_LEAVES, EV_DIES].flatMap((e) => disp.wouldHear(e, tokenSlots.get(r.kind)!).filter((s) => {
+    const setOff = (r: TokenRow, gone: readonly TokenRow[], chosen: readonly TokenRow[]): readonly Sub<DeckSlot>[] => (!LEAVE.some((e) => disp.heard(e)) ? NO_SUBS : LEAVE.flatMap((e) => disp.wouldHear(e, tokenSlots.get(r.kind)!).filter((s) => {
       const a = s.def.asks, set = (by: readonly TokenRow[]): boolean => by.some((x) => hears(s, e, tokenSlots.get(x.kind)!));
       // What the tokens before it set off for the whole turn, or for the whole batch, it does not set off again. (No effect that runs sacrifices several, so the batch is a cost's.)
       return a === undefined || (answers(s, e, true) && !(a.batch === true && set(chosen)) && !((a.oncePerTurn === true || a.doOnce === true) && set([...gone, ...chosen])));
-    }));
+    })));
     /** Does what `d` does change what the turn can do, or set off anything of ours? */
     const stirs = (d: ClauseDef): boolean => payoffOf(d) > 0 || d.steps.some((x) => HEARD_AS[x.op] === undefined || HEARD_AS[x.op]!.some((e) => disp.heard(e)));
     /** How many of the payments that what `tokens` sets off asks for are surely made, the first of them in their order: none but as the cost `by` is paid. */
@@ -1896,8 +1919,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     };
     /** ITS PLACE IN THE ORDER THEY ARE GIVEN UP IN (`tokens.ts`), the lowest first: the payoffs it would set off, by what they give (`payoffOf`), the most first; whether what we have reads less without it; then Food, a creature by its power, the rest. */
     const placeOf = (r: TokenRow, gone: readonly TokenRow[], chosen: readonly TokenRow[], by: PaidBy | null): Place => {
-      const away = [...gone, ...chosen];
-      let cards = 0, rest = 0, used = 0;
+      let cards = 0, rest = 0;
       const subs = setOff(r, gone, chosen);
       // A payoff that costs mana is one only where that is there, after what the tokens before it set off was paid.
       let paid = subs.some((s) => s.def.pay !== undefined) ? paidOf([...chosen, r], gone, by) - paidOf(chosen, gone, by) : 0;
@@ -1906,22 +1928,36 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const worth = payoffOf(s.def);
         if (worth > 0) cards += worth; else rest++;
       }
-      if (tokenReads !== undefined) { const now = readsWith(...without(away)); if (now.length > 0 && readsWith(...without([...away, r])).some((x, i) => x < now[i]!)) used = 1; }
-      return [-cards, -rest, used, r.kind === "food" ? -Infinity : powerOf(r) ?? Infinity];
+      return { r, cards, rest, used: -1, last: r.kind === "food" ? -Infinity : powerOf(r) ?? Infinity };
+    };
+    /** Is `a` before `b` in that order? What we have reads less without each of them is asked only where the payoffs are alike, once each, and what it reads with both (`now`) once a choice. */
+    const before = (a: Place, b: Place, away: readonly TokenRow[], now: { reads: number[] | undefined }): boolean => {
+      if (a.cards !== b.cards) return a.cards > b.cards;
+      if (a.rest !== b.rest) return a.rest > b.rest;
+      if (tokenReads !== undefined) {
+        const reads = (now.reads ??= readsWith(...without(away)));
+        if (reads.length > 0) {
+          for (const p of [a, b]) if (p.used < 0) p.used = readsWith(...without([...away, p.r])).some((x, i) => x < reads[i]!) ? 1 : 0;
+          if (a.used !== b.used) return a.used < b.used;
+        }
+      }
+      return a.last < b.last;
     };
     /** The token of ours to be given up for `f`, the oldest of the lowest place, one that makes mana after every other; every sacrifice asks here. `gone`: the ones given up already, of the rows as they stand; `chosen`: those chosen before it for the same cost; `by`: the cost being paid, null for a look or an effect. No place is asked while there is one kind to choose from. */
     const spareToken = (f: SubjectFilter, gone: readonly TokenRow[] = [], chosen: readonly TokenRow[] = [], by: PaidBy | null = null): TokenRow | undefined => {
-      let best: TokenRow | undefined, at: Place | undefined;
-      const away = [...gone, ...chosen];
+      let best: TokenRow | undefined, at: Place | undefined, lost: TokenRow[] | undefined, now: { reads: number[] | undefined } | undefined;
+      const away = gone.length === 0 ? chosen : [...gone, ...chosen];
       for (const r of game.tokens) {
-        if (!objectSatisfies(f, factsAs(tokenSlots.get(r.kind)!, null)) || (away.length > 0 && r.n <= away.reduce((n, x) => n + (x === r ? 1 : 0), 0))) continue;
+        if (!fits(f, tokenSlots.get(r.kind)!) || (away.length > 0 && r.n <= away.reduce((n, x) => n + (x === r ? 1 : 0), 0))) continue;
         if (best === undefined) { best = r; continue; }
         const mana = MANA_KINDS.has(best.kind);
         if (mana !== MANA_KINDS.has(r.kind)) { if (mana) { best = r; at = undefined; } continue; }
         if (r.kind === best.kind && powerOf(r) === powerOf(best)) continue;
+        // A place is the kind's and the power's: one that was not taken for another is not taken now.
+        if (lost !== undefined && lost.some((x) => x.kind === r.kind && powerOf(x) === powerOf(r))) continue;
         at ??= placeOf(best, gone, chosen, by);
-        const to = placeOf(r, gone, chosen, by), k = to.findIndex((x, i) => x !== at![i]);
-        if (k >= 0 && to[k]! < at[k]!) { best = r; at = to; }
+        const to = placeOf(r, gone, chosen, by);
+        if (before(to, at, away, (now ??= { reads: undefined }))) { (lost ??= []).push(best); best = r; at = to; } else (lost ??= []).push(r);
       }
       return best;
     };
@@ -2025,7 +2061,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** WOULD IT DO NOTHING? Every step is a proliferate with no permanent it could choose (`execEnv.proliferate`: one with counters, none of a kind that hurts it), or counters on a class of which none is out. */
     const idle = (a: Act): boolean => {
       const acts = (x: ClauseDef["steps"][number], c: DeckSlot, cs: Record<string, number> | undefined): boolean => {
-        if (x.op !== "proliferate") return objectSatisfies(x.object as SubjectFilter, factsAs(c, a.bf.card));
+        if (x.op !== "proliferate") return c === a.bf.card ? objectSatisfies(x.object as SubjectFilter, factsAs(c, c)) : fits(x.object as SubjectFilter, c);
         let any = false;
         for (const k in cs) if (cs[k]! > 0) { if (!PROLIFERATE_KINDS.has(k)) return false; any = true; }
         return any;
@@ -2039,9 +2075,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // The end-step spend is on another player's turn: a use there does not count against this turn's, but it is still our turn `turn` for summoning sickness (CR 302.6: since OUR most recent turn began).
       if (d.tap && (p.tapped || (s.creature && p.enteredTurn >= turn))) return false;
       if (d.perTurn !== undefined && a.usedTurn === (stubOn ? turn + 0.5 : turn) && a.used >= d.perTurn) return false;
+      // What it gives up first, by the count of what is out: the questions below walk the board and the library.
+      if (d.extra !== undefined && !extraReady(p.card!, d.extra, p)) return false;
       if (d.gate !== undefined && !holds(d.gate, perms)) return false;
       if ((s.counted ? !countedReady(a) : s.draws > game.library.length) || (s.board && idle(a))) return false;
-      if (d.extra !== undefined && !extraReady(p.card!, d.extra, p)) return false;
       return s.finds === null || game.library.some((c) => s.finds!.has(c));
     };
     /** `act`: the entry is an activation of `acts` (whose mana is asked with its own tap, `canUse`); absent on an investment. `name` and `kind` label it where a ritual would pay it. An activation the pilot always declines (Fiery Islet's draw) is on no list. */
@@ -2300,10 +2337,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // CEILING: a counter changes nothing else yet: no +1/+1 counter moves a power or a toughness (combat comes with O2, E7c reads toughness for the SBA) and no loyalty or charge counter is spent. Measured 2026-12-18 over the 277 decks (554 runs x 100 games, flag on): 5 cards run an add-counter clause (Archangel of Thune, Victory's Envoy, Ajani's Pridemate, Lorescale Coatl, Bloodthirsty Aerialist), 267 counters put.
       addCounter: (step, n, src): void => {
         const f = step.object as SubjectFilter | "self";
-        const to = f === "self" ? game.battlefield.filter((q) => q.card === src && src !== null) : game.battlefield.filter((q) => q.card !== null && objectSatisfies(f, factsAs(q.card, src)));
+        const to = f === "self" ? game.battlefield.filter((q) => q.card === src && src !== null) : game.battlefield.filter((q) => q.card !== null && (q.card === src ? objectSatisfies(f, factsAs(q.card, src)) : fits(f, q.card)));
         counterPut = step.counter!;
         // The tokens of the class, each of them; taken before the first event, as the cards are.
-        const rows = f === "self" ? [] : game.tokens.filter((r) => objectSatisfies(f, factsAs(tokenSlots.get(r.kind)!, src)));
+        const rows = f === "self" ? [] : game.tokens.filter((r) => fits(f, tokenSlots.get(r.kind)!));
         for (const q of to) { const cs = (q.counters ??= {}); cs[step.counter!] = (cs[step.counter!] ?? 0) + n; emit(EV_COUNTER_ADDED, q.card); }
         for (const r of rows) countRow(r, step.counter!, n);
       },
@@ -3807,7 +3844,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // SPEED (#1993): `isReady` says the caller has just asked `ready` (the snapshot's list, `liveActivations`), so it is not asked twice.
       const canUse = (a: Act, isReady = false): boolean => {
         if (!isReady && !ready(a)) return false;
-        const s = a.spec, key = actKey(a), x = s.def.activation!.extra, less = x === undefined ? null : holdAfter(x, a.bf);
+        const s = a.spec, key = actKey(a), x = s.def.activation!.extra;
+        // More pips than there is mana by the count: no board without what it gives up is made. The reserve is read all the same (`heldSeen`, `underTurn`).
+        if (x !== undefined && s.cost !== null && over(infoOf(s.cost).pips.length)) { reserveNow(); return refuse(opts.memoCheck === true && canAfford(s.cost.total, s.cost)); }
+        const less = x === undefined ? null : holdAfter(x, a.bf);
         if (key === null && less === null) return s.cost === null || canAfford(s.cost.total, s.cost);
         const board = ledgerBoard(), hold = holdArg(less ?? heldBoard(board, true), reserveNow());
         if (key === null) return payCheck(s.cost === null ? ledgerSteps : [...ledgerSteps, { board, pips: infoOf(s.cost).pips }], hold);

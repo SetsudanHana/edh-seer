@@ -250,6 +250,13 @@ test("a keeper of mana that enters as a token leaves makes a new board, though a
   } finally { boardMemoCheck.on = false; }
 });
 
+test("two creatures are two, also where a Treasure pays: the look beside a held answer names a Thopter and the Elf that feeds its mana, not one Thopter twice", () => {
+  // `extraCheck` throws where the look took one token for both and the payment the Elf.
+  const deck = [...times(8, () => cheap("Bankrupt in Blood")), ...times(5, () => cheap("Thopter Shop")), ...times(6, () => cheap("Elvish Archdruid")), ...times(6, () => cheap("Imperious Perfect")), ...times(6, () => cheap("Rapacious Dragon")), ...times(8, () => real("Counterspell", { manaCost: "{4}{G}", manaValue: 5 })), ...forests(16)];
+  const ev = play(deck, { holdUp: "held", answers: new Set(["Counterspell"]), trials: 400, turns: 9, scalingLiteral: true });
+  expect(of(ev, EV_CAST, "Bankrupt in Blood").length).toBeGreaterThan(20);
+});
+
 describe("the order tokens are given up in", () => {
   /** What each Deadly Dispute was paid with (an artifact or a creature), and what was out before. */
   const sacs = (deck: DeckCard[], see: (took: string, out: (n: string) => number) => void): void => {
