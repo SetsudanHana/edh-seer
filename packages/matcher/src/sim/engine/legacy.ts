@@ -129,6 +129,8 @@ const PAY_NEVER = 0, PAY_EARLY = 1, PAY_FREE = 2, PAY_PLAIN = 3, PAY_COSTED = 4,
 const NO_FN = (): void => {};
 const NO_FN1 = (_a: boolean): void => {};
 const NO_LEAVE = (_p: unknown): void => {};
+/** Every `k` of `xs`, in their order. */
+const ofSize = <T,>(xs: readonly T[], k: number): T[][] => (k === 0 ? [[]] : xs.flatMap((x, i) => ofSize(xs.slice(i + 1), k - 1).map((rest) => [x, ...rest])));
 const ZERO = (): number => 0;
 const NO_CAST_MANA = (d: { name: string }): void => { throw new Error(`legacy: the cast trigger of ${d.name} resolved outside a main phase`); };
 /** SPEED (E5b T7): THE PLAN OF A CARD, KEPT PER CARD OBJECT. `planCard` reads only the card (its tags, its printed card), `commander`, the land template and the half-card facts, and the engine reads a plan without writing to it, so the pair's second arm (and any later run on the same deck objects) takes the plan the first made.
@@ -703,6 +705,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     };
   });
   extras.forEach((sl, i) => marksOf.set(sl, marks.commanders[i]!));
+  /** Each commander's printed cost, and its cost with the tax of each earlier cast (`taxed`). */
+  const printedOfCommander = new Map(extras.map((e) => [e, e.cost] as const)), taxCosts = new Map<DeckSlot, Cost[]>();
   const priced = [...nonlands, ...extras];
   /** L1: does any card of the deck or its commanders carry a cast-trigger line the model reads? With none every cast-trigger path below is skipped and the game is the flag-off game. */
   if (castFlag) {
@@ -1161,6 +1165,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const fxOf: (s: DeckSlot) => SlotFx<DeckSlot> = anyRitual || anyTutor || anyFixer || anyDraw || anyAccel || anyHeld || anyExtra || anyAfter || anyMade || anyLeast ? fxRaw : () => PLAIN_FX;
   /** Is the card held (E4f, `policy.ts`: an answer or a protection spell, never cast)? A deck with none never looks a card up. */
   const heldOf: (s: DeckSlot) => HeldKind | undefined = anyHeld ? (s) => readOf(s).fx.held : () => undefined;
+  /** THE COMMANDERS THAT CAN GIVE UP THEMSELVES as they enter ("When Commander Greven il-Vec enters, sacrifice a creature"), with what each asks for (`onlyItself`). One that also gains by its own casting, coming or leaving is none. */
+  const selfGivers = new Map<DeckSlot, SubjectFilter | "self">();
+  for (const e of extras) {
+    const defs = trigDefs.get(e) ?? [], gives = defs.filter((d) => d.self && d.listen.includes("enters") && d.pay === undefined && d.asks === undefined).flatMap((d) => d.steps).find((x) => x.op === "sacrifice" && x.may !== true && x.object !== undefined);
+    if (gives === undefined || (gives.object !== "self" && !objectSatisfies(gives.object!, factsAs(e, e)))) continue;
+    if (!defs.some((d) => d.self && helpsUs(d) && d.listen.some((v) => [EV_CAST, EV_ENTERS, ...LEAVE].some((k) => EVENT_OF_VERB[v] === k)))) selfGivers.set(e, gives.object!);
+  }
   /** The commanders that are accelerants (they start in the hand, not the command zone): few, so a commander is asked by identity, with no lookup. */
   const accelExtras = extras.filter((e) => marksOf.get(e)!.accel !== null);
   const isExtraAccel: (s: DeckSlot) => boolean = accelExtras.length === 0 ? () => false : accelExtras.length === 1 ? ((a0) => (s) => s === a0)(accelExtras[0]!) : (s) => accelExtras.includes(s);
@@ -1441,7 +1452,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const rowAt = Int32Array.from(priced, (x) => rowOfName.get(x.name)!);
   const heldN = new Int32Array(rowNames.length * turns), hitN = new Int32Array(heldN.length), castN = new Int32Array(heldN.length);
   const writeRows = (): void => { rowNames.forEach((n, k) => { for (const [map, from] of [[heldHits, heldN], [byCardHits, hitN], [byCardCastHits, castN]] as const) { const row = map.get(n)!; for (let i = 0; i < turns; i++) row[i]! += from[k * turns + i]!; } }); };
-  const priceOf = priced.map((x) => x.cost?.total ?? x.manaValue);
+  // What a card costs in the counts of what the mana makes castable: its printed cost, whatever the commander tax of the game (`taxed`).
+  const printedCost = priced.map((x) => x.cost), priceOf = priced.map((x) => x.cost?.total ?? x.manaValue);
   const costKeyIds = new Map<string, number>();
   const costKeyOf = priced.map((x) => { let id = costKeyIds.get(x.costKey); if (id === undefined) { id = costKeyIds.size; costKeyIds.set(x.costKey, id); } return id; });
   /** Per cost, the turn it was last asked on and the answer (`castEra * 2 + answer`; the first turn is 1), so nothing is emptied between turns. */
@@ -1918,15 +1930,28 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const tl = trigDefs.get(c);
       if (tl !== undefined) for (const d of tl) if (d.listen.includes("end-step") && d.pay === undefined && d.asks === undefined && d.moves !== true) endDrawN -= tell(d.steps).draws;
       // CR 903.9a: a commander put into a graveyard goes back to the command zone as a state-based action (its owner may; the policy always does), and is cast again from there. A commander the engine keeps in the hand for its mana returns to the hand, which is its stand-in for the command zone.
-      // CEILING: the commander tax is not charged on the second cast (the engine charges none on any cast: CR 903.8 is prose in the rules ledger). Measured 2026-12-18 over the 277 decks: 0 cards run a sacrifice clause, so no commander is sacrificed; only a synthetic deck does.
       if (isExtra(c)) {
         game.graveyard.splice(game.graveyard.lastIndexOf(c), 1);
         cmdCast.delete(c);
+        taxCommander(c);
         // It is cast again from the command zone: it enters again, and its clauses subscribe again (the plain step's `proxied` counts a card once it has entered).
         proxied.delete(c);
         if (isExtraAccel(c)) game.hand.push(c); else game.command.push(c);
       }
     };
+    /** THE COMMANDER TAX (CR 903.8): {2} more for each time this game it was cast from the command zone. It comes back there only by leaving the battlefield (`leave`), one cast each time, and every question of what it costs reads the slot.
+     *  CEILING: the plain step casts the most mana it can, and the tax counts as mana cast. Measured 2026-12-28 over the 277 decks (40 games of 10 turns, tokens off and on): 21,697 casts of a commander, and none ever left the battlefield, so none paid a tax. */
+    const taxed = new Map<DeckSlot, number>();
+    const taxCommander = (c: DeckSlot): void => {
+      const n = (taxed.get(c) ?? 0) + 1, was = printedOfCommander.get(c)!;
+      taxed.set(c, n);
+      if (was === null) return;
+      let costs = taxCosts.get(c);
+      if (costs === undefined) taxCosts.set(c, (costs = []));
+      c.cost = costs[n] ??= { total: was.total + 2 * n, pips: was.pips };
+      if (xCosts.size !== 0) xCosts.delete(c);
+    };
+    const untax = (): void => { for (const c of taxed.keys()) { c.cost = printedOfCommander.get(c)!; if (xCosts.size !== 0) xCosts.delete(c); } taxed.clear(); };
     /** The number the next token of this game gets. */
     let tokenN = 0;
     /** THE TREASURES OF OURS (and Gold), counted: 0 in every deck that makes none, and then nothing below is asked. */
@@ -2179,7 +2204,16 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     // (Built once per run: they read `game.turn`, so the closure is made once and no per-turn closure is stored.)
     // THE ONE ANSWER TO "WHAT CAN THE PLAYER USE NOW", read by `payableAtOpen` and `needPips` alike so the two cannot drift: the commanders still to cast (an accelerant commander that left the hand is on the battlefield, cast), and the priced activations
     // that can be paid this turn -- an engine's (a delayed one only from the turn after it came), and an investment's (not before its source's turn, and a tapping put not by a dork cast this turn).
-    const stillToCast = (e: DeckSlot): boolean => !(isExtraAccel(e) && !game.hand.includes(e)) && !cmdCast.has(e) && !waiting(e);
+    const stillToCast = (e: DeckSlot): boolean => !(isExtraAccel(e) && !game.hand.includes(e)) && !cmdCast.has(e) && !waiting(e) && !(selfGivers.size !== 0 && onlyItself(e));
+    /** WOULD IT ENTER ONLY TO GIVE UP ITSELF? Then it stays in the command zone, as a good player would keep it, unless something of ours in play gains by its coming or its going.
+     *  CEILING: a creature cast in the same plain step is not seen; the turn's steps are made again once it is there (`giverWaits`). And a commander that makes mana is cast from the hand by an earlier step, which does not ask this. */
+    const onlyItself = (e: DeckSlot): boolean => {
+      const f = selfGivers.get(e);
+      if (f === undefined) return false;
+      if (f !== "self" && (game.battlefield.some((q) => q.card !== null && q.card !== e && objectSatisfies(f, factsAs(q.card, e))) || game.tokens.some((k) => fits(f, tokenSlots.get(k.kind)!)))) return false;
+      return ![EV_CAST, EV_ENTERS, ...LEAVE].some((k) => wouldSet(k, e).some((x) => helpsUs(x.def) && (x.def.asks === undefined || answers(x, k, true))));
+    };
+    const giverWaits = (): boolean => { for (const e of selfGivers.keys()) if (!cmdCast.has(e) && onlyItself(e)) return true; return false; };
     // SPEED (#1993): a deck of one commander or none makes no list (it is asked several times a turn, and no caller changes the list it gets).
     const loneCommander: readonly DeckSlot[] = extras.length === 1 ? [extras[0]!] : [], noCommander: readonly DeckSlot[] = [];
     const liveCommanders = (): readonly DeckSlot[] => (extras.length > 1 ? extras.filter(stillToCast) : extras.length === 1 && stillToCast(extras[0]!) ? loneCommander : noCommander);
@@ -4002,18 +4036,17 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       /** The board as it stood before the first permanent that left since the set was last asked, under the keys its sources have now; null for none. */
       let boardBefore: readonly PaySource[] | null = null;
       const seeLeave = (p: Bf | null): void => { boardBefore ??= ledgerBoard(); const to = p === null ? null : renameGone(p, `s${leftN}`); if (to !== null) boardBefore = to(boardBefore); };
-      /** A MANA ABILITY IS USED WHENEVER WE HAVE PRIORITY (CR 605.3a), so a source that goes, or makes less, as a creature is given up is tapped first where the turn's set needs it, and its mana is in the pool for the rest of the phase (CR 106.4). Those sources not tapped yet become floating mana and are tapped (`tapStep`), one on no board now too: a count of creatures at none makes no mana, and does again with the next. Returns how to take it back. */
-      const tapInTime = (): (() => void) => {
-        const wasTemps = temps.length, wasSteps = ledgerSteps.length, done = boardBefore === null ? null : stamped();
-        if (done !== null) {
-          const tapped = new Set(done.flatMap((x) => x.taps?.tapped ?? [])), now = ledgerBoard();
-          for (const x of boardBefore!) {
-            const y = now.find((z) => z.key === x.key);
-            if (tapped.has(x.key) || (y !== undefined && unitsMax(y) >= unitsMax(x) && (x.colors & ~y.colors) === 0)) continue;
-            temps.push({ ...x, key: `g${temps.length}` });
-            ledgerSteps.push(tapStep(boardBefore!, x.key));
-          }
-        }
+      /** A MANA ABILITY IS USED WHENEVER WE HAVE PRIORITY (CR 605.3a), so a source that goes, or makes less, as a creature is given up is tapped first where the turn's set needs it, and its mana is in the pool for the rest of the phase (CR 106.4). Those sources not tapped yet become floating mana and are tapped (`tapStep`), one on no board now too: a count of creatures at none makes no mana, and does again with the next. */
+      const inTime = (): PaySource[] => {
+        const done = boardBefore === null ? null : stamped();
+        if (done === null) return [];
+        const tapped = new Set(done.flatMap((x) => x.taps?.tapped ?? [])), now = ledgerBoard();
+        return boardBefore!.filter((x) => { const y = now.find((z) => z.key === x.key); return !tapped.has(x.key) && (y === undefined || unitsMax(y) < unitsMax(x) || (x.colors & ~y.colors) !== 0); });
+      };
+      /** Those of them, tapped. Returns how to take it back. */
+      const tapInTime = (these: readonly PaySource[]): (() => void) => {
+        const wasTemps = temps.length, wasSteps = ledgerSteps.length;
+        for (const x of these) { temps.push({ ...x, key: `g${temps.length}` }); ledgerSteps.push(tapStep(boardBefore!, x.key)); }
         boardOk = false;
         return () => { temps.length = wasTemps; ledgerSteps.length = wasSteps; boardOk = false; };
       };
@@ -5791,9 +5824,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
               const ask = (): readonly PaySource[] | null => { const steps: PayStep[] = ledgerSteps.slice(), hold = heldBoard(boardAfter(runSteps(runs.slice(at), steps)), true); return payCheck(steps, holdArg(hold, R)) ? hold : null; };
               let hold = ask();
               if (hold === null) {
-                const back = tapInTime();
+                // All of them; and where the held answer needs one that is still there, as few as will do.
+                // CEILING: of more than six sources that go or make less, only one or two are tried after all of them.
+                const them = inTime();
+                let back = tapInTime(them);
                 hold = ask();
-                if (hold === null && !payCheck(ledgerSteps, holdArg(heldBoard(ledgerBoard(), true), R))) back();
+                for (let k = 1; hold === null && k < them.length && (k < 3 || them.length < 7); k++) for (const some of ofSize(them, k)) { back(); back = tapInTime(some); hold = ask(); if (hold !== null) break; }
+                if (hold === null) { back(); back = tapInTime(them); if (!payCheck(ledgerSteps, holdArg(heldBoard(ledgerBoard(), true), R))) back(); }
               }
               boardBefore = null;
               if (hold === null) { planBroke = true; break; }
@@ -6189,9 +6226,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // A HELD ritual is never cast (#1973), so its mana is not the commander's fast start either; `held` is set only under the options.
         // THE CHOICE (owner 2026-12-05: "you should always maximize value and tempo, not cast the first cheapest spell"): the set of plain spells and rituals in hand that maximises the total mana value of the spells cast, among the
         // sets the turn's ledger pays; a ritual only if it raises that total. `sim/plain-choice.ts` states the tie-break (fewest rituals, then the most commanders cast, then the smallest hand-index list) and the search. THE COMMANDER IN THE COMMAND ZONE joins this same choice (unit 4.5e): `cmdSlots` below.
-        const beforePlain = plays;
+        const beforePlain = plays, waited = selfGivers.size !== 0 && giverWaits();
         const burstRituals = plainStep();
         if (planBroke) { if (payOn) payAt = PAY_AFTER; settle(); }
+        // A COMMANDER THAT WAITED FOR A CREATURE TO GIVE UP (`onlyItself`): the plain step may have cast one.
+        if (waited && plays !== beforePlain && !giverWaits() && liveCommanders().some((e) => selfGivers.has(e) && canAfford(e.manaValue, e.cost))) settle();
         // A DRAW THAT WAITED FOR ITS NUMBER (`LEAST`): a creature the plain step cast may have made it three. The turn's steps are made again, from the mana that is left, and the first of them casts it.
         // CEILING: the draw does not ask the plain step to keep mana for it, so a turn that could cast the creature and then the draw spends the rest on other spells where those are worth more mana, and it is cast the turn after. Measured 2026-12-25 over the 30 of the 277 decks with such a draw (200 games of 10 turns, both arms): 62 turns could have paid for both, and 46 of them did not.
         if (anyLeast && plays !== beforePlain && game.hand.some((c) => fxOf(c).least !== undefined && enough(c) && canAfford(c.manaValue, c.cost))) settle();
@@ -6390,7 +6429,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           bfBoard = burstTokens.length === 0 ? burstLive : burstLive.concat(burstTokens); bfSteps = burstSteps; bfRituals = burstRituals; bfAdds = burstAdds; bfSubsets = burstSubsets;
           for (const e of extras) {
             if (startedAt.has(e.name)) continue;
-            const fits = burstFits(costOf(e.manaValue, e.cost));
+            const fits = burstFits(costOf(e.manaValue, printedCost[priced.indexOf(e)]));
             if (!fits) continue;
             startedAt.add(e.name);
             fastFirst.get(e.name)![turn - 1]++;
@@ -6409,9 +6448,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             const s = priced[i];
             if (!countsForByCard[i] || s.name !== opts.forceName || !drawn.has(s.name)) continue;
             heldHits.get(s.name)![turn - 1]++;
-            if ((s.cost?.total ?? s.manaValue) > made) break;
+            const cost = printedCost[i]!;
+            if ((cost?.total ?? s.manaValue) > made) break;
             byCardHits.get(s.name)![turn - 1]++;
-            if (s.cost !== null && payable(untapped, s.cost)) { byCardCastHits.get(s.name)![turn - 1]++; everPaid[i] = 1; }
+            if (cost !== null && payable(untapped, cost)) { byCardCastHits.get(s.name)![turn - 1]++; everPaid[i] = 1; }
             break;
           }
           payableShareAt[turn - 1].push(0);
@@ -6429,15 +6469,16 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (priceOf[i]! > made) continue;
           hitN[cell]!++;
           const s = priced[i]!;
-          if (s.cost === null) continue;
+          const cost = printedCost[i]!;
+          if (cost === null) continue;
           const kept = castableNow[costKeyOf[i]!]!;
           let ok = kept >> 1 === castEra ? 2 - (kept & 1) : 0;
           if (ok === 0) {
             // SPEED (#1993): with no tap bonus the board's own count (`canPayNow`, its colours read once a board) asks what `payable` asks: enough mana, and for every set of the cost's colours enough of it. `boardCheck` asks both.
-            const can = plainBoard ? canPayNow(infoOf(s.cost).pips, untapped as PaySource[]) : payable(untapped, s.cost);
-            if (boardCheck.on && plainBoard) { boardCheck.checked++; if (can !== payable(untapped, s.cost)) throw new Error(`legacy: ${s.name} is counted ${can ? "" : "un"}castable on the board of T${turn} and its sources say otherwise`); }
+            const can = plainBoard ? canPayNow(infoOf(cost).pips, untapped as PaySource[]) : payable(untapped, cost);
+            if (boardCheck.on && plainBoard) { boardCheck.checked++; if (can !== payable(untapped, cost)) throw new Error(`legacy: ${s.name} is counted ${can ? "" : "un"}castable on the board of T${turn} and its sources say otherwise`); }
             ok = can ? 1 : 2; castableNow[costKeyOf[i]!] = castEra * 2 + (can ? 1 : 0);
-          } else if (boardCheck.on) { boardCheck.checked++; if (payable(untapped, s.cost) !== (ok === 1)) throw new Error(`legacy: ${s.name} is kept as ${ok === 1 ? "" : "un"}castable at T${turn} and the board says otherwise`); }
+          } else if (boardCheck.on) { boardCheck.checked++; if (payable(untapped, cost) !== (ok === 1)) throw new Error(`legacy: ${s.name} is kept as ${ok === 1 ? "" : "un"}castable at T${turn} and the board says otherwise`); }
           if (ok === 1) { castN[cell]!++; everPaid[i] = 1; if (noting) log[logN - 1] = i * 2 + 1; if (rec) e2.castableTurns[turn - 1] = hashOf(e2.castableTurns[turn - 1] ?? 0, `${s.name}*1`); }
         }
         payableShareAt[turn - 1]!.push(nonlands.length > 0 ? affordable / nonlands.length : 0);
@@ -6582,6 +6623,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       startedAt = new Set<string>();
       plainCount = 0;
       cmdCast = new Set<DeckSlot>();
+      if (taxed.size !== 0) untax();
       disp.reset(); endDrawN = 0; tokenN = 0; tokenMana = 0; tokenSources = null; offered = 0; tokensRun = 0; tokensIn = -1; tokenTurn = -1;
       if (tokenCheck.on) { tokenCheck.made = 0; tokenCheck.left = 0; }
       drawCarry = (t + 0.5) / trials;

@@ -4,14 +4,14 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { withTap } from "../../mana-test-support.js";
 import type { DeckCard } from "../../types.js";
 import { countCheck } from "./counts.js";
-import { EV_CAST, EV_ENTERS, EV_LEAVES, EV_SACRIFICE } from "./events.js";
+import { EV_CAST, EV_DRAW, EV_ENTERS, EV_LEAVES, EV_SACRIFICE } from "./events.js";
 import { boardCheck, extraCheck, simulateLegacy, tokenCheck, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { heldUpCheck } from "./legacy-support.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 const rows = (f: string): Record<string, unknown> => JSON.parse(readFileSync(new URL(`./__fixtures__/${f}.json`, import.meta.url), "utf8")) as Record<string, unknown>;
 const leafkin = (JSON.parse(readFileSync(new URL("../../fixtures/goldfish-cards.json", import.meta.url), "utf8")) as DeckCard[]).find((c) => c.card.name === "Leafkin Druid")!;
-const fx: Record<string, unknown> = { "Leafkin Druid": leafkin, ...rows("trigger-asks-cards"), ...rows("trigger-pay-cards"), ...rows("token-cards"), ...rows("extra-cost-cards"), ...rows("creature-token-cards"), ...rows("token-ability-cards"), ...rows("payment-fault-cards") };
+const fx: Record<string, unknown> = { "Leafkin Druid": leafkin, ...rows("trigger-asks-cards"), ...rows("trigger-pay-cards"), ...rows("token-cards"), ...rows("extra-cost-cards"), ...rows("creature-token-cards"), ...rows("token-ability-cards"), ...rows("payment-fault-cards"), ...rows("x-paid-cards") };
 const real = (n: string, over: Record<string, unknown> = {}): DeckCard => { const d = structuredClone(fx[n]) as DeckCard; if (d === undefined) throw new Error(n); d.card = { ...d.card, ...over } as never; return d; };
 const cheap = (n: string): DeckCard => real(n, { manaCost: "{1}", manaValue: 1 });
 const times = (n: number, f: (i: number) => DeckCard): DeckCard[] => Array.from({ length: n }, (_, i) => f(i));
@@ -80,7 +80,7 @@ describe("a creature given up as a spell of the set enters", () => {
     // The mana of the Seer that went is spent, not lost.
     expect(got.get("51|3")).toMatchObject({ cast: ["Commander Greven il-Vec", "Bear 19", "Bear 15"], gave: ["Seer"], lands: 3, ready: 1 });
     // Five mana for five, and the sources that stay keep what they paid for, though their places move.
-    expect(got.get("60|4")).toMatchObject({ cast: ["Bear 9", "Commander Greven il-Vec", "Bear 0", "Partner"], gave: ["Seer"], lands: 2 });
+    expect(got.get("60|4")).toMatchObject({ cast: ["Bear 0", "Commander Greven il-Vec", "Bear 17", "Partner"], gave: ["Seer"], lands: 2 });
   });
   test("and where nothing is left to pay the answer with, the rest is cast", () => {
     expect(gave(blue(lands(10, "Plains", "W"))).filter((x) => x.cast.includes("Partner")).length).toBeGreaterThan(5);
@@ -108,6 +108,20 @@ describe("a creature given up as a spell of the set enters", () => {
     const got = play([...times(9, () => real("Gaea's Cradle")), ...times(14, () => cheap("Spined Fluke")), ...times(12, () => cheap("Raise the Alarm")), ...times(26, (i) => spell("{G}".repeat(1 + (i % 4)), 1 + (i % 4), `Charm ${1 + (i % 4)}`)), ...lands(16, "Swamp", "B")], { trials: 60, turns: 3, tokens: true });
     expect(got.get("56|3")).toMatchObject({ cast: ["Spined Fluke", "Charm 4", "Raise the Alarm"], gave: ["Soldier Token"] });
   });
+  test("as few sources as will do are tapped in time where the answer needs one that is still there (two Bloom Tenders)", () => {
+    // A Plains and two Tenders of two colours: five mana, four spells and the Counterspell. The red creature gone, both Tenders make one less: one is tapped before it goes, and the other keeps {W}.
+    const got = play([...times(14, () => cheap("Bloom Tender")), ...times(10, () => cheap("Spined Fluke")), ...times(8, () => spell("{1}", 1, "Red", "Creature — Goblin", ["R"])), ...times(8, () => real("Counterspell", { manaCost: "{W}", manaValue: 1 })), ...times(18, (i) => spell("{1}", 1, `Bear ${i}`)), ...lands(9, "Plains", "W"), ...lands(9, "Forest", "G")], { ...HELD, trials: 12, turns: 4 });
+    expect(got.get("10|4")).toMatchObject({ cast: ["Spined Fluke", "Bear 4", "Bear 5", "Red"], gave: ["Red"], lands: 1, made: 5 });
+  });
+  test("the board is asked anew after the payment that had to be made on the board before (Gaea's Cradle)", () => {
+    // Four lands, three of them Cradles that count what is on the battlefield as each is tapped: all five creatures are cast.
+    const got = play([...times(12, () => real("Gaea's Cradle")), ...times(20, () => cheap("Spined Fluke")), ...times(20, () => spell("{1}", 1, "Elf", "Creature — Elf")), ...times(14, () => spell("{G}{G}", 2, "Charm")), ...lands(18, "Swamp", "B")], { trials: 789, turns: 4, memoCheck: false });
+    expect(got.get("788|4")).toMatchObject({ cast: ["Spined Fluke", "Elf", "Spined Fluke", "Elf", "Elf"], gave: ["Spined Fluke", "Elf"], cradles: 3 });
+  });
+  test("and two of them where one alone is too few (three Bloom Tenders)", () => {
+    const got = play([...times(24, () => cheap("Bloom Tender")), ...times(10, () => cheap("Spined Fluke")), ...times(12, (i) => i % 2 ? spell("{1}", 1, "Red", "Creature — Goblin", ["R"]) : spell("{1}", 1, "Blue", "Creature — Merfolk", ["U"])), ...times(8, () => real("Counterspell", { manaCost: "{G}", manaValue: 1 })), ...times(20, (i) => spell(`{${1 + (i % 2)}}`, 1 + (i % 2), `Bear ${i}`)), ...lands(4, "Plains", "W"), ...lands(10, "Forest", "G")], { ...HELD, trials: 35, turns: 4, memoCheck: false });
+    expect(got.get("34|4")).toMatchObject({ cast: ["Spined Fluke", "Bear 13", "Bear 6", "Bear 16"], gave: ["Spined Fluke"] });
+  });
   test("two given up at once: each is tapped in time", () => {
     const greedy = cheap("Commander Greven il-Vec");
     for (const u of greedy.tags!.units as unknown as { steps: { amount: unknown }[] }[]) for (const x of u.steps) x.amount = { fixed: 2 };
@@ -123,12 +137,100 @@ describe("a creature given up as a spell of the set enters", () => {
   });
 });
 
-test("a commander that leaves as it enters enters again when it is cast again, so what counts creatures sees it (Commander Greven il-Vec, alone)", () => {
-  const ev: Trace[] = [];
-  simulateLegacy([...times(40, (i) => spell("{9}", 9, `Bear ${i}`)), ...lands(40, "Swamp", "B")], { answers: new Set<string>(), protection: new Set<string>(), trials: 10, turns: 5, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, scalingLiteral: true, clauseTrace: (e) => ev.push(e), alsoPrice: [cheap("Commander Greven il-Vec")] });
-  const n = (event: number): number => ev.filter((e) => e.kind === "emit" && e.card === "Commander Greven il-Vec" && e.event === event).length;
-  expect(n(EV_CAST)).toBeGreaterThan(10);
-  expect([n(EV_ENTERS), n(EV_SACRIFICE)]).toEqual([n(EV_CAST), n(EV_CAST)]);
+describe("a commander that gives up a creature as it enters (Commander Greven il-Vec)", () => {
+  const greven = (manaValue: number): DeckCard => real("Commander Greven il-Vec", { manaCost: `{${manaValue}}`, manaValue });
+  /** The turns of each game: what happened, and what the commander cost as the turn began (`observe`). */
+  const games = (cards: DeckCard[], manaValue: number, extra: Partial<LegacyOptions> = {}): { ev: Trace[]; cost: number }[][] => {
+    const ev: Trace[] = [], out: { ev: Trace[]; cost: number }[][] = [];
+    simulateLegacy([...cards, ...lands(30, "Swamp", "B")], { answers: new Set<string>(), protection: new Set<string>(), trials: 60, turns: 8, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, scalingLiteral: true, clauseTrace: (e) => ev.push(e), alsoPrice: [greven(manaValue)], ...extra, observe: (g) => { (out[g.trial] ??= [])[g.turn] = { ev: [], cost: g.commanders[0]!.cost!.total }; } });
+    for (const e of ev) out[e.trial]?.[e.turn]?.ev.push(e);
+    return out;
+  };
+  const mine = (ev: readonly Trace[], event: number): number => ev.filter((e) => e.kind === "emit" && e.card === "Commander Greven il-Vec" && e.event === event).length;
+  const dear = times(30, (i) => spell("{9}", 9, `Dear ${i}`)), bond = times(12, () => cheap("Elemental Bond"));
+  test("with no other creature and nothing that gains by it he is not cast, for {1} or for nothing", () => {
+    for (const cost of [0, 1]) expect(games(dear, cost).flatMap((g) => g.map((x) => mine(x.ev, EV_CAST))).reduce((a, b) => a + b, 0)).toBe(0);
+  });
+  test("nor with something in play that only costs us life as he comes", () => {
+    const toll = times(12, () => { const d = cheap("Elemental Bond"); d.card = { ...d.card, oracleText: d.card.oracleText!.replace("draw a card", "you lose 1 life") }; (d.tags as unknown as { units: { steps: object[] }[] }).units[0]!.steps = [{ op: "lose-life", amount: { fixed: 1 }, abilities: [0] }]; return d; });
+    const got = games([...toll, ...dear], 1).flat().filter((x) => x !== undefined);
+    expect(got.filter((x) => x.ev.some((e) => e.kind === "emit" && e.event === EV_ENTERS && e.card === "Elemental Bond")).length).toBeGreaterThan(40);
+    expect(got.reduce((n, x) => n + mine(x.ev, EV_CAST), 0)).toBe(0);
+  });
+  test.each([["his coming", bond, {}], ["his leaving", times(12, () => cheap("Ulvenwald Mysteries")), { tokens: true }]] as [string, DeckCard[], Partial<LegacyOptions>][])("with something in play that gains by %s he is", (_what, others, extra) => {
+    let n = 0;
+    for (const g of games([...others, ...dear], 1, extra)) { let out = false; for (const x of g) { if (x === undefined) continue; for (const e of x.ev) { if (e.kind === "emit" && e.event === EV_ENTERS && e.card === others[0]!.card.name) out = true; if (e.kind === "emit" && e.event === EV_CAST && e.card === "Commander Greven il-Vec") { expect(out).toBe(true); n++; } } } }
+    expect(n).toBeGreaterThan(40);
+  });
+  test.each([0, 1])("each cast from the command zone costs {2} more than the last (CR 903.8), in every game anew, and he enters each time: printed cost {%i}", (manaValue) => {
+    let most = 0;
+    for (const [t, g] of games([...bond, ...dear], manaValue).entries()) {
+      // A land the Bond draws can be played after `observe` is told, so the lands are counted as they enter.
+      let casts = 0, land = 0;
+      for (const [k, x] of g.entries()) {
+        if (x === undefined) continue;
+        expect(x.cost, `${t}|${k}`).toBe(manaValue + 2 * casts);
+        let paid = 0;
+        land += x.ev.filter((e) => e.kind === "emit" && e.event === EV_ENTERS && e.card === "Swamp").length;
+        for (const e of x.ev) if (e.kind === "emit" && e.event === EV_CAST) paid += e.card === "Commander Greven il-Vec" ? manaValue + 2 * casts++ : 1;
+        expect(paid, `${t}|${k}`).toBeLessThanOrEqual(land);
+        expect([mine(x.ev, EV_ENTERS), mine(x.ev, EV_SACRIFICE)], `${t}|${k}`).toEqual([mine(x.ev, EV_CAST), mine(x.ev, EV_CAST)]);
+      }
+      most = Math.max(most, casts);
+    }
+    expect(most).toBeGreaterThan(2);
+  });
+  test.each([["enters", "When Commander Greven il-Vec enters"], ["cast", "When you cast this spell"], ["dies", "When Commander Greven il-Vec dies"]])("and with nothing else in play where he gains himself: %s", (event, when) => {
+    const him = greven(1), tags = him.tags as unknown as { units: unknown[]; abilities: { trigger: object }[] }, sac = tags.abilities[0]!;
+    // His first line is Fear, a keyword; the draw stands in its place.
+    him.card = { ...him.card, oracleText: `${when}, draw a card.\nWhen Commander Greven il-Vec enters, sacrifice a creature.` };
+    tags.abilities.push({ ...sac, trigger: { ...sac.trigger, verbs: [event] }, emits: [{ verb: "draw", subject: { control: "you" } }], clause: 1 } as never);
+    tags.units.unshift({ clause: 1, kind: "triggered", trigger: { events: [event], self: true, actor: "you" }, steps: [{ op: "draw", amount: { fixed: 1 }, abilities: [1] }], read: { complete: true, unread: [] } });
+    expect(games(dear, 1, { alsoPrice: [him] }).flatMap((g) => g.map((x) => mine(x.ev, EV_CAST))).reduce((n, c) => n + c, 0)).toBeGreaterThan(40);
+  });
+  test("the counts of what the mana makes castable ask his printed cost, as of a commander that never left", () => {
+    const got = simulateLegacy([...bond, ...dear, ...lands(30, "Swamp", "B")], { answers: new Set<string>(), protection: new Set<string>(), trials: 60, turns: 8, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, scalingLiteral: true, alsoPrice: [spell("{1}", 1, "Twin", "Legendary Artifact"), greven(1)] });
+    expect(got.byCardCastable.get("Commander Greven il-Vec")).toEqual(got.byCardCastable.get("Twin"));
+    expect(got.byCard.get("Commander Greven il-Vec")).toEqual(got.byCard.get("Twin"));
+  });
+  test("a creature token of ours is one to give up", () => {
+    let n = 0;
+    for (const g of games([...times(14, () => cheap("Raise the Alarm")), ...dear.slice(14)], 1, { tokens: true })) for (const x of g) if (x !== undefined && mine(x.ev, EV_CAST) > 0) { n++; expect(mine(x.ev, EV_SACRIFICE)).toBe(0); }
+    expect(n).toBeGreaterThan(20);
+  });
+  test("a commander with {X} pays the tax as well, whatever its X (Gadwick, the Wizened, the only creature an enchantment with Greven's trigger finds)", () => {
+    const ev: Trace[] = [];
+    simulateLegacy([...times(14, () => real("Commander Greven il-Vec", { manaCost: "{1}", manaValue: 1, typeLine: "Enchantment" })), ...dear, ...lands(30, "Swamp", "B")], { answers: new Set<string>(), protection: new Set<string>(), trials: 100, turns: 9, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, scalingLiteral: true, clauseTrace: (e) => ev.push(e), alsoPrice: [real("Gadwick, the Wizened", { manaCost: "{X}{1}", manaValue: 1 })] });
+    let again = 0;
+    for (let t = 0; t < 100; t++) {
+      let casts = 0, land = 0;
+      for (let k = 1; k <= 9; k++) {
+        const x = ev.filter((e) => e.kind === "emit" && e.trial === t && e.turn === k);
+        const count = (event: number, card?: string): number => x.filter((e) => e.event === event && (card === undefined || e.card === card)).length;
+        land += count(EV_ENTERS, "Swamp");
+        const his = count(EV_CAST, "Gadwick, the Wizened");
+        let tax = 0;
+        for (let i = 0; i < his; i++) tax += 2 * casts++;
+        if (tax > 0) again++;
+        // One card is the turn's draw, the rest his X.
+        expect(his === 0 ? 0 : count(EV_CAST) + (count(EV_DRAW) - 1) + tax, `${t}|${k}`).toBeLessThanOrEqual(land);
+      }
+    }
+    expect(again).toBeGreaterThan(10);
+  });
+  test("a creature the plain step casts is given up for him the same turn, where the mana is there", () => {
+    let n = 0;
+    for (const g of games([...times(8, () => spell("{1}", 1, "Bear", "Creature — Bear")), ...times(22, (i) => spell("{9}", 9, `Dear ${i}`))], 1)) {
+      let bears = 0;
+      for (const x of g) {
+        if (x === undefined) continue;
+        const before = bears;
+        for (const e of x.ev) if (e.kind === "emit" && e.card === "Bear") bears += e.event === EV_ENTERS ? 1 : e.event === EV_LEAVES ? -1 : 0;
+        if (before === 0 && mine(x.ev, EV_CAST) > 0) { n++; expect(x.ev.some((e) => e.kind === "emit" && e.event === EV_SACRIFICE && e.card === "Bear")).toBe(true); }
+      }
+    }
+    expect(n).toBeGreaterThan(5);
+  });
 });
 
 test("a Treasure the set is not paid with is not sacrificed for it, and the answer it is kept for stays payable (Bloom Tender)", () => {
