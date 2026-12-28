@@ -2,7 +2,7 @@
  *  NOTHING RUNS THESE YET. T1 compiles them; the engine's behaviour does not move.
  *
  *  A UNIT BECOMES A CLAUSEDEF ONLY WHEN ALL OF THESE HOLD, and `skipped` says the FIRST that failed (this order):
- *    1. the segment is a plain `ability` (mode, modal, chapter, granted and level stay `kind: <kind>`; a unit that is a modal header says `kind: modal`; E5b-F7 T13 carries a plain "choose one" whole, as the one mode the policy chooses (`ClauseDef.modes`), and every other shape keeps the reason);
+ *    1. the segment is a plain `ability` (mode, modal, chapter, granted and level stay `kind: <kind>`; a unit that is a modal header says `kind: modal`; E5b-F7 T13 carries a plain "choose one" whole, as the one mode the policy chooses (`ClauseDef.modes`), a "choose one or more" of a card read for tokens as the modes the pilot takes (`ClauseDef.fewer`), and every other shape keeps the reason);
  *    2. the unit is a spell, a triggered or an activated ability (`kind: static` / `kind: replacement` otherwise);
  *    3. it is no MANA unit: an activated mana ability, or a unit whose every action is add-mana (a ritual, a landfall trigger), stays on the mana-line path (class `mana`, not a gap);
  *    4. `read.complete` (derive's own reading gap: the first `read.unread`);
@@ -21,13 +21,13 @@ import type { Ability, Amount, CountName, Op, Payment, Step, Unit, Who, Zone } f
 import type { DeckCard } from "../../types.js";
 import { activationExtra, engineUnits, spellCostOf, type ExtraCost, type SpellCost } from "./extra-cost.js";
 import { TURN_STEPS } from "./events.js";
-import { E5B_TRIGGER_VERBS, asksOf, type SharedUnit, type TriggerAsks, chooseOne, engineReasons, stepVerb, stepsOf } from "./unit-gaps.js";
+import { E5B_TRIGGER_VERBS, asksOf, type SharedUnit, type TriggerAsks, engineReasons, runsModes, stepVerb, stepsOf } from "./unit-gaps.js";
 import { MODE_OPS, chooseMode, landsPutBy, unrunnable } from "./clause-exec.js";
 import { boardGateOf, type BoardGate } from "../../gate.js";
 import { filterGaps } from "./object.js";
-import { ASSUMES_HANDS, COUNTS, countable, ofBoard, tell } from "./counts.js";
+import { ASSUMES_HANDS, COUNTS, countable, kindOnly, ofBoard, tell } from "./counts.js";
 import { throwsHand } from "./wheels.js";
-import type { TokenKind } from "./token-kinds.js";
+import { isArtifactKind, type TokenKind } from "./token-kinds.js";
 import type { TokenStep } from "./tokens.js";
 
 /** The actions a ClauseDef step may be (the ops of the brief's list, plus `shuffle`). */
@@ -41,7 +41,7 @@ const SEGMENT_RULES = new Set(["ability", "mode", "modal", "chapter", "granted",
 /** Trigger events whose subject is an object (a permanent or a spell); the others (upkeep, end-step, draw, discard, gain-life, lose-life, land-play) name a player or a step. */
 const TRIGGER_FIELDS_OK: ReadonlySet<string> = new Set(["verbs", "subject"]);
 
-export type ClauseAmount = { fixed: number } | { x: true } | { all: true } | { count: SubjectFilter | CountName; plus?: number };
+export type ClauseAmount = { fixed: number } | { x: true } | { all: true } | { count: SubjectFilter | CountName; plus?: number; times?: number };
 export interface ClauseStep {
   op: Op;
   amount?: ClauseAmount;
@@ -86,6 +86,8 @@ export interface ActivationFacts {
   timing?: "sorcery" | "your-turn";
   /** "Activate only if you control ...", as a board count. */
   gate?: BoardGate;
+  /** "Activate only if you created a token this turn" (of a run that makes tokens alone). */
+  tokenMade?: true;
 }
 export interface ClauseDef {
   /** `<card>#<clause>` */
@@ -127,6 +129,12 @@ export interface ClauseDef {
   assumes?: string;
   /** CF1's `modes` (E5b-F7 T13, CR 700.2): a plain "choose one" the engine can run. `modes` are the modes whose steps COMPILE (a mode with a step outside the list, a token for one, is not in it), in printed order; `chosen` is the one the policy takes (`chooseMode`, clause-exec.ts), and `steps` IS that mode's steps, so every reader of `steps` sees what runs. Choose two, "one or more", escalate, entwine and spree are never filled. */
   modes?: { choose: number; upTo?: true; min?: 1; modes: ClauseStep[][]; chosen?: number };
+  /** A "CHOOSE ONE OR MORE" (CR 700.2, CR 700.2d; `SharedUnit.many`): `steps` are those of every mode that runs, in printed order, and these are the same clause with fewer of them, in the order they are asked in (`modesNow`, legacy.ts): the modes are wanted in printed order and one that makes a creature last (owner ruling 2026-12-26: "Treasure and card"), so a set with a mode more wanted comes before one without it. The last is the one mode that costs the least life, for one must be chosen ("only the Treasure when life is low"). Absent where one mode runs. */
+  fewer?: readonly ClauseDef[];
+  /** ... and of one with a mode that makes a creature: the clause that prints the mode, and the same clause without it, which is the one that is run in a deck with no use for that creature (owner ruling 2026-12-26; `tokenUses`). */
+  creature?: { clause: number; without: ClauseDef };
+  /** What of it is not run, by the clause that prints it, and why: a row each of the not-run list. The modes of it that are never taken; or, on the clause itself, what it does beside its number (`SharedUnit.beside`). */
+  leftOut?: { clause: number; reason: string }[];
 }
 export interface Skipped { card: string; clause: number; /** The first reason, in the module's order. */ reason: string; /** Every reason the unit has (`read.unread`, then the engine's), `reason` first: what a fix has to clear for the unit to compile. */ all: string[]; /** `mana`: the mana-line path's, no gap. */ class: "unhandled" | "mana"; verbs: string[] }
 export interface Compiled {
@@ -147,12 +155,27 @@ function amountOf(a: Amount | undefined): ClauseAmount | string | undefined {
   if ("fixed" in a) return { fixed: a.fixed };
   if ("x" in a) return { x: true };
   if ("count" in a) {
-    if (typeof a.count !== "string") { const g = filterGaps(a.count); if (g.length > 0) return g[0]!; }
-    return a.plus === undefined ? { count: a.count } : { count: a.count, plus: a.plus };
+    if (typeof a.count !== "string") { const g = filterGaps(kindOnly(a.count)); if (g.length > 0) return g[0]!; }
+    return { count: a.count, ...(a.plus === undefined ? {} : { plus: a.plus }), ...(a.times === undefined ? {} : { times: a.times }) };
   }
   return "amount: that-many";
 }
 
+/** Why a mode of a "choose one or more" (`ClauseDef.leftOut`) is not run though the others are: the creature token it makes is one whose words the engine does not know whole (`kindOf`, tokens.ts), so none is made and the life for it is not paid. One it knows is a mode like the others (`ClauseDef.creature`). */
+export const CREATURE_MODE = "mode: makes a creature token, which is not made";
+/** ... and of one whose creature no card of the deck has a use for (`ClauseDef.creature`), so the life for it is not paid. */
+export const CREATURE_IDLE = "mode: makes a creature token the deck has no use for";
+/** What a mode taken with others may do: each of these is done by itself, so the modes run one after the other as one list of steps (CR 608.2c), and what costs us is life alone, which `ClauseDef.fewer` is weighed by. */
+const MANY_OPS: ReadonlySet<Op> = new Set<Op>(["create", "draw", "gain-life", "lose-life"]);
+/** `def` with the modes `wanted` (places in `modes`, the most wanted first) and with each smaller set of them (`ClauseDef.fewer`). The steps of a set are in printed order. */
+function manyOf(def: ClauseDef, modes: readonly ClauseStep[][], wanted: readonly number[]): ClauseDef {
+  const take = (set: readonly number[]): ClauseDef => ({ ...def, steps: [...set].sort((a, b) => a - b).flatMap((i) => modes[i]!) }), n = wanted.length;
+  // The set as a number, the most wanted mode its highest bit: a higher number is a set more wanted.
+  const sets = Array.from({ length: (1 << n) - 1 }, (_, k) => (1 << n) - 1 - k).map((bits) => wanted.filter((_, k) => (bits & (1 << (n - 1 - k))) !== 0));
+  const loses = wanted.map((i) => tell(modes[i]!).loses), least = wanted[loses.indexOf(Math.min(...loses))]!, whole = take(sets[0]!);
+  if (n > 1) { const fewer = sets.slice(1).map(take); whole.fewer = [...fewer, fewer[sets.findIndex((s) => s.length === 1 && s[0] === least) - 1]!]; }
+  return whole;
+}
 /** The kind a `create` of a card read for tokens makes (`tokens.ts`). */
 const tokenOf = (s: Step): TokenKind | undefined => (s as TokenStep).token;
 /** The first of `verbs`, the ones of `list`, that is no op a clause carries. A `create` is one where every one of the list has its kind. */
@@ -261,6 +284,7 @@ function activationOf(u: Unit, extra: ExtraCost | undefined): ActivationFacts {
   if (u.limits?.timing === "sorcery" || u.limits?.timing === "your-turn") out.timing = u.limits.timing;
   const gate = u.limits?.if === undefined ? null : boardGateOf(u.limits.if);
   if (gate !== null) out.gate = gate;
+  if (u.limits?.tokenMade === true) out.tokenMade = true;
   return out;
 }
 
@@ -296,7 +320,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     if (u.additional !== undefined) continue; // the spell's cost (`spellCost`), no clause of its own
     // E5b-F7 T13 (CR 700.2): a plain "choose one" (a trigger's header, or a modal spell's) is carried; every other modal shape stays `kind: modal`.
     // CEILING: a modal unit is READ as a whole (derive's residue is per unit, not per mode), so one unread mode refuses the card even when another mode could run (The Mightstone and Weakstone: the -5/-5 mode is `op: modify-pt`, its draw mode runs). Measured 2026-12-20 over the 277 decks: 1 card / 3 slots.
-    const oneOf = u.modes !== undefined && chooseOne(u.modes);
+    const oneOf = runsModes(u), many = (u as SharedUnit).many === true;
     if (seg.kind !== "ability" && !(seg.kind === "modal" && (oneOf || (u as SharedUnit).mode !== undefined))) { skip(`kind: ${seg.kind}`); continue; }
     if (u.kind === "static" || u.kind === "replacement") { skip(`kind: ${u.kind}`); continue; }
     if (u.modes !== undefined && !oneOf) { skip("kind: modal"); continue; }
@@ -342,23 +366,41 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     if (asks !== undefined && Object.keys(asks).length > 0) def.asks = asks;
     // Before the modes are judged: a mode of an activation is run like any other (`unrunnable`).
     if (u.kind === "activated") def.activation = activationOf(u, typeof paid === "string" ? undefined : paid);
+    if ((u as SharedUnit).beside !== undefined) def.leftOut = (u as SharedUnit).beside!.map((v) => ({ clause: seg.id, reason: `unit: ${v}` }));
     if (u.modes === undefined) {
       const r = compileSteps(u.steps);
       if (typeof r === "string") { skip(r); continue; }
       def.steps = r; def.may = r.some((x) => x.may === true);
     } else {
       // E5b-F7 T13 (CR 700.2; CR 700.2a; CR 700.2b): the modes that compile, and of those the ones the engine can run whole; the policy takes one (`chooseMode`). A mode that does not compile or run is never chosen.
-      const modes: ClauseStep[][] = [], candidate: boolean[] = [];
+      const modes: ClauseStep[][] = [], candidate: boolean[] = [], left: NonNullable<ClauseDef["leftOut"]> = [];
+      const printed = many ? segs.filter((g) => g.kind === "mode" && g.parentId === seg.id).map((g) => g.id) : [];
+      const from: number[] = [];
       let why: string | undefined;
-      for (const m of u.modes.modes) {
+      for (const [i, m] of u.modes.modes.entries()) {
         const mv = m.map((x) => stepVerb(x, text, true)).filter((v): v is string => v !== null);
         const out = outsideOf(m, mv);
         const r: ClauseStep[] | string = out !== undefined ? (out === "create" ? "action: create (E7a)" : `action: ${out} (not in T1)`) : m.length === 0 ? "unit: no step" : compileSteps(m);
+        if (many) {
+          // A creature token whose words the engine does not know whole (`kindOf`, tokens.ts) has no kind.
+          const born = m.some((x) => x.op === "create" && (x as { token?: string }).token === undefined && abilitiesOf(dc, x).some((a) => (a.emits ?? []).some((e) => [e.subject?.type ?? []].flat().includes("creature"))));
+          const no = born ? CREATURE_MODE : typeof r === "string" ? r : unrunnable({ ...def, steps: r }) ?? (r.every((x) => MANY_OPS.has(x.op) && x.may !== true && x.amount !== undefined && "fixed" in x.amount) ? undefined : "mode: not one that is taken with others");
+          if (no === undefined) { modes.push(r as ClauseStep[]); from.push(printed[i] ?? seg.id); } else { why ??= no; left.push({ clause: printed[i] ?? seg.id, reason: no }); }
+          continue;
+        }
         if (typeof r === "string") { why ??= r; continue; }
         const probe = unrunnable({ ...def, steps: r });
         const drawback = r.find((x) => !MODE_OPS.has(x.op));
         if (probe !== undefined) why ??= probe; else if (drawback !== undefined) why ??= `mode: ${drawback.op} costs us`;
         modes.push(r); candidate.push(probe === undefined && drawback === undefined);
+      }
+      if (many && modes.length > 0) {
+        if (left.length > 0) def.leftOut = left;
+        const makes = (i: number): boolean => modes[i]!.some((x) => x.token !== undefined && !isArtifactKind(x.token)), all = modes.map((_, i) => i), born = all.filter(makes), rest = all.filter((i) => !makes(i));
+        const whole = manyOf(def, modes, [...rest, ...born]);
+        if (born.length > 0 && rest.length > 0) whole.creature = { clause: from[born[0]!]!, without: manyOf(def, modes, rest) };
+        defs.push(whole);
+        continue;
       }
       const chosen = chooseMode(modes, candidate);
       if (chosen < 0) { skip(`kind: modal (no mode can be run: ${why ?? "no mode"})`); continue; }
@@ -373,11 +415,11 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     if (def.activation !== undefined) def.activation.landsPut = landsPutBy(def.steps);
     if ((u as SharedUnit).x !== undefined) { def.x = (u as SharedUnit).x!; def.counted = true; }
     for (const x of def.steps) {
-      if (x.amount === undefined || !("count" in x.amount) || typeof x.amount.count !== "string") continue;
+      if (x.amount === undefined || !("count" in x.amount)) continue;
       def.counted = true;
       if (x.op === "draw" && x.amount.count !== "opponents") def.moves = true;
       if ((x.op === "draw" || x.op === "search") && ofBoard(x.amount.count) && !def.steps.some(throwsHand)) def.least = true;
-      if (COUNTS[x.amount.count] === "assumed") def.assumes = ASSUMES_HANDS;
+      if (typeof x.amount.count === "string" && COUNTS[x.amount.count] === "assumed") def.assumes = ASSUMES_HANDS;
       if (throwsHand(x)) { def.wheel = true; if ((u as SharedUnit).each === true) def.each = true; }
     }
     defs.push(def);

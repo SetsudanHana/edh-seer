@@ -88,14 +88,14 @@ describe("a counted number of cards", () => {
     // We are among those who discard, or somebody else draws.
     "Each player discards a card. You draw a card for each card discarded this way.", "Each player draws a card for each opponent you have.", "Target player draws cards equal to the number of opponents you have.",
     // Another number.
-    "Draw a card for each opponent who controls a creature.", "Draw two cards for each opponent you have.", "Draw cards equal to the number of opponents you have plus one.", "You may draw a card for each opponent you have.", "Draw a card for each opponent you have, then you lose life equal to the number of creatures you control.",
+    "Draw a card for each opponent who controls a creature.", "Draw two cards for each opponent you have.", "Draw cards equal to the number of opponents you have plus one.", "You may draw a card for each opponent you have.",
   ])("not read: %s", (text) => expect(read(text)).toBeUndefined());
   test.each([
     // Nothing is drawn, or nothing was thrown away before; another player's hand; the choice made as a trigger resolves.
     "Discard your hand.", "Each player discards their hand.", "Draw that many cards.", "Discard a card, then draw that many cards.", "Draw a card, then discard your hand.", "Target player discards their hand, then draws seven cards.",
     "Each player discards their hand, then draws a card for each card in your hand.", "Each player discards your hand, then draws seven cards.", "Discard their hand, then draw seven cards.", "Discard your hand, then draw cards equal to the greatest number of cards a player discarded this way.",
     "Each player may discard their hand, then draws seven cards.", "You may discard your hand and draw five cards.", "Each opponent discards their hand, then draws seven cards.", "Discard your hand, then draw that many cards plus three.",
-    "Draw a card, then you lose 2 life for each card in your hand.", "Discard your hand, then draw a card for each creature you control.", "Each player draws a card, then discards a card for each card drawn this turn.",
+    "Draw a card, then you lose 2 life for each card in your hand.", "Each player draws a card, then discards a card for each card drawn this turn.",
   ])("not read either: %s", (text) => expect(read(text)).toBeUndefined());
   test("the offer to throw a hand away is a spell's or an activated ability's to make", () => {
     const may = "each player may discard their hand and draw seven cards.";
@@ -136,9 +136,9 @@ describe("a number read off our board", () => {
   const read = (text: string, kind: "spell" | "triggered" = "spell"): unknown => ourShareOf(text, kind, ["Some Card"])?.steps;
   test.each([
     "Draw cards equal to the greatest power among creatures you control plus one.", "Draw cards equal to the greatest power among Elves you control.", "Draw cards equal to the greatest power among creatures.", "Draw cards equal to the greatest toughness among creatures you control.",
-    "Draw cards equal to the power of target creature.", "Draw cards equal to its power.", "Draw a card for each land you control.", "Draw a card for each creature you control.", "Draw cards equal to the greatest mana value among creatures you control.",
+    "Draw cards equal to the power of target creature.", "Draw cards equal to its power.", "Draw cards equal to the greatest mana value among creatures you control.",
     "Target player draws cards equal to the greatest power among creatures you control.", "Each player draws cards equal to the greatest power among creatures you control.", "Each player draws a card for each Island you control.",
-    "You draw X cards and you lose X life.", "Draw X cards, where X is the number of creatures you control.", "Draw two cards. If this spell was cast from exile, draw three cards instead.", "Draw twice X cards, where X is the greatest power among creatures you control.",
+    "You draw X cards and you lose X life.", "Draw two cards. If this spell was cast from exile, draw three cards instead.", "Draw twice X cards, where X is the greatest power among creatures you control.",
     "Scry X, where X is the greatest mana value among permanents you control.", "You lose X life, where X is the greatest power among creatures you control.",
   ])("not read: %s", (text) => expect(read(text)).toBeUndefined());
   test("its own power is read as the creature enters and at no other time, and what is offered is its own", () => {

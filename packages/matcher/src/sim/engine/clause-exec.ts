@@ -23,12 +23,11 @@
  *  CEILING: a `return` step runs only as the put of a search it follows (the found card goes to the hand or the battlefield); a return from the graveyard or the battlefield chooses among cards by a rule the engine has no policy for, so such a clause is not run. */
 import { BENEFIT_VERBS } from "./unit-gaps.js";
 import { EMITTED_KINDS, EVENT_OF_VERB, EV_SCRY, EV_SHUFFLE, EV_SURVEIL } from "./events.js";
-import { countable, numberOf, type Facts } from "./counts.js";
+import { countable, numberOf, type BoardNumber, type Facts } from "./counts.js";
 import { asItIsCast, throwsHand } from "./wheels.js";
 import type { ClauseDef, ClauseStep } from "./clauses.js";
 import type { TokenKind } from "./token-kinds.js";
 import type { SubjectFilter } from "@edh-seer/tagger";
-import type { BoardCount } from "@edh-seer/tagger/schema";
 
 const BASIC_LAND_TYPES: ReadonlySet<string> = new Set(["plains", "island", "swamp", "mountain", "forest"]);
 const asList = (x: string | string[] | undefined): string[] => (x === undefined ? [] : Array.isArray(x) ? x : [x]).map((t) => t.toLowerCase());
@@ -101,8 +100,8 @@ export function unrunnable(def: ClauseDef): string | undefined {
       if (!countable(s.amount, x) || (s.op === "mill" && !("fixed" in s.amount!))) return `amount: ${s.op}`;
       if (s.object !== undefined || s.from !== undefined) return `step: ${s.op} object`;
     }
-    // Artifact tokens (`tokens.ts`). For how much mana to cast one that makes X is not ruled, so none is.
-    if (s.op === "create" && !countable(s.amount)) return "amount: create";
+    // Tokens (`tokens.ts`); X of them where X is paid with the spell.
+    if (s.op === "create" && !countable(s.amount, x)) return "amount: create";
     if (s.op === "sacrifice") {
       // CR 701.21a: only a permanent we control can be sacrificed. The source ("sacrifice this"), or a class: a choice of the policy (`ExecEnv.sacrifice`). "Each opponent sacrifices" has a `who` and never compiles.
       if (s.target === true || s.scope === "target") return "step: target";
@@ -197,8 +196,8 @@ export interface ExecEnv<S> {
   /** The cards really in our hand now; an opponent's assumed hand this turn; and the hand thrown away, all of it. Asked only by a clause that counts. */
   hand(): number;
   oppHand(): number;
-  /** A number of our board now (`BoardCount`). Asked only by a clause that counts one. */
-  board?(n: BoardCount): number;
+  /** A number of our board now (`BoardNumber`). Asked only by a clause that counts one. */
+  board?(n: BoardNumber): number;
   /** The X of the spell that is being cast, 0 with none. Asked only by a clause that counts it (`ClauseDef.x`). */
   x?(): number;
   /** The spell that is resolving goes into our library, and that is shuffled. */

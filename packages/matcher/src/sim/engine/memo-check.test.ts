@@ -40,6 +40,8 @@ const gated = (): DeckCard[] => [
 
 const DECKS: [string, DeckCard[]][] = [
   ["board gates: gated amounts and colours, Tron, a ritual, held answers", gated()],
+  // A Wall is counted by the Druids' gate and turns none (four creatures): cast beside others it is a step of its own, between payments made together (#2128). It was asked as if each were paid alone, a "no" to sets the turn could pay.
+  ["a creature a gate counts that turns no gate, beside answers held", [...many(6, () => real("Leafkin Druid")), ...lands(9, "Forest"), ...lands(9, "Mountain"), ...lands(9), ...counters(8, "{R}"), ...many(12, (i) => card(`Wall ${i}`, "Creature — Wall", 1 + (i % 2), i % 2 === 0 ? "{1}" : "{2}")), ...many(36, (i) => card(`Small ${i}`, "Sorcery", 1, ["{1}", "{R}", "{G}"][i % 3]!)), ...many(10, (i) => card(`Two ${i}`, "Sorcery", 2, "{1}{G}"))]],
   ["planeswalkers and trigger rocks (their mana floats), a Sol Ring and held answers", [...lands(20, "Mountain"), sol(), ...["Chandra, Torch of Defiance", "Koth of the Hammer", "Jaya Ballard", "Sarkhan, Fireblood", "Thran Turbine", "Coalition Relic"].map(real), ...many(6, (i) => card(`Main Rock ${i}`, "Artifact", 1, "{1}", manaTags([triggerLine("main-phase", "you", ["C"], 2)]))), ...counters(8), ...uu(25), ...big(37)]],
   ["tap dorks and main-phase trigger dorks", [...lands(16), ...many(6, tapDork), ...many(6, mainDork), ...uu(38), ...big(29)]],
   ["rituals and held answers", [...lands(16), ...many(6, ritual), ...counters(6), ...uu(20), ...big(51)]],

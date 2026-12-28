@@ -1,6 +1,6 @@
 {
  "format": 1,
- "deriveVersion": 647,
+ "deriveVersion": 648,
  "decks": {
   "calibration/abzan-defenders": {
    "total": 129,
@@ -13,12 +13,12 @@
    "needsOpponents": 0
   },
   "calibration/acererak-combo": {
-   "total": 142,
+   "total": 141,
    "handled": 23,
    "unhandled": {
     "benefit": 41,
     "drawback": 2,
-    "unknown": 75
+    "unknown": 74
    },
    "needsOpponents": 1
   },
@@ -43,12 +43,12 @@
    "needsOpponents": 0
   },
   "calibration/armies-of-saruman": {
-   "total": 175,
+   "total": 174,
    "handled": 59,
    "unhandled": {
     "benefit": 26,
     "drawback": 5,
-    "unknown": 81
+    "unknown": 80
    },
    "needsOpponents": 4
   },
@@ -103,22 +103,22 @@
    "needsOpponents": 3
   },
   "calibration/braids-mono-black-enchantress": {
-   "total": 147,
+   "total": 146,
    "handled": 23,
    "unhandled": {
     "benefit": 42,
     "drawback": 0,
-    "unknown": 79
+    "unknown": 78
    },
    "needsOpponents": 3
   },
   "calibration/burakos-crashing-the-party": {
-   "total": 154,
+   "total": 153,
    "handled": 39,
    "unhandled": {
     "benefit": 46,
     "drawback": 3,
-    "unknown": 66
+    "unknown": 65
    },
    "needsOpponents": 0
   },
@@ -173,12 +173,12 @@
    "needsOpponents": 0
   },
   "calibration/deadpool-group-hug-slug": {
-   "total": 166,
+   "total": 165,
    "handled": 51,
    "unhandled": {
     "benefit": 15,
     "drawback": 2,
-    "unknown": 84
+    "unknown": 83
    },
    "needsOpponents": 14
   },
@@ -223,12 +223,12 @@
    "needsOpponents": 4
   },
   "calibration/enchanting-rani": {
-   "total": 163,
+   "total": 162,
    "handled": 47,
    "unhandled": {
     "benefit": 37,
     "drawback": 1,
-    "unknown": 76
+    "unknown": 75
    },
    "needsOpponents": 2
   },
@@ -253,12 +253,12 @@
    "needsOpponents": 1
   },
   "calibration/fandaniel-mono-black-control": {
-   "total": 149,
+   "total": 148,
    "handled": 31,
    "unhandled": {
     "benefit": 32,
     "drawback": 5,
-    "unknown": 79
+    "unknown": 78
    },
    "needsOpponents": 2
   },
@@ -273,22 +273,22 @@
    "needsOpponents": 0
   },
   "calibration/flashy-azula": {
-   "total": 165,
+   "total": 164,
    "handled": 58,
    "unhandled": {
     "benefit": 20,
     "drawback": 5,
-    "unknown": 81
+    "unknown": 80
    },
    "needsOpponents": 1
   },
   "calibration/gengar": {
-   "total": 146,
+   "total": 145,
    "handled": 38,
    "unhandled": {
     "benefit": 35,
     "drawback": 3,
-    "unknown": 69
+    "unknown": 68
    },
    "needsOpponents": 1
   },
@@ -303,12 +303,12 @@
    "needsOpponents": 3
   },
   "calibration/golbez-artifacts": {
-   "total": 181,
+   "total": 180,
    "handled": 56,
    "unhandled": {
     "benefit": 52,
     "drawback": 2,
-    "unknown": 71
+    "unknown": 70
    },
    "needsOpponents": 0
   },
@@ -373,12 +373,12 @@
    "needsOpponents": 1
   },
   "calibration/kuja-spellslinger": {
-   "total": 180,
+   "total": 179,
    "handled": 58,
    "unhandled": {
     "benefit": 29,
     "drawback": 5,
-    "unknown": 88
+    "unknown": 87
    },
    "needsOpponents": 0
   },
@@ -423,12 +423,12 @@
    "needsOpponents": 6
   },
   "calibration/mari-takes-control": {
-   "total": 155,
+   "total": 154,
    "handled": 40,
    "unhandled": {
     "benefit": 34,
     "drawback": 2,
-    "unknown": 76
+    "unknown": 75
    },
    "needsOpponents": 3
   },
@@ -443,12 +443,12 @@
    "needsOpponents": 4
   },
   "calibration/mishra-claimed-by-tokens": {
-   "total": 174,
+   "total": 173,
    "handled": 48,
    "unhandled": {
     "benefit": 36,
     "drawback": 2,
-    "unknown": 88
+    "unknown": 87
    },
    "needsOpponents": 0
   },
@@ -523,12 +523,12 @@
    "needsOpponents": 0
   },
   "calibration/orzhov-spellslinger": {
-   "total": 150,
+   "total": 149,
    "handled": 38,
    "unhandled": {
     "benefit": 30,
     "drawback": 4,
-    "unknown": 75
+    "unknown": 74
    },
    "needsOpponents": 3
   },
@@ -543,12 +543,12 @@
    "needsOpponents": 2
   },
   "calibration/rakdos-landfall": {
-   "total": 146,
+   "total": 145,
    "handled": 24,
    "unhandled": {
     "benefit": 33,
     "drawback": 4,
-    "unknown": 85
+    "unknown": 84
    },
    "needsOpponents": 0
   },
@@ -563,22 +563,22 @@
    "needsOpponents": 0
   },
   "calibration/sarevok-lord-of-pain": {
-   "total": 164,
+   "total": 163,
    "handled": 40,
    "unhandled": {
     "benefit": 41,
     "drawback": 5,
-    "unknown": 77
+    "unknown": 76
    },
    "needsOpponents": 1
   },
   "calibration/smooth-criminal": {
-   "total": 141,
+   "total": 140,
    "handled": 30,
    "unhandled": {
     "benefit": 27,
     "drawback": 4,
-    "unknown": 78
+    "unknown": 77
    },
    "needsOpponents": 2
   },
@@ -603,12 +603,12 @@
    "needsOpponents": 1
   },
   "calibration/tribal-tribal": {
-   "total": 135,
+   "total": 134,
    "handled": 43,
    "unhandled": {
     "benefit": 31,
     "drawback": 0,
-    "unknown": 58
+    "unknown": 57
    },
    "needsOpponents": 3
   },
@@ -633,12 +633,12 @@
    "needsOpponents": 2
   },
   "calibration/venser": {
-   "total": 147,
+   "total": 146,
    "handled": 59,
    "unhandled": {
     "benefit": 34,
     "drawback": 2,
-    "unknown": 49
+    "unknown": 48
    },
    "needsOpponents": 3
   },
@@ -673,12 +673,12 @@
    "needsOpponents": 1
   },
   "calibration/wick-changelings": {
-   "total": 154,
+   "total": 153,
    "handled": 45,
    "unhandled": {
     "benefit": 32,
     "drawback": 0,
-    "unknown": 76
+    "unknown": 75
    },
    "needsOpponents": 1
   },
@@ -703,12 +703,12 @@
    "needsOpponents": 1
   },
   "calibration/zenos-in-control": {
-   "total": 157,
+   "total": 156,
    "handled": 31,
    "unhandled": {
     "benefit": 24,
     "drawback": 5,
-    "unknown": 94
+    "unknown": 93
    },
    "needsOpponents": 3
   },
@@ -743,12 +743,12 @@
    "needsOpponents": 1
   },
   "precon/AhoyMateys_LCC": {
-   "total": 143,
+   "total": 142,
    "handled": 37,
    "unhandled": {
     "benefit": 24,
     "drawback": 1,
-    "unknown": 81
+    "unknown": 80
    },
    "needsOpponents": 0
   },
@@ -1153,22 +1153,22 @@
    "needsOpponents": 1
   },
   "precon/DoomPrevailsCollectorSEdition_MSC": {
-   "total": 147,
+   "total": 146,
    "handled": 38,
    "unhandled": {
     "benefit": 22,
     "drawback": 1,
-    "unknown": 85
+    "unknown": 84
    },
    "needsOpponents": 1
   },
   "precon/DoomPrevails_MSC": {
-   "total": 147,
+   "total": 146,
    "handled": 38,
    "unhandled": {
     "benefit": 22,
     "drawback": 1,
-    "unknown": 85
+    "unknown": 84
    },
    "needsOpponents": 1
   },
@@ -1353,12 +1353,12 @@
    "needsOpponents": 0
   },
   "precon/EveryoneSInvited_SLD": {
-   "total": 146,
+   "total": 145,
    "handled": 40,
    "unhandled": {
     "benefit": 39,
     "drawback": 1,
-    "unknown": 65
+    "unknown": 64
    },
    "needsOpponents": 1
   },
@@ -2013,12 +2013,12 @@
    "needsOpponents": 1
   },
   "precon/PartyTime_CLB": {
-   "total": 139,
+   "total": 138,
    "handled": 34,
    "unhandled": {
     "benefit": 33,
     "drawback": 2,
-    "unknown": 70
+    "unknown": 69
    },
    "needsOpponents": 0
   },
@@ -2774,12 +2774,12 @@
   }
  },
  "overall": {
-  "total": 38983,
+  "total": 38957,
   "handled": 11546,
   "unhandled": {
    "benefit": 8838,
    "drawback": 299,
-   "unknown": 17961
+   "unknown": 17935
   },
   "needsOpponents": 339
  }

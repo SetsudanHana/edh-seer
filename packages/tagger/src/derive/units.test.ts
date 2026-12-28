@@ -471,11 +471,11 @@ describe("reindexUnits: the keyword-grant fold runs after the units are built", 
 /** THE SCHEMA, ENUMERATED. A key added to `Unit`, `Step` or `Cond` is a type error here until it is named, and a runtime key not listed fails the second test: the card form ships in every row, so a field is a decision. */
 describe("the card-form schema is pinned", () => {
   const UNIT_KEYS: Record<keyof Unit, true> = { additional: true, clause: true, face: true, kind: true, functionsIn: true, cost: true, costAbilities: true, mana: true, modes: true, headerAbilities: true, trigger: true, limits: true, header: true, counted: true, steps: true, read: true };
-  const LIMIT_KEYS: Record<keyof UnitLimits, true> = { timing: true, perTurn: true, loyalty: true, if: true, doOnce: true };
+  const LIMIT_KEYS: Record<keyof UnitLimits, true> = { timing: true, perTurn: true, loyalty: true, if: true, doOnce: true, tokenMade: true };
   const STEP_KEYS: Record<keyof Step, true> = { op: true, verb: true, unread: true, who: true, chooser: true, object: true, target: true, upTo: true, amount: true, from: true, to: true, position: true, random: true, share: true, state: true, duration: true, may: true, when: true, abilities: true };
   const COND_KINDS: Record<Cond["kind"], true> = { "if-did": true, "unless-pays": true, otherwise: true, "when-you-do": true };
   test("the declared keys", () => {
-    expect(Object.keys(LIMIT_KEYS).sort()).toEqual(["doOnce", "if", "loyalty", "perTurn", "timing"]);
+    expect(Object.keys(LIMIT_KEYS).sort()).toEqual(["doOnce", "if", "loyalty", "perTurn", "timing", "tokenMade"]);
     expect(Object.keys(UNIT_KEYS).sort()).toEqual(["additional", "clause", "cost", "costAbilities", "counted", "face", "functionsIn", "header", "headerAbilities", "kind", "limits", "mana", "modes", "read", "steps", "trigger"]);
     expect(Object.keys(STEP_KEYS).sort()).toEqual(["abilities", "amount", "chooser", "duration", "from", "may", "object", "op", "position", "random", "share", "state", "target", "to", "unread", "upTo", "verb", "when", "who"]);
     expect(Object.keys(COND_KINDS).sort()).toEqual(["if-did", "otherwise", "unless-pays", "when-you-do"]);
@@ -494,6 +494,7 @@ describe("the card-form schema is pinned", () => {
     expect([...modesKeys].sort()).toEqual(["choose", "min", "modes", "upTo"]);
     // CF3a: the trigger's own limits (`oncePerTurn`, `firstEachTurn`) are written by the cards that print them; the unit's `limits` keys are the closed set below.
     expect([...triggerKeys].sort()).toEqual(["actor", "events", "firstEachTurn", "oncePerTurn", "self"]);
+    // (`tokenMade` is on Idol of Oblivion alone, which is no row of this fixture: its own test is below.)
     expect([...limitKeys].sort()).toEqual(["doOnce", "if", "loyalty", "perTurn", "timing"]);
     expect([...faceKeys].sort()).toEqual(["face", "keywords"]);
     // `read.source` equals the row's `clauseSource`, which ships: not written.
@@ -1251,6 +1252,12 @@ describe("CF3a: activation limits, trigger limits and Flash", () => {
     }
     expect(unit("Temple of the False God", 1).read).toEqual({ complete: true, unread: [] });
     expect(unit("Bonders' Enclave", 2).read).toEqual({ complete: true, unread: [] });
+  });
+  test("'only if you created a token this turn' (Idol of Oblivion) is a limit of its own, those words whole; with a word more it stays unread", () => {
+    const read = (text: string): unknown => readLimits([text], "activated", false);
+    expect(read("{T}: Draw a card. Activate only if you created a token this turn.")).toMatchObject({ limits: { tokenMade: true }, unread: [], texts: ["{T}: Draw a card."] });
+    for (const more of ["two or more tokens", "a creature token"]) expect(read(`{T}: Draw a card. Activate only if you created ${more} this turn.`), more).toMatchObject({ unread: ["limits: condition"] });
+    expect(read("{T}: Draw a card. Activate only if you created a token this turn or if you control a Plains.")).toMatchObject({ unread: ["limits: condition"] });
   });
   test("a condition the gate parse does not read stays unread: limits: condition (Arcum's Sleigh: 'only if defending player controls a snow land')", () => {
     const u = unit("Arcum's Sleigh", 1);

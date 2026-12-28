@@ -6,7 +6,7 @@
  *  Pure, browser-safe: it imports only the tagger's closed tables (`action-verbs`, `census-shared`, both free of Node and of Mongo) and the board gate's parse (`gate.ts`). Outside the census (`clause-census.ts` imports the sets from HERE).
  *
  *  THE ORDER OF REASONS (stable, documented): a row's `reason` is the first of `read.unread` if there is one (derive's own order, `residue.ts`), else the first ENGINE reason, in this order:
- *    1. `kind: modal`            the unit has `modes` (the flag-off engine runs no modal choice; on the clause path a plain "choose one" is carried, E5b-F7: `clauses`)
+ *    1. `kind: modal`            the unit has `modes` (the flag-off engine runs no modal choice; on the clause path a plain "choose one" is carried, E5b-F7: `clauses`, and a "choose one or more" of a card read for tokens, `runsModes`)
  *    2. `trigger: ...`           a triggered unit with no event, or an event outside E5b's trigger list
  *    3. `action: ...`            a step whose op the card form has and the engine does not run (destroy, exile, deal-damage, remove-counter, tap, pay, put/return to another zone)
  *    4. `unit: ...`              a step with no `Op` (`other`: a continuous effect, a tax), named by its stored verb
@@ -36,7 +36,7 @@ export const E5B_COVERAGE_CLAUSES: ReadonlySet<string> = new Set([...E5B_COVERAG
 export interface TriggerAsks { nth?: number; batch?: true; counter?: string; if?: HeaderIf; oncePerTurn?: true; doOnce?: true }
 export type AskingUnit = Unit & { asks?: TriggerAsks };
 /** `CountedReading.each`, carried by the unit it was read into (`countedCard`). */
-export type SharedUnit = Unit & { each?: true; /** The place of the mode taken of a "choose one" whose steps these are (`CountedReading.mode`). */ mode?: number; /** How many {X} the spell's cost has, where the clause draws or finds lands by the X paid (`paidX`). */ x?: number };
+export type SharedUnit = Unit & { each?: true; /** The place of the mode taken of a "choose one" whose steps these are (`CountedReading.mode`). */ mode?: number; /** The verbs of what the stored clause does and the reading left out, as nobody plays it ("those creatures gain indestructible"): a row of the not-run list, though the clause runs. Of a count of what we control alone (`TypeCount`). */ beside?: string[]; /** How many {X} the spell's cost has, where the clause draws or finds lands by the X paid (`paidX`). */ x?: number; /** A "choose one or more" whose modes are taken by the rule of `ClauseDef.fewer` (written by `withTokens` alone, tokens.ts). */ many?: true; /** The run makes tokens, so "only if you created a token this turn" can be told (`withTokens` alone). */ tokens?: true };
 export const asksOf = (u: Unit): TriggerAsks | undefined => (u as AskingUnit).asks;
 /** E5b's trigger verbs (section 4 row E5b). */
 export const E5B_TRIGGER_VERBS: ReadonlySet<string> = new Set(["enters", "dies", "leaves", "cast", "land-play", "draw", "discard", "upkeep", "end-step", "taps", "create-token", "sacrifice", "counter-added", "gain-life", "lose-life"]);
@@ -97,7 +97,9 @@ export function unitVerbs(u: Unit, text: string, clauses = false): string[] {
 
 /** A plain "choose one" (CR 700.2): one mode, no "or more", no minimum. */
 export const chooseOne = (m: NonNullable<Unit["modes"]>): boolean => m.choose === 1 && m.upTo !== true && m.min === undefined;
-/** The verbs outside `covered` of a plain choose-one unit on the clause path: the header's own, plus those of the mode that has the fewest (one mode is chosen, CR 700.2b, so the others are never run). */
+/** Does the clause path run this modal unit: a plain "choose one", or a "choose one or more" of a card read for tokens (`SharedUnit.many`)? */
+export const runsModes = (u: Unit): boolean => u.modes !== undefined && (chooseOne(u.modes) || (u as SharedUnit).many === true);
+/** The verbs outside `covered` of a modal unit the clause path runs: the header's own, plus those of the mode that has the fewest (one mode is enough, CR 700.2b, and the others need never be chosen). */
 function bestModeVerbs(u: Unit, text: string, covered: ReadonlySet<string>): string[] {
   const out = (steps: readonly Step[]): string[] => [...new Set(steps.map((s) => stepVerb(s, text, true)).filter((v): v is string => v !== null && !covered.has(v)))];
   let best: string[] | undefined;
@@ -110,7 +112,7 @@ function bestModeVerbs(u: Unit, text: string, covered: ReadonlySet<string>): str
 export function engineReasons(u: Unit, text: string, clauses = false, paid?: ExtraCost | string): string[] {
   const out: string[] = [];
   // E5b-F7 T13 (CR 700.2; CR 700.2b): a plain "choose one" is run on the clause path (one mode is chosen), so it is no gap of its own there; "choose two", "choose one or more" and the rest stay `kind: modal`.
-  if (u.modes !== undefined && !(clauses && chooseOne(u.modes))) out.push("kind: modal");
+  if (u.modes !== undefined && !(clauses && runsModes(u))) out.push("kind: modal");
   if (u.kind === "triggered") {
     // E5b-F7 T11: a union trigger (this card OR another object of a class, CR 603.2) is heard only by the clause path; the flag-off engine's draws fire on the card's own enters, never on another object's, so its report keeps the clause unhandled.
     if (!clauses && u.trigger?.union === true) out.push("trigger: union (clause path only)");
@@ -119,7 +121,7 @@ export function engineReasons(u: Unit, text: string, clauses = false, paid?: Ext
     else { const asked = asksOf(u) !== undefined, outside = [...new Set(ev.filter((e) => !E5B_TRIGGER_VERBS.has(e) && !(asked && TURN_STEPS.has(e))))]; if (outside.length > 0) out.push(`trigger: ${outside.join(", ")}`); }
   }
   const covered = clauses ? E5B_COVERAGE_CLAUSES : E5B_COVERAGE;
-  const outside = [...new Set(clauses && u.modes !== undefined && chooseOne(u.modes) ? bestModeVerbs(u, text, covered) : unitVerbs(u, text, clauses).filter((v) => !covered.has(v)))];
+  const outside = [...new Set(clauses && runsModes(u) ? bestModeVerbs(u, text, covered) : unitVerbs(u, text, clauses).filter((v) => !covered.has(v)))];
   const ops = outside.filter(isStepOp), units = outside.filter((v) => !isStepOp(v));
   if (ops.length > 0) out.push(`action: ${ops.join(", ")}`);
   if (units.length > 0) out.push(`unit: ${units.join(", ")}`);
@@ -150,6 +152,7 @@ export function activationReasons(u: Unit, paid?: ExtraCost | string): string[] 
   if (u.trigger?.oncePerTurn === true || u.trigger?.firstEachTurn === true || u.limits?.doOnce === true) out.push(ONCE_PER_TURN);
   const { timing, if: gate } = u.limits ?? {};
   if (timing !== undefined && timing !== "sorcery" && timing !== "your-turn") out.push(`limits: timing ${timing} (engine)`);
+  if (u.limits?.tokenMade === true && (u as SharedUnit).tokens !== true) out.push("limits: a token made this turn (engine)");
   if (gate !== undefined && boardGateOf(gate) === null) out.push(`limits: if ${gate.kind} (engine)`);
   return out;
 }
@@ -161,7 +164,7 @@ const ONCE_PER_TURN = "limits: once-per-turn (engine)";
 export function limitReasons(u: Unit): string[] {
   const out: string[] = [];
   if (asksOf(u) === undefined && (u.trigger?.oncePerTurn === true || u.trigger?.firstEachTurn === true || u.limits?.doOnce === true)) out.push(ONCE_PER_TURN);
-  if (u.limits !== undefined && (u.limits.timing !== undefined || u.limits.perTurn !== undefined || u.limits.if !== undefined)) out.push("limits: activation (engine)");
+  if (u.limits !== undefined && (u.limits.timing !== undefined || u.limits.perTurn !== undefined || u.limits.if !== undefined || u.limits.tokenMade !== undefined)) out.push("limits: activation (engine)");
   return out;
 }
 

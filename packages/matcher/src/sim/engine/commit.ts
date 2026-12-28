@@ -5,7 +5,7 @@
 import type { PaySource } from "../pay-ledger.js";
 import { poolPayable, type PoolStep } from "../pay-pool.js";
 import { hallCheck, poolCounted, stableCheck } from "../pay-pool-fast.js";
-import { canPayNow, commitTaps, paysAndKeeps, pipsCheck, unitsMax, type PayPip } from "./pay.js";
+import { canPayNow, commitTaps, paysAndKeeps, pipsCheck, isEven, unitsMax, type PayPip } from "./pay.js";
 
 const bits = (m: number): number => { let n = 0; for (; m !== 0; m &= m - 1) n++; return n; };
 /** The most units one tap of `x` can make (cached per source object, `pay.ts`). */
@@ -292,6 +292,55 @@ export function committedHeadroom(steps: readonly PoolStep[], board: readonly Pa
   return room;
 }
 const NO_SOURCES: readonly PaySource[] = [];
+
+/** THE UNITS OF THAT COUNT (`committedHeadroom`, with its proof), EACH WITH WHAT IT CAN BE (#2120), for a caller that counts by colour: the pool after the last stamped step, and every source no stamped step tapped that is on one of `boards`, on the board of a bare step after it or on `hold`, at the most units and with every colour any of those lists it with. `owed`: the pips of the bare steps, which take a unit each before any more do. */
+export function committedUnits(steps: readonly PoolStep[], boards: readonly (readonly PaySource[])[], hold: readonly PaySource[] = NO_SOURCES): { units: { colors: number; n: number }[]; owed: PayPip[] } {
+  let m = -1;
+  for (let i = steps.length - 1; i >= 0; i--) if (steps[i]!.pips.length > 0 && tapsOf(steps[i]!) !== undefined) { m = i; break; }
+  const units = m >= 0 ? tapsOf(steps[m]!)!.pool.map((colors) => ({ colors, n: 1 })) : [], owed: PayPip[] = [], tapped = new Set<string>(), seen = new Set<readonly PaySource[]>([...boards, hold]);
+  for (let i = 0; i < steps.length; i++) {
+    const st = steps[i]!;
+    if (i <= m || st.pips.length === 0) { for (const k of tapsOf(st)?.tapped ?? []) tapped.add(k); continue; }
+    owed.push(...st.pips); seen.add(st.board);
+  }
+  const most = new Map<string, { colors: number; n: number }>();
+  for (const b of seen) for (const x of b) {
+    if (tapped.has(x.key)) continue;
+    const was = most.get(x.key), n = unitsOf(x), colors = coloursOf(x);
+    if (was === undefined) most.set(x.key, { colors, n }); else { was.colors |= colors; if (n > was.n) was.n = n; }
+  }
+  units.push(...most.values());
+  return { units, owed };
+}
+/** The sources the turn's stamped steps tapped and the pool they leave (`stateOf`). */
+export function tapsAfter(steps: readonly PoolStep[]): { tapped: string[]; pool: number[] } { const { tapped, pool } = stateOf(steps); return { tapped: [...tapped], pool }; }
+
+/** SPEED (#1993): IS `committedHeadroom(steps, board)` THE ANSWER ITSELF for one more payment of generic mana alone (phase 0), nothing kept back? CLAIM: where this says so and the turn's own `steps` are paid, n generic pips after them can be paid from `board` exactly when n <= the headroom. (More is a "no" always: the count's own proof.)
+ *  PROOF. The count is the pool after the last stamped step, less the pips of the bare steps after it, and the most units of every source not tapped by then that is on `board` or on the board of one of those steps. A bare step taps sources of its board, each for all its units: `isEven` and the same units on `board` as there, so each tap moves as many units to the pool as the count has for it, and each pip takes one. So the count is the units of the pool and of the sources of `board` still untapped, for no source of a bare step's board is off `board`. A generic pip takes any unit, and a source tapped for generic mana may be tapped for its most.
+ *  Not said, so the check is asked: a step of another phase (the pool is emptied between); a bare step before a stamped one (what it tapped is not counted off); a source gone, changed or uneven on a bare step's board. `commit-fuzz.test.ts` holds the claim on random turns; `legacy.ts askOne` asks the whole check beside it under `memoCheck`. */
+export function headroomSure(steps: readonly PoolStep[], board: readonly PaySource[]): boolean {
+  let bare = false, last: readonly PaySource[] | null = null;
+  for (let i = 0; i < steps.length; i++) {
+    const st = steps[i]!;
+    if ((st.phase ?? 0) !== 0) return false;
+    if (st.pips.length === 0) continue;
+    if (tapsOf(st) !== undefined) { if (bare) return false; continue; }
+    bare = true;
+    if (st.board === last) continue;
+    last = st.board;
+    // A board is built in one order, and a source is one object while nothing about it changes, so it stands mostly at the place it had, or after it.
+    for (let k = 0, at = 0; k < last.length; k++) {
+      const x = last[k]!;
+      if (!isEven(x)) return false;
+      let j = at;
+      while (j < board.length && board[j]!.key !== x.key) j++;
+      if (j === board.length) { for (j = 0; j < at && board[j]!.key !== x.key; j++); if (j === at) return false; }
+      if (board[j] !== x && (!isEven(board[j]!) || unitsOf(board[j]!) !== unitsOf(x))) return false;
+      at = j + 1;
+    }
+  }
+  return true;
+}
 
 /** COMMIT A PAYMENT: the step paying `pips` from `board` after `steps`, decided under the reserve `costs` on `hold` (the hold board as it stands), carrying the taps it makes. The same choice `committedPayable` would make for it as the last step. A payment the reserve refuses (it was asked and found payable, so this does not happen) is left without taps. */
 export function stampStep(steps: readonly PoolStep[], board: readonly PaySource[], pips: readonly PayPip[], hold: readonly PaySource[], costs: HoldCosts): HeldStep {

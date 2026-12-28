@@ -155,8 +155,9 @@ describe("the evaluator", () => {
   test("a number that would be negative is none, and a count it does not know throws", () => {
     expect(numberOf({ count: "opponents", plus: -4 }, TYPICAL)).toBe(0);
     expect(tell([{ op: "draw", amount: { count: "opponents", plus: 1 } }, { op: "discard", amount: { fixed: 2 } }, { op: "lose-life", amount: { count: "opponents" } }])).toEqual({ draws: 4, discards: 2, loses: 3, hand: 6, finds: 0 });
-    for (const a of [undefined, { all: true as const }, { count: { type: "creature" } as never }]) expect(() => numberOf(a, TYPICAL)).toThrow("is no number a step can move");
-    // An X nobody paid is no number either.
+    for (const a of [undefined, { all: true as const }]) expect(() => numberOf(a, TYPICAL)).toThrow("is no number a step can move");
+    // An X nobody paid is no number either, nor is what stands on a board nobody has.
+    expect(() => numberOf({ count: { control: "you", token: null, type: "creature" } }, { hand: 4, oppHand: 4, discarded: 0, drawn: 0 })).toThrow("is no number a step can move");
     expect(() => numberOf({ x: true }, { hand: 4, oppHand: 4, discarded: 0, drawn: 0 })).toThrow("is no number a step can move");
   });
 });

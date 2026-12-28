@@ -4,7 +4,7 @@
  *  The snapshot is `packages/instruments/working-cards.json`, stamped with DERIVE_VERSION. Exit 1 when a job's working total FALLS, and when it RISES (or any count moves) and is not banked, as `engine-handled.ts` does. `--bank` rewrites it. About half a minute.
  *
  *  Usage: npx tsx packages/instruments/src/working-cards.ts [--bank] [--trials N] [--decks] [--unlisted] [--tokens]
- *  `--tokens`: the same count with the engine's option `tokens` on (`sim/engine/tokens.ts`), printed beside the bank and never banked; the fired share is not printed. A Clue or a Food does not count while its own ability is not played. A maker of creature tokens counts whether anything uses them or not, so beside it stands how many card slots have a clause of their deck that hears, asks for, counts or gives up a token they make (`token-uses.ts`; the maker's own other clauses count).
+ *  `--tokens`: the same count with the engine's option `tokens` on (`sim/engine/tokens.ts`), printed beside the bank and never banked; the fired share is not printed. A Clue counts, for it is cracked, and a Food where the deck has a payoff for it (the run lists one that is only kept: "Food Token"). A maker of creature tokens counts whether anything uses them or not, so beside it stands how many card slots have a clause of their deck that hears, asks for, counts or gives up a token they make (`token-uses.ts`; the maker's own other clauses count).
  *  Every run prints how many clauses do not read, have no row and name no job; `--unlisted` lists them.
  *  A card that needs a creature of ours to give up counts as one that can fire where its clause runs (`stateOf`), and stays under `gone` where it does not. */
 import { readFileSync, writeFileSync } from "node:fs";
@@ -17,9 +17,10 @@ import { buildDeckCards } from "@edh-seer/matcher/deck-cards";
 import { isFetchSource } from "@edh-seer/matcher/mana-lines";
 import { resolveDeck } from "@edh-seer/matcher/orchestrate";
 import { planCard } from "@edh-seer/matcher/sim-clause-plan";
+import { CREATURE_MODE } from "@edh-seer/matcher/sim-clauses";
 import { deathsOf } from "@edh-seer/matcher/sim-half-card";
-import { readCard } from "@edh-seer/matcher/sim-more-triggers";
-import { MANA_KINDS, kindsMade, withTokens } from "@edh-seer/matcher/sim-tokens";
+import { readCard, readCounting } from "@edh-seer/matcher/sim-more-triggers";
+import { kindsMade, tokenCardOf, withTokens } from "@edh-seer/matcher/sim-tokens";
 import { tokenUses } from "@edh-seer/matcher/sim-token-uses";
 import { simulateLegacy } from "@edh-seer/matcher/sim-engine-legacy";
 import { legacyCallOf, pairArmOptions } from "@edh-seer/matcher/sim-entry";
@@ -71,7 +72,7 @@ for (const d of loaded) {
   const all = [...d.commanders, ...d.library], held = answerNames(all);
   const call = legacyCallOf(d.commanders, d.library, pairArmOptions({ trials, turns: TURNS, answers: held.answers, protection: held.protection, reportUnhandled: true, tokens: values.tokens }, 0));
   // The cards as the run reads them, in the order of `all`.
-  const read = values.tokens ? withTokens(all.map(readCard)) : all.map(readCard), deaths = deathsOf(read);
+  const read = values.tokens ? withTokens(all.map(readCounting)) : all.map(readCard), deaths = deathsOf(read);
   const did = new Set<string>(), seen: ReadonlySet<string>[] = [];
   const result = simulateLegacy(call.library, { ...call.options,
     clauseTrace: (e) => {
@@ -84,7 +85,9 @@ for (const d of loaded) {
   const marks = markDeck(library, (i) => countsAsLand(library[i]!.card), d.commanders, { gateDeck: library, vanillaUnread: true, ...held });
   const isHeld = new Set(library.filter((_, i) => marks.library[i]!.held !== undefined).map((dc) => dc.card.name));
   const deck = emptyDeck(), done = new Set<string>();
-  const uses = values.tokens ? tokenUses(read, all.flatMap((dc, i) => planCard(read[i]!, commander.has(dc.card.name), countsAsLand(dc.card) ? "tapped" : undefined, deaths).run.filter((x) => !notRun.has(`${dc.card.name}#${x.clause}`)))) : undefined;
+  // Of the cards that are cast: a held one never is, and a cost the run declined is a row of it.
+  const plans = !values.tokens ? [] : all.map((dc, i) => ({ name: dc.card.name, ...planCard(read[i]!, commander.has(dc.card.name), countsAsLand(dc.card) ? "tapped" : undefined, deaths) })).filter((p) => !isHeld.has(p.name));
+  const uses = values.tokens ? tokenUses(read, plans.map((p) => (p.cost !== undefined && notRun.has(`${p.name}#${p.cost.clause}`) ? undefined : p.cost)), plans.flatMap((p) => p.run.filter((x) => !notRun.has(`${p.name}#${x.clause}`)))) : undefined;
   for (const [at, dc] of all.entries()) {
     const name = dc.card.name, clauses = clausesOfCard.get(name)!;
     if (clauses.length === 0) continue;
@@ -97,7 +100,7 @@ for (const d of loaded) {
       held: isHeld.has(name),
       declined: (c) => reason(c)?.startsWith("declined:") === true,
       // The steps that RUN must do the job: a "choose one" runs one mode, and it may be another one.
-      runs: (c, job) => { if (reason(c) !== undefined) return false; const def = defs.find((x) => x.clause === c); if (job === "clueFood" && def?.steps.some((x) => x.token !== undefined && !MANA_KINDS.has(x.token)) === true) return false; return def === undefined ? fetch && job === "ramp" : def.modes === undefined || def.steps.some((x) => DOES[x.op]?.includes(job) === true && (job !== "ramp" || x.to === "battlefield")); },
+      runs: (c, job) => { if (reason(c) !== undefined) return false; const def = defs.find((x) => x.clause === c); if (job === "tokens" && (def?.leftOut?.some((x) => x.reason === CREATURE_MODE) === true || (def?.creature !== undefined && reason(def.creature.clause) !== undefined))) return false; if (job === "clueFood" && def?.steps.some((x) => x.token !== undefined && notRun.has(`${tokenCardOf(x.token).card.name}#1`)) === true) return false; return def === undefined ? fetch && job === "ramp" : def.modes === undefined || def.steps.some((x) => DOES[x.op]?.includes(job) === true && (job !== "ramp" || x.to === "battlefield")); },
     };
     for (const job of JOBS) {
       const s = stateOf(clauses, job, run);

@@ -2150,8 +2150,8 @@ export type Op = (typeof OPS)[number];
 export type CountName = "opponents" | "hand" | "discarded" | "drawn" | "most-discarded" | BoardCount;
 /** A NUMBER READ OFF WHAT WE CONTROL: the greatest power among our creatures (all of them, or the non-Human ones), the power of one target creature of ours, the power of the creature whose ability it is, the greatest mana value among our permanents (all, the artifacts, the historic ones), the Islands we control, and the mana value of a commander of ours on the battlefield or in the command zone. */
 export type BoardCount = "greatest-power" | "greatest-power-nonhuman" | "target-power" | "own-power" | "greatest-mana-value" | "greatest-mana-value-artifact" | "greatest-mana-value-historic" | "islands" | "commander-mana-value";
-/** The amount a step moves, counts or sets (spec 2.9). `count` is read over the seats; from O2 only seats still in the game count an `opponents`. */
-export type Amount = { fixed: number } | { x: true } | { count: SubjectFilter | CountName; plus?: number } | { ref: "that-many"; step: number };
+/** The amount a step moves, counts or sets (spec 2.9). `count` is read over the seats; from O2 only seats still in the game count an `opponents`. A `count` that is a filter is how many permanents we control satisfy it (`derive/type-count.ts`; written only in a `CountedReading`); `times`: that many for each of them ("4 life for each ..."). */
+export type Amount = { fixed: number } | { x: true } | { count: SubjectFilter | CountName; plus?: number; times?: number } | { ref: "that-many"; step: number };
 /** What gates a step on another (spec 2.9). Absent on a step = a plain sequence ("then"). */
 export type Cond =
   | { kind: "if-did"; step: number; negate?: true; perPlayer?: true }
@@ -2191,6 +2191,8 @@ export interface Step {
 export interface UnitLimits {
   timing?: "sorcery" | "your-turn" | "upkeep" | "draw" | "beginning-of-combat" | "declare-attackers" | "declare-blockers" | "combat-damage" | "end-of-combat" | "end-step";
   perTurn?: number; loyalty?: true; if?: Gate; doOnce?: true;
+  /** #1993: "Activate only if you created a token this turn". */
+  tokenMade?: true;
 }
 /** CF3a (spec 2.9 `FaceForm`, keywords only, only `flash`): the keywords a face PRINTS, read from the card's keyword lines (segment kind `keyword`), never from the source's `keywords` list. CR 702.8a: Flash is a static ability that lets you cast the card any time you could cast an instant.
  *  A flash GRANT ("You may cast spells as though they had flash") is a static of its own and marks no face. Written only for a face that prints Flash. CEILING: Flash is the only keyword of the table so far (CF3c carries the rest). Read by the engine's end-step spend (`castAtInstantSpeed`, `sim/engine/policy.ts`). */
