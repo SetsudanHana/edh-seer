@@ -426,9 +426,10 @@ describe("ONE FOR A BATCH, and the three limits, each its own rule", () => {
     expect(hit).toBeGreaterThan(3);
   });
   test("a permanent that comes back is a new one: its limit starts again the same turn (CR 400.7)", () => {
-    // Dina hears a sacrifice. Demonic Appetite gives her up at the upkeep, the commander is cast again, and SYNTHETIC Late Appetite, the same at the end step, gives her up once more.
-    const late = (): DeckCard => JSON.parse(JSON.stringify(cheap("Demonic Appetite", { name: "Late Appetite" })).replaceAll('"upkeep"', '"end-step"').replaceAll("your upkeep", "your end step")) as DeckCard;
-    const ev = play([...times(6, () => cheap("Demonic Appetite")), ...times(6, late), ...times(26, forest)], { trials: 200, alsoPrice: [cheap("Dina, Essence Brewer")] });
+    // Dina hears a sacrifice. Demonic Appetite gives her up at the upkeep, the commander is cast again, and SYNTHETIC Late Appetite, the same at the end step, gives her up once more. All three are free, so the {2} more that she costs the second time (CR 903.8) can be paid.
+    const free = { manaCost: "{0}", manaValue: 0 };
+    const late = (): DeckCard => JSON.parse(JSON.stringify(cheap("Demonic Appetite", { name: "Late Appetite", ...free })).replaceAll('"upkeep"', '"end-step"').replaceAll("your upkeep", "your end step")) as DeckCard;
+    const ev = play([...times(6, () => cheap("Demonic Appetite", free)), ...times(6, late), ...times(26, forest)], { trials: 500, alsoPrice: [cheap("Dina, Essence Brewer", free)] });
     const turns = new Map<string, string>(), add = (e: Trace, x: string): void => { const t = `${e.trial}|${e.turn}`; turns.set(t, (turns.get(t) ?? "") + x); };
     for (const e of ev) { if (e.kind === "fire" && e.clause === "Dina, Essence Brewer#1") add(e, "F"); if (e.kind === "emit" && e.card.startsWith("Dina")) { if (e.event === EV_SACRIFICE) add(e, "s"); if (e.event === EV_ENTERS) add(e, "e"); } }
     const back = [...turns.values()].filter((x) => x.replaceAll("F", "") === "ses");

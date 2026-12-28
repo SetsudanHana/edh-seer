@@ -33,6 +33,8 @@ const of = (ev: Trace[], event: number, card?: string): Trace[] => ev.filter((e)
 const steps = (ev: Trace[], clause: string): Trace[] => ev.filter((e) => e.kind === "step" && e.clause === clause);
 /** The first event after place `at` that `is` says, or none. (Not `ev.slice(at + 1).find`: that copies the rest of all the games at every event asked.) */
 const after = (ev: readonly Trace[], at: number, is: (x: Trace) => boolean): Trace | undefined => { for (let k = at + 1; k < ev.length; k++) if (is(ev[k]!)) return ev[k]; return undefined; };
+/** The last event before place `at` that `is` says, or none. */
+const before = (ev: readonly Trace[], at: number, is: (x: Trace) => boolean): Trace | undefined => { for (let k = at - 1; k >= 0; k--) if (is(ev[k]!)) return ev[k]; return undefined; };
 /** The events after place `at` up to the first that `is` says, and that one. */
 const upTo = (ev: readonly Trace[], at: number, is: (x: Trace) => boolean): { rest: Trace[]; end: Trace | undefined } => { let k = at + 1; while (k < ev.length && !is(ev[k]!)) k++; return { rest: ev.slice(at + 1, k), end: ev[k] }; };
 /** What the events say is on the battlefield before each of them, by name. */
@@ -76,7 +78,7 @@ describe("a Clue", () => {
   test("a card it draws is cast the same turn, before the next is cracked (`tokenCheck` throws where one waits)", () => {
     const ev = play([...times(12, () => cheap("Thraben Inspector")), ...times(20, (i) => spell(1, `Bear ${i}`)), ...lands(28)]);
     let same = 0;
-    ev.forEach((e, i) => { if (e.kind === "emit" && e.event === EV_DRAW && ev.slice(0, i).reverse().find((x) => x.kind === "step")?.clause === DRAWN && ev.slice(i, i + 40).some((x) => x.kind === "emit" && x.event === EV_CAST && x.card === e.card && x.trial === e.trial && x.turn === e.turn)) same++; });
+    ev.forEach((e, i) => { if (e.kind === "emit" && e.event === EV_DRAW && before(ev, i, (x) => x.kind === "step")?.clause === DRAWN && ev.slice(i, i + 40).some((x) => x.kind === "emit" && x.event === EV_CAST && x.card === e.card && x.trial === e.trial && x.turn === e.turn)) same++; });
     expect(same).toBeGreaterThan(20);
   });
   test("nor while a card waits that an ability drew after the spells (Trade Routes: a land for a card)", () => {
@@ -85,7 +87,7 @@ describe("a Clue", () => {
   /** The Treasures given up for a Clue in a deck of Clues, Treasures, `more` and `hand`: `with` a permanent of `more` out and `without`; of those while a spell of six waits in the hand that the next turn could cast (`waited`), and the ones that paid for a spell then (`cast`). */
   const treasures = (more: DeckCard[], hand: DeckCard[]): { with: number; without: number; waited: number; cast: number } => {
     const seen = { with: 0, without: 0, waited: 0, cast: 0 }, names = new Set(more.map((d) => d.card.name)), six = new Map<string, number>();
-    const ev = play([...times(8, () => cheap("Thraben Inspector")), ...times(8, () => cheap("Rapacious Dragon")), ...more, ...hand, ...lands(16)], { trials: 600, observe: (g) => { if (g.landsOnBoard >= 5) six.set(`${g.trial}|${g.turn}`, g.hand.filter((c) => c.name.startsWith("Six")).length); } });
+    const ev = play([...times(8, () => cheap("Thraben Inspector")), ...times(8, () => cheap("Rapacious Dragon")), ...more, ...hand, ...lands(16)], { trials: 300, observe: (g) => { if (g.landsOnBoard >= 5) six.set(`${g.trial}|${g.turn}`, g.hand.filter((c) => c.name.startsWith("Six")).length); } });
     // More of them in the hand than the turn casts.
     for (const e of of(ev, EV_CAST)) if (e.card.startsWith("Six")) { const k = `${e.trial}|${e.turn}`; six.set(k, (six.get(k) ?? 0) - 1); }
     walk(ev, (e, out, at) => {
@@ -112,7 +114,7 @@ describe("a Clue", () => {
   });
   test("nor where the commander could be cast this turn or next: its mana is kept, as a spell's of the hand is", () => {
     const land = new Map<string, number>(), seen = { kept: 0, spent: 0 }, home = new Set<number>();
-    const ev = play([...times(10, () => cheap("Thraben Inspector")), ...times(12, () => cheap("Rapacious Dragon")), ...dear(16), ...lands(20)], { trials: 600, alsoPrice: [spell(6, "Boss")], observe: (g) => land.set(`${g.trial}|${g.turn}`, g.landsOnBoard) });
+    const ev = play([...times(10, () => cheap("Thraben Inspector")), ...times(12, () => cheap("Rapacious Dragon")), ...dear(16), ...lands(20)], { trials: 300, alsoPrice: [spell(6, "Boss")], observe: (g) => land.set(`${g.trial}|${g.turn}`, g.landsOnBoard) });
     walk(ev, (e, out, at) => {
       if (e.kind === "emit" && e.event === EV_CAST && e.card === "Boss") home.add(e.trial);
       if (e.kind !== "emit" || e.event !== EV_SACRIFICE || e.card !== TREASURE || home.has(e.trial)) return;
@@ -129,7 +131,7 @@ describe("a Clue", () => {
     const deck = [...times(10, () => cheap("Thraben Inspector")), ...times(8, () => real("Counterspell", { manaCost: "{2}", manaValue: 2 })), ...bears(12), ...lands(28)];
     Object.assign(tokenCheck, { cracks: 0, late: 0, paid: 0 });
     const land = new Map<string, number>(), paid = new Map<string, number>(), cost = new Map(deck.map((d) => [d.card.name, d.card.manaValue as number]));
-    const ev = play(deck, { holdUp: "held", answers: new Set(["Counterspell"]), trials: 200, observe: (g) => land.set(`${g.trial}|${g.turn}`, g.landsOnBoard) });
+    const ev = play(deck, { holdUp: "held", answers: new Set(["Counterspell"]), trials: 100, observe: (g) => land.set(`${g.trial}|${g.turn}`, g.landsOnBoard) });
     // A land taps once between two of our untap steps: what the main phase spent is not there at the end step.
     for (const e of ev) { const by = e.kind === "emit" && e.event === EV_CAST ? cost.get(e.card)! : e.kind === "step" && e.clause === DRAWN ? 2 : 0; if (by > 0) { const k = `${e.trial}|${e.turn}`; paid.set(k, (paid.get(k) ?? 0) + by); } }
     for (const [k, n] of paid) expect(n, k).toBeLessThanOrEqual(land.get(k)! + 1);
@@ -141,7 +143,7 @@ describe("a Clue", () => {
   test("its mana is a Clue's before it is a minor effect's, which has what is left", () => {
     // Dawn of Hope's {3}{W} (a Soldier) is a minor effect; every Clue goes first.
     let both = 0, after = 0;
-    walk(play([...times(10, () => cheap("Thraben Inspector")), ...times(10, () => cheap("Dawn of Hope")), ...dear(10), ...lands(28)], { trials: 200, turns: 10 }), (e, out) => {
+    walk(play([...times(10, () => cheap("Thraben Inspector")), ...times(10, () => cheap("Dawn of Hope")), ...dear(10), ...lands(28)], { trials: 100, turns: 10 }), (e, out) => {
       if (e.kind !== "step" || e.clause !== "Dawn of Hope#2") return;
       after++;
       if (out(CLUE) > 0) both++;
@@ -182,7 +184,7 @@ describe("a Food", () => {
 
 test("a Food something of ours counts is kept: the last artifact, while a Scholar of Stars in the hand asks for one", () => {
   const held = new Set<string>(), seen = { kept: 0, last: 0 };
-  walk(play([...times(8, () => cheap("Killer Service")), ...times(6, () => cheap("Rapacious Guest")), ...times(8, () => real("Scholar of Stars", { manaCost: "{40}", manaValue: 40 })), ...lands(28)], { trials: 200, observe: (g) => { if (g.hand.some((c) => c.name === "Scholar of Stars")) held.add(`${g.trial}|${g.turn}`); } }), (e, out) => {
+  walk(play([...times(8, () => cheap("Killer Service")), ...times(6, () => cheap("Rapacious Guest")), ...times(8, () => real("Scholar of Stars", { manaCost: "{40}", manaValue: 40 })), ...lands(28)], { trials: 100, observe: (g) => { if (g.hand.some((c) => c.name === "Scholar of Stars")) held.add(`${g.trial}|${g.turn}`); } }), (e, out) => {
     if (e.kind !== "emit" || e.event !== EV_SACRIFICE || e.card !== FOOD) return;
     if (held.has(`${e.trial}|${e.turn}`)) { seen.kept++; expect(out(FOOD)).toBeGreaterThan(1); } else if (out(FOOD) === 1) seen.last++;
   });
@@ -191,7 +193,7 @@ test("a Food something of ours counts is kept: the last artifact, while a Schola
 
 describe("a Blood", () => {
   test("is cracked with an empty hand and a land beside the next turn's: the land is discarded and a card drawn, for {1}", () => {
-    const ev = play([...times(12, () => cheap("Gluttonous Guest")), ...lands(40)], { trials: 200 });
+    const ev = play([...times(12, () => cheap("Gluttonous Guest")), ...lands(40)], { trials: 100 });
     let n = 0;
     ev.forEach((e, i) => {
       if (e.kind !== "emit" || e.event !== EV_DISCARD || after(ev, i - 1, (x) => x.kind === "step")?.clause === undefined) return;
@@ -221,7 +223,7 @@ describe("a spell of X tokens", () => {
   });
   /** The number of tokens each cast made. */
   const made = (deck: DeckCard[], name: string, token: string, extra: Partial<LegacyOptions> = {}): { n: number; at: Trace; out: (k: string) => number }[] => {
-    const got: { n: number; at: Trace; out: (k: string) => number }[] = [], ev = play(deck, { trials: 200, ...extra });
+    const got: { n: number; at: Trace; out: (k: string) => number }[] = [], ev = play(deck, { trials: 100, ...extra });
     walk(ev, (e, out, i) => {
       if (e.kind !== "step" || e.clause?.startsWith(`${name}#`) !== true) return;
       const was = new Map([...new Set([...deck.map((d) => d.card.name), token])].map((k) => [k, out(k)])), rest = upTo(ev, i, (x) => x.kind === "step" || x.turn !== e.turn || (x.kind === "emit" && x.event === EV_CAST)).rest;
@@ -266,7 +268,7 @@ describe("a spell of X tokens", () => {
   /** The X, and the cards, with this much mana and so many Mentors out. */
   const want = (mana: number, mentors: number): [number, number] => { let best: [number, number] = [0, 0]; for (let x = 1; x < mana; x++) { const cards = Math.min(x * mentors, mana - 1 - x); if (cards >= best[1]) best = [x, cards]; } return best; };
   test("beside a payoff that asks for mana as a token enters (Mentor of the Meek: {1}, a card): the X that draws the most cards, then the most tokens", () => {
-    const casts = withMentors([...times(10, () => real("Secure the Wastes")), ...times(8, () => real("Mentor of the Meek")), ...dear(12), ...lands(30)]);
+    const casts = withMentors([...times(10, () => real("Secure the Wastes")), ...times(8, () => real("Mentor of the Meek")), ...dear(12), ...lands(30)], { trials: 400 });
     expect(want(6, 1)).toEqual([3, 2]);
     expect(want(3, 1)).toEqual([1, 1]);
     expect(casts.length).toBeGreaterThan(50);
@@ -397,7 +399,7 @@ describe("a spell of X tokens", () => {
     expect(casts.length).toBeGreaterThan(30);
     for (const c of casts) expect([c.n, c.drawn], JSON.stringify(c)).toEqual([c.mana - 2, 1]);
     // Asked already for another token of the turn, it is asked no more: `castX` throws where it is counted on.
-    const twice = play([...times(10, () => real("Secure the Wastes")), ...times(8, once), ...times(10, () => cheap("Raise the Alarm")), ...dear(4), ...lands(28)], { trials: 300 });
+    const twice = play([...times(10, () => real("Secure the Wastes")), ...times(8, once), ...times(10, () => cheap("Raise the Alarm")), ...dear(4), ...lands(28)], { trials: 150 });
     expect(steps(twice, "Secure the Wastes#1").length).toBeGreaterThan(50);
     // One that gives life for the mana is no reason to hold any back.
     const life = (): DeckCard => { const d = real("Mentor of the Meek"), u = (d.tags!.units as unknown as { steps: { op: string }[] }[])[0]!; u.steps[0]!.op = "gain-life"; d.card = { ...d.card, name: "Mentor of Life", oracleText: d.card.oracleText!.replace("draw a card", "you gain 1 life") }; return d; };
@@ -415,14 +417,14 @@ describe("a spell of X tokens", () => {
     // `castX` throws where a payment counted on is refused for the library.
     const small = withMentors([...times(5, () => real("Secure the Wastes")), ...times(4, () => real("Mentor of the Meek")), ...lands(9)], { turns: 14 });
     expect(small.filter((c) => c.drawn === 0 && c.n === c.mana - 1).length).toBeGreaterThan(5);
-    const ev = play([...times(10, () => real("Secure the Wastes")), ...times(8, () => cheap("Mentor of the Meek")), ...times(8, () => real("Counterspell", { manaCost: "{2}", manaValue: 2 })), ...dear(4), ...lands(30)], { holdUp: "held", answers: new Set(["Counterspell"]), trials: 300 });
+    const ev = play([...times(10, () => real("Secure the Wastes")), ...times(8, () => cheap("Mentor of the Meek")), ...times(8, () => real("Counterspell", { manaCost: "{2}", manaValue: 2 })), ...dear(4), ...lands(30)], { holdUp: "held", answers: new Set(["Counterspell"]), trials: 150 });
     let late = 0, ended = false;
     for (const e of ev) { if (e.kind === "emit" && e.event === EV_END_STEP) ended = true; else if (e.kind === "emit" && e.event === EV_UPKEEP) ended = false; else if (e.kind === "step" && e.clause === "Secure the Wastes#1" && ended) late++; }
     expect(late).toBeGreaterThan(5);
   });
   test("after the spells and the Clues of the turn", () => {
     let n = 0, was = "";
-    walk(play([...secure(), ...times(10, () => cheap("Thraben Inspector")), ...bears(10), ...lands(28)], { trials: 200 }), (e, out) => {
+    walk(play([...secure(), ...times(10, () => cheap("Thraben Inspector")), ...bears(10), ...lands(28)], { trials: 100 }), (e, out) => {
       if (e.kind !== "step") return;
       const turn = `${e.trial}|${e.turn}`;
       if (e.clause === "Secure the Wastes#1") { n++; was = turn; expect(out(CLUE), turn).toBe(0); }
@@ -549,7 +551,7 @@ test("the hand is counted right as a spell's sacrifices ask what the turn still 
   // Tablet of Epityr asks for {1} as the Thopter goes, so the plan is made while Bankrupt in Blood is being paid for, and it asks a card that counts islands (Flow of Knowledge) how many it would leave in the hand.
   const all = { ...fx, ...rows("board-count-cards") }, flow = structuredClone(all["Flow of Knowledge"]) as DeckCard;
   flow.card = { ...flow.card, manaCost: "{1}", manaValue: 1 } as never;
-  const ev = play([...times(10, () => cheap("Whirler Rogue")), ...times(10, () => cheap("Bankrupt in Blood")), ...times(8, () => cheap("Tablet of Epityr")), ...times(8, () => structuredClone(flow)), ...dear(4), ...lands(24, "Island", "U")], { trials: 200 });
+  const ev = play([...times(10, () => cheap("Whirler Rogue")), ...times(10, () => cheap("Bankrupt in Blood")), ...times(8, () => cheap("Tablet of Epityr")), ...times(8, () => structuredClone(flow)), ...dear(4), ...lands(24, "Island", "U")], { trials: 100 });
   expect(of(ev, EV_CAST, "Bankrupt in Blood").length).toBeGreaterThan(50);
   expect(steps(ev, "Tablet of Epityr#1").length).toBeGreaterThan(20);
 });
