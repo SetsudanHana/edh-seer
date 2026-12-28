@@ -279,12 +279,15 @@ export function committedHeadroom(steps: readonly PoolStep[], board: readonly Pa
     for (const k of t.tapped) tapped.add(k);
   }
   // The boards to count beside `board`: those of the bare steps after m and the hold board, each once, and not `board` itself (the same array lists the same objects).
-  let others: (readonly PaySource[])[] | null = null;
+  let others: (readonly PaySource[])[] | null = null, listed: readonly PaySource[] | null = null;
   for (let i = m + 1; i < steps.length; i++) {
     const st = steps[i]!;
     if (st.pips.length === 0) { const t = tapsOf(st); if (t !== undefined && t.tapped.length > 0) { tapped ??= new Set<string>(); for (const k of t.tapped) tapped.add(k); } continue; }
     room -= st.pips.length;
-    if (st.board !== board && (others === null || !others.includes(st.board))) (others ??= []).push(st.board);
+    if (st.board === board || st.board === listed) continue;
+    // SPEED (#1993): a board of the turn before lists mostly what `board` does, and is then counted with it.
+    if (listsAll(board, st.board)) listed = st.board;
+    else if (others === null || !others.includes(st.board)) (others ??= []).push(st.board);
   }
   if (hold !== board && hold.length > 0 && (others === null || !others.includes(hold))) (others ??= []).push(hold);
   // One board: a key names one source on a board, so each untapped source is counted once.
@@ -298,6 +301,15 @@ export function committedHeadroom(steps: readonly PoolStep[], board: readonly Pa
   return room;
 }
 const NO_SOURCES: readonly PaySource[] = [];
+/** Is every source of `part` on `board`, in the same order and with no fewer units there? The most of each is then the one of `board`. A "no" says only that it was not seen so. */
+function listsAll(board: readonly PaySource[], part: readonly PaySource[]): boolean {
+  if (part.length > board.length) return false;
+  for (let k = 0, at = 0; k < part.length; k++, at++) {
+    while (at < board.length && board[at]!.key !== part[k]!.key) at++;
+    if (at === board.length || unitsOf(part[k]!) > unitsOf(board[at]!)) return false;
+  }
+  return true;
+}
 
 /** THE UNITS OF THAT COUNT (`committedHeadroom`, with its proof), EACH WITH WHAT IT CAN BE (#2120), for a caller that counts by colour: the pool after the last stamped step, and every source no stamped step tapped that is on one of `boards`, on the board of a bare step after it or on `hold`, at the most units and with every colour any of those lists it with. `owed`: the pips of the bare steps, which take a unit each before any more do. */
 export function committedUnits(steps: readonly PoolStep[], boards: readonly (readonly PaySource[])[], hold: readonly PaySource[] = NO_SOURCES): { units: { colors: number; n: number }[]; owed: PayPip[] } {
