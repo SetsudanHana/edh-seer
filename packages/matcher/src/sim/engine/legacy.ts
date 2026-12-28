@@ -22,6 +22,7 @@ import { stableBoard } from "../pay-pool-fast.js";
 import type { SharedGames } from "./shared-games.js";
 import { replayPlan } from "../pay-replay.js";
 import { orderedPayable } from "../plain-choice.js";
+import { ALL, type Many } from "./plain-choice-many.js";
 import {
   colourMaskOf, frontTypeLine, keepsHand,
   manaOutput, opponentHandSize, parseCost, payable, playableLines, produced, rng, seenKind,
@@ -33,7 +34,7 @@ import { fire, kindsOf, matchesKinds, mostOverSet, readCastTriggers, type CastTr
 import { accAdd, accCount, contributes, countKey, factsOf, raises, readScaling, unitsOn, type PermFacts, type ScaleDef } from "./scaling.js";
 import { compileDefs, entersTappedBy, landfallTriggerOf, type AddManaEffect, type DrawFx, type FixerDef, type ManaAbility } from "./compile.js";
 import { activateFetch, playLand, type LandRules } from "./land.js";
-import { committedHeadroom, committedPayable, committedPayableCounted, committedProbe, headroomSure, lastStepAfter, lastStepPayable, replayStamped, stampStep, tapStep, type HeldStep, type HoldCosts, type HoldSpec } from "./commit.js";
+import { committedHeadroom, committedUnits, tapsAfter, type StepTaps, committedPayable, committedPayableCounted, committedProbe, headroomSure, lastStepAfter, lastStepPayable, replayStamped, stampStep, tapStep, type HeldStep, type HoldCosts, type HoldSpec } from "./commit.js";
 import { bothOf, canPayNow, pipsCheck, unitsMax } from "./pay.js";
 import { landCost, spellCostOf, type ExtraCost, type SpellCost } from "./extra-cost.js";
 import { castAtInstantSpeed, fetchedCards, makeChoicePolicy, makeLandPolicy, markDeck, PLAIN_FX, slotFxOf, type CardMarks, type HeldKind, type LandPolicyEnv, type SlotFx } from "./policy.js";
@@ -331,6 +332,8 @@ const holdArg = (board: readonly PaySource[], r: Reserve): HoldSpec => (typeof r
 const countOf = (r: Reserve): number => (typeof r === "number" ? r : r.mv);
 /** The costs `askOne` keeps an answer of by place; a cost numbered past it is kept by name. */
 const ASK_COSTS = 1024;
+/** Up to so many spells every order of a set is asked (120 of five). */
+const ORDERS = 5;
 const NO_FLOAT: readonly number[] = [];
 const NO_RESERVE: HeldReserve = { costs: [], need: 0, free: Infinity, mv: 0, id: 0, under: false };
 const UNDER_RESERVE: HeldReserve = { costs: [], need: 0, free: Infinity, mv: 0, id: 0, under: true };
@@ -2888,9 +2891,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       let scaleTapped = new Set<string>();
       let shadowSteps: HeldStep[] = [];
       let shadowAt: number, shadowOk: boolean;
+      /** The last step of the turn that was read. */
+      let shadowLast: PayStep | undefined;
       const scaleTapsNow = (): void => {
+        // A look at a turn that is not played (`planNow`, `asCast`) adds steps to a copy of the turn's, and they are not the turn's: the taps are read again.
+        if (shadowAt > 0 && shadowLast !== ledgerSteps[shadowAt - 1]) { shadowSteps = []; shadowAt = 0; shadowOk = !heldMode && holdUp === 0; scaleTapped.clear(); lvT = -1; }
         while (shadowOk && shadowAt < ledgerSteps.length) {
-          const s0 = ledgerSteps[shadowAt++]!;
+          const s0 = shadowLast = ledgerSteps[shadowAt++]!;
           // A tap step (an ability's {T}) taps its source as a payment does, and the order search starts from these steps; any other step with no pips does nothing.
           if (s0.pips.length === 0) { if (s0.taps !== undefined && s0.taps.tapped.length > 0) { shadowSteps.push(s0); for (const k of s0.taps.tapped) scaleTapped.add(k); } continue; }
           const st = stampStep(shadowSteps, s0.board, s0.pips, s0.board, []);
@@ -2899,6 +2906,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           shadowSteps.push(st);
           for (const k of st.taps.tapped) scaleTapped.add(k);
         }
+        if (opts.memoCheck && shadowOk) { const again = new Set(replay(ledgerSteps).flatMap((x) => (x as HeldStep).taps?.tapped ?? [])); if (again.size !== scaleTapped.size || [...again].some((k) => !scaleTapped.has(k))) throw new Error(`legacy: the sources the turn has tapped are kept as ${[...scaleTapped].join(",")} at T${turn} and its steps tap ${[...again].join(",")}`); }
       };
       /** The read scaling sources on the battlefield that can still tap this turn, with their keys; rebuilt when a source or a permanent enters or a payment taps. */
       let liveScale: { def: ScaleDef; key: string }[] = [];
@@ -4353,11 +4361,49 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         }
         return n;
       };
+      /** The turn's steps with the taps each makes where nothing is kept back: each a function of the steps before it alone. As they are where one is not paid. */
+      const replay = (steps: readonly PayStep[]): readonly PayStep[] => { const out: HeldStep[] = []; for (const x of steps) { const st: HeldStep = x.pips.length === 0 || (x as HeldStep).taps !== undefined ? x : stampStep(out, x.board, x.pips, x.board, []); if (st.pips.length > 0 && st.taps === undefined) return steps; out.push(st); } return out; };
+      /** WHAT THE TURN HAS TO PAY A SET WITH (#2120, `chooseMany`): the count by colour, and the walk where a set is its spells paid one by one in hand order on the board as it stands (`payableSet`): no spell changes that board or sets off a cast trigger, no payments are joined and nothing is kept back. */
+      const manySets = (): Many | null => {
+        if (!committedTaps || rec) return null;
+        const bitAt = new Map<number, number>();
+        for (const i of plain) if (helpsOf(i)) bitAt.set(i, 1 << Math.min(bitAt.size, 30));
+        const none = typeof PR === "number" ? PR <= 0 : PR.costs.length === 0, need = typeof PR === "number" ? PR : PR.need;
+        const now = ledgerBoard(), steps = none ? replay(ledgerSteps) : ledgerSteps, trig = trigBound(), boards = new Map<number, PaySource[]>(), byOut = new Map<number, Int32Array>();
+        const boardOf = (out: number): PaySource[] => { let b = boards.get(out); if (b === undefined) boards.set(out, (b = out === 0 ? now : boardAfter(plain.filter((i) => ((bitAt.get(i) ?? 0) & out) !== 0)))); return b; };
+        const units = (out: number): Int32Array => {
+          let v = byOut.get(out);
+          if (v !== undefined) return v;
+          const board = boardOf(out), list = committedUnits(steps, board === now ? [now] : [now, board], none ? undefined : heldBoard(board, true));
+          v = new Int32Array(ALL + 1);
+          for (let t = 0; t <= ALL; t++) {
+            let n = trig;
+            for (const u of list.units) if (t === ALL || (u.colors & t) !== 0) n += u.n;
+            for (const p of list.owed) if (p === "any" ? t === ALL : (p & ~t) === 0) n--;
+            v[t] = t === ALL ? n - Math.max(0, need) : n;
+          }
+          byOut.set(out, v);
+          return v;
+        };
+        const how: Many = { bit: (i) => bitAt.get(i) ?? 0, units, pips: (i) => infoOf(slotAt(i).cost!).pips };
+        if (jointOn || !none || plain.some(trigHelps) || steps.some((x) => x.pips.length > 0 && (x as HeldStep).taps === undefined)) return how;
+        const states: StepTaps[] = [], ids = new Map<string, number>(), ways = new Map<string, number>();
+        const stateOf = (tapped: string[], pool: readonly number[]): number => { const key = `${tapped.sort().join(",")}|${pool.slice().sort((a, b) => a - b).join(",")}`; let id = ids.get(key); if (id === undefined) { id = states.length; ids.set(key, id); states.push({ tapped, pool, hold: [], costs: [] }); } return id; };
+        const from = tapsAfter(steps);
+        stateOf(from.tapped, from.pool);
+        how.walk = (out, state, i) => {
+          const ci = infoOf(slotAt(i).cost!), board = boardOf(out), key = `${out}|${state}|${ci.id}`;
+          let to = ways.get(key);
+          if (to === undefined) { const s = states[state]!, st = stampStep([{ board, pips: ["any"], taps: s } as HeldStep], board, ci.pips, board, []); ways.set(key, (to = st.taps === undefined ? -1 : stateOf([...s.tapped, ...st.taps.tapped], st.taps.pool))); }
+          return to;
+        };
+        return how;
+      };
       /** THE PLAIN STEP'S CHOICE under the bound `mostMana`. With `extraCheck` on it is made again under a bound no turn reaches: another answer says the bound was too low. */
       const choosePlainNow = (spells: Parameters<typeof choices.choosePlainSpells>[0], rituals: Parameters<typeof choices.choosePlainSpells>[1], rankOf: Parameters<typeof choices.choosePlainSpells>[4], floor = 0): ReturnType<typeof choices.choosePlainSpells> => {
-        const most = mostMana(), pick = choices.choosePlainSpells(spells, rituals, most, payableSet, rankOf, floor);
+        const most = mostMana(), pick = choices.choosePlainSpells(spells, rituals, most, payableSet, rankOf, floor, manySets);
         if (extraCheck.on) {
-          const all = choices.choosePlainSpells(spells, rituals, most + 100, payableSet, rankOf, floor);
+          const all = choices.choosePlainSpells(spells, rituals, most + 100, payableSet, rankOf, floor, manySets);
           if (JSON.stringify(all) !== JSON.stringify(pick)) throw new Error(`legacy: the plain step at T${turn} chose ${JSON.stringify(pick)} under a bound of ${most} mana, and ${JSON.stringify(all)} is payable`);
         }
         return pick;
@@ -4545,12 +4591,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
        *  and the last step of an order is asked as the check asks it (`lastStepAfter`, commit.ts: under a reserve that is NOT whether a stamp of it has taps). An order is therefore searched step by step from the taps the turn has made: a step that cannot be paid ends every order that begins so (a joint run that cannot be paid is not paid with a spell more: its one payment is exact, and a payment that pays still pays with a pip less),
        *  and what follows a prefix depends only on WHICH spells are out (the boards, `boardAfter`), the sources tapped, the pool left and the run still open: a state found to lead to no paid order is not searched again. The orders are tried in `orderedPayable`'s own order (canonical first, then by position), a cut drops only orders that are not paid, and an order other than the canonical one is returned only when the set passes `relaxedPays`, the filter `orderedPayable` puts before its permutations (it is not proven implied by a paid order under committed taps, so it is kept where it was): the first paid order is the one `orderedPayable` finds. `memoCheck` asks both and throws on a difference.
        *  #2027 (speed alone, every answer kept): the states are numbers shared by every set of the plain step, spells that cannot be told apart are one class (an order that differs only in which of two such spells comes first is asked once), a set whose pips outnumber the room of its biggest board is refused before any order (`committedHeadroom`), and a branch is left when the spells still to cast need more than the sources left can make.
-       *  A set with a ritual, a numeric hold-up to keep, a turn whose steps carry no taps, or one past the widths the numbers hold (30 spells, 60 sources, 256 classes) is left to `orderedPayable`. */
+       *  A set with a ritual, a numeric hold-up to keep, a turn whose steps carry no taps, or one of more than 256 classes is left to `orderedPayable`. */
       type Ordered = { i: number; ritual: boolean; helps: boolean };
       /** What the search reads of a biggest board: the room of the count before the search, the number of the state the turn's steps leave under its hold (`root`), and (read when a search follows its steps) the most units each of its sources makes and the sum of them over the sources the turn's steps left untapped. */
       interface ScaleBig { room: number; root: number; units?: Map<string, number>; free: number }
-      /** A step of the search: the step, the bits of the sources it tapped, its pool as text, and the number of the state it leads to. */
-      interface ScaleStep { st: HeldStep; lo: number; hi: number; pool: string; next: number }
+      /** A step of the search: the step, the bits of the sources it tapped (`more`: those past sixty), its pool as text, and the number of the state it leads to. */
+      interface ScaleStep { st: HeldStep; lo: number; hi: number; more: bigint; pool: string; next: number }
       /** EVERYTHING THE SEARCH KEEPS FOR THE PLAIN STEP, made when a set first comes to it (#2027: a turn with no such set makes none of it). Returns the question the choice asks. */
       const scaleMake = (): ((r: readonly number[], sp: readonly number[]) => Ordered[] | null) => {
         /** The turn's steps as the search replays them (every one with its taps), or null when a step carries none; the pool they leave is that of the last stamped step with pips (a tap step names none; `stateOf`, commit.ts). The turn's steps do not change while the choice is made. */
@@ -4563,13 +4609,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         let needR = 0;
         if (costs.length > 0) { needR = Infinity; for (const c of costs) if (c.length < needR) needR = c.length; }
         // A STATE OF THE SEARCH IS A NUMBER, the same number in every set of this plain step (`states`): the spells out (one bit per class and how many of it are cast), the open run, the sources the search has tapped BEFORE the open run's step (one bit a source) and the pool left there (the run's step is a function of those and its spells; the pool is the last stamped step's, `stateOf`), and under a reserve the biggest board, whose hold board the steps are decided on.
-        // More than 30 bits of the first kind, 60 of the second or 256 classes, and the search is not run (the orders are asked in turn).
+        // More than 256 classes, and the search is not run (the orders are asked in turn).
         const states = new Map<string, number>();
         const stateOfText = (text: string): number => { let id = states.get(text); if (id === undefined) { id = states.size; states.set(text, id); } return id; };
         /** A step from a state by a spell of a class (`state * 512 + class * 2`), stamped once: a step is the same step in every set that reaches the state with a spell of the class. `UNPAID`: no taps pay it. `lasts`: the same question of a LAST step, answered as the check answers it (`lastStepAfter`). */
         const steps = new Map<number, ScaleStep>();
         const lasts = new Map<number, boolean>();
-        const UNPAID: ScaleStep = { st: { board: [], pips: [] }, lo: 0, hi: 0, pool: "", next: -1 };
+        const UNPAID: ScaleStep = { st: { board: [], pips: [] }, lo: 0, hi: 0, more: 0n, pool: "", next: -1 };
         const tapBits = new Map<string, number>();
         const castBitOf: number[][] = [];
         let castBitNext = 0;
@@ -4577,12 +4623,22 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const bigs = new Map<readonly PaySource[], ScaleBig>();
         const bigOf = (big: readonly PaySource[]): ScaleBig => {
           let b = bigs.get(big);
-          if (b === undefined) { b = { room: committedHeadroom(ledgerSteps, big, needR > 0 ? heldBoard(big, true) : undefined), root: stateOfText(`0|0|0|0|${basePool}${costs.length === 0 ? "" : `@${bigs.size}`}`), free: 0 }; bigs.set(big, b); }
+          if (b === undefined) { b = { room: committedHeadroom(ledgerSteps, big, needR > 0 ? heldBoard(big, true) : undefined), root: stateOfText(`0.0|0.0|0|0.0|${basePool}${costs.length === 0 ? "" : `@${bigs.size}`}`), free: 0 }; bigs.set(big, b); }
           return b;
         };
         /** THE SPELLS OF A SET THAT ARE INTERCHANGEABLE, as a class number per candidate index (the hand, the board and the marks stand until a cast). Two spells of one class give the search the same steps whichever is cast: the same pips (one cost, `infoOf`), the same mark, and the same boards after them, whatever else is out.
          *  A spell that is no helper adds no permanent to a hypothetical board (`boardAfter`). A helper that no board gate counts changes a board only through the counts of the read sources on the battlefield (`buildBoard` reads `perms` for a gate and for `scaleNow`, nothing else), and each of those counts is a function of the permanents' `countKey`s alone (scaling.ts): the same keys, the same boards.
-         *  A helper a board gate counts is a class of its own, and so is every spell under the joint runs (the pips of a run are listed in hand order, `runPips`). */
+         *  A helper a board gate counts is a class of its own.
+         *  UNDER THE JOINT RUNS the pips of a run are listed in hand order (`runPips`), and with them stand the units a payment leaves: so a spell is a class of its own there too, but where that order changes nothing (`orderless`).
+         *  It changes nothing where every pip is of one colour or any, no source has a tap bonus, and of any two sources (or units in the pool) the colours of one hold the other's or share none (`nested`). PROOF. The sources tapped are those the counts keep (`commitTaps`), which read the pips as a set. Of the units made, the pips of one colour come first, each taking the narrowest that fits (`rec`). The units that can be a colour are then one inside the other, narrowest first, so no choice shuts a later pip out that another would have let in, and what is taken of the units of one set of colours is the smaller of their number and of the pips the narrower ones inside it did not pay: a number, whatever the order. The generic pips follow, in one order. */
+        const nested = ((): boolean => {
+          if (!jointOn) return false;
+          const of = new Set<number>(basePool === "" ? [] : basePool.split(",").map(Number));
+          for (const x of boardAfter(plain.filter(helpsOf)).concat(ledgerBoard())) { if (x.bonus !== undefined && x.bonus.length > 0) return false; of.add(x.colors); }
+          for (const a of of) for (const b of of) if ((a & b) !== 0 && (a & b) !== a && (a & b) !== b) return false;
+          return true;
+        })();
+        const orderless = (pips: readonly (number | "any")[]): boolean => nested && pips.every((p) => p === "any" || (p & (p - 1)) === 0);
         const classAt: number[] = [];
         const classIds = new Map<string, number>();
         const classOf = (i: number, helps: boolean): number => {
@@ -4591,7 +4647,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           const slot = slotAt(i);
           const q = permAt(slot);
           let sig: string;
-          if (jointOn) sig = `u${i}`;
+          if (jointOn && (helps || !orderless(infoOf(slot.cost!).pips))) sig = `u${i}`;
           else if (!helps) sig = `n${infoOf(slot.cost!).id}`;
           else if (q == null || permHelps.get(q) !== false) sig = `u${i}`;
           else { sig = `h${infoOf(slot.cost!).id}`; for (const d of scaleStanding) sig += `,${countKey(d.rule, q, factsFor, d.name)}`; }
@@ -4617,8 +4673,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             left += np;
           }
           if (needR + left > ofBig.room) return null;
-          if (n > 30) return undefined;
           const hold = heldBoard(big, true);
+          // EVERYTHING AS ONE PAYMENT on the biggest board (#2120): the taps of a paid order, together, are one (each source makes there at least what it made, and the hold stands on what they leave), and one payment is decided exactly. Not paid so, no order is.
+          if (n > 2 && !lastStepAfter(base, big, runPips(canon), hold, costs)) return null;
           const real = ledgerBoard();
           // ONE SPELL: its one step is the last, asked of the board as it stands.
           if (n === 1) {
@@ -4638,15 +4695,17 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           const used = new Array<boolean>(n).fill(false);
           const pick: Ordered[] = [];
           const added: number[] = [];
+          let helpersLeft = 0;
+          for (const x of canon) if (x.helps) helpersLeft++;
           /** The helpers cast, as bits of their hand index (the key `boardAfter` keeps a hypothetical board under); `helpWide`: one of them has an index the bits do not hold. */
           let helpBits = 0, helpWide = 0;
-          /** The open joint run (`jointRuns`): the spells no gate counts cast since the last helper, paid as the one step at the end of `chain`. `runBits`: the same spells as their bits (under the joint runs every spell is a class of its own, so a bit names one spell in every set of the plain step). */
+          /** The open joint run (`jointRuns`): the spells no gate counts cast since the last helper, paid as the one step at the end of `chain`. `runBits`: the same spells as their bits (a class and how many of it are cast). */
           let run: number[] = [];
-          let runBits = 0;
+          let runBits = 0, runMore = 0n;
           /** The spells cast, as bits (`castBitOf`). */
-          let castBits = 0;
+          let castBits = 0, castMore = 0n;
           // The steps of the search beside `chain` (index: the place in `chain` less the turn's steps), each with the bits of every source the search has tapped up to it, its pool, and the units of the biggest board's sources tapped up to it.
-          const sLo: number[] = [], sHi: number[] = [], sPool: string[] = [], sUnits: number[] = [];
+          const sLo: number[] = [], sHi: number[] = [], sMore: bigint[] = [], sPool: string[] = [], sUnits: number[] = [];
           // THE COUNT AT EVERY POINT, the claim of the count before the search asked again of what is left: a step still to pay takes one unit a pip, from the pool or from a source the search has not tapped, and a source on any board of the set is on the biggest board with at most the units it has there. So the pips still to pay number at most the pool and those units; more, and no order from here stamps every step. A step that leaves less than the rest needs is not followed: only orders that are not paid are dropped.
           if (ofBig.units === undefined) {
             const done = new Set<string>();
@@ -4656,11 +4715,17 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           }
           const bigUnits = ofBig.units, room = ofBig.free;
           const bigTag = costs.length === 0 ? "" : `@${ofBig.root}`;
-          let overflow = false;
           const me = ++serial;
           /** `left`: the pips of the spells not yet cast. `state`: the number of the state the prefix leaves. */
           const go = (state: number): Ordered[] | null => {
             if (deadAt[state] === me) return null;
+            // UNDER THE JOINT RUNS, WITH EVERY HELPER OUT, the rest is one run and one payment, whatever its order: asked at once (so no run is open here: the last helper closed it, or none is begun).
+            if (jointOn && helpersLeft === 0 && n - pick.length > 1) {
+              const rest = canon.filter((_, k) => !used[k]);
+              if (lastStepAfter(chain, boardAfter(added), runPips(rest), hold, costs)) return [...pick, ...rest];
+              deadAt[state] = me;
+              return null;
+            }
             const board = helpWide > 0 ? boardAfter(added) : helpBits === 0 ? real : (hypoVer === boardVer ? hypo.get(helpBits) : undefined) ?? boardAfter(added);
             const last = pick.length + 1 === n;
             for (let k = 0; k < n; k++) {
@@ -4687,29 +4752,31 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
               const c = cls[k]!, ord = castCount[c] ?? 0;
               const ofClass = (castBitOf[c] ??= []);
               let bit = ofClass[ord];
-              if (bit === undefined) { if (castBitNext >= 30) { overflow = true; return null; } bit = castBitNext++; ofClass[ord] = bit; }
+              if (bit === undefined) { bit = castBitNext++; ofClass[ord] = bit; }
+              // Past thirty the bits go to a bigger number (#2120: a hand of sixty cheap spells ran out of them, and one set of twenty-four was then asked in every order).
+              const low = bit < 30 ? 1 << bit : 0, high = bit < 30 ? 0n : 1n << BigInt(bit - 30);
               // A spell that joins the open run replaces the run's step by the bigger one, paid from the state before the run; any other spell is a step after the steps so far.
               const open = joins ? chain.pop()! : undefined;
               const at = chain.length - base.length;
-              const pLo = at > 0 ? sLo[at - 1]! : 0, pHi = at > 0 ? sHi[at - 1]! : 0;
+              const pLo = at > 0 ? sLo[at - 1]! : 0, pHi = at > 0 ? sHi[at - 1]! : 0, pMore = at > 0 ? sMore[at - 1]! : 0n;
               let ss = steps.get(tk);
               if (ss === undefined) {
                 const st = stampStep(chain, board, joins ? runPips([...run, x.i].map((i) => ({ i }))) : infoOf(slotAt(x.i).cost!).pips, hold, costs);
                 if (st.taps === undefined) ss = UNPAID;
                 else {
-                  let lo = 0, hi = 0;
+                  let lo = 0, hi = 0, more = 0n;
                   for (const key of st.taps.tapped) {
                     let b = tapBits.get(key);
-                    if (b === undefined) { b = tapBits.size; if (b >= 60) { overflow = true; return null; } tapBits.set(key, b); }
-                    if (b < 30) lo |= 1 << b; else hi |= 1 << (b - 30);
+                    if (b === undefined) { b = tapBits.size; tapBits.set(key, b); }
+                    if (b < 30) lo |= 1 << b; else if (b < 60) hi |= 1 << (b - 30); else more |= 1n << BigInt(b - 60);
                   }
                   const pool = st.taps.pool.join(",");
                   // The state it leads to: a spell of a run leaves the state before the run as it was (the run's step is not part of it); any other step is part of the state after it.
                   const inRun = jointOn && !x.helps;
                   const text = inRun
-                    ? `${castBits | (1 << bit)}|${joins ? runBits | (1 << bit) : 1 << bit}|${pLo}|${pHi}|${at > 0 ? sPool[at - 1]! : basePool}${bigTag}`
-                    : `${castBits | (1 << bit)}|0|${pLo | lo}|${pHi | hi}|${pool}${bigTag}`;
-                  ss = { st, lo, hi, pool, next: stateOfText(text) };
+                    ? `${castBits | low}.${castMore | high}|${joins ? runBits | low : low}.${joins ? runMore | high : high}|${pLo}|${pHi}.${pMore}|${at > 0 ? sPool[at - 1]! : basePool}${bigTag}`
+                    : `${castBits | low}.${castMore | high}|0.0|${pLo | lo}|${pHi | hi}.${pMore | more}|${pool}${bigTag}`;
+                  ss = { st, lo, hi, more, pool, next: stateOfText(text) };
                 }
                 steps.set(tk, ss);
               }
@@ -4718,28 +4785,27 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
               let spent = at > 0 ? sUnits[at - 1]! : 0;
               for (const t0 of ss.st.taps!.tapped) spent += bigUnits.get(t0) ?? 0;
               if (left - np > room - spent + ss.st.taps!.pool.length) { if (open !== undefined) chain.push(open); continue; }
-              const oLo = sLo[at], oHi = sHi[at], oPool = sPool[at], oUnits = sUnits[at];
-              sLo[at] = pLo | ss.lo; sHi[at] = pHi | ss.hi; sPool[at] = ss.pool; sUnits[at] = spent;
+              const oLo = sLo[at], oHi = sHi[at], oMore = sMore[at], oPool = sPool[at], oUnits = sUnits[at];
+              sLo[at] = pLo | ss.lo; sHi[at] = pHi | ss.hi; sMore[at] = pMore | ss.more; sPool[at] = ss.pool; sUnits[at] = spent;
               left -= np;
-              const before = run, beforeBits = runBits;
-              if (joins) { run = [...run, x.i]; runBits |= 1 << bit; } else if (jointOn && !x.helps) { run = [x.i]; runBits = 1 << bit; } else { run = []; runBits = 0; }
-              castCount[c] = ord + 1; castBits |= 1 << bit;
-              if (x.helps) { if (x.i < 30) helpBits += 1 << x.i; else helpWide++; }
+              const before = run, beforeBits = runBits, beforeMore = runMore;
+              if (joins) { run = [...run, x.i]; runBits |= low; runMore |= high; } else if (jointOn && !x.helps) { run = [x.i]; runBits = low; runMore = high; } else { run = []; runBits = 0; runMore = 0n; }
+              castCount[c] = ord + 1; castBits |= low; castMore |= high;
+              if (x.helps) { helpersLeft--; if (x.i < 30) helpBits += 1 << x.i; else helpWide++; }
               used[k] = true; pick.push(x); chain.push(ss.st); added.push(x.i);
               const r = go(ss.next);
               added.pop(); chain.pop(); pick.pop(); used[k] = false;
-              if (x.helps) { if (x.i < 30) helpBits -= 1 << x.i; else helpWide--; }
-              castCount[c] = ord; castBits &= ~(1 << bit);
-              run = before; runBits = beforeBits;
+              if (x.helps) { helpersLeft++; if (x.i < 30) helpBits -= 1 << x.i; else helpWide--; }
+              castCount[c] = ord; castBits &= ~low; castMore ^= high;
+              run = before; runBits = beforeBits; runMore = beforeMore;
               left += np;
-              if (open !== undefined) { chain.push(open); sLo[at] = oLo!; sHi[at] = oHi!; sPool[at] = oPool!; sUnits[at] = oUnits!; }
-              if (r !== null || overflow) return r;
+              if (open !== undefined) { chain.push(open); sLo[at] = oLo!; sHi[at] = oHi!; sMore[at] = oMore!; sPool[at] = oPool!; sUnits[at] = oUnits!; }
+              if (r !== null) return r;
             }
             deadAt[state] = me;
             return null;
           };
           const found = go(ofBig.root);
-          if (overflow) return undefined;
           if (found === null) return null;
           // `orderedPayable` asks the relaxation once the canonical order is not paid, and answers none when it fails, whatever the orders say: so it is asked here of an order found that is not the canonical one (the first the search follows).
           for (let k = 0; k < n; k++) if (found[k] !== canon[k]) return relaxedPays(canon) ? found : null;
@@ -4765,7 +4831,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           // A search that cannot name its states as small numbers is left to every order asked in turn: the same answer.
           const searched = search(canon, big ?? boardAfter(sp), base);
           const found = searched === undefined ? orderedPayable(items, orderPays, relaxedPays) : searched;
-          if (opts.memoCheck) {
+          // CEILING: every order of eight spells is 40,320, each a whole check, so a bigger set is not asked again.
+          if (opts.memoCheck && items.length <= 8) {
             const ref = orderedPayable(items, orderPays, relaxedPays);
             if ((ref === null) !== (found === null) || (ref !== null && found !== null && ref.map((x) => x.i).join(",") !== found.map((x) => x.i).join(","))) throw new Error(`legacy: the step-by-step order search finds ${found === null ? "none" : found.map((x) => x.i).join(",")} at T${turn} and every order asked in turn finds ${ref === null ? "none" : ref.map((x) => x.i).join(",")}`);
           }
@@ -4791,6 +4858,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         for (const x of live) for (const y of big) if (y.key === x.key) { if (y.mana >= 2) return true; break; }
         return false;
       };
+      /** The order a set is paid in, or null: step by step (`scaleMake`) where a source counts permanents, or where the orders are too many to ask each. */
+      const inOrder = (r: readonly number[], sp: readonly number[]): { i: number; ritual: boolean }[] | null => (scaleOn && scaleLive > 0 || (r.length === 0 && sp.length > ORDERS) ? (scaleAsk ??= scaleMake())(r, sp) : orderedPayable(kindOf(r, sp), orderPays, relaxedPays));
       const payableSet = (r: readonly number[], sp: readonly number[]): boolean => {
         // Every answer is kept, the refusals too: phase 2 of the choice asks again what phase 1 settled.
         const key = setKey(r, sp);
@@ -4798,7 +4867,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (known !== undefined && !opts.memoCheck) return known;
         const fires = mayFire(r, sp);
         if (!fires && direct && r.length === 0 && (noGates || turnsNoGate(sp))) {
-          // NO RITUAL AND NO PERMANENT THAT CHANGES A BOARD (none a gate counts, or every part of those that one counts leaves the board the same sources, `turnsNoGate`): every step of every order is paid against the board as it stands, so every order has the canonical order's answer (hand index), which is the set's; `orderedPayable` would find that order or none.
+          // NO RITUAL AND NO PERMANENT THAT CHANGES A BOARD (none a gate counts, or every part of those that one counts leaves the board the same sources, `turnsNoGate`): every step of every order is paid against the board as it stands. Where no spell is one a gate counts, the order asked is the canonical one (hand index), which `orderedPayable` would find or none.
+          // WHERE ONE IS, THE ORDERS ARE NOT ALIKE (#2128, n9002-83): it is a step of its own beside the joint runs (`jointRuns`), and a step paid alone may tap what a later one needs. So the set is asked as one payment, which every order comes to at best, and then of the orders. (It was answered by the canonical order with every spell a step of its own: a payment less than the runs make, and a "no" to sets the turn could pay.)
           // SPEED (#1993): the set mostly comes in ascending order already, and then it is only copied.
           const canon = sp.slice();
           for (let k = 1; k < canon.length; k++) { const i = canon[k]!; let j = k; for (; j > 0 && canon[j - 1]! > i; j--) canon[j] = canon[j - 1]!; canon[j] = i; }
@@ -4806,11 +4876,23 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (canon.length === 1) ok = askOne(infoOf(slotAt(canon[0]!).cost!), PR);
           else {
             const board = ledgerBoard(), R = owedOf(PR);
-            const steps = ledgerSteps.slice();
-            if (jointOn && !canon.some(helpsOf)) { let pips = infoOf(slotAt(canon[0]!).cost!).pips; for (let k = 1; k < canon.length; k++) pips = bothOf(pips, infoOf(slotAt(canon[k]!).cost!).pips); steps.push({ board, pips }); }
-            else for (const i of canon) steps.push({ board, pips: infoOf(slotAt(i).cost!).pips });
-            ok = payCheck(steps, holdArg(holdFor(board, R), R));
-            if (boardCheck.on) wholly(steps, board, PR, ok);
+            const asked = (together: boolean): boolean => {
+              const steps = ledgerSteps.slice();
+              if (together) { let pips = infoOf(slotAt(canon[0]!).cost!).pips; for (let k = 1; k < canon.length; k++) pips = bothOf(pips, infoOf(slotAt(canon[k]!).cost!).pips); steps.push({ board, pips }); }
+              else for (const i of canon) steps.push({ board, pips: infoOf(slotAt(i).cost!).pips });
+              const yes = payCheck(steps, holdArg(holdFor(board, R), R));
+              if (boardCheck.on) wholly(steps, board, PR, yes);
+              return yes;
+            };
+            // More pips than there are units: no order pays them (`roomNow`), and that is most of the sets.
+            let pips = 0;
+            if (counts) for (let k = 0; k < canon.length; k++) pips += infoOf(slotAt(canon[k]!).cost!).pips.length;
+            if (counts && pips > roomOf(board)) { ok = false; if (boardCheck.on && asked(true)) throw new Error(`legacy: a set of ${pips} pips is paid at T${turn} and the count says ${roomOf(board)}`); }
+            else {
+              // Where each spell is a step of its own the hand's order is asked first: it is mostly the answer.
+              ok = asked(jointOn);
+              if (!noGates && ok === jointOn && canon.some(helpsOf) && (jointOn || asked(true))) { const found = inOrder(r, sp); if (found !== null) witness.set(key, found); ok = found !== null; }
+            }
           }
           if (boardCheck.on && !noGates) { boardCheck.checked++; if ((orderedPayable(kindOf(r, sp), orderPays, relaxedPays) !== null) !== ok) throw new Error(`legacy: a set whose permanents turn no gate is answered ${ok} at T${turn} and the orders say otherwise`); }
           choiceMemo.set(key, ok);
@@ -4818,7 +4900,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         }
         const over = fires && trigOver(r, sp);
         if (over && opts.memoCheck && trigOrdered(kindOf(r, sp)) !== null) throw new Error(`legacy: a set the count refuses before the order search is paid by an order at T${turn} (rituals ${r.join(",")}; spells ${sp.join(",")})`);
-        const found = over ? null : fires ? trigOrdered(kindOf(r, sp)) : scaleOn && scaleLive > 0 ? (scaleAsk ??= scaleMake())(r, sp) : orderedPayable(kindOf(r, sp), orderPays, relaxedPays);
+        const found = over ? null : fires ? trigOrdered(kindOf(r, sp)) : inOrder(r, sp);
         // The answer a direct call takes for a set of one (above) is `askOne`'s.
         if (opts.memoCheck && !fires && r.length === 0 && sp.length === 1 && (noGates || turnsNoGate(sp)) && askOne(infoOf(slotAt(sp[0]!).cost!), PR) !== (found !== null)) throw new Error(`legacy: the plain step at T${turn} says ${found !== null} of a set of one and the turn's own question says otherwise`);
         if (found) witness.set(key, found);

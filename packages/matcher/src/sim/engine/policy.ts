@@ -16,7 +16,8 @@ import type { BoardGate } from "../../gate.js";
 import type { LandBoard } from "../../land-conditions.js";
 import type { DeckCard } from "../../types.js";
 import { classifyAccelerant, frontTypeLine, pickLand, type Accelerant, type Cost } from "../../goldfish.js";
-import { choosePlainFast } from "./plain-choice-fast.js";
+import { choiceLog, choosePlainFast } from "./plain-choice-fast.js";
+import { chooseMany, type Many } from "./plain-choice-many.js";
 import { choosePlain, type Choice, type ChoiceRitual, type ChoiceSpell, type Payable } from "../plain-choice.js";
 import { entersTappedBy, fetchOf, ritualOf, type AddManaEffect, type CardDef, type DrawFx, type FetchActivation, type ManaAbility } from "./compile.js";
 import { bottomingIndex, isUnreadCard } from "./legacy-support.js";
@@ -242,7 +243,7 @@ export interface ChoicePolicy<S> {
   /** The tie ranks of the plain choice, asked BEFORE its candidates are built: under a per-game stream a uniformly random rank for every candidate index; none under "run" or when there is nothing to break. */
   plainRank(nSpells: number, nRituals: number, nCandidates: number): ((i: number) => number) | undefined;
   /** The set of plain spells and rituals to cast (`plain-choice.ts`). `floor`: a set worth no more is of no use to the caller, and with no ritual it need not be looked for: the answer is then no spell and that total. */
-  choosePlainSpells(spells: readonly ChoiceSpell[], rituals: readonly ChoiceRitual[], mana: number, payable: Payable, rank: ((i: number) => number) | undefined, floor?: number): Choice;
+  choosePlainSpells(spells: readonly ChoiceSpell[], rituals: readonly ChoiceRitual[], mana: number, payable: Payable, rank: ((i: number) => number) | undefined, floor?: number, many?: () => Many | null): Choice;
 }
 
 export function makeChoicePolicy<S extends ChoiceSlot>(env: ChoiceEnv<S>): ChoicePolicy<S> {
@@ -339,10 +340,14 @@ export function makeChoicePolicy<S extends ChoiceSlot>(env: ChoiceEnv<S>): Choic
       perm.forEach((v, k) => { r[v] = k; });
       return (i: number): number => r[i]!;
     },
-    choosePlainSpells(spells, rituals, mana, payable, rankOf, floor = 0): Choice {
+    choosePlainSpells(spells, rituals, mana, payable, rankOf, floor = 0, many): Choice {
       if (rituals.length > 0) return choosePlain(spells, rituals, mana, payable, rankOf);
-      const pick = choosePlainFast(spells, mana, payable, rankOf, floor);
+      const pick = choosePlainFast(spells, mana, payable, rankOf, floor, many);
       if (env.check === true) {
+        const long = choiceLog.many, how = !long && many !== undefined && spells.length > 1 && spells.every((s) => s.helps) ? many() : null, counted = how === null ? null : chooseMany(spells, mana, payable, rankOf, floor, how);
+        if (counted !== null && JSON.stringify(counted) !== JSON.stringify(pick)) throw new Error(`policy: the plain choice is ${JSON.stringify(pick)} and the one by the count says ${JSON.stringify(counted)}`);
+        // CEILING: the frozen search does not end on a big hand (#2120), so a choice of more than twelve spells made by the count has no reference.
+        if (long && spells.length > 12) return pick;
         const ref = choosePlain(spells, rituals, mana, payable, rankOf);
         if (ref.total <= floor && floor > 0 ? pick.total !== floor || pick.spells.length > 0 : JSON.stringify(ref) !== JSON.stringify(pick)) throw new Error(`policy: the plain choice is ${JSON.stringify(ref)} and the fast one says ${JSON.stringify(pick)}`);
       }

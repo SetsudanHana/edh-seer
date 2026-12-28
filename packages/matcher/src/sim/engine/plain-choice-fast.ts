@@ -3,6 +3,7 @@
  *  The lists handed to `payable` are the search's own and change after the call: it may read them, not keep them. One thread, no re-entry (`payable` makes no choice).
  *  Held equal to `choosePlain`, answers and questions both, by `plain-choice-fast.test.ts` on random turns, and at every choice under `memoCheck` (`policy.ts`). */
 import type { Choice, ChoiceSpell, Payable } from "../plain-choice.js";
+import { chooseMany, searchCounted, type Many } from "./plain-choice-many.js";
 
 const NO_RITUALS: readonly number[] = [];
 let fit: ChoiceSpell[] = [], n = 0, cap = 0, top = 0, want = 0, found: number[] | null = null;
@@ -16,6 +17,13 @@ function sums(): void {
   suffix[n] = 0; helper[n] = false;
   for (let k = n - 1; k >= 0; k--) { suffix[k] = suffix[k + 1]! + fit[k]!.mv; helper[k] = helper[k + 1]! || fit[k]!.helps; }
 }
+
+/** THE QUESTIONS A CHOICE ASKS BEFORE THE SETS ARE COUNTED (#2120, `plain-choice-many.ts`): the 277 decks ask 1,167 at most, and pay nothing for it. `choiceLog.many`: was the last choice made with the count? */
+const PATIENCE = 2000;
+let payableNow: Payable, asks = 0;
+export const choiceLog = { many: false };
+const TOO_MANY = new Error("plain choice: too many questions");
+const within: Payable = (r, s) => { if (asks === PATIENCE) throw TOO_MANY; asks++; return payableNow(r, s); };
 
 /** Phase 1: the most mana value. */
 function most(k: number, total: number): void {
@@ -49,7 +57,8 @@ function first(k: number, total: number, ok: boolean, cmds: number, cmdLeft: num
 }
 
 /** `floor` (0: none): a set worth no more is not looked for, and with none worth more the answer is no spell and that total. It only cuts phase 1, whose bound starts there: a set worth more is reached by the same prefixes, and phase 2 reads nothing of phase 1 but the total. */
-export function choosePlainFast(spells: readonly ChoiceSpell[], mana: number, payable: Payable, rank?: (i: number) => number, floor = 0): Choice {
+export function choosePlainFast(spells: readonly ChoiceSpell[], mana: number, payable: Payable, rank?: (i: number) => number, floor = 0, many?: () => Many | null): Choice {
+  choiceLog.many = false;
   // The spells that fit, the most mana value first, then hand order (by insertion: a handful, and the order is total).
   fit = []; n = 0;
   for (const s of spells) {
@@ -61,6 +70,16 @@ export function choosePlainFast(spells: readonly ChoiceSpell[], mana: number, pa
   }
   if (n === 0) return { rituals: [], spells: [], total: floor };
   if (n === 1) { const s = fit[0]!; return s.mv > floor && payable(NO_RITUALS, [s.i]) ? { rituals: [], spells: [s.i], total: s.mv } : { rituals: [], spells: [], total: floor }; }
+  if (many === undefined) return search(spells, mana, payable, rank, floor);
+  payableNow = payable; asks = 0;
+  try { return search(spells, mana, within, rank, floor); } catch (e) { if (e !== TOO_MANY) throw e; }
+  const how = many(), pick = how === null ? null : (fit.every((s) => s.helps) ? chooseMany : searchCounted)(spells, mana, payable, rank, floor, how);
+  if (pick !== null) { choiceLog.many = true; return pick; }
+  // The count does not serve: the search to its end.
+  return choosePlainFast(spells, mana, payable, rank, floor);
+}
+/** The search, with the spells that fit listed. */
+function search(spells: readonly ChoiceSpell[], mana: number, payable: Payable, rank: ((i: number) => number) | undefined, floor: number): Choice {
   ask = payable; cap = mana; top = floor; found = null;
   chosen.length = 0; asc.length = 0;
   sums();

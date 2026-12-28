@@ -31,6 +31,10 @@ const play = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): Trace[] => 
 };
 const of = (ev: Trace[], event: number, card?: string): Trace[] => ev.filter((e) => e.kind === "emit" && e.event === event && (card === undefined || e.card === card));
 const steps = (ev: Trace[], clause: string): Trace[] => ev.filter((e) => e.kind === "step" && e.clause === clause);
+/** The first event after place `at` that `is` says, or none. (Not `ev.slice(at + 1).find`: that copies the rest of all the games at every event asked.) */
+const after = (ev: readonly Trace[], at: number, is: (x: Trace) => boolean): Trace | undefined => { for (let k = at + 1; k < ev.length; k++) if (is(ev[k]!)) return ev[k]; return undefined; };
+/** The events after place `at` up to the first that `is` says, and that one. */
+const upTo = (ev: readonly Trace[], at: number, is: (x: Trace) => boolean): { rest: Trace[]; end: Trace | undefined } => { let k = at + 1; while (k < ev.length && !is(ev[k]!)) k++; return { rest: ev.slice(at + 1, k), end: ev[k] }; };
 /** What the events say is on the battlefield before each of them, by name. */
 const walk = (ev: Trace[], see: (e: Trace, out: (name: string) => number, at: number) => void): void => {
   let t = -1;
@@ -67,7 +71,7 @@ describe("a Clue", () => {
     // A land drawn by a Clue may be the turn's drop, after the count.
     for (const [k, m] of paid) expect(m, k).toBeLessThanOrEqual(land.get(k)! + 1);
     // The step is followed by its one draw.
-    ev.forEach((e, i) => { if (e.kind === "step" && e.clause === DRAWN) expect(ev.slice(i + 1).find((x) => x.kind === "emit")?.event).toBe(EV_DRAW); });
+    ev.forEach((e, i) => { if (e.kind === "step" && e.clause === DRAWN) expect(after(ev, i, (x) => x.kind === "emit")?.event).toBe(EV_DRAW); });
   });
   test("a card it draws is cast the same turn, before the next is cracked (`tokenCheck` throws where one waits)", () => {
     const ev = play([...times(12, () => cheap("Thraben Inspector")), ...times(20, (i) => spell(1, `Bear ${i}`)), ...lands(28)]);
@@ -87,7 +91,7 @@ describe("a Clue", () => {
     walk(ev, (e, out, at) => {
       if (e.kind !== "emit" || e.event !== EV_SACRIFICE || e.card !== TREASURE) return;
       // What it pays for: the next cast, or the next token's own ability.
-      const by = ev.slice(at + 1).find((x) => (x.kind === "emit" && x.event === EV_CAST) || (x.kind === "step" && / Token#1$/.test(x.clause!))), waits = (six.get(`${e.trial}|${e.turn}`) ?? 0) > 0;
+      const by = after(ev, at, (x) => (x.kind === "emit" && x.event === EV_CAST) || (x.kind === "step" && / Token#1$/.test(x.clause!))), waits = (six.get(`${e.trial}|${e.turn}`) ?? 0) > 0;
       if (by?.kind !== "step") { if (waits) seen.cast++; return; }
       if (waits) seen.waited++;
       if ([...names].some((n) => out(n) > 0)) seen.with++; else seen.without++;
@@ -112,7 +116,7 @@ describe("a Clue", () => {
     walk(ev, (e, out, at) => {
       if (e.kind === "emit" && e.event === EV_CAST && e.card === "Boss") home.add(e.trial);
       if (e.kind !== "emit" || e.event !== EV_SACRIFICE || e.card !== TREASURE || home.has(e.trial)) return;
-      const by = ev.slice(at + 1).find((x) => (x.kind === "emit" && x.event === EV_CAST) || (x.kind === "step" && / Token#1$/.test(x.clause!)));
+      const by = after(ev, at, (x) => (x.kind === "emit" && x.event === EV_CAST) || (x.kind === "step" && / Token#1$/.test(x.clause!)));
       if (by?.kind !== "step") return;
       seen.spent++;
       // One more than it costs, for a land the Clue itself may have brought.
@@ -171,7 +175,7 @@ describe("a Food", () => {
   test("a payoff that asks for mana is one only where its mana is there too (Dawn of Hope: {2}, a card)", () => {
     const ev = play([...times(8, () => cheap("Killer Service")), ...times(6, () => real("Dawn of Hope", { manaCost: "{1}", manaValue: 1 })), ...dear(10), ...lands(26)]);
     let n = 0;
-    ev.forEach((e, i) => { if (e.kind !== "step" || e.clause !== EATEN) return; n++; expect(ev.slice(i + 1).find((x) => x.kind === "pay")?.event, `${e.trial}|${e.turn}`).toBe(1); });
+    ev.forEach((e, i) => { if (e.kind !== "step" || e.clause !== EATEN) return; n++; expect(after(ev, i, (x) => x.kind === "pay")?.event, `${e.trial}|${e.turn}`).toBe(1); });
     expect(n).toBeGreaterThan(20);
   });
 });
@@ -190,8 +194,8 @@ describe("a Blood", () => {
     const ev = play([...times(12, () => cheap("Gluttonous Guest")), ...lands(40)], { trials: 200 });
     let n = 0;
     ev.forEach((e, i) => {
-      if (e.kind !== "emit" || e.event !== EV_DISCARD || ev.slice(i).find((x) => x.kind === "step")?.clause === undefined) return;
-      if (ev.slice(i + 1).find((x) => x.kind === "emit")?.card !== BLOOD) return;
+      if (e.kind !== "emit" || e.event !== EV_DISCARD || after(ev, i - 1, (x) => x.kind === "step")?.clause === undefined) return;
+      if (after(ev, i, (x) => x.kind === "emit")?.card !== BLOOD) return;
       n++;
       expect(e.card).toBe("Plains");
       expect(e.hand).toBeGreaterThan(0);
@@ -220,8 +224,8 @@ describe("a spell of X tokens", () => {
     const got: { n: number; at: Trace; out: (k: string) => number }[] = [], ev = play(deck, { trials: 200, ...extra });
     walk(ev, (e, out, i) => {
       if (e.kind !== "step" || e.clause?.startsWith(`${name}#`) !== true) return;
-      const was = new Map([...new Set([...deck.map((d) => d.card.name), token])].map((k) => [k, out(k)])), rest = ev.slice(i + 1), end = rest.findIndex((x) => x.kind === "step" || x.turn !== e.turn || (x.kind === "emit" && x.event === EV_CAST));
-      got.push({ n: (end < 0 ? rest : rest.slice(0, end)).filter((x) => x.kind === "emit" && x.event === EV_CREATE_TOKEN && x.card === token).length, at: e, out: (k) => was.get(k)! });
+      const was = new Map([...new Set([...deck.map((d) => d.card.name), token])].map((k) => [k, out(k)])), rest = upTo(ev, i, (x) => x.kind === "step" || x.turn !== e.turn || (x.kind === "emit" && x.event === EV_CAST)).rest;
+      got.push({ n: rest.filter((x) => x.kind === "emit" && x.event === EV_CREATE_TOKEN && x.card === token).length, at: e, out: (k) => was.get(k)! });
     });
     return got;
   };
@@ -245,11 +249,15 @@ describe("a spell of X tokens", () => {
     const land = new Map<string, number>(), hand = new Map<string, string[]>(), others = new Set<string>(), got: ReturnType<typeof withMentors> = [];
     const ev = play(deck, { trials: 400, observe: (g) => { land.set(`${g.trial}|${g.turn}`, g.landsOnBoard); hand.set(`${g.trial}|${g.turn}`, g.hand.map((c) => c.name)); }, ...extra });
     for (const e of of(ev, EV_CAST)) if (e.card !== "Secure the Wastes") others.add(`${e.trial}|${e.turn}`);
+    const resolved = new Set<string>();
     walk(ev, (e, out, i) => {
       const turn = `${e.trial}|${e.turn}`;
-      if (e.kind !== "step" || e.clause !== "Secure the Wastes#1" || others.has(turn) || out("Mentor of the Meek") + out("Mentor of Life") === 0) return;
-      const end = ev.findIndex((x, k) => k > i && (x.turn !== e.turn || x.trial !== e.trial || (x.kind === "emit" && (x.event === EV_CAST || x.event === EV_END_STEP)))), rest = ev.slice(i + 1, end);
-      if (ev.slice(0, i).some((x) => x.trial === e.trial && x.turn === e.turn && x.kind === "step" && x.clause === e.clause)) return;
+      if (e.kind !== "step" || e.clause !== "Secure the Wastes#1") return;
+      const again = resolved.has(turn);
+      resolved.add(turn);
+      if (others.has(turn) || out("Mentor of the Meek") + out("Mentor of Life") === 0) return;
+      const { rest } = upTo(ev, i, (x) => x.turn !== e.turn || x.trial !== e.trial || (x.kind === "emit" && (x.event === EV_CAST || x.event === EV_END_STEP)));
+      if (again) return;
       const pays = rest.filter((x) => x.kind === "pay");
       got.push({ mana: land.get(turn)!, mentors: out("Mentor of the Meek"), life: out("Mentor of Life"), n: rest.filter((x) => x.kind === "emit" && x.event === EV_CREATE_TOKEN).length, drawn: pays.filter((x) => x.event === 1).length, asked: pays.length, cards: pays.filter((x) => x.event === 1 && x.clause === "Mentor of the Meek#1").length, treasures: out(TREASURE), second: hand.get(turn)!.includes("Secure the Wastes"), rites: hand.get(turn)!.includes("Village Rites") });
     });
@@ -323,6 +331,24 @@ describe("a spell of X tokens", () => {
     const pays = play(deck, { trials: 300, turns: 8, observe: (g) => { hand.set(`${g.trial}|${g.turn}`, g.hand.map((c) => c.name)); } }).filter((e) => e.kind === "pay" && e.clause === "Seer's Sundial#1" && only(e));
     expect(pays.filter((e) => e.event === 1).length).toBeGreaterThan(100);
     expect(pays.filter((e) => e.card === TAKES)).toEqual([]);
+  });
+  test("what the turn has tapped is read off its own steps, not off a look at what a payment would leave (Priest of Titania)", () => {
+    // `memoCheck` throws where the sources kept as tapped are not those the turn's steps tap: a look left its own payment among them, and the order search then found no order where there was one (#2128).
+    const elves = times(10, (i): DeckCard => { const d = spell(1, `Elf ${i}`); d.card = { ...d.card, typeLine: "Creature — Elf", manaCost: "{G}" } as never; return d; }), oxen = times(8, (i): DeckCard => { const d = spell(2, `Ox ${i}`); d.card = { ...d.card, typeLine: "Creature — Elf", manaCost: "{1}{W}" } as never; return d; });
+    const ev = play([...times(4, () => cheap("Priest of Titania", 2)), ...times(8, () => cheap("Mentor of the Meek")), ...elves, ...oxen, ...times(8, (i) => { const d = spell(3, `Big ${i}`); d.card = { ...d.card, manaCost: "{2}{G}" } as never; return d; }), ...lands(12), ...lands(12, "Forest", "G")], { trials: 200, turns: 8, seed: 6, scalingLiteral: true });
+    expect(ev.filter((e) => e.kind === "pay" && e.event === 1).length).toBeGreaterThan(50);
+  });
+  test("with Treasures the choice by the count is the search's, though the spells between two creatures are paid together (#2120)", () => {
+    // `memoCheck` makes the choice both ways (`policy.ts`). Two decks of small spells drawn at random: with every spell of a set paid alone in the count's walk each has a set it calls unpaid that the turn pays.
+    const COL = ["U", "G", "R"];
+    for (const [from, seed] of [[-1642814366, 55], [-18224744, 56]] as const) {
+      let q: number = from;
+      const rn = (): number => { q = (q + 0x6d2b79f5) | 0; let x = Math.imul(q ^ (q >>> 15), 1 | q); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }, ri = (n: number): number => Math.floor(rn() * n);
+      const small = (name: string, typeLine: string): DeckCard => { const g = ri(2), k = ri(3), of = Array.from({ length: k }, () => COL[ri(3)]!), d = spell(Math.max(1, g + k), name); d.card = { ...d.card, typeLine, manaCost: g + k === 0 ? "{1}" : `${g ? "{1}" : ""}${of.map((c) => `{${c}}`).join("")}` } as never; return d; };
+      ri(3);
+      const deck = [...times(4, () => cheap("Priest of Titania")), ...times(4 + ri(5), () => cheap("Rapacious Dragon")), ...times(12, (i) => small(`Elf ${i}`, "Creature — Elf")), ...times(38, (i) => small(`Small ${i}`, "Sorcery")), ...lands(9 + ri(5), "Forest", "G"), ...lands(ri(12), "Island", "U"), ...lands(ri(12), "Mountain", "R")];
+      expect(of(play(deck, { trials: 120, turns: 8, seed, scalingLiteral: true, castTriggerMana: true }), EV_SACRIFICE, TREASURE).length).toBeGreaterThan(20);
+    }
   });
   test("an X past the cards of the library: a spell that makes tokens and then puts counters (United Front) makes them all", () => {
     // `castX` throws where the tokens made are not the X paid for.
@@ -438,7 +464,7 @@ describe("a spell of X tokens", () => {
       const turn = `${e.trial}|${e.turn}`;
       if (e.kind === "step" && e.clause === "Ajani's Welcome#1") alarm.add(turn);
       if (e.kind !== "step" || e.clause !== "Secure the Wastes#1" || out("Ajani's Welcome") !== 1) return;
-      const end = ev.findIndex((x, k) => k > i && (x.kind === "step" || x.turn !== e.turn || (x.kind === "emit" && x.event === EV_CAST))), n = ev.slice(i + 1, end).filter((x) => x.kind === "emit" && x.event === EV_CREATE_TOKEN).length;
+      const n = upTo(ev, i, (x) => x.kind === "step" || x.turn !== e.turn || (x.kind === "emit" && x.event === EV_CAST)).rest.filter((x) => x.kind === "emit" && x.event === EV_CREATE_TOKEN).length;
       if (alarm.has(turn)) { seen.used++; expect(n, turn).toBeGreaterThanOrEqual(LEAST); } else if (n < LEAST) seen.fresh++;
     });
     expect(Math.min(seen.fresh, seen.used), JSON.stringify(seen)).toBeGreaterThan(5);

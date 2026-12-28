@@ -4,7 +4,7 @@ import type { PaySource } from "../pay-ledger.js";
 import type { PoolStep } from "../pay-pool.js";
 import { referenceCommitTaps, referenceCommittedPayable } from "./commit-reference.js";
 import { poolPayable } from "../pay-pool.js";
-import { committedHeadroom, committedPayable, committedPayableCounted, headroomSure, releaseCommitted, replayStamped, stampStep, tapStep, type HeldStep } from "./commit.js";
+import { committedHeadroom, committedUnits, committedPayable, committedPayableCounted, headroomSure, releaseCommitted, replayStamped, stampStep, tapStep, type HeldStep } from "./commit.js";
 import { refCommittedPayableCosts } from "./commit-hold-reference.js";
 import { variantsOf } from "../pay-ledger.js";
 import { canPayNow, commitTaps, unitsMax, variantsFor, type PayPip } from "./pay.js";
@@ -352,4 +352,29 @@ describe("headroomSure: where it says so, the count is the answer to a generic c
     expect(unsure).toBeGreaterThan(200);
     expect(slack, "turns it leaves alone where the count says more than can be paid").toBeGreaterThan(50);
   }, 120_000);
+});
+
+describe("the order the pips of one payment are listed in (#2120: `nested`, legacy.ts, whose proof this is)", () => {
+  /** One payment of the pips, from the units an earlier one left: the sources tapped and the units left, as text. `kept`: the answers held. */
+  const left = (board: PaySource[], from: number[], pips: PayPip[], kept: PayPip[][]): string => { const t = stampStep([{ board, pips: ["any"], taps: { tapped: [], pool: from, hold: [], costs: [] } } as HeldStep], board, pips, board, kept).taps; return t === undefined ? "not paid" : `${[...t.tapped].sort().join(",")}|${[...t.pool].sort((a, b) => a - b).join(",")}`; };
+  const turn = (r: () => number, nested: boolean): { board: PaySource[]; from: number[]; pips: PayPip[]; kept: PayPip[][] } => {
+    const sets = nested ? [1, 2, 4, 3, 7, 31] : [1, 2, 4, 3, 5, 6, 7], one = (): number => sets[Math.floor(r() * sets.length)]!;
+    return { board: Array.from({ length: 1 + Math.floor(r() * 5) }, (_, i) => ({ key: `s${i}`, mana: 1 + Math.floor(r() * 3), colors: one() })), from: Array.from({ length: Math.floor(r() * 3) }, one), kept: r() < 0.5 ? [] : [["any"], [2, "any"]].slice(Math.floor(r() * 2)) as PayPip[][], pips: Array.from({ length: 2 + Math.floor(r() * 4) }, () => (r() < 0.3 ? "any" : [1, 2, 4][Math.floor(r() * 3)]!)) };
+  };
+  const moved = (seed: number, nested: boolean): { paid: number; moved: number } => {
+    const r = rng(seed), n = { paid: 0, moved: 0 };
+    for (let g = 0; g < 20_000; g++) { const t = turn(r, nested), a = left(t.board, t.from, t.pips, t.kept), b = left(t.board, t.from, [...t.pips].sort(() => r() - 0.5), t.kept); if (a !== "not paid") n.paid++; if (a !== b) n.moved++; }
+    return n;
+  };
+  test("changes nothing where the colours of any two sources hold one another or share none", () => { const n = moved(3, true); expect(n.paid).toBeGreaterThan(5_000); expect(n.moved).toBe(0); });
+  test("and may where they do not", () => { expect(moved(4, false).moved).toBeGreaterThan(0); });
+});
+
+test("the units there are, each with what it can be (`committedUnits`): the pool, and what no step tapped on any board named, at its most units and with every colour", () => {
+  const src = (key: string, mana: number, colors: number): PaySource => ({ key, mana, colors });
+  const early = [src("a", 1, 1), src("b", 2, 2), src("gone", 1, 8)], now = [src("a", 1, 1), src("b", 3, 4), src("c", 1, 1)], hold = [src("c", 1, 2), src("later", 1, 16)];
+  const paid: HeldStep = { board: early, pips: ["any"], taps: { tapped: ["a"], pool: [4], hold: [], costs: [] } }, bare: HeldStep = { board: early, pips: [1, "any"] };
+  const { units, owed } = committedUnits([paid, bare], [now], hold);
+  expect(units).toEqual([{ colors: 4, n: 1 }, { colors: 6, n: 3 }, { colors: 3, n: 1 }, { colors: 16, n: 1 }, { colors: 8, n: 1 }]);
+  expect(owed).toEqual([1, "any"]);
 });
