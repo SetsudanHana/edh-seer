@@ -201,6 +201,7 @@ const TESTED: Record<string, string> = {
   "712.14": "faces.test.ts — a card putting itself back onto the battlefield enters FRONT face up unless transformed (#715)",
   "305.7": "mana-colour-sources.test.ts — a land that makes every land a Swamp or a Forest (Urborg, Yavimaya) is one itself: it taps for that colour (#1169)",
   "402.2": "goldfish-plain.test.ts — 402.2: the hand is cut to its maximum size, seven, at cleanup, in the mulligan's bottoming order (discardToSeven)",
+  "605.3a": "sim/engine/payment-faults.test.ts — a mana ability is used whenever we have priority: a source a spell of the turn gives up (Commander Greven il-Vec), or one that counts it (Gaea's Cradle), is tapped before it goes, and the set is cast with that mana",
   "106.4": "sim/pay-reference.test.ts — 106.4: the mana pool carries what a payment leaves to the next payment of the same phase, so one Sol Ring (two mana) pays two {1}; sim/pay-pool.test.ts and sim/engine/pool-pay.test.ts (SYN-POOL) check the sim's payment against it",
   "514.1": "goldfish-held-up.test.ts — 514.1: at cleanup the active player discards to their maximum hand size; the hand held with mana up is the one the cleanup leaves, after the end-step draw (CR 513), checked against the next turn's cut in the game itself",
   "500": "sim/engine/turn.test.ts — the turn is walked step by step, each step a StepBegin/StepEnd pair",

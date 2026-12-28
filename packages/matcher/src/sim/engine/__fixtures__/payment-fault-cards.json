@@ -1,0 +1,1023 @@
+{
+ "Spined Fluke": {
+  "card": {
+   "_id": "3c880ac2-0b22-4f7e-a55a-381de235e971",
+   "name": "Spined Fluke",
+   "typeLine": "Creature — Worm Horror",
+   "oracleText": "When this creature enters, sacrifice a creature.\n{B}: Regenerate this creature.",
+   "keywords": [
+    "Regenerate"
+   ],
+   "colors": [
+    "B"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "B"
+   ],
+   "power": "5",
+   "toughness": "1",
+   "tags": {
+    "produces": [
+     "sacrifice-event",
+     "tribe:worm",
+     "tribe-nontoken:worm",
+     "tribe:horror",
+     "tribe-nontoken:horror"
+    ],
+    "cares": [
+     "sacrifice-fodder"
+    ]
+   },
+   "searchNames": [
+    "spined fluke"
+   ],
+   "edhrecRank": 29038,
+   "manaCost": "{2}{B}",
+   "layout": "normal",
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "not_legal",
+    "timeless": "not_legal",
+    "gladiator": "not_legal",
+    "pioneer": "not_legal",
+    "modern": "not_legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "not_legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "not_legal",
+    "competitivebrawl": "not_legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "legal",
+    "predh": "legal",
+    "tlr": "legal"
+   },
+   "releasedAt": "1998-10-12",
+   "gameChanger": false,
+   "reserved": false,
+   "artCrop": "https://cards.scryfall.io/art_crop/front/8/a/8a14524b-e690-4f77-b43e-416d5ec3cbb9.jpg?1783946338",
+   "edhrecSaltiness": 0.29,
+   "leadershipSkills": {
+    "brawl": false,
+    "commander": false,
+    "oathbreaker": false,
+    "pauper_commander": true,
+    "predh": false
+   },
+   "subtypes": [
+    "Worm",
+    "Horror"
+   ],
+   "types": [
+    "Creature"
+   ]
+  },
+  "tags": {
+   "_id": "6aa131c722a4c97a52ec142c",
+   "oracleId": "3c880ac2-0b22-4f7e-a55a-381de235e971",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "worm",
+     "horror"
+    ],
+    "layout": "normal",
+    "colors": [
+     "B"
+    ],
+    "identity": [
+     "B"
+    ],
+    "cmc": 3,
+    "power": "5",
+    "toughness": "1",
+    "token": false,
+    "keywords": [
+     "regenerate"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": ""
+     },
+     "trigger": {
+      "verbs": [
+       "enters"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "self": true
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "sacrifice",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "creature"
+       }
+      },
+      {
+       "verb": "dies",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "creature"
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "{B}",
+     "emits": [
+      {
+       "verb": "regenerate",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "type": "creature",
+        "self": true
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 2,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{B}"
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "enters"
+      ],
+      "self": true,
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "sacrifice",
+       "object": {
+        "control": "you",
+        "token": null,
+        "type": "creature"
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "cost": {
+      "mana": "{B}"
+     },
+     "steps": [
+      {
+       "op": "other",
+       "verb": "regenerate",
+       "object": "self",
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: regenerate"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 647,
+   "normalizeVersion": 19,
+   "segmentHash": "5c5b4be20a80c775acbd9bad227a42045307a93367373b9bb1a411d043efde36",
+   "clauseSource": "grammar"
+  }
+ },
+ "Commander Greven il-Vec": {
+  "card": {
+   "_id": "08fa1bee-cedf-4a29-9b02-cbdcc0926f8f",
+   "name": "Commander Greven il-Vec",
+   "typeLine": "Legendary Creature — Phyrexian Human Warrior",
+   "oracleText": "Fear (This creature can't be blocked except by artifact creatures and/or black creatures.)\nWhen Commander Greven il-Vec enters, sacrifice a creature.",
+   "keywords": [
+    "Fear"
+   ],
+   "colors": [
+    "B"
+   ],
+   "manaValue": 6,
+   "colorIdentity": [
+    "B"
+   ],
+   "power": "7",
+   "toughness": "5",
+   "tags": {
+    "produces": [
+     "sacrifice-event",
+     "tribe:phyrexian",
+     "tribe-nontoken:phyrexian",
+     "tribe:human",
+     "tribe-nontoken:human",
+     "tribe:warrior",
+     "tribe-nontoken:warrior"
+    ],
+    "cares": [
+     "sacrifice-fodder",
+     "ramp"
+    ]
+   },
+   "searchNames": [
+    "commander greven ilvec"
+   ],
+   "edhrecRank": 27022,
+   "manaCost": "{3}{B}{B}{B}",
+   "layout": "normal",
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "not_legal",
+    "timeless": "not_legal",
+    "gladiator": "not_legal",
+    "pioneer": "not_legal",
+    "modern": "not_legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "not_legal",
+    "competitivebrawl": "not_legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "legal",
+    "predh": "legal",
+    "tlr": "not_legal"
+   },
+   "releasedAt": "2015-05-06",
+   "gameChanger": false,
+   "reserved": true,
+   "artCrop": "https://cards.scryfall.io/art_crop/front/8/a/8a8ddd65-c482-426c-b4cd-9ad0206942ae.jpg?1783938487",
+   "edhrecSaltiness": 0.05,
+   "leadershipSkills": {
+    "brawl": false,
+    "commander": true,
+    "oathbreaker": false,
+    "pauper_commander": false,
+    "predh": true
+   },
+   "subtypes": [
+    "Phyrexian",
+    "Human",
+    "Warrior"
+   ],
+   "supertypes": [
+    "Legendary"
+   ],
+   "types": [
+    "Creature"
+   ]
+  },
+  "tags": {
+   "_id": "6aa131c522a4c97a52ebe99e",
+   "oracleId": "08fa1bee-cedf-4a29-9b02-cbdcc0926f8f",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "legendary",
+     "creature"
+    ],
+    "subtypes": [
+     "phyrexian",
+     "human",
+     "warrior"
+    ],
+    "layout": "normal",
+    "colors": [
+     "B"
+    ],
+    "identity": [
+     "B"
+    ],
+    "cmc": 6,
+    "power": "7",
+    "toughness": "5",
+    "token": false,
+    "keywords": [
+     "fear"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": ""
+     },
+     "trigger": {
+      "verbs": [
+       "enters"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "self": true,
+       "type": "creature"
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "sacrifice",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "creature"
+       }
+      },
+      {
+       "verb": "dies",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "creature"
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "enters"
+      ],
+      "self": true,
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "sacrifice",
+       "object": {
+        "control": "you",
+        "token": null,
+        "type": "creature"
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 647,
+   "normalizeVersion": 19,
+   "segmentHash": "f4fa56bc0ebbdb99d61c6512fc9bd9fc76408d355b26fec37a9474ef35860fff",
+   "clauseSource": "grammar"
+  }
+ },
+ "Bloom Tender": {
+  "card": {
+   "_id": "0c23fefe-9891-4dd8-9bb1-eebdb3274e31",
+   "name": "Bloom Tender",
+   "typeLine": "Creature — Elf Druid",
+   "oracleText": "Vivid — {T}: For each color among permanents you control, add one mana of that color.",
+   "keywords": [
+    "Vivid"
+   ],
+   "colors": [
+    "G"
+   ],
+   "manaValue": 2,
+   "colorIdentity": [
+    "G"
+   ],
+   "power": "1",
+   "toughness": "1",
+   "tags": {
+    "produces": [
+     "mana",
+     "tribe:elf",
+     "tribe-nontoken:elf",
+     "tribe:druid",
+     "tribe-nontoken:druid"
+    ],
+    "cares": []
+   },
+   "searchNames": [
+    "bloom tender"
+   ],
+   "edhrecRank": 247,
+   "manaCost": "{1}{G}",
+   "producedMana": [
+    "B",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "layout": "normal",
+   "legalities": {
+    "standard": "legal",
+    "future": "legal",
+    "historic": "legal",
+    "timeless": "legal",
+    "gladiator": "legal",
+    "pioneer": "legal",
+    "modern": "legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "legal",
+    "brawl": "legal",
+    "competitivebrawl": "legal",
+    "alchemy": "legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "legal",
+    "tlr": "legal"
+   },
+   "releasedAt": "2026-01-23",
+   "gameChanger": false,
+   "reserved": false,
+   "artCrop": "https://cards.scryfall.io/art_crop/front/b/a/ba86688d-18f0-4b5c-a797-42bf125a6c9f.jpg?1783904436",
+   "edhrecSaltiness": 0.5,
+   "rulings": [
+    {
+     "date": "2025-11-17",
+     "text": "Bloom Tender can't produce colorless mana, even if you control a colorless permanent."
+    },
+    {
+     "date": "2025-11-17",
+     "text": "Bloom Tender won't produce more than one mana of any particular color. At most, it will produce {W}{U}{B}{R}{G}."
+    },
+    {
+     "date": "2025-11-17",
+     "text": "For each color (white, blue, black, red, and green), check to see if you control a permanent of that color. You can count the same permanent for multiple colors. For example, if you control a green enchantment and a white-black creature, Bloom Tender's ability produces {W}{B}{G}."
+    },
+    {
+     "date": "2025-11-17",
+     "text": "Lands are normally colorless permanents, even if they tap for mana of a certain color."
+    },
+    {
+     "date": "2025-11-17",
+     "text": "The colors are white, blue, black, red, and green. Colorless is not a color."
+    }
+   ],
+   "subtypes": [
+    "Elf",
+    "Druid"
+   ],
+   "types": [
+    "Creature"
+   ]
+  },
+  "tags": {
+   "_id": "6a932a4ff6eb344af19366b4",
+   "oracleId": "0c23fefe-9891-4dd8-9bb1-eebdb3274e31",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "elf",
+     "druid"
+    ],
+    "layout": "normal",
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "cmc": 2,
+    "power": "1",
+    "toughness": "1",
+    "token": false,
+    "keywords": [
+     "vivid"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "mana-generation",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "cost": "{T}",
+     "amount": "for each color among permanents you control",
+     "clause": 1,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 5
+     },
+     "payment": {
+      "tap": true
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "cost": {
+      "tap": true
+     },
+     "mana": true,
+     "steps": [
+      {
+       "op": "add-mana",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "link: for-each",
+       "op: mana-unread"
+      ]
+     }
+    }
+   ],
+   "manaLines": [
+    {
+     "face": 0,
+     "source": "activated",
+     "repeats": "per-cycle",
+     "cost": {
+      "mana": 0,
+      "tap": true,
+      "sacrificeSelf": false,
+      "sacrificeOther": false,
+      "life": 0,
+      "counters": null,
+      "tapOther": false,
+      "loyalty": null,
+      "consumes": [],
+      "other": []
+     },
+     "colours": [],
+     "colourless": 0,
+     "anyColour": "among",
+     "amount": {
+      "fixed": null,
+      "scales": "for each color among permanents you control",
+      "floor": 1,
+      "ceiling": 5,
+      "bound": "colours"
+     },
+     "unread": false,
+     "net": 1,
+     "gate": null,
+     "restriction": null,
+     "timing": "now",
+     "producesToken": null,
+     "trigger": null
+    }
+   ],
+   "deriveVersion": 647,
+   "normalizeVersion": 14,
+   "segmentHash": "abac16f866a1f7593fb618d1edfd25ccef626b4a7e7a1f7b839fefddf73b72f8",
+   "clauseSource": "model"
+  }
+ },
+ "Nimbus Maze": {
+  "card": {
+   "_id": "d7e1d4eb-1d4e-460e-9304-7db9ab50ccb5",
+   "name": "Nimbus Maze",
+   "typeLine": "Land",
+   "oracleText": "{T}: Add {C}.\n{T}: Add {W}. Activate only if you control an Island.\n{T}: Add {U}. Activate only if you control a Plains.",
+   "keywords": [],
+   "colors": [],
+   "manaValue": 0,
+   "colorIdentity": [
+    "U",
+    "W"
+   ],
+   "power": null,
+   "toughness": null,
+   "tags": {
+    "produces": [
+     "mana"
+    ],
+    "cares": []
+   },
+   "searchNames": [
+    "nimbus maze"
+   ],
+   "edhrecRank": 1818,
+   "manaCost": "",
+   "producedMana": [
+    "C",
+    "U",
+    "W"
+   ],
+   "layout": "normal",
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "not_legal",
+    "timeless": "not_legal",
+    "gladiator": "not_legal",
+    "pioneer": "not_legal",
+    "modern": "legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "not_legal",
+    "competitivebrawl": "not_legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "legal",
+    "tlr": "legal"
+   },
+   "releasedAt": "2021-07-23",
+   "gameChanger": false,
+   "reserved": false,
+   "artCrop": "https://cards.scryfall.io/art_crop/front/7/1/711dbdb1-7ec3-4fb4-8364-d34f5e143fd1.jpg?1783926152",
+   "edhrecSaltiness": 0.1,
+   "rulings": [
+    {
+     "date": "2017-11-17",
+     "text": "Nimbus Maze's last two abilities check the subtypes of lands you control, not their names. You can activate the appropriate abilities as long as you control a land with the corresponding subtype, Plains or Island. Most nonbasic lands don't have basic land types, even if they produce colored mana. For example, Nimbus Maze itself is neither a Plains nor an Island, while Hallowed Fountain is both."
+    }
+   ],
+   "types": [
+    "Land"
+   ]
+  },
+  "tags": {
+   "_id": "6a932a5cf6eb344af1944c02",
+   "oracleId": "d7e1d4eb-1d4e-460e-9304-7db9ab50ccb5",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "land"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [],
+    "identity": [
+     "U",
+     "W"
+    ],
+    "cmc": 0,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "mana-generation",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "cost": "{T}",
+     "amount": "1",
+     "clause": 1,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "tap": true
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "mana-generation",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "cost": "{T}",
+     "amount": "1",
+     "clause": 2,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "tap": true
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "mana-generation",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "cost": "{T}",
+     "amount": "1",
+     "clause": 3,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "tap": true
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "cost": {
+      "tap": true
+     },
+     "mana": true,
+     "steps": [
+      {
+       "op": "add-mana",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "cost": {
+      "tap": true
+     },
+     "mana": true,
+     "limits": {
+      "if": {
+       "kind": "control",
+       "need": 1,
+       "nouns": [
+        "island"
+       ],
+       "text": "you control an island"
+      }
+     },
+     "steps": [
+      {
+       "op": "add-mana",
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "activated",
+     "cost": {
+      "tap": true
+     },
+     "mana": true,
+     "limits": {
+      "if": {
+       "kind": "control",
+       "need": 1,
+       "nouns": [
+        "plains"
+       ],
+       "text": "you control a plains"
+      }
+     },
+     "steps": [
+      {
+       "op": "add-mana",
+       "abilities": [
+        2
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "manaLines": [
+    {
+     "face": 0,
+     "source": "activated",
+     "repeats": "per-cycle",
+     "cost": {
+      "mana": 0,
+      "tap": true,
+      "sacrificeSelf": false,
+      "sacrificeOther": false,
+      "life": 0,
+      "counters": null,
+      "tapOther": false,
+      "loyalty": null,
+      "consumes": [],
+      "other": []
+     },
+     "colours": [],
+     "colourless": 1,
+     "anyColour": null,
+     "amount": {
+      "fixed": 1,
+      "scales": null
+     },
+     "unread": false,
+     "net": 1,
+     "gate": null,
+     "restriction": null,
+     "timing": "now",
+     "producesToken": null,
+     "trigger": null
+    },
+    {
+     "face": 0,
+     "source": "activated",
+     "repeats": "per-cycle",
+     "cost": {
+      "mana": 0,
+      "tap": true,
+      "sacrificeSelf": false,
+      "sacrificeOther": false,
+      "life": 0,
+      "counters": null,
+      "tapOther": false,
+      "loyalty": null,
+      "consumes": [],
+      "other": []
+     },
+     "colours": [
+      "W"
+     ],
+     "colourless": 0,
+     "anyColour": null,
+     "amount": {
+      "fixed": 1,
+      "scales": null
+     },
+     "unread": false,
+     "net": 1,
+     "gate": {
+      "kind": "control",
+      "need": 1,
+      "nouns": [
+       "island"
+      ],
+      "text": "you control an island"
+     },
+     "restriction": null,
+     "timing": "now",
+     "producesToken": null,
+     "trigger": null
+    },
+    {
+     "face": 0,
+     "source": "activated",
+     "repeats": "per-cycle",
+     "cost": {
+      "mana": 0,
+      "tap": true,
+      "sacrificeSelf": false,
+      "sacrificeOther": false,
+      "life": 0,
+      "counters": null,
+      "tapOther": false,
+      "loyalty": null,
+      "consumes": [],
+      "other": []
+     },
+     "colours": [
+      "U"
+     ],
+     "colourless": 0,
+     "anyColour": null,
+     "amount": {
+      "fixed": 1,
+      "scales": null
+     },
+     "unread": false,
+     "net": 1,
+     "gate": {
+      "kind": "control",
+      "need": 1,
+      "nouns": [
+       "plains"
+      ],
+      "text": "you control a plains"
+     },
+     "restriction": null,
+     "timing": "now",
+     "producesToken": null,
+     "trigger": null
+    }
+   ],
+   "deriveVersion": 647,
+   "normalizeVersion": 14,
+   "segmentHash": "f9510467a698201d78c5836da7afc61f5da57c259573b9e588c7a5b0b6212945",
+   "clauseSource": "grammar"
+  }
+ }
+}

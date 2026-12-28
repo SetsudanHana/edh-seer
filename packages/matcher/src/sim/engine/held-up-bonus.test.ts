@@ -48,3 +48,14 @@ describe("the mana a tap bonus adds", () => {
     expect(tapBonusMana([{ ...island, everyLandType: true }, { ...swamp, typeLine: "Land — Swampland" }, { ...ring, mana: 0 }], ["land:swamp", "colorless"])).toBe(1);
   });
 });
+
+test("mana a keeper keeps as another colour is counted, and one mana above the sum throws (Birgi's {R} beside Omnath, Locus of the Void, #2121)", () => {
+  const cheap = (n: string): DeckCard => { const d = structuredClone(real(n)); d.card = { ...d.card, manaCost: "{1}", manaValue: 1 } as never; return d; };
+  const kept = (over: number): string => {
+    heldUpCheck.on = true; heldUpCheck.over = over; heldUpCheck.checked = 0;
+    const c = legacyCallOf([], [...times(10, cheap("Birgi, God of Storytelling // Harnfel, Horn of Bounty")), ...times(10, cheap("Omnath, Locus of the Void")), ...times(12, answer(3)), ...times(24, plain("Small", "Sorcery", "{1}", 1)), ...times(34, basic("Swamp", "B"))], pairArmOptions({ trials: 300, turns: 7, answers: new Set(["Answer"]), protection: new Set<string>(), heldManaUp: "perGame" }, 0));
+    try { simulateLegacy(c.library, c.options); return `passed ${heldUpCheck.checked > 20}`; } catch (e) { return (e as Error).message; }
+  };
+  expect(kept(0)).toBe("passed true");
+  expect(kept(1)).toMatch(/^goldfish: Answer \(cost 5\) counted payable with 4 mana/);
+});

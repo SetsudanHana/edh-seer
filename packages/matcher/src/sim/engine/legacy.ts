@@ -128,6 +128,7 @@ type PayAt = 0 | 1 | 2 | 3 | 4 | 5;
 const PAY_NEVER = 0, PAY_EARLY = 1, PAY_FREE = 2, PAY_PLAIN = 3, PAY_COSTED = 4, PAY_AFTER = 5;
 const NO_FN = (): void => {};
 const NO_FN1 = (_a: boolean): void => {};
+const NO_LEAVE = (_p: unknown): void => {};
 const ZERO = (): number => 0;
 const NO_CAST_MANA = (d: { name: string }): void => { throw new Error(`legacy: the cast trigger of ${d.name} resolved outside a main phase`); };
 /** SPEED (E5b T7): THE PLAN OF A CARD, KEPT PER CARD OBJECT. `planCard` reads only the card (its tags, its printed card), `commander`, the land template and the half-card facts, and the engine reads a plan without writing to it, so the pair's second arm (and any later run on the same deck objects) takes the plan the first made.
@@ -1892,6 +1893,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     };
     /** HALF CARDS (`deathWatch`): `c`, a card or a token, has left; no trigger that was skipped would have heard it. */
     const mourn = (c: DeckSlot): void => { for (const [w, own] of deathWatch!) if (w === c || (!own && /\bCreature\b/.test(c.typeLine) && game.battlefield.some((b) => b.card === w))) throw new Error(`legacy: ${c.name} left the battlefield, and ${w.name}'s trigger on that was skipped as one that cannot fire`); };
+    /** How many permanents of ours, tokens too, have left this game: a plan of payments made before one did is asked again (`plainStep`). */
+    let leftN = 0;
+    /** Told of a permanent a clause gives up, before it leaves (null for a token); set while the plain step casts its set (`seeLeave`). */
+    let leaving: (p: Bf | null) => void = NO_LEAVE;
     /** A PERMANENT LEAVES the battlefield for its owner's graveyard (CR 700.4; a sacrifice, CR 701.21a, first). It leaves its views, then the events are emitted -- sacrifice, leaves, dies -- while its subscriptions still stand, so its own clause and every other that listens meets them
      *  (CR 603.10a: leaves-the-battlefield abilities look back in time); then its subscriptions go and a draw engine it was stops drawing.
      *  CEILING: a leave in the middle of a turn shifts the keys of the sources after it (`l<i>`, `r<i>`, `d<i>`: positions in the views), which the turn's earlier payments name: the ledger re-reads them against the new positions, so a payment already made can be re-read against a different source of the same turn; and the phase's `pool` is not lowered by the mana of a source that left after it was counted; and the mana a landfall permanent added for a land that entered this turn and then left is no longer priced (`enteredSince` counts lands on the board). The last needs a landfall permanent, a land played after it and a sacrifice of that land in one turn. Measured 2026-12-18 over the 277 decks (554 runs x 100 games, flag on): 0 cards run a sacrifice clause, so the 15,426 sacrifices are all fetchland activations, which have no view entry to shift (a fetchland is sacrificed the turn it is played and brings no land entry); only a synthetic deck reaches this (clause-zones.test.ts runs it with the board checks on). */
@@ -1899,6 +1904,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const at = game.battlefield.indexOf(p);
       if (at < 0) return;
       game.battlefield.splice(at, 1);
+      leftN++;
       if (acts.length !== 0) acts = acts.filter((a) => a.bf !== p);
       const c = p.card;
       if (c !== null) game.graveyard.push(c);
@@ -1965,7 +1971,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** A TOKEN LEAVES, the last of its row, sacrificed or not: its events are a card's (`leave`), and it is nowhere after them (CR 111.7, 704.5d). */
     const giveToken = (r: TokenRow, sacrificed = true): void => {
       if (--r.n === 0) game.tokens.splice(game.tokens.indexOf(r), 1);
-      tokenVer++;
+      tokenVer++; leftN++;
       if (MANA_KINDS.has(r.kind)) { tokenMana--; tokenSources = null; boardChanged(); }
       const c = tokenSlots.get(r.kind)!, q = tokenPerms.get(r.kind);
       // A deck with a keeper of mana knows its board by the number of permanents: one that entered since the board was made is as many again.
@@ -2446,7 +2452,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       sacrifice: (step, n, src): void => {
         if (step.object === "self") {
           const me = src === null ? undefined : game.battlefield.find((q) => q.card === src);
-          if (me !== undefined) leave(me, true);
+          if (me !== undefined) { leaving(me); leave(me, true); }
           return;
         }
         const f = step.object as SubjectFilter;
@@ -2455,10 +2461,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         for (let k = 0; k < n; k++) {
           // A token goes before any card.
           const token = game.tokens.length === 0 ? undefined : spareToken(f);
-          if (token !== undefined) { giveToken(token); continue; }
+          if (token !== undefined) { leaving(null); giveToken(token); continue; }
           const cands = game.battlefield.filter((q) => q.card !== null && objectSatisfies(f, factsAs(q.card, src)));
           if (cands.length === 0) break;
-          leave(cands.length === 1 ? cands[0]! : chooseSacrifice(cands), true);
+          const p = cands.length === 1 ? cands[0]! : chooseSacrifice(cands);
+          leaving(p); leave(p, true);
         }
         together(false);
       },
@@ -3975,10 +3982,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         return key !== null && ledgerBoard().some((x) => x.key === key) ? key : null;
       };
       /** THE TURN'S PAYMENTS, BEFORE A SOURCE LEAVES: a source's key is its place in its view (`l3`), so when `p` goes the ones after it move down and the next to enter takes a place the turn may have tapped. Every step is written again with the keys the sources will have, and `p`'s own under a name nothing takes (it stays on the boards it stood on). The same sources tapped, the same pools.
-       *  CEILING: only an activation's own sacrifice and a land given up for a spell do it (`leave` says what any other leave of a source mid-turn does), and a numeric hold-up above 0, which no product arm asks, sorts sources by key, so its replay may choose other taps than before. */
-      const renameGone = (p: Bf, as = `x${actN}`): void => {
+       *  CEILING: only an activation's own sacrifice, a land given up for a spell and what a spell of the plain step gives up (`seeLeave`) do it (`leave` says what any other leave of a source mid-turn does), and a numeric hold-up above 0, which no product arm asks, sorts sources by key, so its replay may choose other taps than before. */
+      const renameGone = (p: Bf, as = `x${actN}`): ((b: readonly PaySource[]) => PaySource[]) | null => {
         const at: Record<string, number> = { l: p.land === undefined ? -1 : lands.indexOf(p.land), r: p.rock === undefined ? -1 : rocks.indexOf(p.rock), d: p.dork === undefined ? -1 : dorks.indexOf(p.dork), f: p.landfall === undefined ? -1 : landfalls.indexOf(p.landfall) };
-        if (ledgerSteps.length === 0 || (at.l! < 0 && at.r! < 0 && at.d! < 0 && at.f! < 0)) return;
+        if (at.l! < 0 && at.r! < 0 && at.d! < 0 && at.f! < 0) return null;
         const move = (n: number, gone: number): string => (gone < 0 || n < gone ? String(n) : n === gone ? as : String(n - 1));
         const rename = (key: string): string => { const m = /^([lrdf])(\d+)(?::(\d+))?$/.exec(key); return m === null ? key : `${m[1]!}${move(Number(m[2]), at[m[1]!]!)}${m[3] === undefined ? "" : `:${move(Number(m[3]), at.l!)}`}`; };
         const boards = new Map<readonly PaySource[], PaySource[]>();
@@ -3990,6 +3997,25 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (scaleTapped.size !== 0) scaleTapped.clear();
         shadowSteps = []; shadowAt = 0; shadowOk = !heldMode && holdUp === 0;
         if (heldMode && scaleOn) for (const st of ledgerSteps) if (st.taps !== undefined) for (const k of st.taps.tapped) scaleTapped.add(k);
+        return boardOf;
+      };
+      /** The board as it stood before the first permanent that left since the set was last asked, under the keys its sources have now; null for none. */
+      let boardBefore: readonly PaySource[] | null = null;
+      const seeLeave = (p: Bf | null): void => { boardBefore ??= ledgerBoard(); const to = p === null ? null : renameGone(p, `s${leftN}`); if (to !== null) boardBefore = to(boardBefore); };
+      /** A MANA ABILITY IS USED WHENEVER WE HAVE PRIORITY (CR 605.3a), so a source that goes, or makes less, as a creature is given up is tapped first where the turn's set needs it, and its mana is in the pool for the rest of the phase (CR 106.4). Those sources not tapped yet become floating mana and are tapped (`tapStep`), one on no board now too: a count of creatures at none makes no mana, and does again with the next. Returns how to take it back. */
+      const tapInTime = (): (() => void) => {
+        const wasTemps = temps.length, wasSteps = ledgerSteps.length, done = boardBefore === null ? null : stamped();
+        if (done !== null) {
+          const tapped = new Set(done.flatMap((x) => x.taps?.tapped ?? [])), now = ledgerBoard();
+          for (const x of boardBefore!) {
+            const y = now.find((z) => z.key === x.key);
+            if (tapped.has(x.key) || (y !== undefined && unitsMax(y) >= unitsMax(x) && (x.colors & ~y.colors) === 0)) continue;
+            temps.push({ ...x, key: `g${temps.length}` });
+            ledgerSteps.push(tapStep(boardBefore!, x.key));
+          }
+        }
+        boardOk = false;
+        return () => { temps.length = wasTemps; ledgerSteps.length = wasSteps; boardOk = false; };
       };
       /** The source an activation taps, or null when it taps none. A mana rock given up without {T} (Commander's Sphere) need not be untapped (CR 701.21a asks for a permanent we control, no more): what it made for a payment of this turn is spent or in the pool, and it only leaves the board (`renameGone`); with an empty hand no reserve counts on it. */
       const actKey = (a: Act): string | null => (a.spec.def.activation!.tap || (a.spec.def.activation!.sacrificeSelf && !a.spec.last) ? sourceKey(a.bf) : null);
@@ -4318,6 +4344,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (known !== undefined) stale("order", key, known, ok);
         payMemo.set(key, ok);
         return ok;
+      };
+      /** How many of the Treasures offered `order` is paid with. */
+      const offeredTapped = (order: readonly { i: number; ritual: boolean }[]): number => {
+        const steps: PayStep[] = [], hold = heldBoard(boardAfter(runSteps(jointRuns(order), steps)), true), out = ledgerSteps.slice(), of = new Set(manaTokens(0, offered).map((x) => x.key));
+        for (const x of steps) out.push(stampStep(out, x.board, x.pips, hold, typeof PR === "number" ? [] : PR.costs));
+        return out.slice(ledgerSteps.length).reduce((n, x) => n + (x.taps?.tapped.filter((key) => of.has(key)).length ?? 0), 0);
       };
       /** The set paid every step against the biggest board (every permanent of the set out, every ritual's mana born): looser than any order, so a set it cannot pay no order pays. */
       const relaxedPays = (set: readonly { i: number; ritual: boolean }[]): boolean => {
@@ -5093,6 +5125,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // THE FEWEST THAT DO (owner ruling 2026-12-26: as few as possible), from none on: as one payment the set may need no Treasure at all. With all of them the answer is there. `most` is a bound to start from only where it was counted under the reserve the set is paid under: after a free spell it was not (`free`), and none is asked first.
         let k = ritualsIn.length === 0 && !free ? Math.max(0, all.total - most) : 0, pick = all;
         for (; k < tokenMana || offered !== tokenMana; k++) { pick = again(k, all.total - 1); if (pick.total >= all.total) break; }
+        // ONE OFFERED THAT THE SET IS NOT PAID WITH is not sacrificed: the hold board lists it, so the held answer may stand on it, and gone it could pay for none. (The set was not found without it because the filter before the orders, `relaxedPays`, can refuse a set an order pays.)
+        if (k > 0 && heldMode && countOf(PR) > 0 && pick.rituals.length === 0 && !mayFire(pick.rituals, pick.spells)) {
+          const order = orderOf(pick), n = offeredTapped(order);
+          if (n < k) {
+            offer(n);
+            if (payMemo.size !== 0) payMemo.clear();
+            if (orderPays(order)) k = n; else offer(k);
+          }
+        }
         if (k > 0) crack(tokenCheck.on && pick.rituals.length === 0 && !mayFire(pick.rituals, pick.spells) && !pick.spells.some(helpsOf) ? runPips(pick.spells.map((i) => ({ i }))) : null);
         return pick;
       };
@@ -5694,8 +5735,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (acts.length !== 0) windowOne();
         }
       };
+      /** Did the last plain step end before its set was cast, for want of mana? The turn's steps are then made again (`settle`). */
+      let planBroke = false;
       /** The plain step and the spells with an additional cost after it; the rituals of the hand as it opened. */
       const plainStep = (): DeckSlot[] => {
+        planBroke = false;
         if (cast.size !== 0) cast.clear();
         if (castRituals.size !== 0) castRituals.clear();
         const burstRituals = openPlain();
@@ -5715,10 +5759,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           onCast(c);
           if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
           resolveTop(stk, c);
-          { const q = permAt(c); if (q && !proxied.has(c)) { const bf = permanent(c, turn, false); bf.perm = q; enter(bf); } }
+          { const q = permAt(c), counted = proxied.has(c); proxied.add(c); if (q && !counted) { const bf = permanent(c, turn, false); bf.perm = q; enter(bf); } }
           runSpell(c);
           if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
-          proxied.add(c);
         }
         const rest = nFree === 0 ? plain : plain.filter((i) => slotAt(i).cost!.total > 0);
         freshChoice();
@@ -5736,7 +5779,27 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           stampHold = direct && !heldMode && !payOn ? null : heldBoard(boardAfter(order.filter((x) => !x.ritual).map((x) => x.i)), true);
           const runs = jointRuns(order);
           if (payOn) { payAt = PAY_PLAIN; payRuns = runs; payRun = -1; }
+          let there = leftN, at = -1;
+          leaving = seeLeave; boardBefore = null;
           for (const g of runs) {
+            at++;
+            // A SPELL OF THE SET TOOK A PERMANENT OF OURS as it entered ("sacrifice a creature": Commander Greven il-Vec), and that can be one the rest is paid with, or one a source counts. So the rest is asked again on the board there is, the held answer too; then with what went tapped in time (`tapInTime`). Not paid even so, no more of the set is cast, and the turn chooses from what is left, that mana too where the held answer stays payable. (A held answer may need the mana now; or a source was to count the one that left with those cast later.)
+            // CEILING: the choice does not see the sacrifice coming, so where the count of a source was to rise with the one given up, a set is begun that is not paid to its end, and a smaller one paid whole is not looked for.
+            if (leftN !== there) {
+              there = leftN;
+              const R = reserveNow();
+              const ask = (): readonly PaySource[] | null => { const steps: PayStep[] = ledgerSteps.slice(), hold = heldBoard(boardAfter(runSteps(runs.slice(at), steps)), true); return payCheck(steps, holdArg(hold, R)) ? hold : null; };
+              let hold = ask();
+              if (hold === null) {
+                const back = tapInTime();
+                hold = ask();
+                if (hold === null && !payCheck(ledgerSteps, holdArg(heldBoard(ledgerBoard(), true), R))) back();
+              }
+              boardBefore = null;
+              if (hold === null) { planBroke = true; break; }
+              stampR = R;
+              if (stampHold !== null) stampHold = hold;
+            }
             if (payOn) { payRun++; payIn = -1; }
             // A joint run is paid once, before any of its permanents enters, as `orderPays` asked it.
             if (g.length > 1) {
@@ -5768,14 +5831,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             onCast(c);
             if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
             resolveTop(stk, c);
-            // A CARD THE PROXIES ALREADY COUNTED IS ON THE BOARD ONCE (`boardCount` counts entries).
-            { const q = permAt(c); if (q && !proxied.has(c)) { const bf = permanent(c, turn, false); bf.perm = q; enter(bf); } }
+            // A CARD THE PROXIES ALREADY COUNTED IS ON THE BOARD ONCE (`boardCount` counts entries). Marked before it enters: a commander can leave as it does (Commander Greven il-Vec, alone), and `leave` takes the mark off, so it enters again when it is cast again.
+            { const q = permAt(c), counted = proxied.has(c); proxied.add(c); if (q && !counted) { const bf = permanent(c, turn, false); bf.perm = q; enter(bf); } }
             runSpell(c);
             if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
-            proxied.add(c);
             }
           }
         }
+        leaving = NO_LEAVE; boardBefore = null;
         stampR = null;
         stampHold = null;
         if (payOn) payAt = PAY_COSTED;
@@ -6128,6 +6191,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // sets the turn's ledger pays; a ritual only if it raises that total. `sim/plain-choice.ts` states the tie-break (fewest rituals, then the most commanders cast, then the smallest hand-index list) and the search. THE COMMANDER IN THE COMMAND ZONE joins this same choice (unit 4.5e): `cmdSlots` below.
         const beforePlain = plays;
         const burstRituals = plainStep();
+        if (planBroke) { if (payOn) payAt = PAY_AFTER; settle(); }
         // A DRAW THAT WAITED FOR ITS NUMBER (`LEAST`): a creature the plain step cast may have made it three. The turn's steps are made again, from the mana that is left, and the first of them casts it.
         // CEILING: the draw does not ask the plain step to keep mana for it, so a turn that could cast the creature and then the draw spends the rest on other spells where those are worth more mana, and it is cast the turn after. Measured 2026-12-25 over the 30 of the 277 decks with such a draw (200 games of 10 turns, both arms): 62 turns could have paid for both, and 46 of them did not.
         if (anyLeast && plays !== beforePlain && game.hand.some((c) => fxOf(c).least !== undefined && enough(c) && canAfford(c.manaValue, c.cost))) settle();
@@ -6142,8 +6206,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (tokenCheck.on) look(() => { checkTreasure(); if (cracksOn || anyMade) checkLeft(); });
         if (payOn) {
           payAt = PAY_NEVER;
-          if (extraCheck.on && !payCheck(ledgerSteps, holdArg(heldBoard(ledgerBoard(), true), 0))) throw new Error(`legacy: the payments of T${turn} cannot all be made`);
         }
+        if (extraCheck.on && !payCheck(ledgerSteps, holdArg(heldBoard(ledgerBoard(), true), 0))) throw new Error(`legacy: the payments of T${turn} cannot all be made`);
         if (heldMode && heldSeen === 0) holdsNow();
         if (spendOn) { if (heldSeen !== 0 && (acts.length !== 0 || late.size !== 0 || cracksOn)) noteTapped(); }
         if (rec && turn <= turns) e2.plainTurns[turn - 1] = plainCount;
@@ -6267,7 +6331,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
                 for (const r of rocks) if (!used.has(r) && r.floats !== true && r.turn <= turn && (r.until === undefined || turn <= r.until)) standing += r.scale !== undefined ? scaleNow(r.scale) : r.out ? produced(r.out, lands, perms, turn, r.turn, game.landsPlayed > 0, r.readyFrom) : r.mana;
                 for (const d of dorks) if (!used.has(d) && d.floats !== true && d.turn < turn && (d.until === undefined || turn <= d.until)) standing += d.scale !== undefined ? scaleNow(d.scale) : d.out ? produced(d.out, lands, perms, turn, d.turn, game.landsPlayed > 0, d.readyFrom) : d.mana;
                 // A KEEPER (`manaRetention`) keeps floating mana through the turn's end in the pool arm (`endBoard`): its units are the end board's floating sources, so the hook counts them as standing, or it would throw on a payment the keeper made payable. TEST-ONLY and not independent of the keeper rule: it counts the floating sources of the board the keeper left (`board` is `endBoard`'s), so it checks that the payment check agrees with the board, not that the keeper kept the right units (the keeper rule is pinned by `float-pay.test.ts`).
-                if (poolArm) standing += board.filter(isFloating).reduce((n, x) => n + x.mana, 0);
+                // By key: a unit kept as another colour is a source of its own there, with the key it had (`keptUnits`).
+                if (poolArm) { const floats = new Set(whole.filter(isFloating).map((x) => x.key)); standing += board.filter((x) => floats.has(x.key)).reduce((n, x) => n + x.mana, 0); }
                 const bonusOn = game.battlefield.flatMap((p) => (p.bonus !== undefined && p.bonus.turn <= turn ? [p.bonus.need] : []));
                 if (bonusOn.length > 0) {
                   const own = (x: { colors: number; colourGate?: BoardGate; baseColors?: number }): number => (x.colourGate && x.baseColors !== undefined && !holds(x.colourGate, perms) ? x.baseColors : x.colors);
