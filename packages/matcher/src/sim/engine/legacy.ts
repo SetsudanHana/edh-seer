@@ -2531,7 +2531,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       runClause(d, execEnv, src);
       const drew = ownDraws, made = tokenN - numbered, found = sought.reduce((n, c) => n + (game.library.includes(c) ? 0 : 1), 0);
       ownDraws = outer; sought = before;
-      if (d.x !== undefined) { xFound = found; xMade = made; xMoves = d.steps.every((x) => x.op === "create") ? (tokenCheck.declined > refused ? made : xNow) : Math.min(xNow, most); }
+      if (d.x !== undefined) { xFound = found; xMade = made; xMoves = d.steps.some((x) => x.op === "create" && x.amount !== undefined && "x" in x.amount) ? (tokenCheck.declined > refused ? made : xNow) : Math.min(xNow, most); }
       if (d.x !== undefined) xDrew = drew - tell(d.steps, { ...factsNow(0), x: 0 }).draws;
       if (told.draws <= had && drew !== told.draws) throw new Error(`legacy: ${d.id} was told to draw ${told.draws} at T${game.turn} and drew ${drew}`);
       if (d.least === true && d.kind === "spell" && drew + found < Math.min(LEAST, most)) throw new Error(`legacy: ${d.id} is cast at T${game.turn} for ${drew + found} card(s)`);
@@ -5146,18 +5146,20 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       };
       /** Do `steps`, the turn's to the end of its main phase, leave the mana for the plan's end-step spells? */
       const keepsLate = (plan: TurnPlan, steps: readonly PayStep[]): boolean => plan.late.length === 0 || payCheck([...steps, ...plan.late], { board: plan.late[0]!.board, mana: 0 });
+      /** The step a payment of `pips` made now is. Under "held" it carries its taps, those `pushStep` gives it. */
+      const nextStep = (pips: readonly (number | "any")[]): PayStep => { const board = ledgerBoard(), R = stampR ?? reserveNow(); return heldMode ? stampStep(ledgerSteps, board, pips, stampHold ?? heldBoard(board, true), typeof R === "number" ? [] : R.costs) : { board, pips }; };
       /** Is every payment of the plan still made after `pips` more is paid now, the hold-up kept? */
       const spares = (plan: TurnPlan, pips: readonly (number | "any")[]): boolean => {
-        const board = ledgerBoard(), R = stampR ?? reserveNow();
-        // Under "held" the payment carries its taps, those `pushStep` gives it.
-        const steps: PayStep[] = [...ledgerSteps, heldMode ? stampStep(ledgerSteps, board, pips, stampHold ?? heldBoard(board, true), typeof R === "number" ? [] : R.costs) : { board, pips }, ...plan.steps];
+        const steps: PayStep[] = [...ledgerSteps, nextStep(pips), ...plan.steps];
         if (!payCheck(steps, holdArg(plan.hold, plan.R)) || (plan.late.length !== 0 && !keepsLate(plan, planTaps(plan, steps.slice(ledgerSteps.length))))) return false;
         // A held instant drawn in the middle of the plain step is kept for too.
         const now = reserveNow();
         return now === plan.R || payCheck(steps, holdArg(plan.hold, now));
       };
       /** Could the mana the plan leaves still cast it? A card drawn in the plain step is not chosen any more this turn, but it is one a player could cast, so it is not given up. A held card is never cast. */
-      const castableAfter = (plan: TurnPlan, c: DeckSlot): boolean => { const f = fxOf(c); return !c.isLand && c.cost !== null && f.held === undefined && (f.extra === undefined || extraReady(c, f.extra)) && payCheck([...ledgerSteps, ...plan.steps, { board: plusTokens(ledgerBoard()), pips: infoOf(c.cost).pips }], holdArg(plan.hold, plan.R)); };
+      const castableAfter = (plan: TurnPlan, c: DeckSlot): boolean => mayCast(c) && payCheck([...ledgerSteps, ...plan.steps, { board: plusTokens(ledgerBoard()), pips: infoOf(c.cost!).pips }], holdArg(plan.hold, plan.R));
+      /** ... whatever the mana. */
+      const mayCast = (c: DeckSlot): boolean => { const f = fxOf(c); return !c.isLand && c.cost !== null && f.held === undefined && (f.extra === undefined || extraReady(c, f.extra)); };
       /** THE CARDS OF THE HAND WE CAN SPARE: none the plan casts or that could be cast beside it, none cast already in this plain step, no land while one may still be put down, and no held instant in the arm that keeps mana for it. */
       const spareCards = (plan: TurnPlan): DeckSlot[] => (plan.hand ? [] : inHand().filter((c) => !plan.cards.has(c) && !(plan.land && c.isLand) && !(heldMode && heldInstants.has(c)) && !castableAfter(plan, c)));
       /** The cards really in the hand: the plain step leaves what it has cast and discarded there until it ends. */
@@ -5200,8 +5202,22 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         }
         return null;
       };
-      /** Would our Treasures cast a card beside the plan? A spell that waits for its X takes none (`castAfter`, `spendLeft`). */
-      const treasureWaits = (plan: TurnPlan): boolean => tokenMana !== 0 && [...inHand(), ...liveCommanders()].some((c) => { const after = fxRaw(c).after; return after !== "x" && after !== "made" && !plan.cards.has(c) && castableAfter(plan, c); });
+      /** WOULD THESE PAYMENTS TAKE A CARD FROM US (owner's rule: a card castable now goes before a draw it would be paid with)? One our mana and our Treasures cast beside the plan now, that after them is not cast any more or takes more Treasures. One that waits for a colour only a Treasure makes loses nothing by a land spent. A spell that waits for its X takes none (`castAfter`, `spendLeft`).
+       *  The last payment of a check is decided exactly, so with one Treasure more it stays made, and the fewest are found by halves.
+       *  CEILING: each card is asked alone, so two that the same Treasures would cast one after the other are not seen to lose one of them. */
+      const takesCard = (plan: TurnPlan, pays: readonly PayStep[]): boolean => {
+        if (tokenMana === 0) return false;
+        const all = tokenMana - offered, now = [...ledgerSteps, ...plan.steps], then = [...ledgerSteps, ...pays, ...plan.steps], boards: (readonly PaySource[])[] = [], hold = holdArg(plan.hold, plan.R);
+        const can = (steps: readonly PayStep[], c: DeckSlot, k: number): boolean => payCheck([...steps, { board: (boards[k] ??= k === 0 ? ledgerBoard() : ledgerBoard().concat(manaTokens(offered, offered + k))), pips: infoOf(c.cost!).pips }], hold);
+        for (const c of [...inHand(), ...liveCommanders()]) {
+          const after = fxRaw(c).after;
+          if (after === "x" || after === "made" || plan.cards.has(c) || !mayCast(c) || !can(now, c, all) || can(then, c, 0)) continue;
+          let few = -1, many = all;
+          while (many - few > 1) { const k = (few + many) >> 1; if (can(now, c, k)) many = k; else few = k; }
+          if (!can(then, c, many)) return true;
+        }
+        return false;
+      };
       /** THE PAYMENTS AN X SPELL OF TOKENS HOLDS MANA BACK FOR (`cardsOf`), from its cast until it has resolved, those not asked for yet (`left`), and the turn's draws by then. That mana is theirs (the payoff first): no other trigger is paid with it, and until the first card is drawn what the cast and the coming of the permanents set off, a Treasure or a creature to give up, does not change it. After a draw each is asked as any payment is, for the card drawn may want the mana. */
       let owedX: { of: readonly ClauseDef[]; left: ClauseDef[]; drawn: number } | null = null;
       /** The turn's plan as it stands, if a trigger may be paid `cost` beside it, or why not. */
@@ -5209,9 +5225,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (!canAfford(cost.total, cost)) return "no mana for it";
         const plan = planNow();
         if (plan === null) return "the turn's mana is not known yet";
-        // The plan is the one without Treasures: a card they would cast beside it needs the mana too.
-        if (!owed && treasureWaits(plan)) return "a Treasure would cast a card with it";
-        return spares(plan, infoOf(cost).pips) ? plan : "a planned spell needs the mana";
+        const pips = infoOf(cost).pips;
+        if (!spares(plan, pips)) return "a planned spell needs the mana";
+        // The plan is the one without Treasures: a card they would cast beside it may need the mana too.
+        return !owed && tokenMana !== 0 && takesCard(plan, [nextStep(pips)]) ? "a Treasure would cast a card with it" : plan;
       };
       /** `ask` of the turn as it will stand when the triggers of the cost `by` resolve: the spell or the ability is on the stack. Nothing it does stays. 0 where no payment is sure: outside the main phase's casting, and while mana is kept for a held answer, for there the look before the cost (`holdAfter`) and the payment must take the same tokens, and the look does not know what is paid.  */
       const asResolving = (by: PaidBy, ask: () => number): number => {
@@ -5254,10 +5271,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const less = made(now) < made(was);
         perms = real; for (let k = 0; k < acc.length; k++) scaleAcc[k] = acc[k]!;
         const plan = less ? null : planNow();
-        if (plan === null || treasureWaits(plan)) return 0;
+        if (plan === null) return 0;
         for (let k = most; k > 0; k--) {
-          const steps = [...ledgerSteps, ...costs.slice(0, k).map((x) => ({ board, pips: infoOf(x!).pips })), ...plan.steps];
-          if (payCheck(steps, holdArg(plan.hold, plan.R)) && keepsLate(plan, planTaps(plan, steps.slice(ledgerSteps.length)))) return k;
+          const pays = costs.slice(0, k).map((x) => ({ board, pips: infoOf(x!).pips })), steps = [...ledgerSteps, ...pays, ...plan.steps];
+          if (!takesCard(plan, pays) && payCheck(steps, holdArg(plan.hold, plan.R)) && keepsLate(plan, planTaps(plan, steps.slice(ledgerSteps.length)))) return k;
         }
         return 0;
       });
@@ -5386,7 +5403,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const xFor = (c: DeckSlot): number => {
         const k = xCount.get(c)!, cost = c.cost!, draws = fxRaw(c).after === "made" ? cardsOf(c) : null, least = draws === null ? leastX(c) : 1;
         if (c.cost === null) return 0;
-        let hi = Math.floor(((counts ? roomNow() : ledgerBoard().reduce((n, x) => n + unitsMax(x), 0)) - cost.total + k) / k);
+        const units = counts ? roomNow() : ledgerBoard().reduce((n, x) => n + unitsMax(x), 0);
+        let hi = Math.floor((units - cost.total + k) / k);
         if (hi < least) return 0;
         hi = Math.min(hi, xMost(c));
         const pays = (n: number): boolean => canAfford(c.manaValue, xCost(c, n));
@@ -5401,15 +5419,25 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // The same, by trying every one from the bound down.
         if (countCheck.on) for (let n = top; n > lo; n--) if (pays(n)) throw new Error(`legacy: ${c.name} is cast at T${turn} for X = ${lo}, and ${n} can be paid`);
         if (draws === null) return lo;
-        // The most cards, and of those the most tokens: from the bound down, a later X only for more.
+        // The most cards, and of those the most tokens.
+        // SPEED (#1993): `at` asks the turn's plan at every payment, so an X is asked only where its bound (`most`) is more than the best so far, or as much with more tokens: the highest bound first, which is mostly the answer. `countCheck` asks every one of a small X.
+        const left = units - cost.total + k, bound: number[] = [];
+        for (let n = lo; n > 0; n--) bound[n] = draws.most(n, left - n * k);
         let at = 0, most = 0;
-        for (let n = lo; n > 0; n--) { const got = draws(n).cards; if (got > most) { at = n; most = got; } }
+        for (const n of Object.keys(bound).map(Number).reverse().sort((a, b) => bound[b]! - bound[a]!)) {
+          if (bound[n]! < most || bound[n] === 0) break;
+          if (bound[n] === most && n < at) continue;
+          const got = draws.at(n).cards;
+          if (countCheck.on && got > bound[n]!) throw new Error(`legacy: ${c.name} for X = ${n} at T${turn} draws ${got} card(s) by the plan and ${bound[n]} by the count`);
+          if (got > most || (got === most && got > 0 && n > at)) { at = n; most = got; }
+        }
+        if (countCheck.on && lo <= 30) { let x = 0, best = 0; for (let n = lo; n > 0; n--) { const got = draws.at(n).cards; if (got > best) { x = n; best = got; } } if (x !== at || best !== most) throw new Error(`legacy: ${c.name} is cast at T${turn} for X = ${at} and ${most} card(s), and ${x} draws ${best}`); }
         return most > 0 ? at : lo >= leastX(c) ? lo : 0;
       };
       /** WHAT THE TOKENS OF AN X SPELL DRAW FOR MANA (owner ruling 2026-12-26, "payoffs first"): a permanent of ours that asks for mana as one enters, "you may pay {1}. If you do, draw a card" (Mentor of the Meek), is a payoff where that mana is there beside the spell's own. Null where there is none; else, for an X, the payments that are made after it, the cheapest first, and their cards.
        *  They are counted before the spell is cast, by the very question the payment asks (`planBeside`), and no more than the library holds. The first is surely made (`countCheck`, in `castX`); after it a card it drew may want the mana, and has it.
        *  None at the end step before our turn, where no trigger is paid for (`payFor`). */
-      const cardsOf = (c: DeckSlot): ((x: number) => { of: ClauseDef[]; cards: number }) | null => {
+      const cardsOf = (c: DeckSlot): { at: (x: number) => { of: ClauseDef[]; cards: number }; most: (x: number, mana: number) => number } | null => {
         if (payAt !== PAY_AFTER || stubOn || payCosts.size === 0 || c.cost === null) return null;
         const asks: { def: ClauseDef; cost: Cost; once: boolean; of: ClauseDef["steps"][number] }[] = [];
         for (const d of clausesCast(c)) if (d.x !== undefined) for (const s of d.steps) if (s.op === "create" && s.token !== undefined) {
@@ -5423,13 +5451,16 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         }
         if (asks.length === 0) return null;
         asks.sort((a, b) => a.cost.total - b.cost.total);
+        const timesOf = (a: (typeof asks)[number], x: number): number => { const n = a.of.amount; return a.once ? 1 : n !== undefined && "x" in n ? x : n !== undefined && "fixed" in n ? n.fixed : 1; };
+        // The cards of the same payments in the same order while there are units for them (`mana`): `at` ends at the first that is refused, so it draws no more.
+        const most = (x: number, mana: number): number => { let cards = 0; for (const a of asks) { const more = tell(a.def.steps).draws; for (let n = timesOf(a, x); n > 0; n--) { mana -= a.cost.total; if (mana < 0 || cards + more > game.library.length) return cards; cards += more; } } return cards; };
         // Asked as the payment itself is (`surelyPaid`, `planBeside`): with the spell paid for and out of the hand, and each payment made after the ones before it.
-        return (x) => asCast(c, x, () => {
+        const at = (x: number): { of: ClauseDef[]; cards: number } => asCast(c, x, () => {
           const of: ClauseDef[] = [];
           let cards = 0;
           for (const a of asks) {
-            const amount = a.of.amount, more = tell(a.def.steps).draws, made = amount !== undefined && "x" in amount ? x : amount !== undefined && "fixed" in amount ? amount.fixed : 1;
-            for (let n = a.once ? 1 : made; n > 0; n--) {
+            const more = tell(a.def.steps).draws;
+            for (let n = timesOf(a, x); n > 0; n--) {
               if (cards + more > game.library.length || typeof planBeside(a.cost) === "string") return { of, cards };
               payAsIf(a.cost);
               of.push(a.def); cards += more;
@@ -5437,6 +5468,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           }
           return { of, cards };
         });
+        return { at, most };
       };
       /** `ask` of the turn as it will stand once `c` is cast for this X: paid for, and out of the hand or the command zone. Nothing it does stays. */
       const asCast = <A>(c: DeckSlot, x: number, ask: () => A): A => {
@@ -5475,7 +5507,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // The X the choice just found, where the caller has it: nothing has moved since.
         const least = leastX(c), x = known ?? xFor(c), cost = xCost(c, x), at = ledgerSteps.length;
         if (countCheck.on && known !== undefined && look(() => xFor(c)) !== known) throw new Error(`legacy: ${c.name} was chosen at T${turn} for X = ${known} and is now cast for ${xFor(c)}`);
-        const of = payCosts.size > 0 && fxRaw(c).after === "made" ? cardsOf(c)?.(x).of ?? [] : [];
+        const of = payCosts.size > 0 && fxRaw(c).after === "made" ? cardsOf(c)?.at(x).of ?? [] : [];
         owedX = of.length > 0 ? { of, left: [...of], drawn: drawsNow } : null;
         if (x < 1 || (x < least && owedX === null)) throw new Error(`legacy: ${c.name} is chosen at T${turn} and refused`);
         plays++;

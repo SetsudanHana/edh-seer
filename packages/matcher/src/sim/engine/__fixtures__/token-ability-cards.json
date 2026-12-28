@@ -2922,5 +2922,267 @@
    "segmentHash": "f172aedd651efdb352e55ac59698d31755ec98bba5b481dfb0964cd7a0c0339d",
    "clauseSource": "grammar"
   }
+ },
+ "United Front": {
+  "card": {
+   "_id": "c23f260b-b7d3-4c25-a08a-dabdb99e1791",
+   "name": "United Front",
+   "typeLine": "Sorcery",
+   "oracleText": "Create X 1/1 white Ally creature tokens, then put a +1/+1 counter on each creature you control.",
+   "keywords": [],
+   "colors": [
+    "W"
+   ],
+   "manaValue": 2,
+   "colorIdentity": [
+    "W"
+   ],
+   "power": null,
+   "toughness": null,
+   "tags": {
+    "produces": [
+     "token",
+     "creature-etb",
+     "sacrifice-fodder",
+     "counter:+1/+1",
+     "cast:sorcery"
+    ],
+    "cares": []
+   },
+   "searchNames": [
+    "united front"
+   ],
+   "edhrecRank": 5254,
+   "manaCost": "{X}{W}{W}",
+   "layout": "normal",
+   "legalities": {
+    "standard": "legal",
+    "future": "legal",
+    "historic": "legal",
+    "timeless": "legal",
+    "gladiator": "legal",
+    "pioneer": "legal",
+    "modern": "legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "legal",
+    "brawl": "legal",
+    "competitivebrawl": "legal",
+    "alchemy": "legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "legal"
+   },
+   "releasedAt": "2025-11-21",
+   "gameChanger": false,
+   "reserved": false,
+   "allParts": [
+    {
+     "component": "token",
+     "name": "Ally",
+     "typeLine": "Token Creature — Ally",
+     "printingId": "01439983-8394-4a0c-9e9e-92a3f1927fe3"
+    },
+    {
+     "component": "combo_piece",
+     "name": "United Front",
+     "typeLine": "Sorcery",
+     "printingId": "dad8f56c-1bf2-4641-885d-04b885533a3c"
+    }
+   ],
+   "artCrop": "https://cards.scryfall.io/art_crop/front/d/3/d347caf8-0c12-401f-9e33-9978cb347f89.jpg?1783904994",
+   "edhrecSaltiness": 0,
+   "types": [
+    "Sorcery"
+   ]
+  },
+  "tags": {
+   "_id": "6a932a52f6eb344af193a90c",
+   "oracleId": "c23f260b-b7d3-4c25-a08a-dabdb99e1791",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "sorcery"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "cmc": 2,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "you",
+       "token": true,
+       "type": "creature",
+       "subtype": "ally",
+       "scope": "all",
+       "colors": [
+        "W"
+       ],
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 1
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 1
+        }
+       ]
+      },
+      "scaling": "x-cost"
+     },
+     "amount": "X",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "colors": [
+         "W"
+        ],
+        "type": "creature",
+        "subtype": "ally",
+        "scope": "all",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 1
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ]
+       }
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "colors": [
+         "W"
+        ],
+        "type": "creature",
+        "subtype": "ally",
+        "scope": "all",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 1
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ]
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 0,
+      "ceiling": null,
+      "scalesWith": "mana"
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "counter-placement",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "scope": "each"
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "counter-added",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "creature",
+        "scope": "each",
+        "counter": "+1/+1"
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "steps": [
+      {
+       "op": "create",
+       "amount": {
+        "x": true
+       },
+       "abilities": [
+        0
+       ]
+      },
+      {
+       "op": "add-counter",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 647,
+   "normalizeVersion": 14,
+   "segmentHash": "5c4b0c94102223e7cecf6bb8e6fb343a5f9fe57940c9353a6f24f938260144c2",
+   "clauseSource": "grammar"
+  }
  }
 }

@@ -27,7 +27,7 @@ export const onlyGrows = (d: ClauseDef): boolean => d.steps.length > 0 && d.step
 const again = (d: ClauseDef): boolean => (d.kind === "triggered" ? !d.self || d.filter !== undefined : d.activation !== undefined && !d.activation.sacrificeSelf);
 /** HOW MANY TOKENS OF A KIND `of` HAS A USE FOR: 0 for none; as many as it gives up, for a cost or an effect that is there once; one for a condition ("if you control"); Infinity where each one more counts: a clause hears one enter, counts one as it is made (a count of creatures with a counter is no use of one: what puts the counter there is), or gives one up each time it is used, or a mana source counts one.
  *  A +1/+1 counter for it is none (2026-12-28: `onlyGrows`): the token gives nothing back, and nobody attacks here.
- *  CEILING: what such a counter feeds is not seen: a card that counts the greatest power, or the creatures with a counter, has more of either for the token. Which token goes first is asked of the board itself (`placeOf`), counters and all.
+ *  CEILING: what such a counter feeds is not seen: a card that counts the greatest power, or the creatures with a counter, has more of either for the token; nor is the counter a card puts on itself as another creature enters, where its own mana is its power (Marwyn, the Nurturer). Which token goes first is asked of the board itself (`placeOf`), counters and all.
  *  `power`: what a permanent of ours leaves of the power of our creatures (`Sizes`).
  *  `unborn`: `of` is not on the battlefield yet, so it hears no token enter that is made now. */
 export function usesOf(of: Users, unborn = false, low = Infinity): (kind: TokenKind) => TokenUse {

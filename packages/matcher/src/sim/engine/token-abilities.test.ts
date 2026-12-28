@@ -287,6 +287,48 @@ describe("a spell of X tokens", () => {
     }
     expect(gave).toBeGreaterThan(3);
   });
+  /** The payments of a Mentor asked for after the first card an X spell drew: what was left of the lands' mana, the cards drawn since the cast, and the answer. */
+  const later = (deck: DeckCard[]): { left: number; drew: string[]; why: string | null }[] => {
+    const land = new Map<string, number>(), cost = new Map(deck.map((d) => [d.card.name, d.card.manaValue as number])), got: ReturnType<typeof later> = [];
+    const ev = play(deck, { trials: 250, turns: 8, observe: (g) => land.set(`${g.trial}|${g.turn}`, g.landsOnBoard) });
+    let turn = "", spent = 0, drew: string[] | null = null, others = false;
+    for (const e of ev) {
+      if (turn !== `${e.trial}|${e.turn}`) { turn = `${e.trial}|${e.turn}`; spent = 0; drew = null; others = false; }
+      if (e.kind === "emit" && e.event === EV_CAST) { drew = e.card === "Secure the Wastes" ? [] : null; if (e.card === "Secure the Wastes") spent += cost.get(e.card)!; else others = true; }
+      else if (e.kind === "emit" && e.event === EV_CREATE_TOKEN && e.card === "Warrior Token") spent++;
+      else if (e.kind === "emit" && e.event === EV_DRAW) drew?.push(e.card);
+      else if (e.kind === "pay" && e.clause === "Mentor of the Meek#1" && drew !== null) { if (drew.length > 0 && !others) got.push({ left: land.get(turn)! - spent, drew: [...drew], why: e.event === 1 ? null : e.card }); if (e.event === 1) spent++; }
+    }
+    return got;
+  };
+  const TAKES = "a Treasure would cast a card with it";
+  test.each(["{B}", "{B}{B}", "{B}{B}{B}"])("but not to a card of %s that only Treasures cast: the lands' mana takes nothing from it", (manaCost) => {
+    const asked = later([...times(8, () => real("Secure the Wastes")), ...times(6, () => cheap("Mentor of the Meek")), ...times(8, () => cheap("Black Market Connections")), ...times(14, (i) => ({ ...spell(manaCost.length / 3, `Dark ${i}`), card: { ...spell(manaCost.length / 3, `Dark ${i}`).card, manaCost } }) as DeckCard), ...lands(28)]);
+    const black = asked.filter((x) => x.left > 0 && x.drew.some((c) => c.startsWith("Dark ")) && x.drew.every((c) => c.startsWith("Dark ") || c === "Plains"));
+    expect(black.filter((x) => x.why === null).length).toBeGreaterThan(20);
+    expect(black.filter((x) => x.why === TAKES)).toEqual([]);
+  });
+  test("and to one the lands could cast only once their mana is no more than it costs", () => {
+    const asked = later([...times(8, () => real("Secure the Wastes")), ...times(6, () => cheap("Mentor of the Meek")), ...times(8, () => cheap("Black Market Connections")), ...times(14, (i) => spell(2, `Bear ${i}`)), ...lands(28)]);
+    const bear = asked.filter((x) => x.left > 0 && x.drew.some((c) => c.startsWith("Bear ")) && x.drew.every((c) => c.startsWith("Bear ") || c === "Plains"));
+    // Three lands or more: one is spare. With one or two the Bear would take a Treasure more, or all there are would no longer cast it.
+    expect(bear.filter((x) => x.left > 2 && x.why === null).length).toBeGreaterThan(5);
+    for (const x of bear) if (x.left > 2) expect(x.why, JSON.stringify(x)).not.toBe(TAKES);
+    expect(bear.filter((x) => x.why === TAKES).length).toBeGreaterThan(5);
+  });
+  test("a trigger that asks for mana as a land enters is paid beside a card only Treasures cast (Seer's Sundial)", () => {
+    const deck = [...times(8, () => cheap("Seer's Sundial")), ...times(8, () => cheap("Black Market Connections")), ...times(12, (i) => ({ card: { ...spell(1 + (i % 3), `Dark ${i}`).card, manaCost: "{B}".repeat(1 + (i % 3)) }, tags: null }) as unknown as DeckCard), ...lands(32)];
+    // Not on a turn that has another card in the hand: one of generic mana is one the lands' mana would cast.
+    const hand = new Map<string, string[]>(), only = (e: Trace): boolean => hand.get(`${e.trial}|${e.turn}`)!.every((c) => /^(Dark|Plains)/.test(c));
+    const pays = play(deck, { trials: 300, turns: 8, observe: (g) => { hand.set(`${g.trial}|${g.turn}`, g.hand.map((c) => c.name)); } }).filter((e) => e.kind === "pay" && e.clause === "Seer's Sundial#1" && only(e));
+    expect(pays.filter((e) => e.event === 1).length).toBeGreaterThan(100);
+    expect(pays.filter((e) => e.card === TAKES)).toEqual([]);
+  });
+  test("an X past the cards of the library: a spell that makes tokens and then puts counters (United Front) makes them all", () => {
+    // `castX` throws where the tokens made are not the X paid for.
+    const casts = made([...times(3, () => real("United Front", { manaCost: "{X}{W}", manaValue: 1 })), ...lands(12)], "United Front", "Ally Token", { turns: 14 });
+    expect(casts.filter((c) => c.n > 3).length).toBeGreaterThan(20);
+  });
   test("one that asks for power 2 or less counts for nothing where the token is bigger than it prints (Dictate of Heliod, March of the Multitudes)", () => {
     const deck = [...times(8, () => real("March of the Multitudes", { manaCost: "{X}{W}", manaValue: 1 })), ...times(8, () => cheap("Mentor of the Meek")), ...times(6, () => cheap("Dictate of Heliod")), ...dear(8), ...lands(30)];
     // `castX` throws where a card is counted on and none is drawn.
@@ -340,6 +382,10 @@ describe("a spell of X tokens", () => {
       expect(beside.length).toBeGreaterThan(10);
       for (const c of beside) expect([c.n, c.cards], JSON.stringify(c)).toEqual(others.length === 0 ? [c.mana - 1, 0] : want(c.mana, c.mentors));
     }
+    // Once the payments counted on are made, nothing is held back any more: with {X}{X} in the cost one mana can be over, and the other trigger has it.
+    const two = withMentors([...times(10, () => real("Secure the Wastes", { manaCost: "{X}{X}{W}", manaValue: 1 })), ...times(5, life), ...times(5, () => real("Mentor of the Meek")), ...dear(8), ...lands(32)], { turns: 11 }).filter((c) => c.life === 1 && c.mentors === 1 && c.mana > 4 && (c.mana - 1) % 3 === 1);
+    expect(two.length).toBeGreaterThan(5);
+    for (const c of two) expect([c.cards, c.drawn], JSON.stringify(c)).toEqual([(c.mana - 2) / 3, (c.mana - 2) / 3 + 1]);
     // `castX` throws where a payment counted on is refused for the library.
     const small = withMentors([...times(5, () => real("Secure the Wastes")), ...times(4, () => real("Mentor of the Meek")), ...lands(9)], { turns: 14 });
     expect(small.filter((c) => c.drawn === 0 && c.n === c.mana - 1).length).toBeGreaterThan(5);
