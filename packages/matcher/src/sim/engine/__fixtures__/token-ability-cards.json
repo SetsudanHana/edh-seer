@@ -2631,5 +2631,296 @@
     }
    ]
   }
+ },
+ "Dictate of Heliod": {
+  "card": {
+   "name": "Dictate of Heliod",
+   "typeLine": "Enchantment",
+   "oracleText": "Flash\nCreatures you control get +2/+2.",
+   "keywords": [
+    "Flash"
+   ],
+   "colors": [
+    "W"
+   ],
+   "manaValue": 5,
+   "colorIdentity": [
+    "W"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{3}{W}{W}",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a932a56f6eb344af193eb06",
+   "oracleId": "b989279c-665d-4f15-afc1-adf3872a4851",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "enchantment"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "cmc": 5,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": [
+     "flash"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "static",
+     "effect": {
+      "kind": "pump",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "scope": "all"
+      }
+     },
+     "amount": "+2/+2",
+     "clause": 2,
+     "repeats": "continuous"
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "static",
+     "steps": [
+      {
+       "op": "other",
+       "verb": "modify-pt",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: modify-pt"
+      ]
+     }
+    }
+   ],
+   "faces": [
+    {
+     "face": 0,
+     "keywords": [
+      {
+       "name": "flash"
+      }
+     ]
+    }
+   ],
+   "deriveVersion": 647,
+   "normalizeVersion": 14,
+   "segmentHash": "ca55bd5bf3b01b90ac16a389369bc025f793f05539943555d3f222c4fcbf2eaa",
+   "clauseSource": "grammar"
+  }
+ },
+ "March of the Multitudes": {
+  "card": {
+   "name": "March of the Multitudes",
+   "typeLine": "Instant",
+   "oracleText": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nCreate X 1/1 white Soldier creature tokens with lifelink.",
+   "keywords": [
+    "Convoke"
+   ],
+   "colors": [
+    "G",
+    "W"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "G",
+    "W"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{X}{G}{W}{W}",
+   "allParts": [
+    {
+     "component": "token",
+     "name": "Soldier",
+     "typeLine": "Token Creature — Soldier",
+     "printingId": "36f266dc-d850-45fd-a57a-c266c2a4051b"
+    }
+   ],
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a736acaf6eb344af12239ba",
+   "oracleId": "0c26ab0d-80f6-4e5b-9d0e-af17c1519583",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "instant"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "G",
+     "W"
+    ],
+    "identity": [
+     "G",
+     "W"
+    ],
+    "cmc": 3,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": [
+     "convoke"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "you",
+       "token": true,
+       "type": "creature",
+       "subtype": "soldier",
+       "scope": "all",
+       "colors": [
+        "W"
+       ],
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 1
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 1
+        }
+       ],
+       "keyword": [
+        "lifelink"
+       ]
+      },
+      "scaling": "x-cost"
+     },
+     "amount": "X",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "lifelink"
+        ],
+        "colors": [
+         "W"
+        ],
+        "type": "creature",
+        "subtype": "soldier",
+        "scope": "all",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 1
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ]
+       },
+       "instantSpeed": true
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "lifelink"
+        ],
+        "colors": [
+         "W"
+        ],
+        "type": "creature",
+        "subtype": "soldier",
+        "scope": "all",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 1
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ]
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 2,
+     "repeats": "once",
+     "count": {
+      "floor": 0,
+      "ceiling": null,
+      "scalesWith": "mana"
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "spell",
+     "steps": [
+      {
+       "op": "create",
+       "amount": {
+        "x": true
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 647,
+   "normalizeVersion": 13,
+   "segmentHash": "f172aedd651efdb352e55ac59698d31755ec98bba5b481dfb0964cd7a0c0339d",
+   "clauseSource": "grammar"
+  }
  }
 }

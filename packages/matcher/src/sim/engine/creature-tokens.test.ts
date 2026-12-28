@@ -767,7 +767,7 @@ describe("what is not made is named in the not-run list", () => {
 });
 
 test.each<[string, string, boolean]>([
-  ["Mentor of the Meek hears it", "Mentor of the Meek", true], ["Dockside Chef eats it", "Dockside Chef", true], ["Deadly Dispute's cost takes it", "Deadly Dispute", true], ["Cathars' Crusade puts a counter on it", "Cathars' Crusade", true],
+  ["Mentor of the Meek hears it", "Mentor of the Meek", true], ["Dockside Chef eats it", "Dockside Chef", true], ["Deadly Dispute's cost takes it", "Deadly Dispute", true], ["Cathars' Crusade puts a counter on it, and that is no use", "Cathars' Crusade", false],
   ["Rishkar's Expertise counts its power", "Rishkar's Expertise", true], ["Colossal Majesty asks for power 4", "Colossal Majesty", false], ["Elvish Archdruid counts Elves", "Elvish Archdruid", false], ["Grim Haruspex: nontoken", "Grim Haruspex", false],
 ])("has a deck a use of a Thopter (`tokenUses`)? %s", (_what, name, want) => {
   const cards = withTokens([real("Whirler Rogue"), real(name)].map(readCard)), plans = cards.map((dc) => planCard(dc, false, undefined, deathsOf(cards))), run = plans.flatMap((p) => p.run);
