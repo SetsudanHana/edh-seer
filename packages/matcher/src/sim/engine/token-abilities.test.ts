@@ -241,9 +241,9 @@ describe("a spell of X tokens", () => {
     expect(casts.filter((c) => c.n < LEAST).length).toBeGreaterThan(20);
   });
   /** The casts of Secure the Wastes on a turn that casts nothing else, with a Mentor out: the mana, the Mentors, the tokens and the cards the payments drew. */
-  const withMentors = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): { mana: number; mentors: number; life: number; n: number; drawn: number; asked: number; treasures: number; second: boolean; /** Of the payments, those of the Mentor that draws. */ cards: number }[] => {
-    const land = new Map<string, number>(), hand = new Map<string, boolean>(), others = new Set<string>(), got: ReturnType<typeof withMentors> = [];
-    const ev = play(deck, { trials: 400, observe: (g) => { land.set(`${g.trial}|${g.turn}`, g.landsOnBoard); hand.set(`${g.trial}|${g.turn}`, g.hand.some((c) => c.name === "Secure the Wastes")); }, ...extra });
+  const withMentors = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): { mana: number; mentors: number; life: number; n: number; drawn: number; asked: number; treasures: number; second: boolean; rites: boolean; /** Of the payments, those of the Mentor that draws. */ cards: number }[] => {
+    const land = new Map<string, number>(), hand = new Map<string, string[]>(), others = new Set<string>(), got: ReturnType<typeof withMentors> = [];
+    const ev = play(deck, { trials: 400, observe: (g) => { land.set(`${g.trial}|${g.turn}`, g.landsOnBoard); hand.set(`${g.trial}|${g.turn}`, g.hand.map((c) => c.name)); }, ...extra });
     for (const e of of(ev, EV_CAST)) if (e.card !== "Secure the Wastes") others.add(`${e.trial}|${e.turn}`);
     walk(ev, (e, out, i) => {
       const turn = `${e.trial}|${e.turn}`;
@@ -251,7 +251,7 @@ describe("a spell of X tokens", () => {
       const end = ev.findIndex((x, k) => k > i && (x.turn !== e.turn || x.trial !== e.trial || (x.kind === "emit" && (x.event === EV_CAST || x.event === EV_END_STEP)))), rest = ev.slice(i + 1, end);
       if (ev.slice(0, i).some((x) => x.trial === e.trial && x.turn === e.turn && x.kind === "step" && x.clause === e.clause)) return;
       const pays = rest.filter((x) => x.kind === "pay");
-      got.push({ mana: land.get(turn)!, mentors: out("Mentor of the Meek"), life: out("Mentor of Life"), n: rest.filter((x) => x.kind === "emit" && x.event === EV_CREATE_TOKEN).length, drawn: pays.filter((x) => x.event === 1).length, asked: pays.length, cards: pays.filter((x) => x.event === 1 && x.clause === "Mentor of the Meek#1").length, treasures: out(TREASURE), second: hand.get(turn)! });
+      got.push({ mana: land.get(turn)!, mentors: out("Mentor of the Meek"), life: out("Mentor of Life"), n: rest.filter((x) => x.kind === "emit" && x.event === EV_CREATE_TOKEN).length, drawn: pays.filter((x) => x.event === 1).length, asked: pays.length, cards: pays.filter((x) => x.event === 1 && x.clause === "Mentor of the Meek#1").length, treasures: out(TREASURE), second: hand.get(turn)!.includes("Secure the Wastes"), rites: hand.get(turn)!.includes("Village Rites") });
     });
     return got;
   };
@@ -272,6 +272,21 @@ describe("a spell of X tokens", () => {
     // `countCheck` throws where the first payment counted on is not made.
     for (const extra of [{}, { holdUp: "held", answers: new Set(["Bear 1"]) }] as Partial<LegacyOptions>[]) expect(steps(play(deck(), { trials: 300, ...extra }), "Mentor of the Meek#1").length).toBeGreaterThan(30);
   });
+  test("after the first card a payment gives way to a card its mana would cast with a Treasure", () => {
+    const deck = [...times(8, () => real("Secure the Wastes")), ...times(8, () => cheap("Big Score")), ...times(6, () => cheap("Mentor of the Meek")), ...times(16, (i) => spell(2, `Bear ${i}`)), ...lands(26)];
+    const land = new Map<string, number>(), cost = new Map(deck.map((d) => [d.card.name, d.card.manaValue as number])), ev = play(deck, { trials: 400, observe: (g) => land.set(`${g.trial}|${g.turn}`, g.landsOnBoard) });
+    let gave = 0, drew = false, mine = false, turn = "", spent = 0;
+    for (const e of ev) {
+      if (turn !== `${e.trial}|${e.turn}`) { turn = `${e.trial}|${e.turn}`; spent = 0; drew = false; }
+      if (e.kind === "emit" && e.event === EV_CAST) { spent += cost.get(e.card)!; drew = false; }
+      if (e.kind === "emit" && e.event === EV_CREATE_TOKEN && e.card === "Warrior Token") spent++;
+      if (e.kind === "emit" && e.event === EV_CAST) mine = e.card === "Secure the Wastes";
+      if (e.kind !== "pay" || e.clause !== "Mentor of the Meek#1" || !mine) continue;
+      // The mana held back for it is there, whatever Treasures have paid.
+      if (e.event === 1) { spent++; drew = true; } else if (drew && land.get(turn)! > spent && e.card === "a Treasure would cast a card with it") gave++;
+    }
+    expect(gave).toBeGreaterThan(3);
+  });
   test("one that asks for power 2 or less counts for nothing where the token is bigger than it prints (Dictate of Heliod, March of the Multitudes)", () => {
     const deck = [...times(8, () => real("March of the Multitudes", { manaCost: "{X}{W}", manaValue: 1 })), ...times(8, () => cheap("Mentor of the Meek")), ...times(6, () => cheap("Dictate of Heliod")), ...dear(8), ...lands(30)];
     // `castX` throws where a card is counted on and none is drawn.
@@ -291,12 +306,16 @@ describe("a spell of X tokens", () => {
   test.each([["Rapacious Dragon makes them", () => times(8, () => cheap("Rapacious Dragon"))], ["Black Market Connections makes them", () => times(6, () => cheap("Black Market Connections"))]] as [string, () => DeckCard[]][])("beside Treasures the mana is held back and paid, with a second X spell in the hand (%s)", (_what, makers) => {
     const casts = withMentors([...times(8, () => real("Secure the Wastes")), ...makers(), ...times(8, () => cheap("Mentor of the Meek")), ...dear(8), ...lands(28)]);
     // `castX` throws where the first card counted on is not drawn.
-    expect(casts.filter((c) => c.treasures > 0 && c.drawn > 0 && c.second).length).toBeGreaterThan(10);
+    const both = casts.filter((c) => c.treasures > 0 && c.second && c.mana >= 3);
+    expect(both.length).toBeGreaterThan(5);
+    for (const c of both) expect([c.n, c.cards], JSON.stringify(c)).toEqual(want(c.mana, c.mentors));
   });
   test("and what the cast itself sets off takes none of it: a card its token could now be given up for, with a Treasure", () => {
-    // Deadly Dispute waits for a creature to give up; the first token is one, and a Treasure would pay for the rest.
-    const casts = withMentors([...times(8, () => real("Secure the Wastes", { manaCost: "{X}{W}", manaValue: 1 })), ...times(5, () => cheap("Big Score")), ...times(8, () => real("Deadly Dispute", { manaCost: "{3}{B}", manaValue: 4 })), ...times(6, () => cheap("Mentor of the Meek")), ...dear(6), ...lands(24), ...lands(5, "Swamp", "B")]);
-    expect(casts.filter((c) => c.treasures > 0 && c.drawn > 0).length).toBeGreaterThan(5);
+    // Village Rites waits for a creature to give up (the Mentor is too dear to be one) and for black mana: the first token is one, and a Treasure the other.
+    const casts = withMentors([...times(8, () => real("Secure the Wastes")), ...times(8, () => cheap("Big Score")), ...times(8, () => real("Village Rites", { manaCost: "{1}{B}", manaValue: 2 })), ...times(6, () => real("Mentor of the Meek", { manaCost: "{4}", manaValue: 4 })), ...dear(4), ...lands(28)]);
+    const waits = casts.filter((c) => c.treasures > 0 && c.mana >= 3 && c.rites);
+    expect(waits.length).toBeGreaterThan(3);
+    for (const c of waits) { expect(c.n, JSON.stringify(c)).toBe(want(c.mana, c.mentors)[0]); expect(c.cards, JSON.stringify(c)).toBeGreaterThan(0); }
   });
   test("a token it does not hear, or a card it cannot draw, holds no mana back (Entreat the Angels: power 4)", () => {
     const casts = made([...times(8, () => real("Entreat the Angels", { manaCost: "{X}{W}", manaValue: 1 })), ...times(8, () => real("Mentor of the Meek", { manaCost: "{40}", manaValue: 40 })), ...times(8, () => cheap("Mentor of the Meek")), ...lands(28)], "Entreat the Angels", "Angel Token").filter((c) => c.out("Mentor of the Meek") > 0);
@@ -339,8 +358,8 @@ describe("a spell of X tokens", () => {
     });
     expect(n).toBeGreaterThan(30);
   });
-  /** Smothering Abomination without its last ability. */
-  const hungry = (): DeckCard => { const d = cheap("Smothering Abomination"), t = d.tags as never as { units: { clause: number }[] }; t.units = t.units.filter((u) => u.clause !== 4); d.card = { ...d.card, name: "Hungry Abomination" }; return d; };
+  /** Smothering Abomination with "you lose 1 life" for the card its last ability draws: no card of the decks is one. */
+  const hungry = (): DeckCard => { const d = cheap("Smothering Abomination"), u = (d.tags!.units as unknown as { clause: number; steps: { op: string }[] }[]).find((x) => x.clause === 4)!; u.steps[0]!.op = "lose-life"; d.card = { ...d.card, name: "Hungry Abomination", oracleText: d.card.oracleText!.replace("draw a card", "you lose 1 life") }; return d; };
   const counting = (): DeckCard => { const d = cheap("Colossal Majesty"), u = (d.tags!.units as unknown as { clause: number; header: { if?: unknown }; steps: { amount: unknown }[]; read: unknown }[]).find((x) => x.clause === 1)!; delete u.header.if; u.read = { complete: true, unread: [] }; u.steps[0]!.amount = { count: { type: "creature", control: "you" } }; d.card = { ...d.card, name: "Counting Majesty" }; return d; };
   test.each<[string, string, string, string, number]>([
     ["an ability of it gives one up", "Vampiric Rites", "Secure the Wastes", "Warrior Token", 1],
@@ -352,11 +371,17 @@ describe("a spell of X tokens", () => {
     ["it hears a creature enter, for a counter on each", "Cathars' Crusade", "Secure the Wastes", "Warrior Token", LEAST],
     ["it hears a creature enter", "Ajani's Welcome", "Secure the Wastes", "Warrior Token", 1],
     ["it makes us give one up, and draws for it", "Smothering Abomination", "Secure the Wastes", "Warrior Token", 1],
-    ["it only makes us give one up", "Hungry Abomination", "Secure the Wastes", "Warrior Token", LEAST],
   ])("what counts as a use in play: %s (%s, %s)", (_what, name, x, token, least) => {
-    const casts = made([...times(8, () => real(x, { manaCost: "{X}{W}", manaValue: 1 })), ...times(12, () => (name === "Gaea's Cradle" || name === "Gavony Township" ? real(name) : name === "Counting Majesty" ? counting() : name === "Hungry Abomination" ? hungry() : cheap(name))), ...dear(6), ...lands(20), ...lands(8, "Swamp", "B")], x, token, { scalingLiteral: true, turns: 7 }).filter((c) => c.out(name) > 0);
+    const casts = made([...times(8, () => real(x, { manaCost: "{X}{W}", manaValue: 1 })), ...times(12, () => (name === "Gaea's Cradle" || name === "Gavony Township" ? real(name) : name === "Counting Majesty" ? counting() : cheap(name))), ...dear(6), ...lands(20), ...lands(8, "Swamp", "B")], x, token, { scalingLiteral: true, turns: 7 }).filter((c) => c.out(name) > 0);
     expect(casts.length).toBeGreaterThan(20);
     expect(Math.min(...casts.map((c) => c.n))).toBe(least);
+  });
+  test("one that only makes us give a creature up is none (Smothering Abomination, losing life for it)", () => {
+    expect(plan(hungry()).run.map((d) => d.steps.map((x) => x.op))).toEqual([["sacrifice"], ["lose-life"]]);
+    const deck = [...times(8, () => real("Secure the Wastes", { manaCost: "{X}{W}", manaValue: 1 })), ...times(10, hungry), ...dear(8), ...lands(28)];
+    const casts = made(deck, "Secure the Wastes", "Warrior Token").filter((c) => c.out("Hungry Abomination") > 0);
+    expect(casts.length).toBeGreaterThan(20);
+    for (const c of casts) expect(c.n).toBeGreaterThanOrEqual(LEAST);
   });
   test("one that hears a creature enter once each turn is no use on a turn that made one", () => {
     // Ajani's Welcome with "triggers only once each turn": no card of the decks is one.

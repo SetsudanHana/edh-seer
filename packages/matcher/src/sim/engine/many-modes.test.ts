@@ -242,6 +242,13 @@ describe("in a game", () => {
     const all = made(deckOf([...times(3, () => low("Vampiric Rites", { manaCost: "{9}", manaValue: 9 })), ...times(3, () => low("Kinbinding"))]), (u) => u.hand.includes("Vampiric Rites") || u.out.includes("Vampiric Rites"));
     expect(all.some((u) => u.born === 1 && u.out.includes(MERCENARY))).toBe(true);
   });
+  test("one that asks for a size hears it only while nothing out may change it: power 3 or more beside Heartless Summoning, and power 3 or less (synthetic: Welcoming Vampire) beside Glorious Anthem", () => {
+    const all = made(deckOf([...times(4, () => low("Elemental Bond")), ...times(3, () => low("Heartless Summoning"))]), (u) => u.out.includes("Elemental Bond") && !u.out.includes("Heartless Summoning"));
+    expect(all.some((u) => u.out.includes("Elemental Bond") && u.out.includes("Heartless Summoning"))).toBe(true);
+    const three = (): DeckCard => { const d = JSON.parse(JSON.stringify(low("Welcoming Vampire")).replaceAll('"op":"lte","value":2', '"op":"lte","value":3')) as DeckCard; return d; }, anthem = (): DeckCard => { const d = structuredClone(rowsIn("trigger-pay-cards")["Glorious Anthem"]) as DeckCard; d.card = { ...d.card, manaCost: "{1}", manaValue: 1 }; return d; };
+    const small = made(deckOf([...times(4, three), ...times(3, anthem)]), (u) => u.out.includes("Welcoming Vampire") && !u.out.includes("Glorious Anthem"));
+    expect(small.some((u) => u.out.includes("Welcoming Vampire") && u.out.includes("Glorious Anthem"))).toBe(true);
+  });
   test("what a card did as it came is no use of it any more (synthetic: Filigree Angel counting creatures)", () => {
     const angel = (): DeckCard => { const d = low("Filigree Angel"); for (const u of d.tags!.units as never as { counted?: { steps: { amount?: { count: { type: string } } }[] } }[]) for (const x of u.counted?.steps ?? []) if (x.amount?.count?.type !== undefined) x.amount.count.type = "creature"; return d; };
     const all = made(deckOf(times(4, angel)), (u) => u.hand.includes("Filigree Angel"));
