@@ -308,9 +308,9 @@ describe("cost-set hold-up: exact against every subset of the hold sources", () 
 describe("#2027: the last step asked apart, and the pre-check asked only where it is counted", () => {
   /** The same sources with some of the many-unit ones making one or two more (a new array, new objects: a board after a permanent). */
   const raised = (r: () => number, xs: readonly PaySource[]): PaySource[] => xs.map((x) => (x.bonus === undefined && r() < 0.4 ? { ...x, mana: x.mana + 1 + Math.floor(r() * 2) } : x));
-  test("lastStepAfter is committedPayable's verdict on the stamped steps and one more, 6000 turns under cost-set and empty reserves; stamping that last step answers another question on some of them", () => {
+  test("lastStepAfter is committedPayable's verdict on the stamped steps and one more, 6000 turns under cost-set and empty reserves; stamping that last step gives the same verdict, and all three are the brute-force reference's", () => {
     const r = rng(0x2027a), g = gen(r);
-    let yes = 0, no = 0, stampDiffers = 0;
+    let yes = 0, no = 0;
     for (let t = 0; t < 6000; t++) {
       releaseCommitted();
       const { board, hold } = scene(r, g);
@@ -327,14 +327,61 @@ describe("#2027: the last step asked apart, and the pre-check asked only where i
       if (pips.length === 0) continue;
       const want = committedPayable([...steps, { board: cur, pips }], { board: now, costs });
       expect(lastStepAfter(steps, cur, pips, now, costs), `turn ${t}`).toBe(want);
-      if ((stampStep(steps, cur, pips, now, costs).taps !== undefined) !== want) stampDiffers++;
+      expect(stampStep(steps, cur, pips, now, costs).taps !== undefined, `stamp ${t}`).toBe(want);
+      const tapped = new Set(steps.flatMap((x) => x.taps!.tapped)), pool = steps.at(-1)?.taps!.pool ?? [], free = (xs: readonly PaySource[]): PaySource[] => xs.filter((x) => !tapped.has(x.key));
+      expect(refHoldAllows(pips, free(cur), pool, free(now), costs), `reference ${t}`).toBe(want);
       if (want) yes++; else no++;
     }
     expect(yes).toBeGreaterThan(500);
     expect(no).toBeGreaterThan(500);
-    // Why the search does not read the verdict off a stamp (the `lastStepAfter` doc).
-    expect(stampDiffers).toBeGreaterThan(0);
   }, 180_000);
+  test("A SOURCE THAT MAKES MORE ON THE HOLD BOARD (a spell still to enter raises its count) is kept for the answer, and what the payment loses is what it makes now: {1} from a Swamp with {U} kept on a source of 2 now and 3 then", () => {
+    const swamp: PaySource = { key: "l1", mana: 1, colors: BIT.B }, at = (mana: number): PaySource[] => [swamp, { key: "d0", mana, colors: BIT.U | BIT.B }];
+    for (const [now, then] of [[2, 3], [1, 2], [1, 4], [2, 2]] as const) {
+      expect(lastStepPayable(["any"], at(now), [], at(then), [[BIT.U]]), `${now} ${then}`).toBe(true);
+      expect(commitStep(["any"], at(now), [], at(then), [[BIT.U]]), `${now} ${then}`).toEqual({ tapped: ["l1"], pool: [] });
+    }
+    // Two sources keep the answer {W}{1}{1}{1}: a Plains, and one of 1 now and 3 then. The Swamp pays.
+    const two = (mana: number): PaySource[] => [{ key: "l0", mana: 1, colors: BIT.W }, swamp, { key: "d0", mana, colors: BIT.G }];
+    expect(lastStepPayable(["any"], two(1), [], two(3), [[BIT.W, "any", "any", "any"]])).toBe(true);
+    // What the source would make then pays nothing now.
+    expect(lastStepPayable(["any", "any"], at(2), [], at(3), [[BIT.U]])).toBe(false);
+  });
+  test("commitStep, its taps and lastStepPayable are the brute-force reference's where the hold board makes more, or less, than the step's: 8000 payments, with and without an `also`", () => {
+    const r = rng(0x2027c), g = gen(r);
+    let yes = 0, no = 0, grown = 0;
+    for (let n = 0; n < 8000; n++) {
+      const { board: b0, hold: h0 } = scene(r, g), less = r() < 0.2, board = less ? raised(r, b0) : b0, hold = less ? h0 : raised(r, h0);
+      const pool = Array.from({ length: Math.floor(r() * 3) }, g.mask), pips = g.pips(4);
+      const costs: (PayPip[] & { also?: PayPip[] })[] = g.costs();
+      if (r() < 0.3) costs[0] = Object.assign(costs[0]!.slice(), { also: g.pips(2) });
+      const want = refHoldAllows(pips, board, pool, hold, costs);
+      expect(lastStepPayable(pips, board, pool, hold, costs), `last ${n}`).toBe(want);
+      expect(commitStep(pips, board, pool, hold, costs), `taps ${n}`).toEqual(refCommitStepCosts(pips, board, pool, hold, costs));
+      if (want) yes++; else no++;
+      if (want && !less && !refHoldAllows(pips, board, pool, h0, costs)) grown++;
+    }
+    expect(yes).toBeGreaterThan(2000);
+    expect(no).toBeGreaterThan(2000);
+    expect(grown, "payments only the raised hold board keeps the reserve of").toBeGreaterThan(40);
+  }, 120_000);
+  test("whole turns too: committedPayable, its counted form and the probe are the reference's on 4000 turns of steps whose boards and hold board make more as the turn goes on", () => {
+    const r = rng(0x2027d), g = gen(r);
+    let yes = 0, no = 0;
+    for (let t = 0; t < 4000; t++) {
+      releaseCommitted();
+      const { board, hold } = scene(r, g), steps: PoolStep[] = [];
+      let cur = board;
+      for (let n = 1 + Math.floor(r() * 3); n > 0; n--) { steps.push({ board: cur, pips: g.pips(2) }); if (r() < 0.5) cur = raised(r, cur); }
+      const spec = { board: r() < 0.7 ? raised(r, hold) : hold, costs: g.costs() }, want = refCommittedPayableCosts(steps, spec);
+      expect(committedProbe(steps, spec), `probe ${t}`).toBe(want);
+      expect(committedPayable(steps, spec), `turn ${t}`).toBe(want);
+      expect(committedPayableCounted(steps, spec), `counted ${t}`).toBe(want);
+      if (want) yes++; else no++;
+    }
+    expect(yes).toBeGreaterThan(1000);
+    expect(no).toBeGreaterThan(1000);
+  }, 120_000);
   test("OUT OF CONTRACT, a bare step with pips BEFORE a stamped one (a held-arm step whose stamp found no taps is pushed bare): committedPayableCounted is still committedPayable. One Forest-like source, a bare {R/G} step, then a step stamped as if nothing came before", () => {
     const G = BIT.G, board: PaySource[] = [{ key: "only", mana: 1, colors: G }];
     const stamped = stampStep([], board, ["any"], board, []);
