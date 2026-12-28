@@ -122,6 +122,15 @@ describe("a creature given up as a spell of the set enters", () => {
     const got = play([...times(24, () => cheap("Bloom Tender")), ...times(10, () => cheap("Spined Fluke")), ...times(12, (i) => i % 2 ? spell("{1}", 1, "Red", "Creature — Goblin", ["R"]) : spell("{1}", 1, "Blue", "Creature — Merfolk", ["U"])), ...times(8, () => real("Counterspell", { manaCost: "{G}", manaValue: 1 })), ...times(20, (i) => spell(`{${1 + (i % 2)}}`, 1 + (i % 2), `Bear ${i}`)), ...lands(4, "Plains", "W"), ...lands(10, "Forest", "G")], { ...HELD, trials: 35, turns: 4, memoCheck: false });
     expect(got.get("34|4")).toMatchObject({ cast: ["Spined Fluke", "Bear 13", "Bear 6", "Bear 16"], gave: ["Spined Fluke"] });
   });
+  test("a source tapped for a payment already made is not tapped in time again (two Bloom Tenders, two Spined Flukes)", () => {
+    const got = play([...times(14, () => cheap("Bloom Tender")), ...times(12, () => cheap("Spined Fluke")), ...times(18, (i) => (i % 3 === 0 ? spell("{G}", 1, `Charm ${i}`) : i % 3 === 1 ? spell("{1}", 1, `Red ${i}`, "Creature — Goblin", ["R"]) : spell("{2}", 2, `Bear ${i}`))), ...lands(20, "Forest", "G")], { trials: 96, turns: 3, memoCheck: false });
+    expect(got.get("95|3")).toMatchObject({ cast: ["Charm 3", "Spined Fluke", "Bear 8", "Charm 6", "Spined Fluke"], gave: ["Spined Fluke", "Spined Fluke"] });
+  });
+  test("a source that stays is still known after one before it on the battlefield went (a blue Seer given up, a white one that paid)", () => {
+    // Three Swamps and Seers of both colours: the white one pays for Greven, who takes the blue one, tapped first for the Partner's {U}.
+    const got = play([...times(12, () => seer("U")), ...times(12, () => seer("W")), ...times(16, (i) => spell("{9}", 9, `Dear ${i}`)), ...lands(24, "Swamp", "B")], { trials: 32, turns: 3, memoCheck: false, alsoPrice: [real("Commander Greven il-Vec", { manaCost: "{W}", manaValue: 1 }), spell("{1}{U}", 2, "Partner", "Legendary Creature — Bear")] });
+    expect(got.get("31|3")).toMatchObject({ cast: ["Commander Greven il-Vec", "Partner"], gave: ["Seer"], ready: 3 });
+  });
   test("two given up at once: each is tapped in time", () => {
     const greedy = cheap("Commander Greven il-Vec");
     for (const u of greedy.tags!.units as unknown as { steps: { amount: unknown }[] }[]) for (const x of u.steps) x.amount = { fixed: 2 };
