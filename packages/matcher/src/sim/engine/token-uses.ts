@@ -25,6 +25,9 @@ export const AS_PRINTED: Sizes = { raised: false, power: Infinity, toughness: In
 export const onlyGrows = (d: ClauseDef): boolean => d.steps.length > 0 && d.steps.every((s) => s.op === "add-counter" && (s.counter === "+1/+1" || s.counter === "-1/-1"));
 /** Each time the clause runs with its card still there, so what it does to one token it can do to the next: a trigger of more than the card itself ("this creature or another" is one), an ability that does not give the card up. */
 const again = (d: ClauseDef): boolean => (d.kind === "triggered" ? !d.self || d.filter !== undefined : d.activation !== undefined && !d.activation.sacrificeSelf);
+/** The token as the readers of cards ask it, made once a kind. */
+const tokenRead = new Map<TokenKind, { dc: DeckCard; pair: readonly (readonly [TokenKind, DeckCard])[]; perm: NonNullable<ReturnType<typeof permOf>>; facts: ReturnType<typeof factsOf> }>();
+const readToken = (kind: TokenKind): NonNullable<ReturnType<typeof tokenRead.get>> => { let r = tokenRead.get(kind); if (r === undefined) { const dc = tokenCardOf(kind); tokenRead.set(kind, (r = { dc, pair: [[kind, dc]], perm: permOf(dc)!, facts: factsOf(dc) })); } return r; };
 /** HOW MANY TOKENS OF A KIND `of` HAS A USE FOR: 0 for none; as many as it gives up, for a cost or an effect that is there once; one for a condition ("if you control"); Infinity where each one more counts: a clause hears one enter, counts one as it is made (a count of creatures with a counter is no use of one: what puts the counter there is), or gives one up each time it is used, or a mana source counts one.
  *  A +1/+1 counter for it is none (2026-12-28: `onlyGrows`): the token gives nothing back, and nobody attacks here.
  *  CEILING: what such a counter feeds is not seen: a card that counts the greatest power, or the creatures with a counter, has more of either for the token; nor is the counter a card puts on itself as another creature enters, where its own mana is its power (Marwyn, the Nurturer). Which token goes first is asked of the board itself (`placeOf`), counters and all.
@@ -40,7 +43,7 @@ export function usesOf(of: Users, unborn = false, low = Infinity): (kind: TokenK
   }
   const known = new Map<TokenKind, TokenUse>();
   const uses = (kind: TokenKind): TokenUse => {
-    const dc = tokenCardOf(kind), pair = [[kind, dc]] as const, perm = permOf(dc)!, facts = factsOf(dc);
+    const { dc, pair, perm, facts } = readToken(kind);
     if ([...hearing(of.run.filter((d) => !onlyGrows(d)), pair).values()].some((sets) => sets.some((s, event) => s !== undefined && s.has(kind) && !unborn && COMING.has(event))) || of.rules.some((r) => contributes(r, perm, () => facts))) return { n: Infinity };
     let most = 0, power: number | undefined;
     for (const x of takes) if (x.n > most && objectSatisfies(x.filter, tokenFacts(kind))) most = x.n;
