@@ -416,7 +416,7 @@ Defined in [`CardTags`](../../packages/tagger/src/schema.ts).
 | `characteristics` | `Characteristics` | **required** |  |
 | `abilities` | `Ability[]` | **required** |  |
 | `units` | `Unit[]` | optional | THE CARD FORM (spec 2.9, CF1; #1993): one `Unit` per printed rules clause, its steps in printed order, written beside `abilities` the way `manaLines` is (read once at derive time, so no consumer parses oracle text again). `abilities` stay the edge records; no edge reads `units`. Absent on a card with no clause and no ability. |
-| `faces` | `FaceForm[]` | optional | CF3a: the keywords each face prints (only Flash so far), beside `units`. See `FaceForm`. Absent when no face prints one the table holds. |
+| `faces` | `FaceForm[]` | optional | CF3a: the keywords each face prints (Flash and cycling so far), beside `units`. See `FaceForm`. Absent when no face prints one the table holds. |
 | `manaLines` | `ManaLine[]` | optional | Every way this card puts mana in front of you, per face (#1169). See `ManaLine`. Absent when it has none. |
 | `staticFixer` | `StaticFixer` | optional | Makes other sources produce colours (Chromatic Lantern). Absent on every other card. |
 | `landFetch` | `LandFetch` | optional | Puts lands onto the battlefield from the library (Cultivate, Evolving Wilds). Absent on every other card. |

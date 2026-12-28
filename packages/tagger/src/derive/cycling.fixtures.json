@@ -1,0 +1,652 @@
+{
+ "Irrigated Farmland": {
+  "source": {
+   "name": "Irrigated Farmland",
+   "typeLine": "Land — Plains Island",
+   "oracleText": "({T}: Add {W} or {U}.)\nThis land enters tapped.\nCycling {2} ({2}, Discard this card: Draw a card.)",
+   "keywords": [
+    "Cycling"
+   ],
+   "colors": [],
+   "colorIdentity": [
+    "U",
+    "W"
+   ],
+   "manaValue": 0,
+   "manaCost": "",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "({T}: Add {W} or {U}.)",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "tap",
+      "object": "this",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Cycling {2}",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "c851f3fe7d9792b9731fb8b21561c5223f9f187bee09015ab083a89d5f890fdd"
+ },
+ "Ash Barrens": {
+  "source": {
+   "name": "Ash Barrens",
+   "typeLine": "Land",
+   "oracleText": "{T}: Add {C}.\nBasic landcycling {1} ({1}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)",
+   "keywords": [
+    "Landcycling",
+    "Basic landcycling",
+    "Typecycling",
+    "Cycling"
+   ],
+   "colors": [],
+   "colorIdentity": [],
+   "manaValue": 0,
+   "manaCost": "",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "add-mana",
+      "object": "{C}",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Basic landcycling {1}",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "dd0e2ecf5d900a1b79920aa4d71530d2163b5766e93d9ff7ed9fb37fd45cf207"
+ },
+ "Valley Rannet": {
+  "source": {
+   "name": "Valley Rannet",
+   "typeLine": "Creature — Beast",
+   "oracleText": "Mountaincycling {2}, forestcycling {2} ({2}, Discard this card: Search your library for a Mountain or Forest card, reveal it, put it into your hand, then shuffle.)",
+   "keywords": [
+    "Mountaincycling",
+    "Landcycling",
+    "Forestcycling",
+    "Typecycling",
+    "Cycling"
+   ],
+   "colors": [
+    "G",
+    "R"
+   ],
+   "colorIdentity": [
+    "G",
+    "R"
+   ],
+   "manaValue": 6,
+   "manaCost": "{4}{R}{G}",
+   "power": "6",
+   "toughness": "3",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Mountaincycling {2}, forestcycling {2}",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "2a84122c659be8f098535a6056df9a6ac87030ebed2562b3c083461fd234a796"
+ },
+ "Angel of the Ruins": {
+  "source": {
+   "name": "Angel of the Ruins",
+   "typeLine": "Artifact Creature — Angel",
+   "oracleText": "Flying\nWhen this creature enters, exile up to two target artifacts and/or enchantments.\nPlainscycling {2} ({2}, Discard this card: Search your library for a Plains card, reveal it, put it into your hand, then shuffle.)",
+   "keywords": [
+    "Flying",
+    "Plainscycling",
+    "Landcycling",
+    "Typecycling",
+    "Cycling"
+   ],
+   "colors": [
+    "W"
+   ],
+   "colorIdentity": [
+    "W"
+   ],
+   "manaValue": 7,
+   "manaCost": "{5}{W}{W}",
+   "power": "5",
+   "toughness": "7",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Flying",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "enters",
+     "subject": "this creature",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "exile",
+      "object": "up to two target artifacts and/or enchantments",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Plainscycling {2}",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "5cdaa55d58081a1824fe5b27d9680d8c263458535b4d4e7b207c94b9479e0fde"
+ },
+ "Shark Typhoon": {
+  "source": {
+   "name": "Shark Typhoon",
+   "typeLine": "Enchantment",
+   "oracleText": "Whenever you cast a noncreature spell, create an X/X blue Shark creature token with flying, where X is that spell's mana value.\nCycling {X}{1}{U} ({X}{1}{U}, Discard this card: Draw a card.)\nWhen you cycle this card, create an X/X blue Shark creature token with flying.",
+   "keywords": [
+    "Cycling"
+   ],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 6,
+   "manaCost": "{5}{U}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "cast",
+     "subject": "a noncreature spell",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "create",
+      "object": "an X/X blue Shark creature token with flying, where X is that spell's mana value",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "1",
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Cycling {X}{1}{U}",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "cycled",
+     "subject": "this card",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "create",
+      "object": "an X/X blue Shark creature token with flying",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "1",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "497e9849a9f0b612617fec23e81e147e661298fb850538a217274b25c7532985"
+ },
+ "Step Through": {
+  "source": {
+   "name": "Step Through",
+   "typeLine": "Sorcery",
+   "oracleText": "Return two target creatures to their owners' hands.\nWizardcycling {2} ({2}, Discard this card: Search your library for a Wizard card, reveal it, put it into your hand, then shuffle.)",
+   "keywords": [
+    "Wizardcycling",
+    "Typecycling",
+    "Cycling"
+   ],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 5,
+   "manaCost": "{3}{U}{U}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "return",
+      "object": "two target creatures",
+      "fromZone": null,
+      "toZone": "hand",
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Wizardcycling {2}",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "3cc709840b41822b3e3cc972c146d32c73628e37ede57d2ab8e9e103746ce3ef"
+ },
+ "Sojourner's Companion": {
+  "source": {
+   "name": "Sojourner's Companion",
+   "typeLine": "Artifact Creature — Salamander",
+   "oracleText": "Affinity for artifacts\nArtifact landcycling {2} ({2}, Discard this card: Search your library for an artifact land card, reveal it, put it into your hand, then shuffle.)",
+   "keywords": [
+    "Affinity",
+    "Landcycling",
+    "Typecycling",
+    "Cycling"
+   ],
+   "colors": [],
+   "colorIdentity": [],
+   "manaValue": 7,
+   "manaCost": "{7}",
+   "power": "4",
+   "toughness": "4",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Affinity for artifacts",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "other",
+      "object": "landcycling {2}",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "35f5dba74fde18e263c2ad4cf265c57dbc663a33e1d369bd8e606e9be0e7a1b9"
+ },
+ "Blast from the Past": {
+  "source": {
+   "name": "Blast from the Past",
+   "typeLine": "Instant",
+   "oracleText": "Madness {R}, cycling {1}{R}, kicker {2}{R}, flashback {3}{R}, buyback {4}{R}\nBlast from the Past deals 2 damage to any target. If this spell was kicked, create a 1/1 red Goblin creature token.",
+   "keywords": [
+    "Madness",
+    "Buyback",
+    "Flashback",
+    "Cycling",
+    "Kicker"
+   ],
+   "colors": [
+    "R"
+   ],
+   "colorIdentity": [
+    "R"
+   ],
+   "manaValue": 3,
+   "manaCost": "{2}{R}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": []
+ },
+ "Edge of Autumn": {
+  "source": {
+   "name": "Edge of Autumn",
+   "typeLine": "Sorcery",
+   "oracleText": "If you control four or fewer lands, search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\nCycling—Sacrifice a land. (Sacrifice a land, Discard this card: Draw a card.)",
+   "keywords": [
+    "Cycling"
+   ],
+   "colors": [
+    "G"
+   ],
+   "colorIdentity": [
+    "G"
+   ],
+   "manaValue": 2,
+   "manaCost": "{1}{G}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "search",
+      "object": "your library for a basic land card",
+      "fromZone": "library",
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "put",
+      "object": "it",
+      "fromZone": "library",
+      "toZone": "battlefield",
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "tap",
+      "object": "it",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "shuffle",
+      "object": "your library",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Cycling—Sacrifice a land.",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "29fefe2c3ec33b73575c409cb36bf4f63d4197818b2d03586c877527f8ce83bc"
+ },
+ "Sojourner's Enforcermite": {
+  "source": {
+   "name": "Sojourner's Enforcermite",
+   "typeLine": "Artifact Creature — Frog Myr Salamander",
+   "oracleText": "Affinity for Affinity (This card costs {1} less to cast for each permanent you control with affinity.)\nAffinitycycling {2} ({2}, Discard this card: Search your library for a card with affinity, reveal it, put it into your hand, then shuffle.)",
+   "keywords": [
+    "Affinity",
+    "Affinitycycling",
+    "Cycling"
+   ],
+   "colors": [],
+   "colorIdentity": [],
+   "manaValue": 6,
+   "manaCost": "{6}",
+   "power": "6",
+   "toughness": "6",
+   "layout": "normal"
+  },
+  "canonical": []
+ },
+ "Tectonic Reformation": {
+  "source": {
+   "name": "Tectonic Reformation",
+   "typeLine": "Enchantment",
+   "oracleText": "Each land card in your hand has cycling {R}.\nCycling {2} ({2}, Discard this card: Draw a card.)",
+   "keywords": [
+    "Cycling"
+   ],
+   "colors": [
+    "R"
+   ],
+   "colorIdentity": [
+    "R"
+   ],
+   "manaValue": 2,
+   "manaCost": "{1}{R}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "grant-ability",
+      "object": "cycling {R}",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Cycling {2}",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "b0e5f3709a6dfc4f5b9b1951cf9ee485e72af758913dcb9078867942a8c917b3"
+ },
+ "Homing Sliver": {
+  "source": {
+   "name": "Homing Sliver",
+   "typeLine": "Creature — Sliver",
+   "oracleText": "Each Sliver card in each player's hand has slivercycling {3}.\nSlivercycling {3} ({3}, Discard this card: Search your library for a Sliver card, reveal it, put it into your hand, then shuffle.)",
+   "keywords": [
+    "Typecycling",
+    "Cycling",
+    "Slivercycling"
+   ],
+   "colors": [
+    "R"
+   ],
+   "colorIdentity": [
+    "R"
+   ],
+   "manaValue": 3,
+   "manaCost": "{2}{R}",
+   "power": "2",
+   "toughness": "2",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "grant-ability",
+      "object": "slivercycling {3}",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Slivercycling {3}",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "0c88e1f5c435b86d57531094da118deb9d74a031430e9208ef8c1338208463cc"
+ },
+ "Fluctuator": {
+  "source": {
+   "name": "Fluctuator",
+   "typeLine": "Artifact",
+   "oracleText": "Cycling abilities you activate cost {2} less to activate.",
+   "keywords": [],
+   "colors": [],
+   "colorIdentity": [],
+   "manaValue": 2,
+   "manaCost": "{2}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "cost-modify",
+      "object": "Cycling abilities you activate",
+      "amount": "{2} less",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "2a14f585811c678cf9ded983e64fdd357c7a4f5c433ba6f722ab948432307e02"
+ }
+}

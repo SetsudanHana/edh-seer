@@ -2194,9 +2194,11 @@ export interface UnitLimits {
   /** #1993: "Activate only if you created a token this turn". */
   tokenMade?: true;
 }
-/** CF3a (spec 2.9 `FaceForm`, keywords only, only `flash`): the keywords a face PRINTS, read from the card's keyword lines (segment kind `keyword`), never from the source's `keywords` list. CR 702.8a: Flash is a static ability that lets you cast the card any time you could cast an instant.
- *  A flash GRANT ("You may cast spells as though they had flash") is a static of its own and marks no face. Written only for a face that prints Flash. CEILING: Flash is the only keyword of the table so far (CF3c carries the rest). Read by the engine's end-step spend (`castAtInstantSpeed`, `sim/engine/policy.ts`). */
-export interface FaceForm { face: number; keywords: { name: "flash" }[] }
+/** CF3a (spec 2.9 `FaceForm`, keywords only): the keywords a face PRINTS, read from the card's keyword lines (segment kind `keyword`), never from the source's `keywords` list. CR 702.8a: Flash is a static ability that lets you cast the card any time you could cast an instant.
+ *  A flash GRANT ("You may cast spells as though they had flash") is a static of its own and marks no face. Written only for a face that prints one of the table's. CEILING: Flash and cycling are the only keywords of the table so far (CF3c carries the rest). Flash is read by the engine's end-step spend (`castAtInstantSpeed`, `sim/engine/policy.ts`). */
+export interface FaceForm { face: number; keywords: FaceKeyword[] }
+/** `cycling` (#1993; CR 702.29): one record for each cycling ability a keyword line prints, in printed order (Valley Rannet has two). `cost`: its mana cost as printed. `finds`: the card a typecycling ability searches for (CR 702.29e); absent, it draws a card. A line whose cost is not all mana, or whose kind is no type, leaves none, and the card-level unit names every line as unread as before (`keyword: cycling`). */
+export type FaceKeyword = { name: "flash" } | { name: "cycling"; cost: string; finds?: SubjectFilter };
 export type UnitKind = "spell" | "activated" | "triggered" | "static" | "replacement";
 /** The residue check's verdict (spec 2.9). CF1 task 2 writes `complete: false` and one reason on every unit; the next tasks replace it with the real check. `source` is omitted: it equals the row's `clauseSource`. */
 export interface UnitRead {
@@ -2268,7 +2270,7 @@ export interface CardTags {
   /** THE CARD FORM (spec 2.9, CF1; #1993): one `Unit` per printed rules clause, its steps in printed order, written beside `abilities` the way `manaLines` is (read once at derive time, so no consumer parses oracle text
    *  again). `abilities` stay the edge records; no edge reads `units`. Absent on a card with no clause and no ability. */
   units?: Unit[];
-  /** CF3a: the keywords each face prints (only Flash so far), beside `units`. See `FaceForm`. Absent when no face prints one the table holds. */
+  /** CF3a: the keywords each face prints (Flash and cycling so far), beside `units`. See `FaceForm`. Absent when no face prints one the table holds. */
   faces?: FaceForm[];
   /** Every way this card puts mana in front of you, per face (#1169). See `ManaLine`. Absent when it has none. */
   manaLines?: ManaLine[];
