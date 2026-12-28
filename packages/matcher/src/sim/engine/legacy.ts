@@ -2900,6 +2900,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       };
       /** `holdUp: "held"`: a decision of this phase found held instants in hand and none payable (`reserveNow`). */
       let underTurn = false;
+      /** A CHECK ASKS AND CHANGES NOTHING: what a question notes of the turn (`reserveNow`: `underTurn`, `heldSeen`) is as it was after it. Every check that asks what the turn did not goes through here. */
+      const look = <A>(ask: () => A): A => { const under = underTurn, seen = heldSeen, was = ask(); underTurn = under; heldSeen = seen; return was; };
       // Mana the turn's own payments added that is not a tap (an investment's refund), as one-shot sources born with the payment.
       let refunds: PaySource[] = [];
       // Mana a RITUAL cast this turn added (owner 2026-12-05): one source per mana, born with the ritual's payment, usable by every payment after it. Temporary: it is not on the hold-up's board, for it is gone by the time the turn ends.
@@ -3057,7 +3059,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         for (const c of game.hand) if (!c.isLand) {
           const n = infoOf(costOf(c.manaValue, c.cost)).pips.length - most;
           if (n >= k || n > tokenMana || !is(c)) continue;
-          if (need < 0) { const wasUnder = underTurn, wasSeen = heldSeen, R = reserveNow(); underTurn = wasUnder; heldSeen = wasSeen; need = typeof R === "number" ? 0 : R.need; }
+          if (need < 0) { const R = look(reserveNow); need = typeof R === "number" ? 0 : R.need; }
           if (n + need <= tokenMana) k = n < 1 ? 1 : n;
         }
         return k === Infinity ? 0 : k;
@@ -3065,7 +3067,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       /** THE ONES OFFERED ARE SACRIFICED; their mana stays where the offer put it. What hears it waits for the next priority, after the spell is cast (CR 603.3). `pips`: what they are spent on, for the check. */
       const crack = (pips: readonly (number | "any")[] | null, c: DeckSlot | null = null): void => {
         const n = offered;
-        if (tokenCheck.on) checkFewest(pips, c);
+        if (tokenCheck.on) look(() => checkFewest(pips, c));
         offered = 0; pool += n; cracked = true;
         for (let k = 0; k < n; k++) giveToken(game.tokens.find((r) => MANA_KINDS.has(r.kind))!);
       };
@@ -3074,7 +3076,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (tokenMana === 0 || stubOn) return -1;
         const least = fewest(is);
         if (least === 0) {
-          if (tokenCheck.on) { offer(tokenMana); const i = pick(); offer(0); if (i >= 0) throw new Error(`legacy: ${game.hand[i]!.name} is castable with a Treasure at T${turn}, and the count says none is`); }
+          if (tokenCheck.on) { offer(tokenMana); const i = look(pick); offer(0); if (i >= 0) throw new Error(`legacy: ${game.hand[i]!.name} is castable with a Treasure at T${turn}, and the count says none is`); }
           return -1;
         }
         offer(tokenMana);
@@ -3121,7 +3123,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (none && !tokenCheck.on) return false;
         const would = (c: DeckSlot): boolean => treasureCard(c) && canAfford(c.manaValue, c.cost) && (!manaFood || fxOf(c).extra == null || staysPayable(c, fxOf(c).extra!));
         let any = false;
-        for (let k = tokenMana; k > 0 && !any; k = manaFood ? k - 1 : 0) { offer(k); any = game.hand.some((c) => !isExtra(c) && would(c)) || liveCommanders().some(would); }
+        for (let k = tokenMana; k > 0 && !any; k = manaFood ? k - 1 : 0) { offer(k); any = none ? look(() => game.hand.some((c) => !isExtra(c) && would(c)) || liveCommanders().some(would)) : game.hand.some((c) => !isExtra(c) && would(c)) || liveCommanders().some(would); }
         offer(0);
         if (none && any) throw new Error(`legacy: a card is castable with a Treasure at T${turn}, and the count says none is`);
         return any;
@@ -3176,7 +3178,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (offered !== 0 || new Set(mine).size !== mine.length || mine.some((k) => manaTokens(0, tokenMana).some((x) => x.key === k)) || tokenMana !== game.tokens.reduce((n, r) => n + (MANA_KINDS.has(r.kind) ? r.n : 0), 0)) throw new Error(`legacy: the Treasures of T${turn} do not add up: ${mine.join(",")} spent, ${tokenMana} left, ${offered} offered`);
         for (const k of mine) if (!used.has(k)) tokenCheck.idle++;
         if (tokenMana === 0) return;
-        const was = underTurn, R = reserveNow(), all = exactMana(tokenMana), none = exactMana(0);
+        const R = reserveNow(), all = exactMana(tokenMana), none = exactMana(0);
         if (all === undefined || none === undefined) tokenCheck.unseen++;
         else {
           tokenCheck.looked++;
@@ -3194,7 +3196,6 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (waits.length > 0) { tokenCheck.waiting++; tokenCheck.waits?.({ trial: t, turn, cards: waits.map((c) => c.name), treasures: tokenMana }); }
         }
         if (typeof R !== "number" && R.costs.some((c) => c.also !== undefined) && !committedProbe(ledgerSteps, { board: heldBoard(ledgerBoard(), true).filter((x) => !x.key.startsWith("z")), costs: R.costs })) tokenCheck.leaned++;
-        underTurn = was;
       };
       /** No card of the deck keeps mana (`manaRetention`). With one a permanent more makes a new board: a hold board reads the keepers that are out. */
       const noKeepers = retainers.size === 0;
@@ -5431,8 +5432,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (countCheck.on && xNow !== 0) throw new Error(`legacy: ${c.name} is cast at T${turn} with an X of ${xNow} left over`);
         // The X the choice just found, where the caller has it: nothing has moved since.
         const least = leastX(c), x = known ?? xFor(c), cost = xCost(c, x), at = ledgerSteps.length;
-        if (countCheck.on && known !== undefined && xFor(c) !== known) throw new Error(`legacy: ${c.name} was chosen at T${turn} for X = ${known} and is now cast for ${xFor(c)}`);
-        owedX = countCheck.on && fxRaw(c).after === "made" ? { of: cardsOf(c)?.(x).of ?? [], drawn: drawsNow } : null;
+        if (countCheck.on && known !== undefined && look(() => xFor(c)) !== known) throw new Error(`legacy: ${c.name} was chosen at T${turn} for X = ${known} and is now cast for ${xFor(c)}`);
+        owedX = countCheck.on && fxRaw(c).after === "made" ? { of: look(() => cardsOf(c)?.(x).of ?? []), drawn: drawsNow } : null;
         if (x < 1 || (x < least && (countCheck.on ? owedX === null || owedX.of.length === 0 : fxRaw(c).after !== "made"))) throw new Error(`legacy: ${c.name} is chosen at T${turn} and refused`);
         plays++;
         // One more of the turn's row (`plainCast`), which counts cards of the hand: the main phase writes it as it ends, so a cast at the end step moves the game up one.
@@ -5728,7 +5729,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             wheeling = false;
             if (a === undefined) return;
             if (++actN > ACT_BOUND) throw new Error(`legacy: more than ${ACT_BOUND} activations at T${turn} (${a.bf.card!.name})`);
-            if (countCheck.on) noneCastable(a.bf.card!, was);
+            if (countCheck.on) look(() => noneCastable(a.bf.card!, was));
             activate(a);
             if (countCheck.on) noteWheel(a.bf.card!.name, was.map((c) => c.name), drawsNow - at);
             settle();
@@ -5736,8 +5737,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           }
           const c = game.hand[i]!, wheel = fxOf(c).after === "wheel";
           // The last card asked need not be the one chosen.
-          if (countCheck.on && !okAfter(c)) throw new Error(`legacy: ${c.name} is chosen at T${turn} and refused`);
-          if (countCheck.on && wheel) noneCastable(c, was);
+          if (countCheck.on && !look(() => okAfter(c))) throw new Error(`legacy: ${c.name} is chosen at T${turn} and refused`);
+          if (countCheck.on && wheel) look(() => noneCastable(c, was));
           game.hand.splice(i, 1);
           plays++; plainCount++;
           pool -= spent(c);
@@ -5801,7 +5802,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const useToken = (at: Crack): void => {
         const { r } = at, { cost, def, discard } = cracks.get(r.kind)!, c = tokenSlots.get(r.kind)!;
         if (++actN > ACT_BOUND) throw new Error(`legacy: more than ${ACT_BOUND} activations at T${turn} (${c.name})`);
-        if (tokenCheck.on) checkCrack(at, cost, c.name);
+        if (tokenCheck.on) look(() => checkCrack(at, cost, c.name));
         plays++;
         if (at.treasures > 0) { offer(at.treasures); crack(infoOf(cost).pips); }
         pool -= cost.total;
@@ -5979,7 +5980,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (acts.length !== 0) { useActs(0); if (treasureCasts()) settle(); }
         if (afterOn) castAfter(beforePlain);
         if (cracksOn || anyMade) spendLeft(beforePlain);
-        if (tokenCheck.on) { checkTreasure(); if (cracksOn || anyMade) checkLeft(); }
+        if (tokenCheck.on) look(() => { checkTreasure(); if (cracksOn || anyMade) checkLeft(); });
         if (payOn) {
           payAt = PAY_NEVER;
           if (extraCheck.on && !payCheck(ledgerSteps, holdArg(heldBoard(ledgerBoard(), true), 0))) throw new Error(`legacy: the payments of T${turn} cannot all be made`);

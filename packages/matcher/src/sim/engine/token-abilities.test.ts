@@ -400,6 +400,23 @@ describe("a Clue put into a graveyard (#2122)", () => {
   });
 });
 
+describe("a check only looks", () => {
+  /** Clues, Treasures and X spells beside held answers, some too dear to be kept for: what a check asks of the reserve is said of the turn (`underReserved`, `firstHeldSeen`). */
+  const deck = (): DeckCard[] => [...times(6, () => cheap("Thraben Inspector")), ...times(4, () => cheap("Rapacious Dragon", 2)), ...times(3, () => real("Secure the Wastes")), ...times(6, () => cheap("Idol of Oblivion")), ...times(4, () => cheap("Raise the Alarm")), ...times(4, () => real("Counterspell", { manaCost: "{2}", manaValue: 2 })), ...times(6, () => real("Counterspell", { name: "Dear Answer", manaCost: "{5}", manaValue: 5 })), ...bears(3), ...lands(24)];
+  const answers = { holdUp: "held", answers: new Set(["Counterspell", "Dear Answer"]), doNothing: "perGame", trials: 300, memoCheck: false } as Partial<LegacyOptions>;
+  const whole = (extra: Partial<LegacyOptions>): string => { const ev: Trace[] = []; const r = simulateLegacy(deck(), { answers: new Set<string>(), protection: new Set<string>(), trials: 100, turns: 9, seed: 5, holdUp: 0, mulligan: false, tokens: true, ...extra, clauseTrace: (e) => ev.push(e) }); return JSON.stringify([r, ev]); };
+  test.each([["with nothing held", { trials: 100 }], ["with answers held", answers]] as [string, Partial<LegacyOptions>][])("the game and all that is said of it are the same with each check on and with none, %s", (_what, extra) => {
+    const was = CHECKS.map((c) => c.on), moved: string[] = [];
+    try {
+      for (const c of CHECKS) c.on = false;
+      const none = whole(extra);
+      for (const [name, c] of Object.entries({ countCheck, extraCheck, boardCheck, zoneCheck, heldUpCheck, tokenCheck })) { c.on = true; if (whole(extra) !== none) moved.push(name); c.on = false; }
+      if (whole({ ...extra, memoCheck: true }) !== none) moved.push("memoCheck");
+    } finally { CHECKS.forEach((c, i) => { c.on = was[i]!; }); }
+    expect(moved).toEqual([]);
+  });
+});
+
 describe("the steps of the turn are made again after a Clue only where they can play something", () => {
   const counted = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): typeof settleCheck => { Object.assign(settleCheck, { passes: 0, idle: 0, acts: 0, sure: 0 }); play(deck, extra); return { ...settleCheck }; };
   const clues = (): DeckCard[] => times(10, () => cheap("Thraben Inspector"));
