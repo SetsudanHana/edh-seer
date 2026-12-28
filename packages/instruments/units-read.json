@@ -1,12 +1,12 @@
 {
  "format": 1,
- "deriveVersion": 647,
+ "deriveVersion": 648,
  "corpus": {
   "all": {
    "cards": 33133,
-   "cardsComplete": 2322,
+   "cardsComplete": 2323,
    "units": 53203,
-   "complete": 6949
+   "complete": 6950
   },
   "grammar": {
    "cards": 26087,
@@ -16,17 +16,17 @@
   },
   "model": {
    "cards": 7046,
-   "cardsComplete": 79,
+   "cardsComplete": 80,
    "units": 13187,
-   "complete": 797
+   "complete": 798
   }
  },
  "decks": {
   "all": {
    "cards": 23483,
-   "cardsComplete": 3502,
+   "cardsComplete": 3516,
    "units": 41321,
-   "complete": 10605
+   "complete": 10619
   },
   "grammar": {
    "cards": 18442,
@@ -36,9 +36,9 @@
   },
   "model": {
    "cards": 5041,
-   "cardsComplete": 230,
+   "cardsComplete": 244,
    "units": 10319,
-   "complete": 1555
+   "complete": 1569
   }
  },
  "perDeck": {
@@ -602,9 +602,9 @@
   },
   "precon/CabarettiCacophony_NCC": {
    "cards": 87,
-   "cardsComplete": 14,
+   "cardsComplete": 15,
    "units": 147,
-   "complete": 33
+   "complete": 34
   },
   "precon/CallForBackup_MOC": {
    "cards": 90,
@@ -704,9 +704,9 @@
   },
   "precon/DeepClueSea_MKC": {
    "cards": 89,
-   "cardsComplete": 12,
+   "cardsComplete": 13,
    "units": 169,
-   "complete": 50
+   "complete": 51
   },
   "precon/DesertBloom_OTC": {
    "cards": 86,
@@ -776,15 +776,15 @@
   },
   "precon/EldraziIncursionCollectorSEdition_M3C": {
    "cards": 100,
-   "cardsComplete": 8,
+   "cardsComplete": 9,
    "units": 185,
-   "complete": 53
+   "complete": 54
   },
   "precon/EldraziIncursion_M3C": {
    "cards": 100,
-   "cardsComplete": 8,
+   "cardsComplete": 9,
    "units": 185,
-   "complete": 53
+   "complete": 54
   },
   "precon/EldraziUnbound_CMM": {
    "cards": 86,
@@ -950,9 +950,9 @@
   },
   "precon/GoblinStorm_SLD": {
    "cards": 79,
-   "cardsComplete": 8,
+   "cardsComplete": 9,
    "units": 154,
-   "complete": 37
+   "complete": 38
   },
   "precon/GrandLarceny_OTC": {
    "cards": 88,
@@ -1004,9 +1004,9 @@
   },
   "precon/HatsuneMiku_SLD": {
    "cards": 88,
-   "cardsComplete": 14,
+   "cardsComplete": 15,
    "units": 154,
-   "complete": 45
+   "complete": 46
   },
   "precon/HeadsIWinTailsYouLose_SLD": {
    "cards": 87,
@@ -1124,9 +1124,9 @@
   },
   "precon/MarduSurge_TDC": {
    "cards": 88,
-   "cardsComplete": 12,
+   "cardsComplete": 13,
    "units": 150,
-   "complete": 46
+   "complete": 47
   },
   "precon/MastersOfEvil_WHO": {
    "cards": 97,
@@ -1166,15 +1166,15 @@
   },
   "precon/MishraSBurnishedBanner_BRC": {
    "cards": 90,
-   "cardsComplete": 23,
+   "cardsComplete": 24,
    "units": 152,
-   "complete": 62
+   "complete": 63
   },
   "precon/MostWanted_OTC": {
    "cards": 95,
-   "cardsComplete": 14,
+   "cardsComplete": 15,
    "units": 166,
-   "complete": 52
+   "complete": 53
   },
   "precon/MultiverseReforged_FRC": {
    "cards": 93,
@@ -1310,9 +1310,9 @@
   },
   "precon/PrimalGenesis_C19": {
    "cards": 84,
-   "cardsComplete": 16,
+   "cardsComplete": 17,
    "units": 135,
-   "complete": 47
+   "complete": 48
   },
   "precon/PrismariArtistry_SOC": {
    "cards": 87,
@@ -1334,9 +1334,9 @@
   },
   "precon/QuantumQuandrix_C21": {
    "cards": 81,
-   "cardsComplete": 15,
+   "cardsComplete": 16,
    "units": 140,
-   "complete": 39
+   "complete": 40
   },
   "precon/QuickDraw_OTC": {
    "cards": 75,
@@ -1358,9 +1358,9 @@
   },
   "precon/RebellionRising_ONC": {
    "cards": 80,
-   "cardsComplete": 11,
+   "cardsComplete": 12,
    "units": 140,
-   "complete": 41
+   "complete": 42
   },
   "precon/ReignOfDragons_FDC": {
    "cards": 69,
@@ -1466,9 +1466,9 @@
   },
   "precon/SquirreledAway_BLC": {
    "cards": 85,
-   "cardsComplete": 14,
+   "cardsComplete": 15,
    "units": 170,
-   "complete": 51
+   "complete": 52
   },
   "precon/StalwartUnity_C16": {
    "cards": 84,
@@ -1562,9 +1562,9 @@
   },
   "precon/TokenTriumph_SCD": {
    "cards": 73,
-   "cardsComplete": 15,
+   "cardsComplete": 16,
    "units": 102,
-   "complete": 32
+   "complete": 33
   },
   "precon/TramplesaurusRex_FDC": {
    "cards": 69,
@@ -1747,7 +1747,7 @@
    "later: token-definition": 1003,
    "later: untap-denial": 372,
    "limits: activator": 12,
-   "limits: condition": 155,
+   "limits: condition": 154,
    "limits: timing unread": 60,
    "link: for-each": 1707,
    "link: if-did": 1625,
@@ -1810,7 +1810,7 @@
    "later: token-definition": 872,
    "later: untap-denial": 39,
    "limits: activator": 3,
-   "limits: condition": 81,
+   "limits: condition": 67,
    "limits: timing unread": 5,
    "link: for-each": 1450,
    "link: if-did": 1280,
