@@ -34,7 +34,7 @@ export interface Game<C = unknown, P extends Permanent<C> = Permanent<C>> {
   landsAllowed: number;
   /** Everything on the battlefield, in the order it entered. The board arrays legacy.ts reads are views of it, kept by its one `enter()`. */
   battlefield: P[];
-  /** THE TOKENS OF OURS (`tokens.ts`), one row for each effect that made some, in that order: beside the battlefield, never in it. Empty unless the option `tokens` is on. */
+  /** THE TOKENS OF OURS (`tokens.ts`), one row for each effect that made some, in that order: beside the battlefield, never in it. */
   tokens: TokenRow[];
   /** Top first (index 0 is the next draw). Made per trial by the shuffle: a reset lets go of the old one. */
   library: C[];

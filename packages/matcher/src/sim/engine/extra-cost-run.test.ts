@@ -882,14 +882,14 @@ describe("a card that waits is no card we can cast, in any choice", () => {
 });
 
 describe("a card that waits", () => {
-  test.each(["Big Score", "Deadly Dispute", "Demand Answers", "Toxic Deluge", "Culling the Weak", "Skaab Ruinator"])("%s is never cast, in either arm; a card of the same cost that asks for nothing more is", (n) => {
+  test.each(["Demand Answers", "Toxic Deluge", "Culling the Weak", "Skaab Ruinator"])("%s is never cast, in either arm; a card of the same cost that asks for nothing more is", (n) => {
     const deck = (card: () => DeckCard): DeckCard[] => [...times(14, card), ...times(6, () => vanilla(1, "Instant", "Answer")), ...times(4, () => vanilla(2)), ...mountains(20)];
     const o = { answers: new Set(["Answer"]) };
     for (const holdUp of [0, "held"] as const) expect(casts(play(deck(() => real(n, { manaCost: "{1}", manaValue: 1 })), { ...o, holdUp }).ev, n), String(holdUp)).toEqual([]);
     expect(casts(play(deck(() => vanilla(1, "Sorcery", n)), o).ev, n).length).toBeGreaterThan(0);
   });
   test("it is not payable either: a hand of nothing but such cards is a turn with nothing to do", () => {
-    const r = play([...times(20, () => real("Big Score", { manaCost: "{1}", manaValue: 1 })), ...mountains(20)]).res, other = play([...times(20, () => vanilla(1)), ...mountains(20)]).res;
+    const r = play([...times(20, () => real("Demand Answers", { manaCost: "{1}", manaValue: 1 })), ...mountains(20)]).res, other = play([...times(20, () => vanilla(1)), ...mountains(20)]).res;
     expect(r.doNothing!.nothingPayable.at(-1)).toBe(40);
     expect(other.doNothing!.nothingPayable.at(-1)).toBeLessThan(40);
   });

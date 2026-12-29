@@ -93,7 +93,7 @@ describe("a creature given up as a spell of the set enters", () => {
     ["another", () => cheap("Spined Fluke"), {}, { "0|2": two }],
     ["itself", self, {}, { "0|2": two }],
     // A Cradle not needed yet waits: later it counts the Soldiers, and pays for both cards of the Mentors.
-    ["a token", () => cheap("Spined Fluke"), { tokens: true }, { "35|5": { paid: 2 } }],
+    ["a token", () => cheap("Spined Fluke"), {}, { "35|5": { paid: 2 } }],
     // The second Cradle's one mana is the Counterspell's: the second Mentor stays in hand.
     ["another, with answers held", () => cheap("Spined Fluke"), HELD, { "0|2": two, "110|3": { cast: ["Mentor of the Meek", "Spined Fluke"], hand: ["Counterspell", "Mentor of the Meek", "Spined Fluke", "Mentor of the Meek"] } }],
   ] as [string, () => DeckCard, Partial<LegacyOptions>, Record<string, Partial<Turn>>][])("where a source counts the creatures (Gaea's Cradle) and the spell gives up %s", (_what, giver, extra, pins) => {
@@ -105,7 +105,7 @@ describe("a creature given up as a spell of the set enters", () => {
   });
   test("a token given up lowers the count too", () => {
     // A Swamp, two Cradles and two Soldiers: the Fluke makes three creatures, so the Cradles make six before a Soldier goes: {G}{G}{G}{G} and {1}. After, they make four.
-    const got = play([...times(9, () => real("Gaea's Cradle")), ...times(14, () => cheap("Spined Fluke")), ...times(12, () => cheap("Raise the Alarm")), ...times(26, (i) => spell("{G}".repeat(1 + (i % 4)), 1 + (i % 4), `Charm ${1 + (i % 4)}`)), ...lands(16, "Swamp", "B")], { trials: 60, turns: 3, tokens: true });
+    const got = play([...times(9, () => real("Gaea's Cradle")), ...times(14, () => cheap("Spined Fluke")), ...times(12, () => cheap("Raise the Alarm")), ...times(26, (i) => spell("{G}".repeat(1 + (i % 4)), 1 + (i % 4), `Charm ${1 + (i % 4)}`)), ...lands(16, "Swamp", "B")], { trials: 60, turns: 3 });
     expect(got.get("56|3")).toMatchObject({ cast: ["Spined Fluke", "Charm 4", "Raise the Alarm"], gave: ["Soldier Token"] });
   });
   test("as few sources as will do are tapped in time where the answer needs one that is still there (two Bloom Tenders)", () => {
@@ -166,7 +166,7 @@ describe("a commander that gives up a creature as it enters (Commander Greven il
     expect(got.filter((x) => x.ev.some((e) => e.kind === "emit" && e.event === EV_ENTERS && e.card === "Elemental Bond")).length).toBeGreaterThan(40);
     expect(got.reduce((n, x) => n + mine(x.ev, EV_CAST), 0)).toBe(0);
   });
-  test.each([["his coming", bond, {}], ["his leaving", times(12, () => cheap("Ulvenwald Mysteries")), { tokens: true }]] as [string, DeckCard[], Partial<LegacyOptions>][])("with something in play that gains by %s he is", (_what, others, extra) => {
+  test.each([["his coming", bond, {}], ["his leaving", times(12, () => cheap("Ulvenwald Mysteries")), {}]] as [string, DeckCard[], Partial<LegacyOptions>][])("with something in play that gains by %s he is", (_what, others, extra) => {
     let n = 0;
     for (const g of games([...others, ...dear], 1, extra)) { let out = false; for (const x of g) { if (x === undefined) continue; for (const e of x.ev) { if (e.kind === "emit" && e.event === EV_ENTERS && e.card === others[0]!.card.name) out = true; if (e.kind === "emit" && e.event === EV_CAST && e.card === "Commander Greven il-Vec") { expect(out).toBe(true); n++; } } } }
     expect(n).toBeGreaterThan(40);
@@ -204,7 +204,7 @@ describe("a commander that gives up a creature as it enters (Commander Greven il
   });
   test("a creature token of ours is one to give up", () => {
     let n = 0;
-    for (const g of games([...times(14, () => cheap("Raise the Alarm")), ...dear.slice(14)], 1, { tokens: true })) for (const x of g) if (x !== undefined && mine(x.ev, EV_CAST) > 0) { n++; expect(mine(x.ev, EV_SACRIFICE)).toBe(0); }
+    for (const g of games([...times(14, () => cheap("Raise the Alarm")), ...dear.slice(14)], 1, {})) for (const x of g) if (x !== undefined && mine(x.ev, EV_CAST) > 0) { n++; expect(mine(x.ev, EV_SACRIFICE)).toBe(0); }
     expect(n).toBeGreaterThan(20);
   });
   test("a commander with {X} pays the tax as well, whatever its X (Gadwick, the Wizened, the only creature an enchantment with Greven's trigger finds)", () => {
@@ -243,6 +243,6 @@ describe("a commander that gives up a creature as it enters (Commander Greven il
 });
 
 test("a Treasure the set is not paid with is not sacrificed for it, and the answer it is kept for stays payable (Bloom Tender)", () => {
-  const got = play([...times(7, () => cheap("Bloom Tender")), ...times(3, (i) => spell("{U}", 1, `Blue ${i}`, "Enchantment", ["U"])), ...times(19, (i) => spell(i % 2 === 1 ? "{B}" : "{R}", 1, `Dark ${i}`)), ...times(6, () => cheap("Rapacious Dragon")), ...times(6, () => real("Counterspell", { manaCost: "{U}", manaValue: 1 })), ...lands(7, "Island", "U"), ...lands(6, "Plains", "W")], { ...HELD, tokens: true, trials: 330, turns: 8, seed: 1 });
+  const got = play([...times(7, () => cheap("Bloom Tender")), ...times(3, (i) => spell("{U}", 1, `Blue ${i}`, "Enchantment", ["U"])), ...times(19, (i) => spell(i % 2 === 1 ? "{B}" : "{R}", 1, `Dark ${i}`)), ...times(6, () => cheap("Rapacious Dragon")), ...times(6, () => real("Counterspell", { manaCost: "{U}", manaValue: 1 })), ...lands(7, "Island", "U"), ...lands(6, "Plains", "W")], { ...HELD, trials: 330, turns: 8, seed: 1 });
   expect(got.get("327|4")).toMatchObject({ cast: ["Blue 1", "Dark 0", "Blue 2", "Dark 9"], gave: [] });
 });

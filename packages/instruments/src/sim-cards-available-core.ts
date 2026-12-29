@@ -11,6 +11,7 @@ import { planCard } from "@edh-seer/matcher/sim-clause-plan";
 import type { ClauseDef } from "@edh-seer/matcher/sim-clauses";
 import { NOTHING_DIES } from "@edh-seer/matcher/sim-half-card";
 import { readCard } from "@edh-seer/matcher/sim-more-triggers";
+import { TOKEN_ABILITY, withTokens, type TokenStep } from "@edh-seer/matcher/sim-tokens";
 import type { Step, Unit } from "@edh-seer/tagger/schema";
 import { noOpponentsOptions, simulateCanonical, canonicalDeck, type SimEntryResult } from "@edh-seer/matcher/sim-entry";
 import { answerNames, type HeldKinds } from "@edh-seer/matcher/sim-held-answers";
@@ -59,33 +60,37 @@ export function f1Check(deck: DeckInputs, arm: Arm, trials = F1_TRIALS, turns = 
 
 // ---- F2 ------------------------------------------------------------------------------------------------------------------------------------------------
 
-/** THE CLAUSE ENGINE'S OWN READING OF A MOVER (E5b T8-2). The card is what the engine's reader makes of the stored one (`readCard`: the clauses that count or name several players, the X that is paid, the triggers read whole; #2110), and the plan is `planCard` as `legacy.ts` calls it: the land template is the one of the compiled enters-tapped replacement (a land only, `compile.ts`), the commander flag says its spell clauses do not apply. A half card is read as in a deck where nothing dies, which runs every clause any deck runs of it: a mover that this deck does not run is swapped as well, and its swap changes nothing. */
-const planOf = (dc: DeckCard, commander: boolean): ReturnType<typeof planCard> => planCard(readCard(dc), commander, countsAsLand(dc.card) ? classifyLand(dc.card, dc.tags).template : undefined, NOTHING_DIES);
+/** THE CLAUSE ENGINE'S OWN READING OF A MOVER (E5b T8-2). The card is what the engine's reader makes of the stored one (`readCard`: the clauses that count or name several players, the X that is paid, the triggers read whole; #2110), marked for the tokens it makes and hears in its deck (`withTokens`; `deck`, where a trigger may hear another card's), and the plan is `planCard` as `legacy.ts` calls it: the land template is the one of the compiled enters-tapped replacement (a land only, `compile.ts`), the commander flag says its spell clauses do not apply. A half card is read as in a deck where nothing dies, which runs every clause any deck runs of it: a mover that this deck does not run is swapped as well, and its swap changes nothing. */
+const readIn = (dc: DeckCard, deck: readonly DeckCard[]): DeckCard => withTokens([dc, ...deck].map(readCard))[0]!;
+const planOf = (dc: DeckCard, commander: boolean, deck: readonly DeckCard[]): ReturnType<typeof planCard> => planCard(readIn(dc, deck), commander, countsAsLand(dc.card) ? classifyLand(dc.card, dc.tags).template : undefined, NOTHING_DIES);
 const stepsOf = (d: ClauseDef): ClauseDef["steps"] => [...d.steps, ...(d.modes?.modes.flat() ?? [])];
-/** A draw step of more than nothing: any amount but a fixed 0, so a counted number and an X too. */
-const drawsSome = (s: { op: string; amount?: Step["amount"] | ClauseDef["steps"][number]["amount"] }): boolean => s.op === "draw" && s.amount !== undefined && !("fixed" in s.amount && s.amount.fixed <= 0);
+/** The token is given up to draw a card: a Clue, a Blood. */
+const drawingToken = (s: TokenStep | ClauseDef["steps"][number]): boolean => s.token !== undefined && TOKEN_ABILITY.get(s.token)?.def.steps.some((x) => x.op === "draw") === true;
+/** A step that draws more than nothing: any amount but a fixed 0, so a counted number and an X too. Making a token that is given up to draw is one: the card is the token's, and without the token there is none. */
+const drawsSome = (s: TokenStep | ClauseDef["steps"][number]): boolean => (s.op === "draw" || (s.op === "create" && drawingToken(s))) && s.amount !== undefined && !("fixed" in s.amount && s.amount.fixed <= 0);
 /** A clause the engine runs MOVES A CARD TO THE HAND when it has a draw step of more than nothing (`drawsSome`), or a search whose card (or one of its cards: the split fetch) is put into the hand. The same reading `legacy.ts` takes for `MARK_DRAW` and `MARK_TUTOR`, less its net-of-discard rule: a loot is a mover here too. */
 const movesHand = (d: ClauseDef): boolean => {
   const steps = stepsOf(d);
   return steps.some((s) => drawsSome(s) || (s.op === "search" && s.to === "hand")) || (steps.some((s) => s.op === "search") && steps.some((s) => (s.op === "put" || s.op === "return") && s.to === "hand"));
 };
 /** The clause ids the plan runs and that move a card to the hand. Empty for a card the plan does not run (a card refused whole draws nothing, so it needs no swap). */
-export function moverClauses(dc: DeckCard, commander = false): ReadonlySet<number> {
-  return dc.tags === null ? new Set() : new Set(planOf(dc, commander).run.filter(movesHand).map((d) => d.clause));
+export function moverClauses(dc: DeckCard, commander = false, deck: readonly DeckCard[] = []): ReadonlySet<number> {
+  return dc.tags === null ? new Set() : new Set(planOf(dc, commander, deck).run.filter(movesHand).map((d) => d.clause));
 }
-export const isMover = (dc: DeckCard, commander = false): boolean => moverClauses(dc, commander).size > 0;
-/** The canonical-library indexes of the cards whose plan has a mover clause. */
-export function moverIndexes(library: readonly DeckCard[]): number[] {
-  return library.flatMap((dc, i) => (isMover(dc) ? [i] : []));
+export const isMover = (dc: DeckCard, commander = false, deck: readonly DeckCard[] = []): boolean => moverClauses(dc, commander, deck).size > 0;
+/** The canonical-library indexes of the cards whose plan has a mover clause. `commanders`: what else of the deck may make a token. */
+export function moverIndexes(library: readonly DeckCard[], commanders: readonly DeckCard[] = []): number[] {
+  const deck = [...library, ...commanders];
+  return library.flatMap((dc, i) => (isMover(dc, false, deck) ? [i] : []));
 }
 
 const toHand = (s: Step): boolean => s.to === "hand" || (s.op === "return" && s.to === undefined);
 const isPut = (s: Step): boolean => s.op === "put" || s.op === "return";
-/** One step list of a mover's unit, swapped. A draw step draws nothing (`{fixed: 0}`: compiles, `unrunnable` reads only that the amount is fixed). A search whose put goes to the hand: a SPLIT FETCH (one of its puts to the battlefield) keeps the search at one card and the battlefield put and drops the hand put;
+/** One step list of a mover's unit, swapped. A step that makes a token to draw with (`draws`) makes none, and a draw step draws nothing (`{fixed: 0}`: compiles, `unrunnable` reads only that the amount is fixed). A search whose put goes to the hand: a SPLIT FETCH (one of its puts to the battlefield) keeps the search at one card and the battlefield put and drops the hand put;
  *  a PURE TUTOR loses its search, its put and its shuffle and keeps one `draw` of nothing in their place (an empty unit is refused "unit: no step", which would make the card unrunnable), a choice if the search was one (the reader asks it of "you may pay {1}. If you do, ...").
  *  CEILING: the dropped shuffle of a pure tutor no longer takes a draw from the game's random stream, so the swapped game's stream runs from there on shifted: the pairing is by seed and the deck, not by the stream, after a tutor's cast. Nor does the engine play a card that draws nothing just when it played the draw: a spell held until its count of our board is `LEAST` goes with the plain spells, and a wheel is not used at all. A step between the search and its put (a reveal) stays, and so does any other step of the clause (Gamble's discard). */
-function swapSteps(steps: readonly Step[]): Step[] {
-  const drawn: Step[] = steps.map((s) => (drawsSome(s) ? { ...s, amount: { fixed: 0 } } : s));
+function swapSteps(steps: readonly Step[], draws: (s: Step) => boolean): Step[] {
+  const drawn: Step[] = steps.map((s) => (drawsSome(s) || draws(s) ? { ...s, amount: { fixed: 0 } } : s));
   const si = drawn.findIndex((s) => s.op === "search");
   if (si < 0) return drawn;
   const puts = drawn.slice(si + 1).filter(isPut);
@@ -96,34 +101,36 @@ function swapSteps(steps: readonly Step[]): Step[] {
 /** A SWAP THAT REMOVES ONLY WHAT MOVES A CARD TO THE HAND, in the units the clause engine runs: `tags.units` of the clauses the plan runs and that move a card (`moverClauses`). `tags.abilities` stay as they are (a unit step's `abilities` indices are right only on the full tags), so the card is still a
  *  target of other tutors, still an answer, fixer or ritual if it was, and still the same accelerant. Cost, type line, text and characteristics stay. `swapViolations` checks that.
  *  WHAT IS SWAPPED IS THE STORED CARD, for the engine reads the swapped one again and its reader is made to read a card once (a limit it moved off the trigger is not found a second time). A clause the reader takes from `Unit.counted` is swapped there, with the steps the reader made of it: its own power is a number by then. The X its spell is cast for (`x`, written by the reader where a step moves X cards) is written here, as no step says it any more: the spell is cast when it was and for as much, and draws nothing. */
-export function vanillaOf(dc: DeckCard, commander = false): DeckCard {
-  const clauses = moverClauses(dc, commander);
+export function vanillaOf(dc: DeckCard, commander = false, deck: readonly DeckCard[] = []): DeckCard {
+  const clauses = moverClauses(dc, commander, deck);
   if (dc.tags === null || clauses.size === 0) return dc;
-  const read = readCard(dc).tags!.units as readonly (Unit & { x?: number })[];
+  const read = readIn(dc, deck).tags!.units as readonly (Unit & { x?: number })[];
   const units = (dc.tags.units as readonly Unit[]).map((u, i): Unit => {
     if (!clauses.has(u.clause)) return u;
     const as = read[i]!, paid = as.x === undefined ? {} : { x: as.x };
+    // The stored step carries no mark: it is known by all else it says.
+    const bare = (s: Step): string => JSON.stringify({ ...s, token: undefined }), made = new Set([...as.steps, ...(as.modes?.modes.flat() ?? [])].filter(drawsSome).map(bare)), swap = (l: readonly Step[]): Step[] => swapSteps(l, (s) => made.has(bare(s)));
     // The reader takes `counted` off a unit it has read by it.
-    if (u.counted !== undefined && as.counted === undefined) return { ...u, ...paid, counted: { ...u.counted, steps: swapSteps(as.steps) } };
-    return { ...u, ...paid, steps: swapSteps(u.steps), ...(u.modes !== undefined ? { modes: { ...u.modes, modes: u.modes.modes.map(swapSteps) } } : {}) };
+    if (u.counted !== undefined && as.counted === undefined) return { ...u, ...paid, counted: { ...u.counted, steps: swap(as.steps) } };
+    return { ...u, ...paid, steps: swap(u.steps), ...(u.modes !== undefined ? { modes: { ...u.modes, modes: u.modes.modes.map(swap) } } : {}) };
   });
   return { ...dc, tags: { ...dc.tags, units } };
 }
 /** F1's deck: every mover, library and commanders, swapped. */
-export const vanillaDeck = (deck: DeckInputs): DeckInputs => ({ ...deck, commanders: deck.commanders.map((c) => vanillaOf(c, true)), library: deck.library.map((c) => vanillaOf(c)) });
+export const vanillaDeck = (deck: DeckInputs): DeckInputs => { const all = [...deck.library, ...deck.commanders]; return { ...deck, commanders: deck.commanders.map((c) => vanillaOf(c, true, all)), library: deck.library.map((c) => vanillaOf(c, false, all)) }; };
 
 /** What a clause is beside its steps: when it runs, what it asks and what it costs. */
 const frameOf = (d: ClauseDef): unknown[] => [d.clause, d.kind, d.listen, d.self, d.filter, d.functionsIn, d.actor, d.pay, d.asks, d.x, d.activation];
 /** Every way the swap changed more than the hand movers, both cards as the engine reads them; empty when it did not. `gateOriginal`/`gateSwapped` are the deck each card is read in. `commander`: the card is read as a commander. */
 export function swapViolations(original: DeckCard, swapped: DeckCard, gateOriginal: readonly DeckCard[], gateSwapped: readonly DeckCard[], heldOriginal: HeldKinds, heldSwapped: HeldKinds, commander = false): string[] {
   const out: string[] = [];
-  if (isMover(swapped, commander)) out.push("still moves a card to the hand");
-  const po = original.tags === null ? undefined : planOf(original, commander), ps = swapped.tags === null ? undefined : planOf(swapped, commander);
+  if (isMover(swapped, commander, gateSwapped)) out.push("still moves a card to the hand");
+  const po = original.tags === null ? undefined : planOf(original, commander, gateOriginal), ps = swapped.tags === null ? undefined : planOf(swapped, commander, gateSwapped);
   if (po?.refusal !== ps?.refusal || JSON.stringify([...(po?.ran ?? [])]) !== JSON.stringify([...(ps?.ran ?? [])])) out.push(`the plan changed (refusal ${po?.refusal}, ran ${[...(po?.ran ?? [])]} -> refusal ${ps?.refusal}, ran ${[...(ps?.ran ?? [])]})`);
   if (JSON.stringify(po?.run.map(frameOf)) !== JSON.stringify(ps?.run.map(frameOf))) out.push("a clause runs at another time, asks something else or has another cost");
-  const movers = moverClauses(original, commander);
-  const keep = (stored: DeckCard): string => { const dc = readCard(stored); return JSON.stringify([(dc.tags?.units as readonly Unit[] | undefined)?.filter((u) => !movers.has(u.clause)), dc.tags?.abilities]); };
-  if (keep(original) !== keep(swapped)) out.push("a clause that is no mover, or the abilities, changed");
+  const movers = moverClauses(original, commander, gateOriginal);
+  const keep = (stored: DeckCard, deck: readonly DeckCard[]): string => { const dc = readIn(stored, deck); return JSON.stringify([(dc.tags?.units as readonly Unit[] | undefined)?.filter((u) => !movers.has(u.clause)), dc.tags?.abilities]); };
+  if (keep(original, gateOriginal) !== keep(swapped, gateSwapped)) out.push("a clause that is no mover, or the abilities, changed");
   const wasRead = readCard(original), nowRead = readCard(swapped), deckWas = gateOriginal.map(readCard), deckNow = gateSwapped.map(readCard);
   const before = handMovers(wasRead, deckWas), after = handMovers(nowRead, deckNow);
   if (after.accelerant !== before.accelerant) out.push("accelerant changed");
@@ -154,7 +161,7 @@ export interface F2Cell extends Paired { deck: string; arm: string; index: numbe
 /** Every cell of one deck and arm: the original is run once, each mover swapped in turn. */
 export function f2Cells(deck: DeckInputs, arm: Arm, trials = F2_TRIALS): F2Cell[] {
   const c = canonicalDeck(deck.commanders, deck.library);
-  const movers = moverIndexes(c.library);
+  const movers = moverIndexes(c.library, c.commanders);
   if (movers.length === 0) return [];
   const gateDeck = [...c.library, ...c.commanders];
   const heldOriginal = answerNames([...c.commanders, ...c.library]);
@@ -162,7 +169,7 @@ export function f2Cells(deck: DeckInputs, arm: Arm, trials = F2_TRIALS): F2Cell[
   const base = orig.result.cardsAvailableGames![F2_TURN - 1]!;
   const meanOriginal = base.reduce((a, b) => a + b, 0) / base.length;
   return movers.map((index) => {
-    const swapped = c.library.map((dc, i) => (i === index ? vanillaOf(dc) : dc));
+    const swapped = c.library.map((dc, i) => (i === index ? vanillaOf(dc, false, gateDeck) : dc));
     const heldSwapped = answerNames([...c.commanders, ...swapped]);
     const violations = swapViolations(c.library[index]!, swapped[index]!, gateDeck, [...swapped, ...c.commanders], heldOriginal, heldSwapped);
     const run = entryRun(deck, swapped, arm, { trials, turns: F2_TURN, held: heldSwapped });

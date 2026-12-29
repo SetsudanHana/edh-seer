@@ -6,7 +6,7 @@ import { manaTags } from "../../mana-test-support.js";
 import { holdIdentityViolations } from "../hold-identity.js";
 import { countCheck } from "./counts.js";
 import { cyclerOf } from "./cycling.js";
-import { EV_CAST, EV_DISCARD, EV_DRAW, EV_LAND_PLAY } from "./events.js";
+import { EV_CAST, EV_CREATE_TOKEN, EV_DISCARD, EV_DRAW, EV_LAND_PLAY } from "./events.js";
 import { boardCheck, cycleCheck, extraCheck, simulateLegacy, tokenCheck, zoneCheck, type Cycled, type LegacyOptions } from "./legacy.js";
 import { heldUpCheck } from "./legacy-support.js";
 
@@ -141,7 +141,7 @@ describe("a land is cycled with the mana that is left", () => {
   });
   test("after a spell of X tokens, which takes all the mana (`cycleCheck` throws)", () => {
     const wastes = tokenFx["Secure the Wastes"] as DeckCard;
-    const { ev, cycles } = play([...times(12, () => real("Irrigated Farmland")), ...times(18, () => land("Plains", "W")), ...times(10, () => structuredClone(wastes)), ...dear(10)], { tokens: true });
+    const { ev, cycles } = play([...times(12, () => real("Irrigated Farmland")), ...times(18, () => land("Plains", "W")), ...times(10, () => structuredClone(wastes)), ...dear(10)]);
     expect(cycles.length).toBeGreaterThan(10);
     expect(ev.some((e) => e.kind === "emit" && e.event === EV_CAST && e.card === "Secure the Wastes")).toBe(true);
   });
@@ -268,6 +268,14 @@ describe("a card that finds a land", () => {
     for (const c of open) expect(c.early, JSON.stringify(c)).toBe(c.board.length < 4);
     // From four on the {2} of an answer stays whole (`cycleCheck` throws).
     expect(open.some((c) => c.board.length >= 4)).toBe(true);
+  });
+  test.each([0, "held"] as const)("hold-up %s: no Treasure pays for it: two lands and one make three mana for a spell, not for a cycling of three (`cycleCheck` throws)", (holdUp) => {
+    const rich = JSON.parse(readFileSync(new URL("./__fixtures__/token-cards.json", import.meta.url), "utf8")) as Record<string, DeckCard>, three = angels(14).map((d) => { d.tags = { ...d.tags!, faces: d.tags!.faces!.map((f) => ({ ...f, keywords: f.keywords.map((k) => (k.name === "cycling" ? { ...k, cost: "{3}" } : k)) })) }; return d; });
+    const inn = times(12, () => structuredClone(rich["Prosperous Innkeeper"]!)), answer = times(12, () => ({ ...spell(5, "Answer", "Instant", "{4}{W}"), tags: manaTags([]) }) as DeckCard);
+    const { ev, cycles } = play([...three, ...inn, ...answer, ...times(9, () => land("Forest", "G")), ...plains(9)], { holdUp, answers: new Set(["Answer"]), trials: 400 });
+    expect(ev.some((e) => e.kind === "emit" && e.event === EV_CREATE_TOKEN)).toBe(true);
+    expect(cycles.length).toBeGreaterThan(20);
+    for (const c of cycles) expect(c.board.length, JSON.stringify(c)).toBeGreaterThanOrEqual(3);
   });
   test("not when the library holds none", () => {
     expect(play([...angels(14), ...swamps(16), ...dear(20)]).cycles).toEqual([]);
