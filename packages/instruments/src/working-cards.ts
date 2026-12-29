@@ -3,8 +3,9 @@
  *  THE FIRED SHARE, printed and not banked (any change of the pilot moves it): of the games that saw a working card, the share in which it did its job (the step ran, for a fetchland it was cracked), and the working cards that never did.
  *  The snapshot is `packages/instruments/working-cards.json`, stamped with DERIVE_VERSION. Exit 1 when a job's working total FALLS, and when it RISES (or any count moves) and is not banked, as `engine-handled.ts` does. `--bank` rewrites it. About half a minute.
  *
- *  Usage: npx tsx packages/instruments/src/working-cards.ts [--bank] [--trials N] [--decks] [--unlisted] [--tokens]
+ *  Usage: npx tsx packages/instruments/src/working-cards.ts [--bank] [--trials N] [--decks] [--unlisted] [--tokens] [--cycling]
  *  `--tokens`: the same count with the engine's option `tokens` on (`sim/engine/tokens.ts`), printed beside the bank and never banked; the fired share is not printed. A Clue counts, for it is cracked, and a Food where the deck has a payoff for it (the run lists one that is only kept: "Food Token"). A maker of creature tokens counts whether anything uses them or not, so beside it stands how many card slots have a clause of their deck that hears, asks for, counts or gives up a token they make (`token-uses.ts`; the maker's own other clauses count).
+ *  `--cycling`: the same count with the engine's option `cycling` on (`sim/engine/cycling.ts`), printed beside the bank and never banked, without the fired share: a card works when the pilot may cycle it (`cyclingRun`), and those it reads and never cycles are named. Rows of a DERIVE_VERSION before 649 hold no cycling record, so there the record is derived in memory from the card's printed text; nothing is written.
  *  Every run prints how many clauses do not read, have no row and name no job; `--unlisted` lists them.
  *  A card that needs a creature of ours to give up counts as one that can fire where its clause runs (`stateOf`), and stays under `gone` where it does not. */
 import { readFileSync, writeFileSync } from "node:fs";
@@ -12,7 +13,7 @@ import { parseArgs } from "node:util";
 import { connect, loadConfig, mongoLookup, parseDecklistSections } from "@edh-seer/data";
 import { parseCommanderBox } from "@edh-seer/data/sections";
 import type { Precon } from "@edh-seer/data/precons";
-import { createTagsLookup, DERIVE_VERSION } from "@edh-seer/tagger";
+import { createTagsLookup, deriveCardTags, deriveInputOf, DERIVE_VERSION } from "@edh-seer/tagger";
 import { buildDeckCards } from "@edh-seer/matcher/deck-cards";
 import { isFetchSource } from "@edh-seer/matcher/mana-lines";
 import { resolveDeck } from "@edh-seer/matcher/orchestrate";
@@ -30,12 +31,12 @@ import { markDeck } from "@edh-seer/matcher/sim-policy";
 import { countsAsLand } from "@edh-seer/matcher/typeline";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
-import { COUNT_KEYS, JOBS, compareToSnapshot, count, emptyDeck, firedSummary, indexList, jobClauses, listProblems, snapshotProblems, stateOf, sumDecks, unlisted, type CardRun, type DeckCounts, type Fired, type Job, type JobClause, type ListRow, type WorkingSnapshot } from "./working-cards-core.js";
+import { COUNT_KEYS, JOBS, compareToSnapshot, count, cyclingRun, emptyDeck, firedSummary, indexList, jobClauses, listProblems, snapshotProblems, stateOf, sumDecks, unlisted, type CardRun, type DeckCounts, type Fired, type Job, type JobClause, type ListRow, type WorkingSnapshot } from "./working-cards-core.js";
 
 const SNAPSHOT = "packages/instruments/working-cards.json", LIST = "packages/instruments/working-cards-list.json", TURNS = 10;
-const { values } = parseArgs({ options: { bank: { type: "boolean", default: false }, trials: { type: "string", default: "40" }, decks: { type: "boolean", default: false }, unlisted: { type: "boolean", default: false }, tokens: { type: "boolean", default: false } }, strict: true });
+const { values } = parseArgs({ options: { bank: { type: "boolean", default: false }, trials: { type: "string", default: "40" }, decks: { type: "boolean", default: false }, unlisted: { type: "boolean", default: false }, tokens: { type: "boolean", default: false }, cycling: { type: "boolean", default: false } }, strict: true });
 const trials = Number(values.trials);
-if (values.bank && values.tokens) { console.error("working-cards: --tokens is printed, never banked"); process.exit(1); }
+if (values.bank && (values.tokens || values.cycling)) { console.error("working-cards: --tokens and --cycling are printed, never banked"); process.exit(1); }
 
 const store = await connect(loadConfig());
 // The decks share most of their cards, and no deck here asks for combos: each card and its tags are fetched once.
@@ -53,6 +54,14 @@ for (const d of [...calibrationDecks(), ...preconDecks(precons)]) {
 }
 await store.close();
 
+/** The first version whose rows hold the cycling records (`CardTags.faces`). */
+const CYCLING_ROWS = 649;
+if (values.cycling && DERIVE_VERSION < CYCLING_ROWS) for (const dc of new Set(loaded.flatMap((d) => [...d.commanders, ...d.library]))) {
+  if (dc.tags === null || !/cycling/i.test(dc.card.oracleText ?? "")) continue;
+  const { faces } = deriveCardTags(deriveInputOf(dc.card as never, dc.tags.oracleId, dc.card.name, []));
+  if (faces !== undefined) dc.tags = { ...dc.tags, faces };
+}
+
 const rows = JSON.parse(readFileSync(LIST, "utf8")) as ListRow[];
 const byName = new Map(loaded.flatMap((d) => [...d.commanders, ...d.library]).map((dc) => [dc.card.name, dc]));
 const wrong = listProblems(byName, rows);
@@ -67,10 +76,12 @@ const DOES: Readonly<Record<string, readonly Job[]>> = { draw: ["draw"], put: ["
 const decks: Record<string, DeckCounts> = {};
 /** The working makers of creature tokens, by slot, and those with a use of one in their deck. */
 const makers = { slots: 0, used: 0, idle: new Map<string, number>() };
+/** `--cycling`: the cards with a cycling job that the pilot does not cycle, by slot. */
+const idleCyclers = new Map<string, number>();
 const fired = new Map<Job, Map<string, Fired>>(JOBS.map((j) => [j, new Map()]));
 for (const d of loaded) {
   const all = [...d.commanders, ...d.library], held = answerNames(all);
-  const call = legacyCallOf(d.commanders, d.library, pairArmOptions({ trials, turns: TURNS, answers: held.answers, protection: held.protection, reportUnhandled: true, tokens: values.tokens }, 0));
+  const call = legacyCallOf(d.commanders, d.library, pairArmOptions({ trials, turns: TURNS, answers: held.answers, protection: held.protection, reportUnhandled: true, tokens: values.tokens, cycling: values.cycling }, 0));
   // The cards as the run reads them, in the order of `all`.
   const read = values.tokens ? withTokens(all.map(readCounting)) : all.map(readCard), deaths = deathsOf(read);
   const did = new Set<string>(), seen: ReadonlySet<string>[] = [];
@@ -102,9 +113,11 @@ for (const d of loaded) {
       // The steps that RUN must do the job: a "choose one" runs one mode, and it may be another one.
       runs: (c, job) => { if (reason(c) !== undefined) return false; const def = defs.find((x) => x.clause === c); if (job === "tokens" && (def?.leftOut?.some((x) => x.reason === CREATURE_MODE) === true || (def?.creature !== undefined && reason(def.creature.clause) !== undefined))) return false; if (job === "clueFood" && def?.steps.some((x) => x.token !== undefined && notRun.has(`${tokenCardOf(x.token).card.name}#1`)) === true) return false; return def === undefined ? fetch && job === "ramp" : def.modes === undefined || def.steps.some((x) => DOES[x.op]?.includes(job) === true && (job !== "ramp" || x.to === "battlefield")); },
     };
+    const cyc = values.cycling ? cyclingRun(dc, clauses, run) : undefined;
     for (const job of JOBS) {
-      const s = stateOf(clauses, job, run);
+      const s = cyc === undefined ? stateOf(clauses, job, run) : stateOf(cyc.clauses, job, cyc.run(job));
       if (s === undefined) continue;
+      if (cyc !== undefined && (job === "cycling" || job === "typecycling") && s.state !== "working") idleCyclers.set(`${name} (${s.state})`, (idleCyclers.get(`${name} (${s.state})`) ?? 0) + 1);
       count(deck[job], s);
       if (uses !== undefined && job === "tokens" && s.state === "working") {
         makers.slots++;
@@ -135,8 +148,10 @@ console.log(`${"job".padEnd(13)}${COUNT_KEYS.map((k) => k.padStart(10)).join("")
 for (const j of JOBS) console.log(line(j, now.overall[j], n));
 if (values.decks) for (const [id, d] of Object.entries(decks)) { console.log(id); for (const j of JOBS) console.log(line(`  ${j}`, d[j], 1)); }
 if (values.tokens) console.log(`of the ${makers.slots} card slots that make creature tokens and work, ${makers.used} have a use of one in their deck; most often without: ${[...makers.idle].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 10).map(([k, c]) => `${k} ${c}`).join("; ")}`);
-if (!values.tokens) console.log(`fired share (greedy arm, ${trials} games a deck, T${TURNS}): of the games that saw a working card, it did its job in`);
-if (!values.tokens) for (const j of JOBS) { const f = firedSummary(fired.get(j)!); if (f.seen > 0) console.log(`  ${j.padEnd(11)} ${(100 * f.share).toFixed(1)}% (${f.did} of ${f.seen}); working cards seen in 20 games or more that never did: ${f.never.length}${f.never.length > 0 ? ` (${f.never.join("; ")})` : ""}`); }
+if (values.cycling) console.log(`cards with cycling that the pilot does not cycle, in card slots: ${[...idleCyclers].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([k, c]) => `${k} ${c}`).join("; ") || "none"}`);
+const plain = !values.tokens && !values.cycling;
+if (plain) console.log(`fired share (greedy arm, ${trials} games a deck, T${TURNS}): of the games that saw a working card, it did its job in`);
+if (plain) for (const j of JOBS) { const f = firedSummary(fired.get(j)!); if (f.seen > 0) console.log(`  ${j.padEnd(11)} ${(100 * f.share).toFixed(1)}% (${f.did} of ${f.seen}); working cards seen in 20 games or more that never did: ${f.never.length}${f.never.length > 0 ? ` (${f.never.join("; ")})` : ""}`); }
 
 if (values.bank) {
   // One deck a line, so a moved deck is one line of the diff.

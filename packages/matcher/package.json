@@ -92,6 +92,7 @@
     "./sim-clause-plan": "./src/sim/engine/clause-plan.ts",
     "./sim-half-card": "./src/sim/engine/half-card.ts",
     "./sim-more-triggers": "./src/sim/engine/more-triggers.ts",
+    "./sim-cycling": "./src/sim/engine/cycling.ts",
     "./sim-tokens": "./src/sim/engine/tokens.ts",
     "./sim-token-uses": "./src/sim/engine/token-uses.ts",
     "./land-conditions": "./src/land-conditions.ts",

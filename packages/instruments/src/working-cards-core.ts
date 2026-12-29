@@ -5,6 +5,7 @@
  *  HOW THE LIST WAS REVIEWED (2026-12-23, 2,232 rows): seeded by a text classifier that agreed with the form on every job of every clause that reads. Read by eye: the rows where only the half-read form saw a job (about 90), the rows seeded `b1`, `b2` or `d` (323), and the `a` rows whose text names an attack, a death, a sacrifice, an opponent or another player (355); 129 rows were corrected, and 10 more after a review: a job made from an object we do not control is `d`, one that waits for the monarch only combat gives us is `c`, and a spell or ability whose pay-off goes to the controller of the creature it kills or damages, and grows with or copies that creature or an X, is `b1` (Nin, Saw in Half); a fixed consolation for a removed permanent (Path to Exile, Pongify) stays `none`. NOT read one by one: the ordinary attack and combat-damage rows (about 340) and the other `a` rows (about 1,100), which stand as the classifier left them.
  *  THE CLASS (`JobClass`) says what the clause waits for in a game with inert opponents: `a` nothing, it can fire; `b1` a creature of ours to sacrifice; `b2` a death or a leave caused elsewhere; `c` combat; `d` an opponent's action, permanent or target. A card's class for a job is the best of its clauses' (a, b1, b2, c, d).
  *  THE STATES of a can-fire card, one of: held (an answer or a protection spell is never cast), declined (the engine can run it, a ruling says the pilot does not), working (the clause runs), refused (a job clause reads, the engine does not run it) or unread. `readable` counts the can-fire cards with a job clause that reads, whatever became of them. */
+import { cyclerOf } from "@edh-seer/matcher/sim-cycling";
 import { segment } from "@edh-seer/tagger/segment";
 import type { SubjectFilter } from "@edh-seer/tagger";
 import type { Step, Unit } from "@edh-seer/tagger/schema";
@@ -171,6 +172,15 @@ export function stateOf(clauses: readonly JobClause[], job: Job, run: CardRun): 
   const by = fires.filter((c) => run.runs(c.clause, job)).map((c) => c.clause);
   if (by.length > 0) return { state: "working", readable, by };
   return { state: fires.some((c) => run.declined(c.clause)) ? "declined" : readable ? "refused" : "unread", readable, by };
+}
+/** THE CYCLING JOBS UNDER THE ENGINE'S OPTION `cycling` (`--cycling`): the engine's own reading of the card (`cyclerOf`) says whether the pilot cycles it, to draw (`cycling`) or for a land (`typecycling`). The card's cycling clause reads when its row holds a record for it (`CardTags.faces`); one that reads and is never cycled is declined (an {X} in the cost, a trigger that hits us, a search for another kind).
+ *  A held answer is cycled for a land and never to draw, as in the run. Every other job is as it was. */
+export function cyclingRun(dc: DeckCard, clauses: readonly JobClause[], was: CardRun): { clauses: readonly JobClause[]; run(job: Job): CardRun } {
+  const uses = cyclerOf(dc), read = dc.tags?.faces?.some((f) => f.keywords.some((k) => k.name === "cycling")) === true, does: Job | undefined = uses === undefined ? undefined : uses.finds ? "typecycling" : "cycling";
+  return {
+    clauses: clauses.map((c) => (c.job === "cycling" || c.job === "typecycling" ? { ...c, read } : c)),
+    run: (job) => (job !== "cycling" && job !== "typecycling" ? was : { held: was.held && !(does === job && uses!.finds), runs: () => does === job, declined: () => read && does !== job }),
+  };
 }
 export function count(into: JobCounts, s: { state: State; readable: boolean }): void {
   into.all++;
