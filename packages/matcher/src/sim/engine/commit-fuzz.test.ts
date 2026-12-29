@@ -252,6 +252,39 @@ describe("#2023: committedHeadroom is never below what committed taps can pay af
     // A bare step BEFORE a stamped one is behind it: the stamped step's taps and pool are the state.
     expect(committedHeadroom([{ board: board.slice(0, 2), pips: [R] }, stamped], board)).toBe(3);
   });
+  test("on 4000 random turns the count is the plain one, source by source over every board, whether a bare step's board is a part of the one asked of or not", () => {
+    const r = rng(0x2129), g = gen(r);
+    /** Every untapped source of every board counted once, at its most; written from the claim alone. */
+    const plainly = (ledger: readonly PoolStep[], board: readonly PaySource[]): number => {
+      const taps = (x: PoolStep) => (x as { taps?: { tapped: readonly string[]; pool: readonly number[] } }).taps;
+      const at = ledger.map((x) => taps(x) !== undefined).lastIndexOf(true), done = new Set(ledger.slice(0, at + 1).flatMap((x) => taps(x)?.tapped ?? [])), bare = ledger.slice(at + 1), most = new Map<string, number>();
+      for (const b of [board, ...bare.map((x) => x.board)]) for (const x of b) if (!done.has(x.key)) most.set(x.key, Math.max(most.get(x.key) ?? 0, unitsMax(x)));
+      return (at < 0 ? 0 : taps(ledger[at]!)!.pool.length) - pipsOf(bare) + [...most.values()].reduce((n, u) => n + u, 0);
+    };
+    let part = 0, other = 0;
+    for (let t = 0; t < 4000; t++) {
+      releaseCommitted();
+      let board: PaySource[] = Array.from({ length: 1 + Math.floor(r() * 5) }, g.source);
+      const ledger: PoolStep[] = [], stamped = Math.floor(r() * 3);
+      for (let k = 0; k < 4; k++) {
+        const pips = g.pips();
+        if (pips.length === 0) continue;
+        const st = k < stamped ? stampStep(ledger, board, pips, board, []) : { board, pips };
+        if (k < stamped && (st as { taps?: unknown }).taps === undefined) continue;
+        ledger.push(st);
+        // The board the turn goes on with lists the same sources as objects of its own, some of them changed or gone, and one more.
+        const x = r();
+        board = [...board.map((s) => ({ ...s })), ...(x < 0.5 ? [g.source()] : [])];
+        if (x > 0.7) board = board.map((s) => (r() < 0.3 ? { ...s, mana: 1 + Math.floor(r() * 3) } : s));
+        if (x > 0.9 && board.length > 1) board.splice(Math.floor(r() * board.length), 1);
+      }
+      const last = ledger.at(-1)?.board ?? board;
+      if (last.every((x) => { const y = board.find((z) => z.key === x.key); return y !== undefined && unitsMax(y) >= unitsMax(x); })) part++; else other++;
+      expect(committedHeadroom(ledger, board), `turn ${t}`).toBe(plainly(ledger, board));
+    }
+    expect(part).toBeGreaterThan(1000);
+    expect(other).toBeGreaterThan(300);
+  });
   test("20000 random turns, stamped and bare steps mixed, phases, numeric and cost-set hold-ups (hold sources on and off the board), multi-unit and bonus sources, mana born between the new steps: a paid turn's new pips and hold-up never number more than the headroom and the born units", () => {
     const r = rng(0x2023), g = gen(r);
     let yes = 0, no = 0, tight = 0, rejected = 0, held = 0;
