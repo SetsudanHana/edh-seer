@@ -255,7 +255,7 @@ const PRE = /\b(?:treasure|clue|food|blood|map|powerstone|junk|gold|shard|incuba
 for (const lv of ["now", "cf1", "cf12"] as const) {
   let n = 0, pre = 0;
   for (const p of pop) for (const k of p.census.clauses) if (k.rules && k.executable[lv] && k.actions.includes("create")) { n++; if (PRE.test(k.text)) pre++; }
-  say(`  executable ${lv} clauses with \`create\`: ${n}, of which name a predefined token (waits for E7a): ${pre}; all of them are event-only at E5b (predefined tokens wait for E7a, creature tokens for E7b)`);
+  say(`  executable ${lv} clauses with \`create\`: ${n}, of which name a predefined token: ${pre}; the engine makes the ones sim/engine/tokens.ts marks and holds the rest back`);
 }
 say("  selfLost (self on the effect subject) needs a grammar reading: a clause the grammar did not read is never flagged (the advisor measured 66 such clauses).");
 say("  who is a closed noun list (WHO_RE) plus the grammar's actor: a performer phrased outside it is missed (the advisor measured 10 clauses).");
