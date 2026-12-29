@@ -1,4 +1,4 @@
-/** ARTIFACT TOKENS (#1993; owner rulings 2026-12-26; the option `tokens`). Real rows from Mongo at DERIVE 647 (`__fixtures__/token-cards.json`), some with another cost so that a small deck casts them. The engine's checks are on in every game. */
+/** ARTIFACT TOKENS (#1993; owner rulings 2026-12-26). Real rows from Mongo at DERIVE 647 (`__fixtures__/token-cards.json`), some with another cost so that a small deck casts them. The engine's checks are on in every game. */
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
@@ -26,7 +26,7 @@ const spell = (mv: number, name = `Spell ${mv}`, typeLine = "Creature — Bear",
 type Trace = Parameters<NonNullable<LegacyOptions["clauseTrace"]>>[0];
 const play = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): Trace[] => {
   const ev: Trace[] = [];
-  simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 60, turns: 8, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, reportUnhandled: true, tokens: true, clauseTrace: (e) => ev.push(e), ...extra });
+  simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 60, turns: 8, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, reportUnhandled: true, clauseTrace: (e) => ev.push(e), ...extra });
   return ev;
 };
 const of = (ev: Trace[], event: number, card?: string): Trace[] => ev.filter((e) => e.kind === "emit" && e.event === event && (card === undefined || e.card === card));
@@ -37,15 +37,12 @@ afterAll(() => { countCheck.on = false; extraCheck.on = false; boardCheck.on = f
 
 describe("a create step of the table runs", () => {
   const dragons = (): DeckCard[] => [...times(8, () => cheap("Rapacious Dragon", 2)), ...times(20, (i) => spell(9, `Dear ${i}`)), ...mountains(22)];
-  test("Rapacious Dragon enters: two Treasures, each made and each entering, and none without the option", () => {
+  test("Rapacious Dragon enters: two Treasures, each made and each entering", () => {
     const ev = play(dragons()), entered = of(ev, EV_ENTERS, "Rapacious Dragon").length;
     expect(entered).toBeGreaterThan(40);
     expect([of(ev, EV_CREATE_TOKEN, "Treasure Token").length, of(ev, EV_ENTERS, "Treasure Token").length]).toEqual([2 * entered, 2 * entered]);
-    const off = play(dragons(), { tokens: false });
-    expect(of(off, EV_ENTERS, "Rapacious Dragon").length).toBeGreaterThan(40);
-    expect([of(off, EV_CREATE_TOKEN).length, of(off, EV_ENTERS, "Treasure Token").length]).toEqual([0, 0]);
   });
-  test("Big Score: a card is discarded for it, two are drawn and two Treasures made; without the option it does nothing", () => {
+  test("Big Score: a card is discarded for it, two are drawn and two Treasures made", () => {
     const deck = (): DeckCard[] => [...times(12, () => cheap("Big Score")), ...times(16, (i) => spell(9, `Dear ${i}`)), ...mountains(22)];
     const ev = play(deck()), casts = of(ev, EV_CAST, "Big Score");
     expect(casts.length).toBeGreaterThan(40);
@@ -53,7 +50,6 @@ describe("a create step of the table runs", () => {
     // The bit of a `discard` trace event that says the card paid for a spell.
     expect(ev.filter((e) => e.kind === "discard" && (e.event & 8) !== 0)).toHaveLength(casts.length);
     for (const c of casts) { const after = ev.slice(ev.indexOf(c) + 1), end = after.findIndex((e) => e.kind === "step" && e.card === "create"); expect(after.slice(0, end).filter((e) => e.kind === "emit" && e.event === EV_DRAW)).toHaveLength(2); }
-    expect(of(play(deck(), { tokens: false }), EV_CAST, "Big Score")).toHaveLength(0);
   });
   test.each<[string, number, string, unknown]>([
     ["Deadly Dispute", 2, "treasure", { fixed: 1 }], ["Tireless Tracker", 1, "clue", { fixed: 1 }], ["Prosperous Innkeeper", 1, "treasure", { fixed: 1 }], ["Gluttonous Guest", 1, "blood", { fixed: 1 }], ["Killer Service", 1, "food", { count: "opponents" }],
@@ -87,11 +83,10 @@ describe("what the clauses make that is not ours to use", () => {
     for (const a of theirs.tags!.abilities) for (const e of a.emits ?? []) delete e.subject.tapped;
     expect([token(only(real("Rapacious Dragon"), 2)), token(only(real("Long-Bodied Grey Dog"), 3)), token(only(real("Generous Plunderer"), 3)), token(theirs)]).toEqual(["treasure", undefined, undefined, undefined]);
   });
-  test("each kind made whose ability is not played is in the not-run list, once; a Treasure is not, and nothing is without the option", () => {
+  test("each kind made whose ability is not played is in the not-run list, once; a Treasure is not", () => {
     const deck = [cheap("Rapacious Dragon"), cheap("Killer Service"), cheap("Killer Service"), cheap("Tireless Tracker"), cheap("Gluttonous Guest"), ...mountains(20)];
-    const idle = (tokens: boolean): (string | number)[][] => simulateLegacy(deck, { answers: new Set(), protection: new Set(), trials: 1, turns: 1, seed: 5, holdUp: 0, mulligan: false, tokens, reportUnhandled: true }).unhandled!.filter((u) => u.card.endsWith(" Token")).map((u) => [u.card, u.reason]).sort();
-    expect(idle(true)).toEqual([["Food Token", TOKEN_KEPT]]);
-    expect(idle(false)).toEqual([]);
+    const idle = simulateLegacy(deck, { answers: new Set(), protection: new Set(), trials: 1, turns: 1, seed: 5, holdUp: 0, mulligan: false, reportUnhandled: true }).unhandled!.filter((u) => u.card.endsWith(" Token")).map((u) => [u.card, u.reason]).sort();
+    expect(idle).toEqual([["Food Token", TOKEN_KEPT]]);
   });
   test("a Clue, a Food and a Blood pay for nothing, and what cracks them is paid beside the spells", () => {
     expect([...MANA_KINDS]).toEqual(["treasure", "gold"]);
@@ -191,23 +186,6 @@ test("another token is given up before a Treasure (owner ruling 2026-12-26)", ()
   expect(new Set(seen)).toEqual(new Set(["Food Token"]));
 });
 
-describe("the option", () => {
-  const lib = (): DeckCard[] => [...times(8, () => cheap("Rapacious Dragon", 2)), ...times(20, (i) => spell(9, `Dear ${i}`)), ...mountains(22)];
-  test("reaches both arms from the entry, and is off by default", () => {
-    const opts = { trials: 5, turns: 5, answers: new Set<string>(), protection: new Set<string>() };
-    const at = (o: object): LegacyOptions => legacyCallOf([], lib(), pairArmOptions({ ...opts, ...o } as never, 0)).options;
-    expect([at({}).tokens, at({ tokens: true }).tokens]).toEqual([undefined, true]);
-    expect(() => simulatePair([], lib(), { ...opts, tokens: true })).not.toThrow();
-  });
-  test("a deck that makes no token plays the same games with it on and off", () => {
-    const deck = (): DeckCard[] => [...times(8, () => cheap("Fateful Discovery")), ...times(4, () => cheap("Scrapheap")), ...times(4, () => real("Marneus Calgar")), ...times(12, (i) => spell(2 + (i % 4), `Bear ${i}`)), ...mountains(22)];
-    expect(canonicalDeck([], deck()).library).toHaveLength(50);
-    // The same games, and as many boards built and looked at.
-    const work = (tokens: boolean): [Trace[], number] => { const was = boardCheck.checked, ev = play(deck(), { tokens }); return [ev, boardCheck.checked - was]; };
-    expect(work(true)).toEqual(work(false));
-  });
-});
-
 describe("Treasure pays for a spell (owner ruling 2026-12-26)", () => {
   interface Turn { trial: number; turn: number; lands: number; casts: string[]; spent: number; made: number; have: number; held: string[]; under: boolean; /** The Treasures left as each wheel was cast. */ wheels: number[] }
   /** Each turn as it was played: the lands out, what was cast, the Treasures made and sacrificed, and those left. */
@@ -281,9 +259,10 @@ describe("Treasure pays for a spell (owner ruling 2026-12-26)", () => {
     expect(up.length).toBeGreaterThan(20);
     for (const x of up) expect(x.have).toBeGreaterThanOrEqual(2);
     expect(up.some((x) => x.casts.length > 0)).toBe(true);
-    const r = simulateLegacy(deck, { answers: new Set(["Counterspell"]), protection: new Set(), trials: 60, turns: 8, seed: 5, holdUp: "held", mulligan: false, tokens: true, heldManaUp: "histogram" });
+    const r = simulateLegacy(deck, { answers: new Set(["Counterspell"]), protection: new Set(), trials: 60, turns: 8, seed: 5, holdUp: "held", mulligan: false, heldManaUp: "histogram" });
     expect(r.heldManaUp!.answer.reduce((a, b) => a + b, 0)).toBeGreaterThan(20);
-    expect(simulateLegacy(deck, { answers: new Set(["Counterspell"]), protection: new Set(), trials: 60, turns: 8, seed: 5, holdUp: "held", mulligan: false, heldManaUp: "histogram" }).heldManaUp!.answer.every((n) => n === 0)).toBe(true);
+    // A Bear in the Dragon's place makes none.
+    expect(simulateLegacy([...times(8, () => spell(2, "Bear")), ...deck.slice(8)], { answers: new Set(["Counterspell"]), protection: new Set(), trials: 60, turns: 8, seed: 5, holdUp: "held", mulligan: false, heldManaUp: "histogram" }).heldManaUp!.answer.every((n) => n === 0)).toBe(true);
   });
   test("under a held Counterspell the Treasures beyond its two still cast what waits, however many there are", () => {
     const deck = [...times(10, () => cheap("Rapacious Dragon", 2)), ...counter(8), ...times(10, (i) => spell(4 + (i % 3), `Bear ${i}`)), ...mountains(22)], cost = new Map(deck.map((d) => [d.card.name, d.card.manaValue as number]));
@@ -319,7 +298,7 @@ describe("Treasure pays for a spell (owner ruling 2026-12-26)", () => {
     const deck = [...times(10, () => cheap("Big Score")), ...counter(8), ...times(10, (i) => spell(3 + (i % 4), `Bear ${i}`)), ...mountains(22)], o = { ...held, trials: 400 };
     const drawn = new Map<string, number>(), hand = new Map<string, number>(), begun = new Set<string>(), key = (e: { trial: number; turn: number }): string => `${e.trial}|${e.turn}`;
     for (const e of play(deck, { ...o, observe: (g) => { hand.set(key(g), g.hand.filter((c) => c.name === "Counterspell").length); } })) if (e.kind === "discard" && e.card === "Counterspell") drawn.set(key(e), -9); else if (e.kind === "emit") { if (e.event === EV_CAST) begun.add(key(e)); else if (e.event === EV_DRAW && e.card === "Counterspell" && begun.has(key(e))) drawn.set(key(e), (drawn.get(key(e)) ?? 0) + 1); }
-    const ts = turnsOf(deck, o), under = simulateLegacy(deck, { ...o, turns: 8, protection: new Set(), seed: 5, mulligan: false, tokens: true, doNothing: "perGame" }).underReservedGames!;
+    const ts = turnsOf(deck, o), under = simulateLegacy(deck, { ...o, turns: 8, protection: new Set(), seed: 5, mulligan: false, doNothing: "perGame" }).underReservedGames!;
     // Every Counterspell of the turn was drawn after Big Score was cast.
     const found = ts.filter((x) => x.casts.join() === "Big Score" && x.held.includes("Counterspell") && drawn.get(key(x)) === hand.get(key(x)));
     expect(found.length).toBeGreaterThan(5);
@@ -330,9 +309,10 @@ describe("Treasure pays for a spell (owner ruling 2026-12-26)", () => {
     expect(ts.filter((x) => x.made > 0 && x.held.includes("Counterspell")).length).toBeGreaterThan(20);
   });
   test("the commander's first turn counts them: eight mana on six lands", () => {
-    const by6 = (tokens: boolean): number => simulateLegacy(deckWith(9).deck, { answers: new Set(), protection: new Set(), trials: 200, turns: 6, seed: 5, holdUp: 0, mulligan: false, tokens, alsoPrice: [spell(8, "Boss", "Legendary Creature — Bear")] }).fastStart.get("Boss")![5]!;
-    expect(by6(false)).toBe(0);
-    expect(by6(true)).toBeGreaterThan(0.02);
+    const by6 = (maker?: () => DeckCard): number => simulateLegacy(deckWith(9, maker).deck, { answers: new Set(), protection: new Set(), trials: 200, turns: 6, seed: 5, holdUp: 0, mulligan: false, alsoPrice: [spell(8, "Boss", "Legendary Creature — Bear")] }).fastStart.get("Boss")![5]!;
+    // A Bear in the Dragon's place makes none.
+    expect(by6(() => spell(2, "Bear"))).toBe(0);
+    expect(by6()).toBeGreaterThan(0.02);
   });
   test("a commander that waits for a colour is cast with the Treasure the plain step makes, in the same turn", () => {
     const deck = [...times(12, () => cheap("Prosperous Innkeeper", 2)), ...times(12, (i) => spell(9, `Dear ${i}`)), ...mountains(26)], was = tokenCheck.waiting;
@@ -398,7 +378,7 @@ describe("Treasure pays for a spell (owner ruling 2026-12-26)", () => {
     for (const { x, left, cards } of ws) if (cards.includes("Counterspell")) expect(left + x.spent, `${x.trial}|${x.turn}`).toBeLessThan(2);
   });
   test("the do-nothing rows: a turn that cast with a Treasure had something to pay for, and an answer two Treasures pay for stands payable", () => {
-    const deck = [...times(8, () => cheap("Rapacious Dragon", 2)), ...counter(8), ...times(12, (i) => spell(7, `Big ${i}`)), ...mountains(22)], o = { answers: new Set(["Counterspell"]), protection: new Set<string>(), trials: 60, turns: 8, seed: 5, holdUp: 0, mulligan: false, tokens: true, doNothing: "perGame" } as const;
+    const deck = [...times(8, () => cheap("Rapacious Dragon", 2)), ...counter(8), ...times(12, (i) => spell(7, `Big ${i}`)), ...mountains(22)], o = { answers: new Set(["Counterspell"]), protection: new Set<string>(), trials: 60, turns: 8, seed: 5, holdUp: 0, mulligan: false, doNothing: "perGame" } as const;
     const ts = turnsOf(deck, { ...o }), r = simulateLegacy(deck, o);
     let n = 0, up = 0;
     for (const x of ts) {
@@ -412,7 +392,7 @@ describe("Treasure pays for a spell (owner ruling 2026-12-26)", () => {
   });
   test("the pair's arms may share their games", () => {
     sharedCheck.on = true;
-    try { expect(() => simulatePair([], deckWith(8).deck, { trials: 40, turns: 8, answers: new Set(), protection: new Set(), tokens: true })).not.toThrow(); } finally { sharedCheck.on = false; }
+    try { expect(() => simulatePair([], deckWith(8).deck, { trials: 40, turns: 8, answers: new Set(), protection: new Set() })).not.toThrow(); } finally { sharedCheck.on = false; }
   });
   describe("the fast path keeps what it may: every answer it saves is asked again, with held instants", () => {
     const answers = new Set(["Counterspell", "Dear Counter", "Waste Counter"]);
@@ -420,7 +400,7 @@ describe("Treasure pays for a spell (owner ruling 2026-12-26)", () => {
     const asked = (d: DeckCard[], trials = 60): void => {
       const before = boardCheck.checked;
       sharedCheck.on = true;
-      try { expect(() => simulatePair([], d, { trials, turns: 8, answers, protection: new Set(), tokens: true })).not.toThrow(); } finally { sharedCheck.on = false; }
+      try { expect(() => simulatePair([], d, { trials, turns: 8, answers, protection: new Set() })).not.toThrow(); } finally { sharedCheck.on = false; }
       expect(boardCheck.checked - before).toBeGreaterThan(1000);
     };
     test("and cards of many costs", () => {

@@ -210,6 +210,8 @@ describe("the card as the engine reads it", () => {
     ["a trigger read whole", "more-triggers-cards.json", "Beast Whisperer"],
     ["a trigger with a limit beside its event", "more-triggers-cards.json", "Welcoming Vampire"],
     ["a trigger that is paid for", "trigger-pay-cards.json", "Mentor of the Meek"],
+    ["a draw beside a token", "token-cards.json", "Big Score"],
+    ["a token that is given up to draw", "creature-token-cards.json", "Thraben Inspector"],
   ])("%s: %s, %s is a mover, its deck draws past 7 + T, and swapped it draws nothing", (_what, file, name) => {
     const dc = fixture(file)[name] as unknown as DeckCard, d = deckOf(dc), all = [...d.library, ...d.commanders];
     expect(above(d)).toBeGreaterThan(0);
@@ -251,9 +253,13 @@ describe("the card as the engine reads it", () => {
   const SILENT = [
     // They wait for a creature of ours, or for themselves, to die, to leave or to be sacrificed, which nothing in these games brings about.
     "clause-may-cards.json Solemn Simulacrum", "clause-zones-cards.json Silverback Shaman", "clause-zones-cards.json Thalakos Seer",
-    "creature-token-cards.json Grim Haruspex", "creature-token-cards.json Kels, Fight Fixer", "creature-token-cards.json Thopter Shop", "more-triggers-cards.json Moldervine Reclamation", "token-cards.json Undead Augur", "trigger-asks-cards.json Dina, Essence Brewer", "trigger-pay-cards.json Nihil Spellbomb",
+    "creature-token-cards.json Grim Haruspex", "creature-token-cards.json Kels, Fight Fixer", "creature-token-cards.json Thopter Shop", "more-triggers-cards.json Eloise, Nephalia Sleuth", "more-triggers-cards.json Moldervine Reclamation", "token-ability-cards.json Ulvenwald Mysteries", "token-cards.json Undead Augur", "trigger-asks-cards.json Dina, Essence Brewer", "trigger-pay-cards.json Nihil Spellbomb",
     // The pilot does not use them: a protection it holds, a land it does not give up, a wheel that draws one card fewer than it throws away.
     "clause-rulings-cards.json Overmaster", "extra-cost-cards.json Fiery Islet", "wheel-cards.json Dark Deal",
+    // Its draw asks for a token made this turn, and what makes one here is its own ability of {8}.
+    "token-ability-cards.json Idol of Oblivion",
+    // They count what is not there, or too few of it for the pilot: creatures of ours with a +1/+1 counter, Bobbleheads.
+    "type-count-cards.json Armorcraft Judge", "type-count-cards.json Inspiring Call", "type-count-cards.json Intelligence Bobblehead",
   ];
   test("the tool sees the movers that never draw in the fence", () => {
     const of = new Map<string, DeckCard>(rows);

@@ -1,4 +1,4 @@
-/** "CHOOSE ONE OR MORE" AT OUR FIRST MAIN PHASE: Black Market Connections (#1993; owner ruling 2026-12-26; the option `tokens`). The row is the card as this tree derives it (`__fixtures__/token-cards.json`):
+/** "CHOOSE ONE OR MORE" AT OUR FIRST MAIN PHASE: Black Market Connections (#1993; owner ruling 2026-12-26). The row is the card as this tree derives it (`__fixtures__/token-cards.json`):
  *  "At the beginning of your first main phase, choose one or more —\n• Sell Contraband — Create a Treasure token. You lose 1 life.\n• Buy Information — Draw a card. You lose 2 life.\n• Hire a Mercenary — Create a 3/2 colorless Shapeshifter creature token with changeling. You lose 3 life. (It is every creature type.)"
  *  The Treasure and the card each turn, and the creature where a card in the hand or on the battlefield has a use for it (owner ruling 2026-12-27); fewer where they would leave less than 10 life, the creature given up first and the card next; the Treasure alone below that. */
 import { readFileSync } from "node:fs";
@@ -11,7 +11,7 @@ import { EV_CAST, EV_CREATE_TOKEN, EV_DISCARD, EV_DRAW, EV_ENTERS, EV_FIRST_MAIN
 import { NOTHING_DIES } from "./half-card.js";
 import { boardCheck, extraCheck, simulateLegacy, tokenCheck, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { heldUpCheck } from "./legacy-support.js";
-import { readCounting } from "./more-triggers.js";
+import { readCard } from "./more-triggers.js";
 import { moreUsed, tokenUses, usesOf, type TokenUse } from "./token-uses.js";
 import { kindsMade, tokenCardOf, withTokens } from "./tokens.js";
 
@@ -26,13 +26,13 @@ const swamps = (n: number): DeckCard[] => times(n, () => ({ card: { name: "Swamp
 const spell = (mv: number, name = `Spell ${mv}`): DeckCard => ({ card: { name, typeLine: "Creature — Bear", oracleText: "", keywords: [], colors: [], colorIdentity: [], manaValue: mv, manaCost: `{${mv}}`, power: "1", toughness: "1", layout: "normal" }, tags: null }) as unknown as DeckCard;
 
 type Trace = Parameters<NonNullable<LegacyOptions["clauseTrace"]>>[0];
-const options = (extra: Partial<LegacyOptions> = {}): LegacyOptions => ({ answers: new Set<string>(), protection: new Set<string>(), trials: 80, turns: 9, seed: 7, holdUp: 0, mulligan: false, memoCheck: true, tokens: true, ...extra });
+const options = (extra: Partial<LegacyOptions> = {}): LegacyOptions => ({ answers: new Set<string>(), protection: new Set<string>(), trials: 80, turns: 9, seed: 7, holdUp: 0, mulligan: false, memoCheck: true, ...extra });
 const play = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): Trace[] => { const ev: Trace[] = []; simulateLegacy(deck, options({ clauseTrace: (e) => ev.push(e), ...extra })); return ev; };
 /** A card that counts creatures and is never cast: a use for one. */
 const use = (): DeckCard => real("Shamanic Revelation", { manaCost: "{15}", manaValue: 15 });
 /** SYNTHETIC: the second clause of Shamanic Revelation alone, asking for this power. */
 const strong = (power: number): DeckCard => { const d = real("Shamanic Revelation"), t = d.tags as never as { units: { clause: number; counted: { steps: { amount: { count: { stats: { value: number }[] } } }[] } }[] }; d.card = { ...d.card, oracleText: d.card.oracleText!.split("\n")[1]! }; t.units = t.units.filter((u) => u.clause === 2).map((u) => ({ ...u, clause: 1 })); t.units[0]!.counted.steps[0]!.amount.count.stats[0]!.value = power; return d; };
-const plan = (dc: DeckCard, tokens = true, beside: DeckCard[] = []): ReturnType<typeof planCard> => { const r = [dc, ...beside].map(readCounting); return planCard((tokens ? withTokens(r) : r)[0]!, false, undefined, NOTHING_DIES); };
+const plan = (dc: DeckCard, beside: DeckCard[] = []): ReturnType<typeof planCard> => planCard(withTokens([dc, ...beside].map(readCard))[0]!, false, undefined, NOTHING_DIES);
 interface Use { trial: number; turn: number; from: number; to: number; draws: number; made: number; /** Creature tokens. */ born: number; /** The cards in the library as it begins. */ lib: number; steps: string; at: number; end: number }
 /** Each time the ability resolves: the life before and after, the cards it draws, the Treasures it makes, and its steps. */
 function uses(ev: Trace[]): Use[] {
@@ -82,13 +82,6 @@ describe("the card is read whole, and its three modes are run", () => {
     expect(d.fewer!.map(said)).toEqual([[...T, ...C], [...T, ...K], T, [...C, ...K], C, K, T]);
     expect([d.leftOut, d.creature!.clause, said(d.creature!.without), d.creature!.without.fewer!.map(said), d.creature!.without.creature]).toEqual([undefined, 4, [...T, ...C], [T, C, T], undefined]);
   });
-  test("without the option it is the modal clause it was, and nothing of it runs", () => {
-    const p = plan(real(), false);
-    expect([p.run, p.reasons.get(1)]).toEqual([[], "kind: modal"]);
-    const deck = [...times(12, cheap), ...times(18, (i) => spell(2, `Bear ${i}`)), ...swamps(20)], ev = play(deck, { tokens: false });
-    expect(ev.filter((e) => e.kind === "emit" && e.event === EV_ENTERS && e.card === BMC).length).toBeGreaterThan(50);
-    expect([uses(ev).length, new Set(ev.map((e) => e.life))]).toEqual([0, new Set([40])]);
-  });
   test("the not-run list names the creature mode in a deck with no use for it, on the clause that prints it, once and with nothing else of the card", () => {
     const rows = simulateLegacy([cheap(), cheap(), ...swamps(20)], options({ trials: 1, turns: 1, reportUnhandled: true })).unhandled!.filter((u) => u.card === BMC);
     expect(rows.map((u) => [u.clause, u.reason])).toEqual([[4, CREATURE_IDLE]]);
@@ -96,7 +89,7 @@ describe("the card is read whole, and its three modes are run", () => {
     expect(simulateLegacy([cheap(), cheap(), use(), ...swamps(20)], options({ trials: 1, turns: 1, reportUnhandled: true })).unhandled!.filter((u) => u.card === BMC)).toEqual([]);
   });
   test("a cost, a choice or a counted number in a mode leaves that mode out, and a card with none left is refused", () => {
-    const changed = (f: (modes: Record<string, unknown>[][]) => void): ReturnType<typeof planCard> => { const c = real(); f((c.tags!.units as never as { modes: { modes: Record<string, unknown>[][] } }[])[0]!.modes.modes); return plan(c, true, [real("Rapacious Dragon")]); };
+    const changed = (f: (modes: Record<string, unknown>[][]) => void): ReturnType<typeof planCard> => { const c = real(); f((c.tags!.units as never as { modes: { modes: Record<string, unknown>[][] } }[])[0]!.modes.modes); return plan(c, [real("Rapacious Dragon")]); };
     const left = (p: ReturnType<typeof planCard>): unknown => p.run[0]!.leftOut!.map((x) => x.clause);
     expect(left(changed((m) => { m[1]![1] = { op: "discard", amount: { fixed: 1 } }; }))).toEqual([3]);
     expect(left(changed((m) => { m[1]![0] = { op: "destroy" }; }))).toEqual([3]);
@@ -136,10 +129,10 @@ describe("the card is read whole, and its three modes are run", () => {
     for (const f of [(u: U) => { u.header.events = ["second-main"]; }, (u: U) => { u.modes.choose = 2; }, (u: U) => { delete u.modes.min; }, (u: U) => { u.modes.modes[0]![0] = { op: "draw", amount: { fixed: 1 }, abilities: u.modes.modes[1]![0]!.abilities }; u.modes.modes[2]![0] = u.modes.modes[0]![0]!; }]) expect(why(f)).toEqual([0, "kind: modal"]);
   });
   test("a modal trigger that watches something is not read: what it watches would be lost", () => {
-    // SYNTHETIC: a "choose one" that draws, under a header of Cosmogrand Zenith's kind ("Whenever you cast your second spell each turn"): it would run with the option off.
+    // SYNTHETIC: a "choose one" that draws, under a header of Cosmogrand Zenith's kind ("Whenever you cast your second spell each turn"): with nothing to watch it runs.
     const under = (header: object): DeckCard => { const c = real(), u = (c.tags!.units as never as { header: object; modes: object }[])[0]!; u.header = header; u.modes = { choose: 1, modes: [[{ op: "draw", amount: { fixed: 1 }, abilities: [2] }]] }; return c; };
-    expect(plan(under({ events: ["first-main"] }), false).run).toHaveLength(1);
-    const p = plan(under({ events: ["cast"], subject: { control: "you", token: null, type: "creature" } }), false);
+    expect(plan(under({ events: ["first-main"] })).run).toHaveLength(1);
+    const p = plan(under({ events: ["cast"], subject: { control: "you", token: null, type: "creature" } }));
     expect([p.run, p.reasons.get(1)]).toEqual([[], "cond: trigger"]);
   });
   test("the card's own refused triggers go only where they can be no other clause's", () => {
@@ -230,7 +223,7 @@ describe("in a game", () => {
     // It is never cast, so it is in the hand or in the library.
     for (const u of all) expect(u.born).toBe(taken && u.hand.includes(name) && many !== "no" && !(many === "once" && u.out.includes(MERCENARY)) ? 1 : 0);
     if (taken && many !== "no") expect(new Set(all.map((u) => u.born))).toEqual(new Set([0, 1]));
-    const read = withTokens(deck.map(readCounting)), plans = read.map((dc) => planCard(dc, false, undefined, NOTHING_DIES)), run = plans.flatMap((p) => p.run);
+    const read = withTokens(deck.map(readCard)), plans = read.map((dc) => planCard(dc, false, undefined, NOTHING_DIES)), run = plans.flatMap((p) => p.run);
     expect([...kindsMade(run)].filter((k) => k !== "treasure" && k.includes("shapeshifter")).map(tokenUses(read, plans.map((p) => p.cost), run))).toEqual([taken]);
   });
   const deckOf = (more: DeckCard[], lands = 24): DeckCard[] => [...times(6, cheap), ...more, ...times(8, (i) => spell(3 + i, `Bear ${i}`)), ...swamps(lands)];
@@ -336,9 +329,9 @@ describe("in a game", () => {
   });
   test("how many tokens a card has a use for (`usesOf`)", () => {
     const kind = [...kindsMade(plan(real()).run)].find((k) => k !== "treasure")!;
-    const of = (n: string): TokenUse => { const [dc] = withTokens([readCounting(real(n))]), p = planCard(dc!, false, undefined, NOTHING_DIES); return usesOf({ costs: [p.cost?.extra], run: p.run, rules: [] })(kind); };
+    const of = (n: string): TokenUse => { const [dc] = withTokens([readCard(real(n))]), p = planCard(dc!, false, undefined, NOTHING_DIES); return usesOf({ costs: [p.cost?.extra], run: p.run, rules: [] })(kind); };
     expect(["Village Rites", "Diabolic Intent", "Deadly Dispute", "Vampiric Rites", "Dockside Chef", "Smothering Abomination", "Shamanic Revelation", "Cathars' Crusade", "Rishkar's Expertise", "Armorcraft Judge", "Phyrexian Arena"].map((n) => [n, of(n).n])).toEqual([["Village Rites", 1], ["Diabolic Intent", 1], ["Deadly Dispute", 1], ["Vampiric Rites", Infinity], ["Dockside Chef", Infinity], ["Smothering Abomination", Infinity], ["Shamanic Revelation", Infinity], ["Cathars' Crusade", 0], ["Rishkar's Expertise", 0], ["Armorcraft Judge", 0], ["Phyrexian Arena", 0]]);
-    const defs = (n: string): ClauseDef[] => planCard(withTokens([readCounting(real(n))])[0]!, false, undefined, NOTHING_DIES).run, uses = (run: ClauseDef[], unborn = false): number => usesOf({ costs: [], run, rules: [] }, unborn)(kind).n;
+    const defs = (n: string): ClauseDef[] => planCard(withTokens([readCard(real(n))])[0]!, false, undefined, NOTHING_DIES).run, uses = (run: ClauseDef[], unborn = false): number => usesOf({ costs: [], run, rules: [] }, unborn)(kind).n;
     expect([of("Rishkar's Expertise"), of("Village Rites")]).toEqual([{ n: 0, power: 3 }, { n: 1 }]);
     // From the hand it hears no creature enter that is made now; and one that goes it hears only where something gives it up, which is the use.
     expect([uses(defs("Ajani's Welcome")), uses(defs("Ajani's Welcome"), true), uses(defs("Moldervine Reclamation"))]).toEqual([Infinity, 0, 0]);
@@ -347,7 +340,7 @@ describe("in a game", () => {
     for (const v of ["enters", "create-token"]) expect([v, hearsAt(v)]).toEqual([v, Infinity]);
     for (const v of ["dies", "leaves", "sacrifice", "cast", "discard", "draw", "land-play", "taps", "counter-added", "upkeep", "end-step", "gain-life", "lose-life", "first-main"]) expect([v, hearsAt(v)]).toEqual([v, 0]);
     // One more, beside those that are out: how many it takes, and the greatest power as they are now.
-    const soldier = [...kindsMade(plan(real("Raise the Alarm")).run)][0]!, more = (n: string, ...out: [string, number, number][]): boolean => { const p = planCard(withTokens([readCounting(real(n))])[0]!, false, undefined, NOTHING_DIES); return moreUsed(usesOf({ costs: [p.cost?.extra], run: p.run, rules: [] }), kind, out.map(([k, m, power]) => ({ kind: k as never, n: m, power }))); };
+    const soldier = [...kindsMade(plan(real("Raise the Alarm")).run)][0]!, more = (n: string, ...out: [string, number, number][]): boolean => { const p = planCard(withTokens([readCard(real(n))])[0]!, false, undefined, NOTHING_DIES); return moreUsed(usesOf({ costs: [p.cost?.extra], run: p.run, rules: [] }), kind, out.map(([k, m, power]) => ({ kind: k as never, n: m, power }))); };
     expect([more("Rishkar's Expertise"), more("Rishkar's Expertise", [soldier, 4, 1]), more("Rishkar's Expertise", [soldier, 1, 3]), more("Rishkar's Expertise", [kind, 1, 3]), more("Rishkar's Expertise", [kind, 1, 2])]).toEqual([true, true, false, false, true]);
     expect([more("Village Rites"), more("Village Rites", [soldier, 1, 1]), more("Village Rites", ["clue", 2, 0]), more("Vampiric Rites", [kind, 9, 3]), more("Undead Augur"), more("Armorcraft Judge")]).toEqual([true, false, true, true, false, false]);
     // An upkeep's sacrifice comes again; an outlet that gives itself up, or a card's own coming, does not; counters on each creature are no use, at an upkeep or as one enters, but beside another step the trigger is one it hears.

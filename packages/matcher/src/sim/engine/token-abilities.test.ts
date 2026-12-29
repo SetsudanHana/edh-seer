@@ -1,4 +1,4 @@
-/** WHAT A CLUE, A FOOD AND A BLOOD ARE CRACKED FOR, THE SPELLS OF X TOKENS, AND "IF YOU CREATED A TOKEN THIS TURN" (#1993; the option `tokens`; owner rulings 2026-12-26), and the clause that hears a Clue put into a graveyard (#2122). Real rows from Mongo (`__fixtures__/token-ability-cards.json`, read at DERIVE 647 with the derive code of this tree, which reads one more limit: Idol of Oblivion's), with cheaper costs where a test needs them. Every check of `tokenCheck` is on: no token is cracked while a card of ours could be cast, nor with mana that is kept for an answer, and no Clue is left with the mana to crack it. */
+/** WHAT A CLUE, A FOOD AND A BLOOD ARE CRACKED FOR, THE SPELLS OF X TOKENS, AND "IF YOU CREATED A TOKEN THIS TURN" (#1993; owner rulings 2026-12-26), and the clause that hears a Clue put into a graveyard (#2122). Real rows from Mongo (`__fixtures__/token-ability-cards.json`, read at DERIVE 647 with the derive code of this tree, which reads one more limit: Idol of Oblivion's), with cheaper costs where a test needs them. Every check of `tokenCheck` is on: no token is cracked while a card of ours could be cast, nor with mana that is kept for an answer, and no Clue is left with the mana to crack it. */
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
@@ -26,7 +26,7 @@ const bears = (n: number): DeckCard[] => times(n, (i) => spell(1 + (i % 5), `Bea
 type Trace = Parameters<NonNullable<LegacyOptions["clauseTrace"]>>[0];
 const play = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): Trace[] => {
   const ev: Trace[] = [];
-  simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 100, turns: 9, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, reportUnhandled: true, tokens: true, clauseTrace: (e) => ev.push(e), ...extra });
+  simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 100, turns: 9, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, reportUnhandled: true, clauseTrace: (e) => ev.push(e), ...extra });
   return ev;
 };
 const of = (ev: Trace[], event: number, card?: string): Trace[] => ev.filter((e) => e.kind === "emit" && e.event === event && (card === undefined || e.card === card));
@@ -47,8 +47,8 @@ const walk = (ev: Trace[], see: (e: Trace, out: (name: string) => number, at: nu
     if (e.kind === "emit" && (e.event === EV_ENTERS || e.event === EV_LEAVES)) out.set(e.card, (out.get(e.card) ?? 0) + (e.event === EV_ENTERS ? 1 : -1));
   }
 };
-const plan = (dc: DeckCard, beside: DeckCard[] = [], tokens = true): ReturnType<typeof planCard> => { const read = [dc, ...beside].map(readCard); return planCard((tokens ? withTokens(read) : read)[0]!, false, undefined, NOTHING_DIES); };
-const listed = (deck: DeckCard[], tokens = true): { card: string; clause: number; reason: string }[] => simulateLegacy(deck, { answers: new Set(), protection: new Set(), trials: 1, turns: 1, seed: 5, holdUp: 0, mulligan: false, tokens, reportUnhandled: true }).unhandled!;
+const plan = (dc: DeckCard, beside: DeckCard[] = []): ReturnType<typeof planCard> => planCard(withTokens([dc, ...beside].map(readCard))[0]!, false, undefined, NOTHING_DIES);
+const listed = (deck: DeckCard[]): { card: string; clause: number; reason: string }[] => simulateLegacy(deck, { answers: new Set(), protection: new Set(), trials: 1, turns: 1, seed: 5, holdUp: 0, mulligan: false, reportUnhandled: true }).unhandled!;
 const CLUE = "Clue Token", FOOD = "Food Token", BLOOD = "Blood Token", TREASURE = "Treasure Token";
 const DRAWN = `${CLUE}#1`, EATEN = `${FOOD}#1`, BLED = `${BLOOD}#1`;
 
@@ -219,7 +219,6 @@ describe("a spell of X tokens", () => {
   test.each([["Secure the Wastes", 1, 1], ["Entreat the Angels", 1, 2], ["Defenders of Humanity", 1, 1]])("%s: clause %i is cast for an X that its cost has %i of", (name, clause, x) => {
     const p = plan(real(name)), d = p.run.find((q) => q.clause === clause);
     expect([d?.steps.map((s) => [s.op, s.amount]), d?.x]).toEqual([[["create", X]], x]);
-    expect(plan(real(name), [], false).run).toEqual([]);
   });
   /** The number of tokens each cast made. */
   const made = (deck: DeckCard[], name: string, token: string, extra: Partial<LegacyOptions> = {}): { n: number; at: Trace; out: (k: string) => number }[] => {
@@ -501,8 +500,8 @@ describe("activate only if you created a token this turn (Idol of Oblivion)", ()
     walk(ev, (e, out) => { if (e.kind === "emit" && e.event === EV_DRAW && out("Idol of Oblivion") > 0 && !made.has(`${e.trial}|${e.turn}`)) idle++; });
     expect(Math.min(n, idle)).toBeGreaterThan(50);
   });
-  test("it is not run without the option, and named", () => {
-    expect(plan(real("Idol of Oblivion"), [], false).reasons.get(1)).toBe("limits: a token made this turn (engine)");
+  test("it is run in a deck read for tokens, and named where the card is read alone", () => {
+    expect(planCard(readCard(real("Idol of Oblivion")), false, undefined, NOTHING_DIES).reasons.get(1)).toBe("limits: a token made this turn (engine)");
     expect(plan(real("Idol of Oblivion")).run.map((d) => d.clause)).toContain(1);
   });
 });
@@ -534,7 +533,7 @@ describe("a check only looks", () => {
   /** Clues, Treasures and X spells beside held answers, some too dear to be kept for: what a check asks of the reserve is said of the turn (`underReserved`, `firstHeldSeen`). */
   const deck = (): DeckCard[] => [...times(6, () => cheap("Thraben Inspector")), ...times(4, () => cheap("Rapacious Dragon", 2)), ...times(3, () => real("Secure the Wastes")), ...times(6, () => cheap("Idol of Oblivion")), ...times(4, () => cheap("Raise the Alarm")), ...times(4, () => real("Counterspell", { manaCost: "{2}", manaValue: 2 })), ...times(6, () => real("Counterspell", { name: "Dear Answer", manaCost: "{5}", manaValue: 5 })), ...bears(3), ...lands(24)];
   const answers = { holdUp: "held", answers: new Set(["Counterspell", "Dear Answer"]), doNothing: "perGame", trials: 300, memoCheck: false } as Partial<LegacyOptions>;
-  const whole = (extra: Partial<LegacyOptions>): string => { const ev: Trace[] = []; const r = simulateLegacy(deck(), { answers: new Set<string>(), protection: new Set<string>(), trials: 100, turns: 9, seed: 5, holdUp: 0, mulligan: false, tokens: true, ...extra, clauseTrace: (e) => ev.push(e) }); return JSON.stringify([r, ev]); };
+  const whole = (extra: Partial<LegacyOptions>): string => { const ev: Trace[] = []; const r = simulateLegacy(deck(), { answers: new Set<string>(), protection: new Set<string>(), trials: 100, turns: 9, seed: 5, holdUp: 0, mulligan: false, ...extra, clauseTrace: (e) => ev.push(e) }); return JSON.stringify([r, ev]); };
   test.each([["with nothing held", { trials: 100 }], ["with answers held", answers]] as [string, Partial<LegacyOptions>][])("the game and all that is said of it are the same with each check on and with none, %s", (_what, extra) => {
     const was = CHECKS.map((c) => c.on), moved: string[] = [];
     try {

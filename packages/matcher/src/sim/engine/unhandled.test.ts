@@ -54,11 +54,11 @@ describe("E5c: unhandled and needsOpponents", () => {
     const r = simulateLegacy(deckWith(confluence), { ...base, reportUnhandled: true });
     expect(r.unhandled!.find((x) => x.clause === 3)).toMatchObject({ card: "Eldrazi Confluence", reason: "kind: modal" });
   });
-  test("a header derive read whole is no reading gap: Pitiless Plunderer's reason is what the engine does not do, make the Treasure", () => {
+  test("a header derive read whole is no reading gap: Pitiless Plunderer runs whole, and nothing of it is named", () => {
     const plunderer = real("Pitiless Plunderer");
     expect(plunderer.tags!.units!.find((x) => x.clause === 1)!.read).toEqual({ complete: false, unread: ["cond: trigger (header read whole)"] });
     const r = simulateLegacy(deckWith(plunderer), { ...base, reportUnhandled: true });
-    expect(r.unhandled).toEqual([{ card: "Pitiless Plunderer", clause: 1, sentence: expect.stringContaining("create a Treasure token"), sentenceCount: expect.any(Number), reason: "action: create (E7a)", class: "benefit" }]);
+    expect(r.unhandled).toEqual([]);
   });
 
   test("the join: Sol Ring's add-mana clause is handled (no row); a read.complete mana clause no path runs is the plan's `mana: mana line`", () => {

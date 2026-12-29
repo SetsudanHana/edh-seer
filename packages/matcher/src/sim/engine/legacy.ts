@@ -48,7 +48,7 @@ import { planCard, WHOLE_CARD, type ClausePlan } from "./clause-plan.js";
 import { deathsOf, type Deaths } from "./half-card.js";
 import { MANA_KINDS, TOKEN_ABILITY, TOKEN_IDLE, TOKEN_KEPT, TOKEN_TEXT, diesAsMade, isArtifactKind, kindsMade, payableExactly, tokenCardOf, tokenFacts, withTokens, type ExactSource, type TokenKind, type TokenRow } from "./tokens.js";
 import { ownText, type Lowered } from "./own-text.js";
-import { askedOf, cardFacts, countsBy, creatureTypesOf, creatureWhile, growsItself, hearing, printedMost, raisesOthers, readCard, readCounting, standing, worthOf, xInCost, type Asked } from "./more-triggers.js";
+import { askedOf, cardFacts, countsBy, creatureTypesOf, creatureWhile, growsItself, hearing, printedMost, raisesOthers, readCard, standing, worthOf, xInCost, type Asked } from "./more-triggers.js";
 import { hears, createDispatcher, factsOfCard, type Dispatcher, type Sub } from "./dispatch.js";
 import { LEAST, countCheck, ofBoard, tell, type BoardNumber, type Facts, type Told, type TypeCount } from "./counts.js";
 import { asItIsCast, profitsFromDraws, type Punisher } from "./wheels.js";
@@ -472,8 +472,6 @@ export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   scalingTrace?: (e: { trial: number; turn: number; source: string; units: number; old: number; /** "pay": a payment TAPPED the source and its units differ from the old value; "board": the source stood on the battlefield when the turn's mana was counted (its units may or may not differ). */ kind: "pay" | "board" }) => void;
   /** ATTRIBUTION HOOK (counting only): the cards a player sees that no event of `clauseTrace` names: every card of each hand of seven the mulligans look at ("seven", before one is put on the bottom), and what a search found, by where it goes. `turn` is 0 before the first turn. Called before the card moves. A hook is wrapped around the engine's own function as the run is set up, so without it nothing is asked. */
   sightTrace?: (e: { trial: number; turn: number; how: "seven" | "found-hand" | "found-battlefield" | "found-library"; card: string }) => void;
-  /** ARTIFACT TOKENS (#1993, `tokens.ts`): Treasure, Clue, Food and the rest of the table are made, and a Treasure pays for a spell. Off (default): `create` is held back by name, and every byte is what it was. */
-  tokens?: boolean;
   /** L2 HELPER HOOK (counting only): called once per plain-spell candidate that the plain choice marks a HELPER OF A SCALING COUNT, with the read scaling sources whose count the candidate raises (CR 605.3b: sources on the battlefield that can still tap this turn). */
   scalingHelp?: (e: { trial: number; turn: number; card: string; sources: readonly string[]; /** The plain step pays runs of spells jointly (a reserve is kept). */ joint: boolean; /** Every candidate of the step is marked a helper (`scaleMix`). */ mix: boolean }) => void;
   /** THE PAIR'S SHARED GAMES (`shared-games.ts`, set by `simulatePair` alone): the greedy arm writes down what each game counted, the hold-up arm reads the games no held instant ever reached and does not play them again. */
@@ -491,10 +489,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // UNDER `castPlainSpells` AN UNREAD CARD IS VANILLA (`unreadVanilla`; unit 4.5d): the deck and the commanders this call reads are the vanilla readings. The frozen path reads the cards as they came.
   const vanillaUnread = opts.unreadAsPrinted !== true;
   // THE CARDS AS THE RUN READS THEM (`readCard`, `more-triggers.ts`), once per card: a clause that counts, or that names several players, as derive read it for our seat ("each player draws a card": only our share is played), and the trusted trigger headers.
-  const readAs = opts.tokens === true ? readCounting : readCard;
-  let readIn = deckIn.map(readAs), pricedIn = opts.alsoPrice?.map(readAs);
   // The deck is read for tokens as a whole: a trigger that hears only tokens can fire where some card of it makes one.
-  if (opts.tokens === true) { const all = withTokens([...readIn, ...(pricedIn ?? [])]); readIn = all.slice(0, readIn.length); pricedIn = pricedIn && all.slice(readIn.length); }
+  const allIn = withTokens([...deckIn, ...(opts.alsoPrice ?? [])].map(readCard)), readIn = allIn.slice(0, deckIn.length), pricedIn = opts.alsoPrice && allIn.slice(deckIn.length);
   const read0: readonly DeckCard[] = vanillaUnread ? readIn.map(unreadVanilla) : readIn;
   const alsoPrice0: readonly DeckCard[] | undefined = vanillaUnread ? pricedIn?.map(unreadVanilla) : pricedIn;
   // UPKEEP AND END-STEP MANA IS LOST AT THE STEP'S END (E2, spec 2.7 A3a; CR 106.4: the pool empties at the end of each step and phase, 500.5). Under the pool a line "at the beginning of your upkeep / end step, add ..." is read as NO mana line: nothing in an upkeep or an end step is paid
@@ -896,18 +892,18 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   };
   deck.forEach((dc, i) => plan(dc, slots[i]!, i, false, readIn[i]!));
   (alsoPrice ?? []).forEach((dc, i) => plan(dc, extras[i]!, -1, true, pricedIn![i]!));
-  /** THE TOKENS THIS DECK MAKES (`tokens.ts`): each kind as the one card the events about a token of it name, for every clause that hears it, asked with the deck's own cards before the first game, and as the permanent the counts of our board read. Empty with the option off, and for a deck no clause of which makes any. */
+  /** THE TOKENS THIS DECK MAKES (`tokens.ts`): each kind as the one card the events about a token of it name, for every clause that hears it, asked with the deck's own cards before the first game, and as the permanent the counts of our board read. Empty for a deck no clause of which makes any. */
   const tokenSlots = new Map<TokenKind, DeckSlot>(), tokenPairs: (readonly [DeckSlot, DeckCard])[] = [], tokenPerms = new Map<TokenKind, Perm>();
   const runDefs = (): ClauseDef[] => [...spellDefs.values(), ...trigDefs.values(), ...[...actDefs.values()].map((l) => l.map((x) => x.def))].flat();
   // A MODE THAT MAKES A CREATURE NO CARD OF THE DECK HAS A USE FOR is not taken (`ClauseDef.creature`; owner ruling 2026-12-26: "only if the deck uses creatures"), and its row says so; in the others each trigger asks whether one is at hand (`creatureUsed`). A use is what `tokenUses` says one is, asked of the clauses that run.
-  const mercenaries = opts.tokens !== true ? [] : [...trigDefs.values()].flat().filter((d) => d.creature !== undefined);
+  const mercenaries = [...trigDefs.values()].flat().filter((d) => d.creature !== undefined);
   if (mercenaries.length > 0) {
     const cast = <T>(m: ReadonlyMap<DeckSlot, T>): T[] => [...m].filter(([c]) => marksOf.get(c)?.held === undefined).map(([, x]) => x), run = [...cast(spellDefs), ...cast(trigDefs), ...cast(actDefs).map((l) => l.map((x) => x.def))].flat(); // a held card is never cast
     const uses = tokenUses([...readIn, ...(pricedIn ?? [])], cast(spellCosts).map((x) => x.cost), run), idle = new Set(mercenaries.filter((d) => ![...kindsMade([d])].some((k) => !isArtifactKind(k) && uses(k))));
     for (const d of idle) declined.set(d.card, (declined.get(d.card) ?? new Map<number, string>()).set(d.creature!.clause, CREATURE_IDLE));
     if (idle.size > 0) for (const [slot, ds] of trigDefs) if (ds.some((d) => idle.has(d))) trigDefs.set(slot, ds.map((d) => (idle.has(d) ? d.creature!.without : d)));
   }
-  if (opts.tokens === true) for (const kind of kindsMade(runDefs())) {
+  for (const kind of kindsMade(runDefs())) {
     const dc = tokenCardOf(kind), sl: DeckSlot = { name: dc.card.name, manaValue: 0, typeLine: dc.card.typeLine!, isLand: false, cost: null, costKey: "" };
     tokenSlots.set(kind, sl); tokenPairs.push([sl, dc]); slotFacts.set(sl, { ...tokenFacts(kind) });
     if (MANA_KINDS.has(kind)) continue;
@@ -1423,7 +1419,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const costIds = new Map<string, number>();
   // SPEED (#1993): the answer rides on the cost object itself, under a symbol (as a board's number does, `BOARD_ID`), with the run's table beside it: a cost another run tagged is read anew. Under `memoCheck` the tag is made again at every use and compared.
   // `askOne`'s kept answers: per cost, the state it was last asked in and the answer. `askEra` counts the main phases and end-step looks of the run, so a state of an earlier one is never this one's.
-  const askPlain = new Float64Array(ASK_COSTS).fill(-1), yesPlain = new Uint8Array(ASK_COSTS), askOffered = opts.tokens === true ? new Float64Array(ASK_COSTS).fill(-1) : askPlain, yesOffered = opts.tokens === true ? new Uint8Array(ASK_COSTS) : yesPlain;
+  const askPlain = new Float64Array(ASK_COSTS).fill(-1), yesPlain = new Uint8Array(ASK_COSTS), askOffered = new Float64Array(ASK_COSTS).fill(-1), yesOffered = new Uint8Array(ASK_COSTS);
   let askEra = 0;
   /** The end-of-turn look at the held cards (`heldManaUp`): per cost, the look it was asked in and the answer (`hmEra * 2 + answer`; the first look is 1). */
   const hmKept = new Int32Array(ASK_COSTS);
@@ -3130,7 +3126,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // THE HOLD BOARD LISTS EVERY TREASURE NOT SACRIFICED, OFFERED ONES TOO (`holdTokens`), under the same keys: one source is tapped for the payment or kept for the held instant, never both, as a land is. So one more offered never takes the answer's mana away: a payment that can be made with k of them can be made with k + 1, and asking with all of them first settles whether any number will do.
       // CEILING: "as few as possible" is said of the payment, after the taps the turn has made; those stand, for later payments, the answer kept and what has resolved were decided on them. Tapped another way for the turn's earlier payments, the lands would have done with one less in 7 of 1,514 spendings of those 79 decks and in 339 of 35,000 of 100 random decks of makers (`tokenCheck.retap`, 2026-12-26, 100 games of 10 turns, both arms).
       // NOT PAID WITH A TREASURE, by name: an activated ability of a card (not ruled; a Clue's is, `crackNow`), an X spell (not ruled), what a trigger asks for (`payFor`), an investment, and what the end step before our next turn casts (`stubPhase`: it is not our turn).
-      // CEILING: ramp kept for the end step (`ActSpec.saves`) is saved on the same hold board, so its mana can be counted on a Treasure that no ability is paid with; the ramp then waits a turn. Measured 2026-12-26 with the option on, 277 decks, 100 games of 10 turns, both arms: 7 turns of 554,000 (`tokenCheck.leaned`).
+      // CEILING: ramp kept for the end step (`ActSpec.saves`) is saved on the same hold board, so its mana can be counted on a Treasure that no ability is paid with; the ramp then waits a turn. Measured 2026-12-26, 277 decks, 100 games of 10 turns, both arms: 7 turns of 554,000 (`tokenCheck.leaned`).
       /** Was one spent this turn? */
       let cracked = false;
       /** Our Treasures from the `from`th to before the `to`th, as sources, in the order they are spent. SPEED (#1993): the list is kept until one is made or sacrificed (`tokenSources`), and a number is one source for the run: its key says all there is of it. */
@@ -5229,7 +5225,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           atOnce = k < least;
         }
         noJoint = mayFire(pick.rituals, pick.spells);
-        // CEILING: in a deck with a trigger that asks for a payment (it reads the plan of the turn, `planNow`, which has their mana on the board) or with a clause that can give a Treasure up (`manaTaken`), all of them go before the first spell, and a spell of the set that makes a source bigger than was counted can leave one unused. Measured 2026-12-29 with the option on, 277 decks, 2,000 games of 10 turns, both arms: none of 59,835 spendings.
+        // CEILING: in a deck with a trigger that asks for a payment (it reads the plan of the turn, `planNow`, which has their mana on the board) or with a clause that can give a Treasure up (`manaTaken`), all of them go before the first spell, and a spell of the set that makes a source bigger than was counted can leave one unused. Measured 2026-12-29, 277 decks, 2,000 games of 10 turns, both arms: none of 59,835 spendings.
         if (k > 0 && !payOn && !manaTaken && jointRuns(orderOf(pick)).length > 1) { offer(0); putOff = k; }
         else if (k > 0) crack(tokenCheck.on && pick.rituals.length === 0 ? runPips(pick.spells.map((i) => ({ i }))) : null);
         return pick;

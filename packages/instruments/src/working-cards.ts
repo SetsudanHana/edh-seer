@@ -3,8 +3,8 @@
  *  THE FIRED SHARE, printed and not banked (any change of the pilot moves it): of the games that saw a working card, the share in which it did its job (the step ran, for a fetchland it was cracked), and the working cards that never did.
  *  The snapshot is `packages/instruments/working-cards.json`, stamped with DERIVE_VERSION. Exit 1 when a job's working total FALLS, and when it RISES (or any count moves) and is not banked, as `engine-handled.ts` does. `--bank` rewrites it. About half a minute.
  *
- *  Usage: npx tsx packages/instruments/src/working-cards.ts [--bank] [--trials N] [--decks] [--unlisted] [--tokens]
- *  `--tokens`: the same count with the engine's option `tokens` on (`sim/engine/tokens.ts`), printed beside the bank and never banked; the fired share is not printed. A Clue counts, for it is cracked, and a Food where the deck has a payoff for it (the run lists one that is only kept: "Food Token"). A maker of creature tokens counts whether anything uses them or not, so beside it stands how many card slots have a clause of their deck that hears, asks for, counts or gives up a token they make (`token-uses.ts`; the maker's own other clauses count).
+ *  Usage: npx tsx packages/instruments/src/working-cards.ts [--bank] [--trials N] [--decks] [--unlisted]
+ *  A Clue counts, for it is cracked, and a Food where the deck has a payoff for it (the run lists one that is only kept: "Food Token"). A maker of creature tokens counts whether anything uses them or not, so beside it stands how many card slots have a clause of their deck that hears, asks for, counts or gives up a token they make (`token-uses.ts`; the maker's own other clauses count).
  *  Every run prints how many clauses do not read, have no row and name no job; `--unlisted` lists them.
  *  A card that needs a creature of ours to give up counts as one that can fire where its clause runs (`stateOf`), and stays under `gone` where it does not. */
 import { readFileSync, writeFileSync } from "node:fs";
@@ -19,7 +19,7 @@ import { resolveDeck } from "@edh-seer/matcher/orchestrate";
 import { planCard } from "@edh-seer/matcher/sim-clause-plan";
 import { CREATURE_MODE } from "@edh-seer/matcher/sim-clauses";
 import { deathsOf } from "@edh-seer/matcher/sim-half-card";
-import { readCard, readCounting } from "@edh-seer/matcher/sim-more-triggers";
+import { readCard } from "@edh-seer/matcher/sim-more-triggers";
 import { kindsMade, tokenCardOf, withTokens } from "@edh-seer/matcher/sim-tokens";
 import { tokenUses } from "@edh-seer/matcher/sim-token-uses";
 import { simulateLegacy } from "@edh-seer/matcher/sim-engine-legacy";
@@ -33,9 +33,8 @@ import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
 import { COUNT_KEYS, JOBS, compareToSnapshot, count, emptyDeck, firedSummary, indexList, jobClauses, listProblems, snapshotProblems, stateOf, sumDecks, unlisted, type CardRun, type DeckCounts, type Fired, type Job, type JobClause, type ListRow, type WorkingSnapshot } from "./working-cards-core.js";
 
 const SNAPSHOT = "packages/instruments/working-cards.json", LIST = "packages/instruments/working-cards-list.json", TURNS = 10;
-const { values } = parseArgs({ options: { bank: { type: "boolean", default: false }, trials: { type: "string", default: "40" }, decks: { type: "boolean", default: false }, unlisted: { type: "boolean", default: false }, tokens: { type: "boolean", default: false } }, strict: true });
+const { values } = parseArgs({ options: { bank: { type: "boolean", default: false }, trials: { type: "string", default: "40" }, decks: { type: "boolean", default: false }, unlisted: { type: "boolean", default: false } }, strict: true });
 const trials = Number(values.trials);
-if (values.bank && values.tokens) { console.error("working-cards: --tokens is printed, never banked"); process.exit(1); }
 
 const store = await connect(loadConfig());
 // The decks share most of their cards, and no deck here asks for combos: each card and its tags are fetched once.
@@ -70,9 +69,9 @@ const makers = { slots: 0, used: 0, idle: new Map<string, number>() };
 const fired = new Map<Job, Map<string, Fired>>(JOBS.map((j) => [j, new Map()]));
 for (const d of loaded) {
   const all = [...d.commanders, ...d.library], held = answerNames(all);
-  const call = legacyCallOf(d.commanders, d.library, pairArmOptions({ trials, turns: TURNS, answers: held.answers, protection: held.protection, reportUnhandled: true, tokens: values.tokens }, 0));
+  const call = legacyCallOf(d.commanders, d.library, pairArmOptions({ trials, turns: TURNS, answers: held.answers, protection: held.protection, reportUnhandled: true }, 0));
   // The cards as the run reads them, in the order of `all`.
-  const read = values.tokens ? withTokens(all.map(readCounting)) : all.map(readCard), deaths = deathsOf(read);
+  const read = withTokens(all.map(readCard)), deaths = deathsOf(read);
   const did = new Set<string>(), seen: ReadonlySet<string>[] = [];
   const result = simulateLegacy(call.library, { ...call.options,
     clauseTrace: (e) => {
@@ -86,8 +85,8 @@ for (const d of loaded) {
   const isHeld = new Set(library.filter((_, i) => marks.library[i]!.held !== undefined).map((dc) => dc.card.name));
   const deck = emptyDeck(), done = new Set<string>();
   // Of the cards that are cast: a held one never is, and a cost the run declined is a row of it.
-  const plans = !values.tokens ? [] : all.map((dc, i) => ({ name: dc.card.name, ...planCard(read[i]!, commander.has(dc.card.name), countsAsLand(dc.card) ? "tapped" : undefined, deaths) })).filter((p) => !isHeld.has(p.name));
-  const uses = values.tokens ? tokenUses(read, plans.map((p) => (p.cost !== undefined && notRun.has(`${p.name}#${p.cost.clause}`) ? undefined : p.cost)), plans.flatMap((p) => p.run.filter((x) => !notRun.has(`${p.name}#${x.clause}`)))) : undefined;
+  const plans = all.map((dc, i) => ({ name: dc.card.name, ...planCard(read[i]!, commander.has(dc.card.name), countsAsLand(dc.card) ? "tapped" : undefined, deaths) })).filter((p) => !isHeld.has(p.name));
+  const uses = tokenUses(read, plans.map((p) => (p.cost !== undefined && notRun.has(`${p.name}#${p.cost.clause}`) ? undefined : p.cost)), plans.flatMap((p) => p.run.filter((x) => !notRun.has(`${p.name}#${x.clause}`))));
   for (const [at, dc] of all.entries()) {
     const name = dc.card.name, clauses = clausesOfCard.get(name)!;
     if (clauses.length === 0) continue;
@@ -106,7 +105,7 @@ for (const d of loaded) {
       const s = stateOf(clauses, job, run);
       if (s === undefined) continue;
       count(deck[job], s);
-      if (uses !== undefined && job === "tokens" && s.state === "working") {
+      if (job === "tokens" && s.state === "working") {
         makers.slots++;
         if ([...kindsMade(defs.filter((x) => s.by.includes(x.clause)))].some(uses)) makers.used++; else makers.idle.set(name, (makers.idle.get(name) ?? 0) + 1);
       }
@@ -134,9 +133,9 @@ const line = (label: string, c: DeckCounts[Job], by: number): string => `${label
 console.log(`${"job".padEnd(13)}${COUNT_KEYS.map((k) => k.padStart(10)).join("")}`);
 for (const j of JOBS) console.log(line(j, now.overall[j], n));
 if (values.decks) for (const [id, d] of Object.entries(decks)) { console.log(id); for (const j of JOBS) console.log(line(`  ${j}`, d[j], 1)); }
-if (values.tokens) console.log(`of the ${makers.slots} card slots that make creature tokens and work, ${makers.used} have a use of one in their deck; most often without: ${[...makers.idle].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 10).map(([k, c]) => `${k} ${c}`).join("; ")}`);
-if (!values.tokens) console.log(`fired share (greedy arm, ${trials} games a deck, T${TURNS}): of the games that saw a working card, it did its job in`);
-if (!values.tokens) for (const j of JOBS) { const f = firedSummary(fired.get(j)!); if (f.seen > 0) console.log(`  ${j.padEnd(11)} ${(100 * f.share).toFixed(1)}% (${f.did} of ${f.seen}); working cards seen in 20 games or more that never did: ${f.never.length}${f.never.length > 0 ? ` (${f.never.join("; ")})` : ""}`); }
+console.log(`of the ${makers.slots} card slots that make creature tokens and work, ${makers.used} have a use of one in their deck; most often without: ${[...makers.idle].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 10).map(([k, c]) => `${k} ${c}`).join("; ")}`);
+console.log(`fired share (greedy arm, ${trials} games a deck, T${TURNS}): of the games that saw a working card, it did its job in`);
+for (const j of JOBS) { const f = firedSummary(fired.get(j)!); if (f.seen > 0) console.log(`  ${j.padEnd(11)} ${(100 * f.share).toFixed(1)}% (${f.did} of ${f.seen}); working cards seen in 20 games or more that never did: ${f.never.length}${f.never.length > 0 ? ` (${f.never.join("; ")})` : ""}`); }
 
 if (values.bank) {
   // One deck a line, so a moved deck is one line of the diff.
