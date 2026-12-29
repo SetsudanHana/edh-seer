@@ -929,6 +929,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   }
   /** Can a spell of the deck give a Treasure up for its cost? The ones that pay its mana are then not there for that, so more of them offered is not always better (`withTreasure`). */
   const manaFood = [...tokenSlots.keys()].some((k) => MANA_KINDS.has(k)) && [...spellCosts.values()].some((x) => x.cost.waits === undefined && x.cost.extra?.sacrifice !== undefined && !landCost(x.cost.extra));
+  /** Can a clause of the deck give a Treasure up? One that is still to pay for a spell of the turn is then not left standing (`putOff`). */
+  const manaTaken = [...tokenSlots].some(([k, s]) => MANA_KINDS.has(k) && runDefs().some((d) => d.steps.some((x) => x.op === "sacrifice" && x.object !== "self" && fits(x.object as SubjectFilter, s))));
   /** WHAT THE PILOT GIVES UP FOR A SACRIFICE COST (owner ruling 2026-12-22, item 4): the creatures and artifacts of the library with mana value `FODDER_MV` or less, none of `keptFromCosts` and no commander, each with its place in the order, the lowest first: the mana value, then, among equals, a card that sacrifices itself for a land or a card (Wayfarer's Bauble) last, by its printed units, whether the engine runs the ability or not (Soul-Guide Lantern). A token, whatever it is, comes before them all (`pickVictim`). Empty for a deck with no such cost: nothing asks. */
   const fodder = new Map<DeckSlot, number>();
   const wantsFodder = [...spellCosts.values()].some((x) => x.cost.waits === undefined && x.cost.extra?.sacrifice !== undefined && !landCost(x.cost.extra)) || [...actDefs.values()].some((l) => l.some((s) => s.def.activation!.extra?.sacrifice !== undefined));
@@ -4386,11 +4388,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       let jointOn: boolean;
       /** L1: the chosen set fires a cast trigger, so every spell of it is its own step (the mana a cast makes pays only the casts after it). */
       let noJoint = false;
+      /** The chosen set is one payment whatever its spells are: with Treasures, where that takes fewer of them (`morePlain`). */
+      let atOnce = false;
       const jointRuns = (order: readonly { i: number; ritual: boolean }[]): { i: number; ritual: boolean }[][] => {
         const out: { i: number; ritual: boolean }[][] = [];
         let run: { i: number; ritual: boolean }[] | null = null;
         for (const x of order) {
-          if (!jointOn || noJoint || x.ritual || helpsOf(x.i)) { out.push([x]); run = null; continue; }
+          if (!atOnce && (!jointOn || noJoint || x.ritual || helpsOf(x.i))) { out.push([x]); run = null; continue; }
           if (run === null) { run = [x]; out.push(run); } else run.push(x);
         }
         return out;
@@ -5128,7 +5132,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         PR = reserveNow();
         if (payMemo.size !== 0) payMemo.clear();
         jointOn = heldMode && typeof PR !== "number" && PR.costs.length > 0;
-        noJoint = false;
+        noJoint = false; atOnce = false;
         if (witness.size !== 0) witness.clear();
         if (choiceMemo.size !== 0) choiceMemo.clear();
         if (noGateMemo.size !== 0) noGateMemo.clear();
@@ -5212,8 +5216,54 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             if (orderPays(order)) k = n; else offer(k);
           }
         }
-        if (k > 0) crack(tokenCheck.on && pick.rituals.length === 0 && !mayFire(pick.rituals, pick.spells) && !pick.spells.some(helpsOf) ? runPips(pick.spells.map((i) => ({ i }))) : null);
+        // THE WHOLE SET AT ONCE MAY NEED FEWER: its spells were paid one by one, for a trigger or a count of one is asked for, and the first can be paid with what only it left the others. Asked of the board as it stands, so nothing the set brings is counted, and only where one is about to go.
+        if (k > 0 && pick.rituals.length === 0 && pick.spells.length > 1 && (mayFire(pick.rituals, pick.spells) || pick.spells.some(helpsOf))) {
+          const least = k;
+          k = fewerAtOnce(pick.spells, k, PR);
+          offer(k);
+          atOnce = k < least;
+        }
+        noJoint = mayFire(pick.rituals, pick.spells);
+        // CEILING: in a deck with a trigger that asks for a payment (it reads the plan of the turn, `planNow`, which has their mana on the board) or with a clause that can give a Treasure up (`manaTaken`), all of them go before the first spell, and a spell of the set that makes a source bigger than was counted can leave one unused. Measured 2026-12-29 with the option on, 277 decks, 2,000 games of 10 turns, both arms: none of 59,835 spendings.
+        if (k > 0 && !payOn && !manaTaken && jointRuns(orderOf(pick)).length > 1) { offer(0); putOff = k; }
+        else if (k > 0) crack(tokenCheck.on && pick.rituals.length === 0 ? runPips(pick.spells.map((i) => ({ i }))) : null);
         return pick;
+      };
+      /** `k` Treasures or fewer: the fewest these spells are paid with as one payment on the board as it stands, `k` where that takes no fewer. */
+      const fewerAtOnce = (spells: readonly number[], k: number, R: Reserve): number => {
+        const pips = runPips(spells.map((i) => ({ i })));
+        for (; k > 0; k--) { offer(k - 1); if (!payCheck([...ledgerSteps, { board: ledgerBoard(), pips }], holdArg(heldBoard(boardAfter(spells), true), R))) break; }
+        return k;
+      };
+      /** THE TREASURES OF THE SET STILL TO BE GIVEN UP, where its spells are paid one after another (`jointRuns`): each goes as the payment that needs it is made, for a spell of the set can bring more mana than the choice counted (the token it makes grows a source). */
+      let putOff = 0;
+      /** Before the run at `at` is paid: how many the rest of the set still needs, asked of the board as it stands, one run after another or all at once (one run then), and how many of those this payment needs, which are given up. `gone`: a permanent of ours has left, which the choice did not count, and all of them go. */
+      const giveNow = (runs: { i: number; ritual: boolean }[][], at: number, gone: boolean): void => {
+        let left = runs.slice(at);
+        const pays = (all: number, now: number): boolean => {
+          const steps: PayStep[] = [], first: PayStep[] = [];
+          offer(now);
+          runSteps(left.slice(0, 1), first);
+          offer(all);
+          const hold = heldBoard(boardAfter(runSteps(left, steps)), true);
+          return payCheck([...ledgerSteps, first[0]!, ...steps.slice(1)], holdArg(hold, stampR ?? PR));
+        };
+        let all = gone ? Math.min(putOff, tokenMana) : putOff, now = gone || left.length < 2 ? all : 0;
+        if (!gone) {
+          // Before the first of them the choice has just answered this.
+          if (at > 0) {
+            while (all > 0 && pays(all - 1, all - 1)) all--;
+            const whole = left.length < 2 || left.some((g) => g[0]!.ritual) ? all : fewerAtOnce(left.flat().map((x) => x.i), all, stampR ?? PR);
+            if (whole < all) { all = whole; left = [left.flat()]; runs.splice(at, runs.length, ...left); }
+            if (left.length < 2) now = all;
+          }
+          while (now < all && !pays(all, now)) now++;
+        }
+        offer(now);
+        putOff = all - now;
+        if (now === 0) return;
+        crack(null);
+        if (stampHold !== null) stampHold = heldBoard(boardAfter(left.flatMap((g) => g.filter((x) => !x.ritual).map((x) => x.i))), true);
       };
       /** The order the picked set is cast in. A set the choice asked outright (no ritual, no gate-counted permanent) has the canonical order: hand index. */
       const orderOf = (pick: { rituals: readonly number[]; spells: readonly number[] }): { i: number; ritual: boolean }[] => witness.get(setKey(pick.rituals, pick.spells)) ?? pick.spells.slice().sort((a, b) => a - b).map((i) => ({ i, ritual: false }));
@@ -5859,8 +5909,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (payOn) { payAt = PAY_PLAIN; payRuns = runs; payRun = -1; }
           let there = leftN, at = -1;
           leaving = seeLeave; boardBefore = null;
-          for (const g of runs) {
+          for (let g of runs) {
             at++;
+            // The Treasures that go here are no permanent the set lost.
+            if (putOff > 0) { const gone = leftN !== there; giveNow(runs, at, gone); if (!gone) there = leftN; g = runs[at]!; }
             // A SPELL OF THE SET TOOK A PERMANENT OF OURS as it entered ("sacrifice a creature": Commander Greven il-Vec), and that can be one the rest is paid with, or one a source counts. So the rest is asked again on the board there is, the held answer too; then with what went tapped in time (`tapInTime`). Not paid even so, no more of the set is cast, and the turn chooses from what is left, that mana too where the held answer stays payable. (A held answer may need the mana now; or a source was to count the one that left with those cast later.)
             // CEILING: the choice does not see the sacrifice coming, so where the count of a source was to rise with the one given up, a set is begun that is not paid to its end, and a smaller one paid whole is not looked for.
             if (leftN !== there) {
@@ -5920,7 +5972,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             }
           }
         }
-        leaving = NO_LEAVE; boardBefore = null;
+        leaving = NO_LEAVE; boardBefore = null; putOff = 0;
         stampR = null;
         stampHold = null;
         if (payOn) payAt = PAY_COSTED;

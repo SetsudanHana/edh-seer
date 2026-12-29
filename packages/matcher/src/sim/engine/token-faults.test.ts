@@ -3,13 +3,14 @@ import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { countCheck } from "./counts.js";
-import { EV_COUNTER_ADDED, EV_ENTERS, EV_LEAVES } from "./events.js";
+import { EV_CAST, EV_COUNTER_ADDED, EV_ENTERS, EV_LEAVES, EV_SACRIFICE } from "./events.js";
 import { boardCheck, extraCheck, simulateLegacy, tokenCheck, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { heldUpCheck } from "./legacy-support.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 const rows = (f: string): Record<string, unknown> => JSON.parse(readFileSync(new URL(`./__fixtures__/${f}.json`, import.meta.url), "utf8")) as Record<string, unknown>;
-const fx: Record<string, unknown> = { ...rows("creature-token-cards"), ...rows("token-fault-cards") };
+const spire = (JSON.parse(readFileSync(new URL("../../fixtures/goldfish-cards.json", import.meta.url), "utf8")) as DeckCard[]).find((c) => c.card.name === "Spire of Industry")!;
+const fx: Record<string, unknown> = { "Spire of Industry": spire, ...rows("token-cards"), ...rows("creature-token-cards"), ...rows("clause-sacrifice-class-cards"), ...rows("token-fault-cards") };
 const real = (n: string, over: Record<string, unknown> = {}): DeckCard => { const d = structuredClone(fx[n]) as DeckCard; if (d === undefined) throw new Error(n); d.card = { ...d.card, ...over } as never; return d; };
 const times = (n: number, f: (i: number) => DeckCard): DeckCard[] => Array.from({ length: n }, (_, i) => f(i));
 const land = (name: string, color: string): DeckCard => ({ card: { name, typeLine: `Basic Land — ${name}`, oracleText: `({T}: Add {${color}}.)`, keywords: [], colors: [], colorIdentity: [color], producedMana: [color], manaValue: 0, manaCost: "", layout: "normal" }, tags: null }) as unknown as DeckCard;
@@ -84,5 +85,56 @@ describe("a counter on each creature we control goes on what is a creature now",
     const ev = play([...times(8, () => real("Karametra, God of Harvests", { manaCost: "{1}", manaValue: 1 })), ...times(10, () => real("Gavony Township")), ...dear(12), ...forests(15), ...times(15, () => land("Plains", "W"))]);
     expect(ev.some((e) => e.kind === "emit" && e.event === EV_ENTERS && e.card === "Karametra, God of Harvests")).toBe(true);
     expect(gave(ev, "Gavony Township#2")).toEqual([]);
+  });
+});
+
+/** Makes one Treasure as it enters. */
+const keeper = (): DeckCard => real("Prosperous Innkeeper", { manaCost: "{1}", manaValue: 1 });
+describe("a set of spells takes the fewest Treasures that pay it whole", () => {
+  const LANDS = { Island: ["U", 10], Plains: ["W", 7], Swamp: ["B", 5] } as const, ARMOR = "T-45 Power Armor", LI = "Dr. Madison Li", SPIRE = "Spire of Industry";
+  interface Turn { lands: string[]; gave: number; cast: string[]; /** An armor was out as the turn began: a Spire of Industry then makes any colour. */ armed: boolean }
+  for (const holdUp of [0, "held"] as const) test(`T-45 Power Armor and Dr. Madison Li, one of them an artifact a land asks for (hold-up ${holdUp})`, () => {
+    const deck = [...times(10, () => real(ARMOR)), ...times(10, () => real(LI)), ...times(10, keeper), ...times(8, () => real(SPIRE)), ...Object.entries(LANDS).flatMap(([n, [c, k]]) => times(k, () => land(n, c)))];
+    let out = false, trial = -1, turn = -1;
+    const turns = new Map<string, Turn>(), at = (e: { trial: number; turn: number }): Turn => { const k = `${e.trial}|${e.turn}`; let x = turns.get(k); if (x === undefined) turns.set(k, (x = { lands: [], gave: 0, cast: [], armed: false })); return x; };
+    const ev = play(deck, { tokens: true, holdUp, trials: 1500, turns: 7, observe: (g) => { at(g).lands = [...g.landNames]; } });
+    for (const e of ev) if (e.kind === "emit") {
+      if (e.trial !== trial) { trial = e.trial; out = false; }
+      if (e.turn !== turn) { turn = e.turn; at(e).armed = out; }
+      if (e.event === EV_CAST) at(e).cast.push(e.card); else if (e.event === EV_SACRIFICE && e.card === "Treasure Token") at(e).gave++; else if (e.event === EV_ENTERS && e.card === ARMOR) out = true;
+    }
+    let some = 0;
+    for (const { lands, gave, cast, armed } of turns.values()) {
+      if (cast.length !== 2 || !cast.includes(ARMOR) || !cast.includes(LI) || (lands.includes(SPIRE) && !armed)) continue;
+      // {2} and {U}{R}{W} from one mana of each land: no basic here makes red.
+      const least = Math.max(0, 5 - lands.length, 1 + (lands.includes("Island") ? 0 : 1) + (lands.includes("Plains") ? 0 : 1) - lands.filter((n) => n === SPIRE).length);
+      if (gave === 1) some++;
+      expect([lands.join(), cast.join(), gave]).toEqual([lands.join(), cast.join(), least]);
+    }
+    expect(some).toBeGreaterThan(5);
+  });
+});
+
+describe("a Treasure is given up for the payment that needs it", () => {
+  for (const holdUp of [0, "held"] as const) test(`and nothing else of the turn is another for it (hold-up ${holdUp})`, () => {
+    // A clause that can give a Treasure up has them all go before the first spell: a card never cast says which of the two is played.
+    const taker = real("Perilous Research", { typeLine: "Sorcery", manaCost: "{40}", manaValue: 40 }), idle = structuredClone(taker);
+    for (const u of idle.tags!.units as unknown as { steps: { op: string; object?: object }[] }[]) for (const x of u.steps) if (x.op === "sacrifice") x.object = { ...x.object, type: "land" };
+    const deck = [...times(10, () => real("T-45 Power Armor")), ...times(10, () => real("Dr. Madison Li")), ...times(10, () => real("Rapacious Dragon", { manaCost: "{2}", manaValue: 2 })), ...times(8, () => real("Spire of Industry")), ...times(10, () => land("Island", "U")), ...times(7, () => land("Plains", "W")), ...times(5, () => land("Swamp", "B"))];
+    const [late, first] = [idle, taker].map((c) => play([...deck, c], { tokens: true, holdUp, trials: 300, turns: 7 }));
+    const rest = (ev: Trace[]): string[] => ev.filter((e) => e.card !== "Treasure Token").map((e) => [e.trial, e.turn, e.kind, e.event, e.card, e.clause].join());
+    expect(JSON.stringify(late)).not.toBe(JSON.stringify(first));
+    expect(rest(late!)).toEqual(rest(first!));
+  });
+  for (const holdUp of [0, "held"] as const) test(`not where the token a spell of the set makes grows a source first (hold-up ${holdUp})`, () => {
+    const COHORT = "Irregular Cohort", GIANT = "Morophon, the Boundless";
+    const deck = [...times(8, () => real(COHORT)), ...times(8, () => real(GIANT)), ...times(10, () => real("Harabaz Druid")), ...times(8, keeper), ...times(13, () => land("Plains", "W")), ...times(13, () => land("Forest", "G"))];
+    const was = tokenCheck.idle, ev = play(deck, { tokens: true, scalingLiteral: true, holdUp, trials: 400, turns: 8 }), both = new Map<string, string[]>();
+    for (const e of ev) if (e.kind === "emit" && (e.event === EV_CAST || (e.event === EV_SACRIFICE && e.card === "Treasure Token"))) both.set(`${e.trial}|${e.turn}`, [...(both.get(`${e.trial}|${e.turn}`) ?? []), e.card]);
+    const sets = [...both.values()].filter((x) => x.includes(COHORT) && x.includes(GIANT));
+    expect(sets.length).toBeGreaterThan(10);
+    expect(sets.some((x) => x.includes("Treasure Token"))).toBe(true);
+    // Every Treasure given up made mana a payment took.
+    expect(tokenCheck.idle - was).toBe(0);
   });
 });
