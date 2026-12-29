@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
-import { canonicalDeck, legacyCallOf, pairArmOptions, sharedCheck, simulatePair } from "../entry.js";
+import { sharedCheck, simulatePair } from "../entry.js";
 import { unrunnable } from "./clause-exec.js";
 import { planCard } from "./clause-plan.js";
 import { countCheck } from "./counts.js";
