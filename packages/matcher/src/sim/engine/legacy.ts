@@ -383,7 +383,8 @@ interface ActSpec {
 interface Act { bf: Bf; spec: ActSpec; /** Its uses on turn `usedTurn`, for a limit a turn (CR 602.5b). */ used: number; usedTurn: number }
 /** The most activations of one turn. Every one uses up something the turn does not give back (`useActs`), so no turn comes near it; one that does is a defect and throws. */
 const ACT_BOUND = 1000;
-/** The lands that stay in hand for the turns to come, with `out` of them on the battlefield, before one is cycled (`cycleNow`): three while none or one is out, two while two or three are, one until six, then none (but see `neededNext`). */
+/** The lands that stay in hand for the turns to come, with `out` of them on the battlefield, before one is cycled (`cycleNow`): three while none or one is out, two while two or three are, one until six, then none (but see `neededNext`).
+ *  CEILING: beyond that number a land is kept only for a card it lets us cast next turn; one that two lands of the hand together would cast later (seven lands and a rock out, Barren Moor and a Mountain in hand, a spell of ten) keeps neither. Measured 2026-12-29 with the option on, 207 decks that cycle, 40 games of 10 turns, both arms: 178 pairs of a land and such a card beside 761 lands cycled to draw, 5 of them with six lands or more out. */
 const landsKept = (out: number): number => (out < 2 ? 3 : out < 4 ? 2 : out < 6 ? 1 : 0);
 /** Below so many lands on the battlefield a missed land drop costs more than what the turn would cast or keep mana for (`cycleNow`). */
 const LANDS_FIRST = 4;
