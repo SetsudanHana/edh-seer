@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { manaTags } from "../../mana-test-support.js";
+import { holdIdentityViolations } from "../hold-identity.js";
 import { countCheck } from "./counts.js";
 import { cyclerOf } from "./cycling.js";
 import { EV_CAST, EV_DISCARD, EV_DRAW, EV_LAND_PLAY } from "./events.js";
@@ -245,6 +246,40 @@ describe("a card that finds a land", () => {
     const { cycles } = play([...angels(14), ...plains(18), ...times(8, () => ({ ...spell(2, "Answer", "Instant", "{1}{W}"), tags: manaTags([]) }) as DeckCard), ...dear(10)], { holdUp: "held", answers: new Set(["Answer"]) });
     expect(cycles.filter((c) => c.late).length).toBeGreaterThan(10);
     for (const c of cycles) expect(c.lands).toEqual([]);
+  });
+});
+
+describe("a held answer that finds a land", () => {
+  // Angel of the Ruins ({5}{W}{W}, Plainscycling {2}) made an instant the pilot holds.
+  const held = (over: Record<string, unknown> = {}): DeckCard[] => times(12, () => ({ ...real("Angel of the Ruins", { typeLine: "Instant", ...over }), tags: { ...real("Angel of the Ruins").tags!, units: [], abilities: [] } }) as DeckCard);
+  const plains = (n: number): DeckCard[] => times(n, () => land("Plains", "W"));
+  const answers = new Set(["Angel of the Ruins"]);
+  const per = { doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame" } as const;
+  test.each([0, "held"] as const)("hold-up %s: goes for one when the drop would be missed and neither this turn nor next casts it", (holdUp) => {
+    const { cycles } = play([...held(), ...plains(16), ...dear(22)], { holdUp, answers });
+    expect(cycles.length).toBeGreaterThan(20);
+    for (const c of cycles) expect([c.lands, c.drop, c.board.length < 7], JSON.stringify(c)).toEqual([[], true, true]);
+    // The same card, not held, also goes with the drop made.
+    expect(play([...held(), ...plains(16), ...dear(22)], { holdUp }).cycles.some((c) => !c.drop)).toBe(true);
+  });
+  test("one the lands out would cast stays", () => {
+    const { cycles } = play([...held({ manaCost: "{3}", manaValue: 3 }), ...plains(16), ...dear(22)], { answers });
+    expect(cycles.length).toBeGreaterThan(5);
+    for (const c of cycles) expect(c.board.length, JSON.stringify(c)).toBeLessThan(3);
+  });
+  test("the counts of held answers say it was cycled: a turn that did something, no answer in hand or kept, none short of mana", () => {
+    const deck = [...held(), ...plains(16), ...dear(22)], { cycles, res } = play(deck, { holdUp: "held", answers, ...per });
+    const last = cycles.filter((c) => c.early && c.spells.filter((n) => n === "Angel of the Ruins").length === 1);
+    expect(last.length).toBeGreaterThan(5);
+    for (const c of last) {
+      const at = <T>(g: T[][]): T => g[c.turn - 1]![c.trial]!, up = res.heldManaUpGames!;
+      expect([at(res.doNothingGames!), at(up.answerInHand), at(up.answer), at(up.standingKept), at(res.underReservedGames!)], JSON.stringify(c)).toEqual([0, 0, 0, 0, 0]);
+    }
+    // With another left in hand the turn is one that could not keep its answer, as before.
+    const more = cycles.filter((c) => c.early && c.spells.filter((n) => n === "Angel of the Ruins").length > 1);
+    expect(more.some((c) => res.underReservedGames![c.turn - 1]![c.trial] === 1)).toBe(true);
+    // The arms are one game until a held instant is seen.
+    expect(holdIdentityViolations(play(deck, { answers, ...per }).res, res, 80, 8).violations).toBe(0);
   });
 });
 
