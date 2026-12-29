@@ -22,6 +22,7 @@ import { perCard } from "./per-card.js";
 import { EVENT_OF_VERB, EV_CAST, EV_DIES, EV_DISCARD, TURN_STEPS } from "./events.js";
 import { kindOnly, type BoardNumber, type TypeCount } from "./counts.js";
 import { filterGaps, objectSatisfies, type EngineFilter, type ObjectFacts } from "./object.js";
+import { parseReferent } from "./scaling.js";
 import { PAYABLE_SYMBOL, dropParens, type AskingUnit, type TriggerAsks } from "./unit-gaps.js";
 import { segment } from "@edh-seer/tagger/segment";
 
@@ -355,11 +356,37 @@ export function permanentFacts(dc: DeckCard): ObjectFacts | undefined {
   return never ? { ...rest, types: f.types.filter((t) => t !== "creature"), subtypes: f.subtypes.filter((t) => !CREATURE_TYPES.has(t)) } : rest;
 }
 
+/** WHAT A CREATURE THAT IS ONE ONLY WHILE SOMETHING HOLDS ASKS OF OUR BOARD: a devotion of `least` to the colours of `mask` (WUBRG bits, CR 700.5), that many cards in our graveyard, or that many spells of ours cast since it entered, each taking one of its counters off (Arixmethes; that we may leave it on is never taken). Any other such word is one the engine never meets (Arvinox: three permanents we do not own), and the card is then no creature, as `permanentFacts` has it. */
+export type CreatureWhile = { mask: number; least: number } | { graveyard: number } | { casts: number };
+/** Written here: `lines.ts` has the same words, and a logarithm the sim may not import. */
+const NUMERALS: Readonly<Record<string, number>> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+export function creatureWhile({ card }: DeckCard): CreatureWhile | undefined {
+  for (const line of (card.oracleText ?? "").split("\n")) {
+    if (!line.startsWith("As long as ")) continue;
+    const kind = / has an? (\w+) counter on it, it(?:'|’)s a land\. /.exec(line)?.[1];
+    if (kind !== undefined) {
+      const text = card.oracleText ?? "", n = NUMERALS[new RegExp(` with (\\w+) ${kind} counters on it`).exec(text)?.[1] ?? ""];
+      return n !== undefined && text.includes(`Whenever you cast a spell, you may remove a ${kind} counter from `) ? { casts: n } : undefined;
+    }
+    if (!/ isn(?:'|’)t a creature\b/.test(line)) continue;
+    const asks = line.slice("As long as ".length, line.indexOf(",")), few = "there are fewer than ", cards = " cards in your graveyard", [what, word] = asks.split(" is less than ");
+    if (asks.startsWith(few) && asks.endsWith(cards)) { const n = NUMERALS[asks.slice(few.length, -cards.length)]; return n === undefined ? undefined : { graveyard: n }; }
+    const of = parseReferent(what!, card.name), least = NUMERALS[word ?? ""];
+    return "rule" in of && of.rule.k === "devotion" && least !== undefined ? { mask: of.rule.mask, least } : undefined;
+  }
+  return undefined;
+}
+/** THE CARD AS IT STANDS ON OUR BOARD, for a clause that gives something to "each creature" or "each other Plant" of ours (#2127): its types as the counts ask them (`permanentFacts`: a changeling is every creature type, a card played as the land on its back is no creature), and where it is a creature only while something holds, what that is and the types it then has. The rest is `printed`, but for `isSelf`, which its owner sets for each question. `symbols`: the colours (WUBRG bits) of each mana symbol of its cost, so that one of two colours counts once for a devotion to both (CR 700.5); none for a land face. */
+export function standing(dc: DeckCard, printed: ObjectFacts): { facts: ObjectFacts; whilst: CreatureWhile | undefined; met: ObjectFacts; symbols: readonly number[] } {
+  const as = ({ types, subtypes }: ObjectFacts): ObjectFacts => ({ ...printed, isSelf: false, types, subtypes }), full = cardFacts(dc);
+  return { facts: as(permanentFacts(dc) ?? full), whilst: creatureWhile(dc), met: as(full), symbols: faceInPlay(dc.card) > 0 ? [] : ((dc.card.manaCost ?? "").split(" // ")[0]!.match(/\{[^{}]+\}/g) ?? []).map((s) => [..."WUBRG"].reduce((m, c, i) => (s.includes(c) ? m | (1 << i) : m), 0)) };
+}
+
 /** Keywords with which a creature may enter with +1/+1 counters, for a card that prints one without its reminder text. */
 const ENTERS_BIGGER: ReadonlySet<string> = new Set(["amplify", "bloodthirst", "devour", "graft", "modular", "ravenous", "riot", "sunburst", "tribute", "unleash"]);
 /** The sentences of a card that hold as it stands on the battlefield: no reminder text taken away (it says what the keyword does), what lasts "until" something left out. */
-const standing = (card: DeckCard["card"]): string[] => (card.oracleText ?? "").split(/\n|\. /).filter((s) => !/\buntil\b/i.test(s));
+const lasting = (card: DeckCard["card"]): string[] => (card.oracleText ?? "").split(/\n|\. /).filter((s) => !/\buntil\b/i.test(s));
 /** MAY A CREATURE BE BIGGER THAN IT PRINTS as it enters, by its own text: counters it enters with, "gets +1/+1 for each ...", a base power it sets? Asked for "with power 2 or less" (`misjudged`). Wide on purpose: a creature this names is not heard by such a trigger, which costs a card and never gives one. */
-export const growsItself = (card: DeckCard["card"]): boolean => (card.keywords ?? []).some((k) => ENTERS_BIGGER.has(k.toLowerCase())) || standing(card).some((s) => /^as\b.*\benters?\b|\benters? (?:the battlefield )?(?:tapped )?(?:and )?with\b|\bgets? \+|\bbase power\b/i.test(s));
+export const growsItself = (card: DeckCard["card"]): boolean => (card.keywords ?? []).some((k) => ENTERS_BIGGER.has(k.toLowerCase())) || lasting(card).some((s) => /^as\b.*\benters?\b|\benters? (?:the battlefield )?(?:tapped )?(?:and )?with\b|\bgets? \+|\bbase power\b/i.test(s));
 /** MAY A PERMANENT MAKE ANOTHER CREATURE OF OURS BIGGER AS IT ENTERS: "creatures you control get +1/+1", "each other Elf you control gets +1/+1", "enters with an additional +1/+1 counter on it"? What an Aura or an Equipment does to its one creature is none: nothing is attached to a creature that has just entered. */
-export const raisesOthers = (card: DeckCard["card"]): boolean => standing(card).some((s) => /\bget \+|\b(?:each|other|another)\b.*\bgets \+|\benters? (?:the battlefield )?with (?:an|\w+) additional\b|\bcreatures?\b.*\bbase power\b|\byou control enters? (?:the battlefield )?with\b/i.test(s));
+export const raisesOthers = (card: DeckCard["card"]): boolean => lasting(card).some((s) => /\bget \+|\b(?:each|other|another)\b.*\bgets \+|\benters? (?:the battlefield )?with (?:an|\w+) additional\b|\bcreatures?\b.*\bbase power\b|\byou control enters? (?:the battlefield )?with\b/i.test(s));
