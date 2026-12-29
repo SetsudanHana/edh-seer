@@ -5,7 +5,7 @@ import type { DeckCard } from "../../types.js";
 import { manaTags } from "../../mana-test-support.js";
 import { countCheck } from "./counts.js";
 import { cyclerOf } from "./cycling.js";
-import { EV_CAST, EV_DISCARD, EV_DRAW } from "./events.js";
+import { EV_CAST, EV_DISCARD, EV_DRAW, EV_LAND_PLAY } from "./events.js";
 import { boardCheck, cycleCheck, extraCheck, simulateLegacy, tokenCheck, zoneCheck, type Cycled, type LegacyOptions } from "./legacy.js";
 import { heldUpCheck } from "./legacy-support.js";
 
@@ -36,8 +36,17 @@ describe("what a card's cycling is", () => {
   test.each<[string, unknown]>([["Barren Moor", { total: 1, pips: [4] }], ["Irrigated Farmland", { total: 2 }], ["Reconnaissance Mission", { total: 2 }], ["Slice and Dice", { total: 3 }]])("%s draws a card for its cost", (n, cost) => {
     expect(cyclerOf(real(n))).toMatchObject({ cost, def: { card: n, steps: [{ op: "draw", amount: { fixed: 1 } }] } });
   });
-  test("one that searches, one with an {X}, and a card that only hears a discard have none", () => {
-    for (const n of ["Ash Barrens", "Valley Rannet", "Angel of the Ruins", "Shark Typhoon", "Drake Haven", "Glint-Horn Buccaneer"]) expect(cyclerOf(real(n)), n).toBeUndefined();
+  test.each<[string, number, object]>([
+    ["Ash Barrens", 1, { type: "land", basic: true }], ["Angel of the Ruins", 2, { subtype: "plains" }], ["Sojourner's Companion", 2, { allTypes: ["artifact", "land"] }],
+    // Two abilities for the same cost are one search for either.
+    ["Valley Rannet", 2, { subtype: ["mountain", "forest"] }],
+  ])("%s finds a land for its cost, and draws nothing", (n, total, finds) => {
+    const x = cyclerOf(real(n))!;
+    expect(x.cost.total).toBe(total);
+    expect(x.def.steps).toEqual([{ op: "search", amount: { fixed: 1 }, object: { control: "you", token: null, ...finds } }, { op: "reveal" }, { op: "put", to: "hand" }, { op: "shuffle" }]);
+  });
+  test("one that finds no land, one with an {X}, and a card that only hears a discard have none", () => {
+    for (const n of ["Step Through", "Shark Typhoon", "Drake Haven", "Glint-Horn Buccaneer"]) expect(cyclerOf(real(n)), n).toBeUndefined();
   });
   test("one whose own trigger must happen and hits our board has none; one that says we may is cycled", () => {
     for (const n of ["Decree of Pain", "Decree of Annihilation", "Dismantling Wave"]) expect(cyclerOf(real(n)), n).toBeUndefined();
@@ -160,6 +169,82 @@ describe("a spell is cycled when it is of no use this turn or next", () => {
     for (const c of d) if (c.card.name === "Reconnaissance Mission") c.card = { ...c.card, typeLine: "Instant" };
     expect(play(d).cycles.length).toBeGreaterThan(20);
     for (const holdUp of [0, "held"] as const) expect(play(d, { holdUp, answers: new Set(["Reconnaissance Mission"]) }).cycles).toEqual([]);
+  });
+});
+
+describe("a turn that cycles many times", () => {
+  test("ends: each spends mana the turn has, with thirty of them in the deck", () => {
+    const deck = [...times(30, () => real("Titanoth Rex", { manaCost: "{30}{G}", manaValue: 31 })), ...times(40, () => land("Forest", "G")), ...times(29, (i) => spell(1 + (i % 6), `Bear ${i}`))];
+    const { cycles } = play(deck, { turns: 16, trials: 40 });
+    const turnsOf = new Map<string, Cycled[]>();
+    for (const c of cycles) turnsOf.set(`${c.trial}|${c.turn}`, [...(turnsOf.get(`${c.trial}|${c.turn}`) ?? []), c]);
+    expect(Math.max(...[...turnsOf.values()].map((l) => l.length))).toBeGreaterThanOrEqual(4);
+    // A land drawn by one is played, so the last cycling of the turn has seen every land but one it may draw itself.
+    for (const l of turnsOf.values()) expect(l.length * 2, JSON.stringify(l)).toBeLessThanOrEqual(l.at(-1)!.board.length);
+  });
+});
+
+describe("a card that finds a land", () => {
+  const plains = (n: number): DeckCard[] => times(n, () => land("Plains", "W"));
+  const angels = (n: number, over: Record<string, unknown> = {}): DeckCard[] => times(n, () => real("Angel of the Ruins", over));
+  const found = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): ReturnType<typeof play> & { found: { trial: number; turn: number; card: string }[] } => {
+    const got: { trial: number; turn: number; card: string }[] = [];
+    return { ...play(deck, { sightTrace: (e) => { if (e.how === "found-hand") got.push(e); }, ...extra }), found: got };
+  };
+  test("goes for one when the hand has no land, before the turn's spells, and the land is played", () => {
+    const { ev, cycles, res, found: got } = found([...angels(14), ...plains(14), ...times(22, (i) => spell(2, `Bear ${i}`))], { landsInHand: "perGame" });
+    const early = cycles.filter((c) => c.early);
+    expect(early.length).toBeGreaterThan(30);
+    expect(got.filter((g) => g.card === "Plains")).toHaveLength(cycles.length);
+    for (const c of cycles) expect(c.lands, JSON.stringify(c)).toEqual([]);
+    for (const c of early) {
+      const of = ev.filter((e) => e.trial === c.trial && e.turn === c.turn && (e.kind === "discard" || (e.kind === "emit" && (e.event === EV_CAST || e.event === EV_LAND_PLAY || e.event === EV_DRAW)))), at = of.findIndex((e) => e.kind === "discard" && e.card === c.card);
+      // The turn's draw is the only thing before it, and the land drop the next thing after it.
+      expect(of.slice(0, at).every((e) => e.kind === "emit" && e.event === EV_DRAW), JSON.stringify(of)).toBe(true);
+      expect([of[at + 1]!.event, of[at + 1]!.card]).toEqual([EV_LAND_PLAY, "Plains"]);
+      // The hand is counted after the drop.
+      expect(res.landsInHandGames!.lands[c.turn - 1]![c.trial]).toBe(0);
+    }
+  });
+  test("with a land in hand it stays; with none after the drop it goes for the next turn's, last", () => {
+    const { ev, cycles } = found([...angels(12), ...plains(20), ...times(18, (i) => spell(2, `Bear ${i}`))]);
+    const late = cycles.filter((c) => !c.early);
+    expect(late.length).toBeGreaterThan(20);
+    for (const c of late) expect(c.lands, JSON.stringify(c)).toEqual([]);
+    expect(ev.some((e) => e.kind === "emit" && e.event === EV_CAST)).toBe(true);
+  });
+  test("not when the library holds none", () => {
+    expect(play([...angels(14), ...swamps(16), ...dear(20)]).cycles).toEqual([]);
+  });
+  test("a spell the lands out would cast stays", () => {
+    // No land in hand: next turn has what is out. The cost is lowered so that small boards cast it.
+    const { cycles } = play([...angels(14, { manaCost: "{3}", manaValue: 3 }), ...plains(16), ...dear(20)]);
+    expect(cycles.length).toBeGreaterThan(20);
+    for (const c of cycles) expect(c.board.length, JSON.stringify(c)).toBeLessThan(3);
+  });
+  test("before a card that only draws", () => {
+    const { cycles } = play([...angels(12), ...times(12, () => real("Titanoth Rex")), ...plains(9), ...times(9, () => land("Forest", "G")), ...dear(8)]);
+    const both = cycles.filter((c) => c.lands.length === 0 && c.spells.includes("Titanoth Rex") && c.spells.includes("Angel of the Ruins"));
+    expect(both.length).toBeGreaterThan(5);
+    for (const c of both) expect(c.card, JSON.stringify(c)).toBe("Angel of the Ruins");
+  });
+  test("Ash Barrens for a colour that is missing", () => {
+    const blue = times(16, (i) => spell(12, `Blue ${i}`, "Creature — Bear", "{11}{U}"));
+    const { cycles, found: got } = found([...times(10, () => real("Ash Barrens")), ...swamps(16), ...times(8, () => land("Island", "U")), ...blue]);
+    expect(cycles.length).toBeGreaterThan(8);
+    for (const c of cycles) expect([...c.board, ...c.lands].includes("Island"), JSON.stringify(c)).toBe(false);
+    expect(got.map((g) => g.card)).toEqual(cycles.map(() => "Island"));
+  });
+  test("Ash Barrens stays where no colour is missing, or no land of the library gives it", () => {
+    const deck = (cost: string): DeckCard[] => [...times(10, () => real("Ash Barrens")), ...swamps(24), ...times(16, (i) => spell(12, `Dear ${i}`, "Creature — Bear", cost))];
+    // Turn one apart: a hand of Barrens alone has no black out yet.
+    for (const c of play(deck("{11}{B}")).cycles) expect(c.board.includes("Swamp") || c.lands.includes("Swamp"), JSON.stringify(c)).toBe(false);
+    expect(play(deck("{11}{U}")).cycles).toEqual([]);
+  });
+  test("under the held play it goes at the end step when the answer needs the mana", () => {
+    const { cycles } = play([...angels(14), ...plains(18), ...times(8, () => ({ ...spell(2, "Answer", "Instant", "{1}{W}"), tags: manaTags([]) }) as DeckCard), ...dear(10)], { holdUp: "held", answers: new Set(["Answer"]) });
+    expect(cycles.filter((c) => c.late).length).toBeGreaterThan(10);
+    for (const c of cycles) expect(c.lands).toEqual([]);
   });
 });
 
