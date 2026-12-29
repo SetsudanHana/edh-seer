@@ -72,12 +72,33 @@ describe("a land is cycled with the mana that is left", () => {
     const off = play(deck(), { cycling: false });
     expect([off.cycles.length, paidWith(off.ev, "Barren Moor").length]).toEqual([0, 0]);
   });
-  test("two lands stay in hand until four are out, one until six, then the last one goes", () => {
+  test("three lands stay in hand until two are out, two until four, one until six, then the last one goes", () => {
     const { cycles } = play(deck(), { turns: 10 });
     const at = (from: number, to: number): number[] => cycles.filter((c) => c.board.length >= from && c.board.length < to).map((c) => c.lands.length);
     // The lands of the hand, the one that goes among them.
-    expect([at(0, 4), at(4, 6), at(6, 99)].map((n) => n.length > 15)).toEqual([true, true, true]);
-    expect([at(0, 4), at(4, 6), at(6, 99)].map((n) => Math.min(...n))).toEqual([3, 2, 1]);
+    expect([at(0, 2), at(2, 4), at(4, 6), at(6, 99)].map((n) => n.length > 5)).toEqual([true, true, true, true]);
+    expect([at(0, 2), at(2, 4), at(4, 6), at(6, 99)].map((n) => Math.min(...n))).toEqual([4, 3, 2, 1]);
+  });
+  describe("the last land stays while it is what casts a card next turn", () => {
+    const eight = (n: number): DeckCard[] => times(n, (i) => spell(8, `Eight ${i}`)), moors = (rest: DeckCard[], extra: Partial<LegacyOptions> = {}): Cycled[] => play([...times(12, () => real("Barren Moor")), ...swamps(18), ...rest], { turns: 11, ...extra }).cycles.filter((c) => c.lands.length === 1);
+    test("a card of the hand", () => {
+      const last = moors([...eight(4), ...dear(16)]);
+      expect(last.length).toBeGreaterThan(20);
+      // With seven out the eighth casts it; with six it does not, and with eight it is not needed.
+      for (const c of last) expect(c.board.length === 7 && c.spells.some((n) => n.startsWith("Eight")), JSON.stringify(c)).toBe(false);
+      expect(last.some((c) => c.board.length === 7)).toBe(true);
+      expect(last.some((c) => c.board.length === 6 && c.spells.some((n) => n.startsWith("Eight")))).toBe(true);
+    });
+    test("not for a card the lands out cast without it", () => {
+      const last = moors([...times(16, (i) => spell(4, `Four ${i}`)), ...dear(4)]).filter((c) => c.spells.some((n) => n.startsWith("Four")));
+      expect(last.length).toBeGreaterThan(5);
+    });
+    test("a commander", () => {
+      expect(moors(dear(20)).filter((c) => c.board.length === 7).length).toBeGreaterThan(3);
+      const boss = moors(dear(20), { alsoPrice: [spell(8, "Boss", "Legendary Creature — Bear")] });
+      expect(boss.filter((c) => c.board.length === 7)).toEqual([]);
+      expect(boss.some((c) => c.board.length > 7)).toBe(true);
+    });
   });
   test("of two for the same cost, the land the pilot would play next stays", () => {
     // Every spell asks for red, and only Canyon Slough makes it: while none is out, a Fetid Pools beside it goes.
@@ -134,12 +155,12 @@ describe("a spell is cycled when it is of no use this turn or next", () => {
   // Reconnaissance Mission costs {2}{U}{U} and cycles for {2}.
   const mission = (n: number): DeckCard[] => times(n, () => real("Reconnaissance Mission"));
   const islands = (n: number): DeckCard[] => times(n, () => land("Island", "U"));
-  test("kept while the lands out, and one more of the hand, would cast it; cycled where they would not", () => {
+  test("kept while the lands out and those of the hand, one a turn, would cast it; cycled where they would not", () => {
     const { cycles } = play([...mission(14), ...islands(20), ...dear(16)]);
     const of = cycles.filter((c) => c.card === "Reconnaissance Mission");
     expect(of.length).toBeGreaterThan(20);
-    for (const c of of) expect(c.board.length + (c.lands.length > 0 ? 1 : 0), JSON.stringify(c)).toBeLessThan(4);
-    // Three out and none in hand: it goes. Three out and one in hand: never.
+    for (const c of of) expect(c.board.length + c.lands.length, JSON.stringify(c)).toBeLessThan(4);
+    // Three out and none in hand: it goes. Two out and two in hand: never.
     expect(of.some((c) => c.board.length === 3 && c.lands.length === 0)).toBe(true);
   });
   test("cycled however many lands are out when its colour is not there", () => {
@@ -153,15 +174,15 @@ describe("a spell is cycled when it is of no use this turn or next", () => {
     for (const c of cycles) expect(c.board.length + 1 >= 4 && blue(c) + 1 >= 2 && c.lands.includes("Island"), JSON.stringify(c)).toBe(false);
   });
   test("of two for the same cost the dearer spell first", () => {
-    // Under eight lands no Titanoth Rex ({7}{G}{G}) comes next turn. It cycles for {1}{G}, the Mission for {2}: two mana each.
+    // With fewer than nine lands, those of the hand among them, no Titanoth Rex ({7}{G}{G}) comes. It cycles for {1}{G}, the Mission for {2}: two mana each.
     const { cycles } = play([...times(12, () => real("Titanoth Rex")), ...mission(12), ...times(18, () => land("Forest", "G")), ...dear(8)]);
-    const both = cycles.filter((c) => c.spells.includes("Titanoth Rex") && c.spells.includes("Reconnaissance Mission") && c.board.length < 8);
+    const both = cycles.filter((c) => c.spells.includes("Titanoth Rex") && c.spells.includes("Reconnaissance Mission") && c.board.length + c.lands.length < 9);
     expect(both.length).toBeGreaterThan(20);
     for (const c of both) expect(c.card, JSON.stringify(c)).toBe("Titanoth Rex");
   });
   test("... and a land before a spell, when we flood", () => {
     const { cycles } = play([...mission(12), ...times(12, () => real("Canyon Slough")), ...swamps(14), ...dear(12)]);
-    const flood = cycles.filter((c) => c.lands.includes("Canyon Slough") && c.spells.includes("Reconnaissance Mission") && c.lands.length > (c.board.length < 4 ? 2 : c.board.length < 6 ? 1 : 0));
+    const flood = cycles.filter((c) => c.lands.includes("Canyon Slough") && c.spells.includes("Reconnaissance Mission") && c.lands.length > (c.board.length < 2 ? 3 : c.board.length < 4 ? 2 : c.board.length < 6 ? 1 : 0));
     expect(flood.length).toBeGreaterThan(5);
     for (const c of flood) expect(c.card, JSON.stringify(c)).toBe("Canyon Slough");
   });
@@ -213,6 +234,29 @@ describe("a card that finds a land", () => {
     expect(late.length).toBeGreaterThan(20);
     for (const c of late) expect(c.lands, JSON.stringify(c)).toEqual([]);
     expect(ev.some((e) => e.kind === "emit" && e.event === EV_CAST)).toBe(true);
+  });
+  test("with four lands out or more the turn's spells come first, then it goes, and the land it finds is played", () => {
+    const { ev, cycles } = found([...angels(12), ...plains(17), ...times(21, (i) => spell(4, `Four ${i}`))], { turns: 10, trials: 400 });
+    expect(cycles.filter((c) => c.early).length).toBeGreaterThan(10);
+    for (const c of cycles) if (c.early) expect(c.board.length, JSON.stringify(c)).toBeLessThan(4);
+    const open = cycles.filter((c) => !c.early && c.drop && c.board.length >= 4);
+    expect(open.length).toBeGreaterThan(10);
+    let cast = 0;
+    for (const c of open) {
+      const of = ev.filter((e) => e.trial === c.trial && e.turn === c.turn && (e.kind === "discard" || (e.kind === "emit" && (e.event === EV_CAST || e.event === EV_LAND_PLAY)))), at = of.findIndex((e) => e.kind === "discard" && e.card === c.card);
+      expect(of[at + 1]?.event, JSON.stringify(of)).toBe(EV_LAND_PLAY);
+      if (of.slice(0, at).some((e) => e.event === EV_CAST)) cast++;
+    }
+    expect(cast).toBeGreaterThan(2);
+  });
+  test("under the held play the land comes before the answer's mana with fewer than four lands out, and after it from four on", () => {
+    const { cycles } = play([...angels(14), ...plains(16), ...times(12, () => ({ ...spell(2, "Answer", "Instant", "{1}{W}"), tags: manaTags([]) }) as DeckCard), ...dear(8)], { holdUp: "held", answers: new Set(["Answer"]), turns: 10, trials: 800 });
+    const open = cycles.filter((c) => c.drop && !c.late && c.spells.includes("Answer"));
+    // Two or three lands never pay for both.
+    expect(open.filter((c) => c.early && c.board.length < 4).length).toBeGreaterThan(5);
+    for (const c of open) expect(c.early, JSON.stringify(c)).toBe(c.board.length < 4);
+    // From four on the {2} of an answer stays whole (`cycleCheck` throws).
+    expect(open.some((c) => c.board.length >= 4)).toBe(true);
   });
   test("not when the library holds none", () => {
     expect(play([...angels(14), ...swamps(16), ...dear(20)]).cycles).toEqual([]);

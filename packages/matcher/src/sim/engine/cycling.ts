@@ -12,7 +12,8 @@ export interface Cycler { cost: Cost; def: ClauseDef; finds: boolean }
 const HITS_US = /when you cycle this card, (?:destroy all|all creatures get -)/i;
 
 /** THE CYCLING ABILITY THE PILOT USES of a card, or undefined: the first on the face the card shows in the hand (a double-faced card's front, CR 712.6a). Two that search for the same cost are one search for either kind: which of them is used is the choice of the land (Valley Rannet).
- *  CEILING: not read, so the card is never cycled: a cost with an {X} (how much to pay is not ruled), a trigger that hits us (`HITS_US`) and a search for anything but a land (Wizardcycling, Slivercycling). */
+ *  CEILING: not read, so the card is never cycled: a cost with an {X} (how much to pay is not ruled), a trigger that hits us (`HITS_US`) and a search for anything but a land (Wizardcycling, Slivercycling).
+ *  Not read either, so the card is cycled for its printed cost and only the card it draws is counted: what else its own "when you cycle this card" does (Slice and Dice), what other cards do "whenever you cycle" (Astral Drift; "cycle or discard" is heard as the discard), and the cards that change what cycling costs (Gavi, Nest Warden; Fluctuator; New Perspectives). */
 export function cyclerOf(dc: DeckCard): Cycler | undefined {
   if (HITS_US.test(dc.card.oracleText ?? "")) return undefined;
   const card = dc.card.name, ways = (dc.tags?.faces?.find((f) => f.face === 0)?.keywords ?? []).filter((k) => k.name === "cycling" && (k.finds === undefined || landOnly(k.finds))) as Extract<FaceKeyword, { name: "cycling" }>[];
