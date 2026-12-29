@@ -383,7 +383,7 @@ interface ActSpec {
 interface Act { bf: Bf; spec: ActSpec; /** Its uses on turn `usedTurn`, for a limit a turn (CR 602.5b). */ used: number; usedTurn: number }
 /** The most activations of one turn. Every one uses up something the turn does not give back (`useActs`), so no turn comes near it; one that does is a defect and throws. */
 const ACT_BOUND = 1000;
-/** The lands that stay in hand for the turns to come, with `out` of them on the battlefield, before one is cycled (`cycleNow`): three while none or one is out, two while two or three are, one until six, then none (but see `lastLand`). */
+/** The lands that stay in hand for the turns to come, with `out` of them on the battlefield, before one is cycled (`cycleNow`): three while none or one is out, two while two or three are, one until six, then none (but see `neededNext`). */
 const landsKept = (out: number): number => (out < 2 ? 3 : out < 4 ? 2 : out < 6 ? 1 : 0);
 /** Below so many lands on the battlefield a missed land drop costs more than what the turn would cast or keep mana for (`cycleNow`). */
 const LANDS_FIRST = 4;
@@ -6127,7 +6127,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
       };
       /** THE CARD TO CYCLE NOW, or undefined, from the mana that is left, the held answer kept (`canAfford`). The turn's land is played by then where the hand had one (`dropLand`, `lateDrop`), so what is asked of the hand is what the turns to come need.
-       *  A LAND when we flood (owner ruling 2026-12-22): beside it as many stay as `landsKept` says, and the last one stays while a card waits for it (`lastLand`). A SPELL when it could be cast neither this turn nor once the lands of the hand are played, one a turn (`castSoon`).
+       *  A LAND when we flood (owner ruling 2026-12-22): beside it as many stay as `landsKept` says, and none goes that a card waits for (`neededNext`). A SPELL when it could be cast neither this turn nor once the lands of the hand are played, one a turn (`castSoon`).
        *  ONE THAT FINDS A LAND only while the library holds one for it: a spell of no use when the hand has no land, and that before the turn's spells where the land drop would be missed with fewer than `LANDS_FIRST` out (`early`; no other card is asked then), even with mana an answer stands on, as ramp comes before it (owner, H2); with more out the spells and the answer come first and the open drop is used after; a land (Ash Barrens) when a card asks for a colour that neither the battlefield nor the lands of the hand give and the library does. They go before the others.
        *  A HELD ANSWER is cycled only so, and only while the turn's land drop is not made (owner ruling 2026-12-26: play as a good player would).
        *  Of several the cheapest; of equals a land before a spell, then the dearer spell, and of lands the one that gives least of the colours our cards still ask for, as the land drop judges it (`pickLand`). No Treasure pays for it, as for no ability of a card (not ruled). */
@@ -6146,7 +6146,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           const x = cyclers.get(c);
           if (x === undefined || (early && !x.finds) || (x.finds ? !c.isLand && (nLands > 0 || (fxOf(c).held !== undefined && !dropOpen())) : c.isLand && !flood) || tooDear(x.cost)) return false;
           if (!canAfford(x.cost.total, x.cost) && !(early && unkept(x.cost))) return false;
-          return x.finds ? landsLeft(x.def) > 0 && (c.isLand ? givesColour(x.def) : useless(c)) : c.isLand ? nLands > 1 || !lastLand(c) : useless(c);
+          return x.finds ? landsLeft(x.def) > 0 && (c.isLand ? givesColour(x.def) : useless(c)) : c.isLand ? !neededNext(c) : useless(c);
         });
         if (can.some((c) => cyclers.get(c)!.finds)) can = can.filter((c) => cyclers.get(c)!.finds);
         if (can.length === 0) return undefined;
@@ -6158,10 +6158,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       };
       /** Does the mana that is left pay for it when no answer keeps any? */
       const unkept = (c: Cost): boolean => heldMode && payCheck([...ledgerSteps, { board: plusTokens(ledgerBoard()), pips: infoOf(c).pips }], NO_HOLD);
-      /** Would the last land of the hand, played next turn, cast a card of the hand or a commander that the lands out do not? */
-      const lastLand = (c: DeckSlot): boolean => {
-        const hand = game.hand.filter((y) => !isExtra(y)), wth = nextTurn(hand), out: NextTurn = { ...wth, boards: [nextSources([])] };
-        return [...hand.filter((y) => y !== c), ...liveCommanders()].some((y) => castSoon(y, wth) && !castSoon(y, out));
+      /** Would this land of the hand, played next turn, cast a card of the hand or a commander that no other land of the hand does, nor the lands out alone? */
+      const neededNext = (c: DeckSlot): boolean => {
+        const hand = game.hand.filter((y) => !isExtra(y)), rest = hand.filter((y) => y !== c), out = nextTurn(rest), wth: NextTurn = { ...out, boards: [nextSources([c])] };
+        return [...rest.filter((y) => !y.isLand), ...liveCommanders()].some((y) => !castSoon(y, out) && castSoon(y, wth));
       };
       const dropOpen = (): boolean => game.landsPlayed < game.landsAllowed;
       /** Would a land that this cycling finds give a colour our cards ask for, and no land we have, itself among them, gives it? */
@@ -6218,9 +6218,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const inHand = game.hand.filter((c) => c.isLand).length, most = now.from.reduce((n, x) => n + x.mana, 0) + lands.length + rocks.length + dorks.length;
         // One that finds a land, in a hand without one: a cost of twice the mana there is, and more, is surely out of reach.
         if (inHand === 0) for (const c of game.hand) { const x = cyclers.get(c); if (x?.finds === true && (fxOf(c).held === undefined || dropOpen()) && c.manaValue > 2 * most + 2 && [...searchPools.get(x.def.steps[0]!)!.pool].some((l) => game.library.includes(l)) && payableExactly(now.from, [infoOf(x.cost).pips], now.holds) === true) throw new Error(`legacy: ${c.name} is left at T${turn} with the mana to find a land: ${JSON.stringify(now)}`); }
-        // The last land may wait for a card (`lastLand`), so one is not asked about.
-        if (inHand < (lands.length >= 4 ? 2 : lands.length >= 2 ? 3 : 4)) return;
-        for (const c of game.hand) { const x = c.isLand ? cyclers.get(c) : undefined; if (x !== undefined && !x.finds && payableExactly(now.from, [infoOf(x.cost).pips], now.holds) === true) throw new Error(`legacy: ${c.name} is left at T${turn} with the mana to cycle it: ${JSON.stringify(now)}`); }
+        if (inHand < (lands.length >= 6 ? 1 : lands.length >= 4 ? 2 : lands.length >= 2 ? 3 : 4)) return;
+        for (const c of game.hand) { const x = c.isLand ? cyclers.get(c) : undefined; if (x !== undefined && !x.finds && payableExactly(now.from, [infoOf(x.cost).pips], now.holds) === true && !neededNext(c)) throw new Error(`legacy: ${c.name} is left at T${turn} with the mana to cycle it: ${JSON.stringify(now)}`); }
       };
       /** WHAT IS LEFT AFTER THE TURN'S SPELLS, its abilities and its wheels: Clues and the like, one at a time, and after each everything the turn can cast again (`settle`), so a card drawn is cast before the next is cracked, and the minor effects that waited for them have the mana that is left; then the spells that make X tokens, with all that is left; and last the cards worth cycling (`cycleNow`), which swap a card where the others gain one. `before`: the turn's plays as its plain step opened.
        *  IT ENDS: each crack spends mana and a token, and is counted by `ACT_BOUND`; each spell is a card of the hand. A Clue made by the draw or the sacrifice of another is one more only for mana. */

@@ -79,6 +79,17 @@ describe("a land is cycled with the mana that is left", () => {
     expect([at(0, 2), at(2, 4), at(4, 6), at(6, 99)].map((n) => n.length > 5)).toEqual([true, true, true, true]);
     expect([at(0, 2), at(2, 4), at(4, 6), at(6, 99)].map((n) => Math.min(...n))).toEqual([4, 3, 2, 1]);
   });
+  test("with others in hand, the only land that casts a card next turn stays too, whatever the lands out", () => {
+    // Only Canyon Slough makes red, and the commander asks for it with five lands.
+    const boss = spell(5, "Boss", "Legendary Creature — Bear", "{4}{R}"), deck = [...times(10, () => real("Canyon Slough")), ...times(10, () => real("Fetid Pools")), ...swamps(14), ...dear(16)];
+    const needs = (c: Cycled): boolean => c.board.length === 4 && !c.board.includes("Canyon Slough") && c.card === "Canyon Slough" && c.lands.filter((n) => n === "Canyon Slough").length === 1;
+    const at = (extra: Partial<LegacyOptions>): Cycled[] => play(deck, { trials: 400, ...extra }).cycles;
+    expect(at({}).filter(needs).length).toBeGreaterThan(3);
+    const kept = at({ alsoPrice: [boss] });
+    expect(kept.filter(needs)).toEqual([]);
+    // One of two goes, for the other casts it.
+    expect(kept.some((c) => c.board.length === 4 && c.card === "Canyon Slough" && c.lands.filter((n) => n === "Canyon Slough").length > 1)).toBe(true);
+  });
   describe("the last land stays while it is what casts a card next turn", () => {
     const eight = (n: number): DeckCard[] => times(n, (i) => spell(8, `Eight ${i}`)), moors = (rest: DeckCard[], extra: Partial<LegacyOptions> = {}): Cycled[] => play([...times(12, () => real("Barren Moor")), ...swamps(18), ...rest], { turns: 11, ...extra }).cycles.filter((c) => c.lands.length === 1);
     test("a card of the hand", () => {
