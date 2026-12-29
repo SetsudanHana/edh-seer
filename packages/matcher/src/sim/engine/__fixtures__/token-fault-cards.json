@@ -1,0 +1,1505 @@
+{
+ "Karametra, God of Harvests": {
+  "card": {
+   "name": "Karametra, God of Harvests",
+   "typeLine": "Legendary Enchantment Creature — God",
+   "oracleText": "Indestructible\nAs long as your devotion to green and white is less than seven, Karametra isn't a creature.\nWhenever you cast a creature spell, you may search your library for a Forest or Plains card, put it onto the battlefield tapped, then shuffle.",
+   "keywords": [
+    "Indestructible"
+   ],
+   "colors": [
+    "G",
+    "W"
+   ],
+   "manaValue": 5,
+   "colorIdentity": [
+    "G",
+    "W"
+   ],
+   "power": "6",
+   "toughness": "7",
+   "layout": "normal",
+   "manaCost": "{3}{G}{W}",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a932a53f6eb344af193b030",
+   "oracleId": "984e763c-5a83-4231-8ec4-1be76846479a",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "legendary",
+     "enchantment",
+     "creature"
+    ],
+    "subtypes": [
+     "god"
+    ],
+    "layout": "normal",
+    "colors": [
+     "G",
+     "W"
+    ],
+    "identity": [
+     "G",
+     "W"
+    ],
+    "cmc": 5,
+    "power": "6",
+    "toughness": "7",
+    "token": false,
+    "keywords": [
+     "indestructible"
+    ],
+    "creatureOnlyIf": true
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "search",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "subtype": [
+        "forest",
+        "plains"
+       ]
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "cast"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "search",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "subtype": [
+         "forest",
+         "plains"
+        ],
+        "fromZone": "library",
+        "type": "land"
+       }
+      }
+     ],
+     "librarySearch": "yours",
+     "toZone": "battlefield",
+     "clause": 3,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": ""
+     },
+     "trigger": {
+      "verbs": [
+       "cast"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "entersTapped": true,
+        "fromZone": "library",
+        "owner": "you"
+       }
+      }
+     ],
+     "clause": 3,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": ""
+     },
+     "trigger": {
+      "verbs": [
+       "cast"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "emits": [
+      {
+       "verb": "shuffle",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 3,
+     "repeats": "repeatable"
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "static",
+     "steps": [
+      {
+       "op": "other",
+       "verb": "cant",
+       "object": "self"
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: if",
+       "op: cant",
+       "derive: unclaimed"
+      ]
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "cast"
+      ],
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "search",
+       "may": true,
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      },
+      {
+       "op": "put",
+       "may": true,
+       "abilities": [
+        1
+       ]
+      },
+      {
+       "op": "shuffle",
+       "may": true,
+       "abilities": [
+        2
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger (header read whole)",
+       "order: unverified",
+       "filter: no object"
+      ]
+     }
+    }
+   ],
+   "manaLines": [
+    {
+     "face": 0,
+     "source": "fetch",
+     "repeats": "repeatable",
+     "cost": {
+      "mana": 0,
+      "tap": false,
+      "sacrificeSelf": false,
+      "sacrificeOther": false,
+      "life": 0,
+      "counters": null,
+      "tapOther": false,
+      "loyalty": null,
+      "consumes": [],
+      "other": []
+     },
+     "colours": [
+      "W",
+      "G"
+     ],
+     "colourless": 0,
+     "anyColour": null,
+     "unread": false,
+     "amount": {
+      "fixed": 1,
+      "scales": null
+     },
+     "net": 1,
+     "gate": null,
+     "restriction": null,
+     "timing": "now",
+     "producesToken": null,
+     "trigger": null
+    }
+   ],
+   "landFetch": {
+    "kind": "permanent",
+    "tapped": true,
+    "reach": [
+     "W",
+     "G"
+    ]
+   },
+   "unclaimed": [
+    {
+     "clause": 2,
+     "verb": "cant",
+     "object": "be a creature"
+    }
+   ],
+   "deriveVersion": 648,
+   "normalizeVersion": 14,
+   "segmentHash": "4ecd63ec366394356bac1e7dd963871776d9e76abb8e0d540631f8af5f3613af",
+   "clauseSource": "model"
+  }
+ },
+ "Abzan Ascendancy": {
+  "card": {
+   "name": "Abzan Ascendancy",
+   "typeLine": "Enchantment",
+   "oracleText": "When this enchantment enters, put a +1/+1 counter on each creature you control.\nWhenever a nontoken creature you control dies, create a 1/1 white Spirit creature token with flying.",
+   "keywords": [],
+   "colors": [
+    "B",
+    "G",
+    "W"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "B",
+    "G",
+    "W"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{W}{B}{G}",
+   "allParts": [
+    {
+     "component": "combo_piece",
+     "name": "Abzan Ascendancy",
+     "typeLine": "Enchantment",
+     "printingId": "0df01c9a-5d2c-4391-99a3-f10e404b7133"
+    },
+    {
+     "component": "token",
+     "name": "Spirit",
+     "typeLine": "Token Creature — Spirit",
+     "printingId": "7ebb3b03-943e-4b5a-be04-f59316b81333"
+    }
+   ],
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a932a56f6eb344af193f232",
+   "oracleId": "3b7d4206-0d88-407b-ace5-d5d28881bf95",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "enchantment"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "B",
+     "G",
+     "W"
+    ],
+    "identity": [
+     "B",
+     "G",
+     "W"
+    ],
+    "cmc": 3,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "counter-placement",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "scope": "each"
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "enters"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "enchantment",
+       "self": true
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "counter-added",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "creature",
+        "scope": "each",
+        "counter": "+1/+1"
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "you",
+       "token": true,
+       "type": "creature",
+       "subtype": "spirit",
+       "colors": [
+        "W"
+       ],
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 1
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 1
+        }
+       ],
+       "keyword": [
+        "flying"
+       ]
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "dies"
+      ],
+      "subject": {
+       "control": "you",
+       "token": false,
+       "type": "creature"
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "flying"
+        ],
+        "colors": [
+         "W"
+        ],
+        "type": "creature",
+        "subtype": "spirit",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 1
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ]
+       }
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "flying"
+        ],
+        "colors": [
+         "W"
+        ],
+        "type": "creature",
+        "subtype": "spirit",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 1
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ]
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "enters"
+      ],
+      "self": true,
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "add-counter",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "dies"
+      ],
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "create",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger (header read whole)"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 648,
+   "normalizeVersion": 14,
+   "segmentHash": "66520a21b655f2dc68aad5643deb8df1d9e0c609bacc1e80fb1e83f060a7ede3",
+   "clauseSource": "grammar"
+  }
+ },
+ "Avenger of Zendikar": {
+  "card": {
+   "name": "Avenger of Zendikar",
+   "typeLine": "Creature — Elemental",
+   "oracleText": "When this creature enters, create a 0/1 green Plant creature token for each land you control.\nLandfall — Whenever a land you control enters, you may put a +1/+1 counter on each Plant creature you control.",
+   "keywords": [
+    "Landfall"
+   ],
+   "colors": [
+    "G"
+   ],
+   "manaValue": 7,
+   "colorIdentity": [
+    "G"
+   ],
+   "power": "5",
+   "toughness": "5",
+   "layout": "normal",
+   "manaCost": "{5}{G}{G}",
+   "allParts": [
+    {
+     "component": "token",
+     "name": "Plant",
+     "typeLine": "Token Creature — Plant",
+     "printingId": "3db07715-d315-4361-8af5-ce68d20e6c08"
+    }
+   ],
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a932a4ef6eb344af1935580",
+   "oracleId": "4ba5b3f6-503b-43e6-b66e-4f8c55cffed7",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "elemental"
+    ],
+    "layout": "normal",
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "cmc": 7,
+    "power": "5",
+    "toughness": "5",
+    "token": false,
+    "keywords": [
+     "landfall"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "you",
+       "token": true,
+       "type": "creature",
+       "subtype": "plant",
+       "colors": [
+        "G"
+       ],
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 0
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 1
+        }
+       ]
+      },
+      "scaling": "per-permanent",
+      "scalingSubject": {
+       "control": "you",
+       "token": null,
+       "type": "land",
+       "zone": "battlefield"
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "enters"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "self": true
+      }
+     },
+     "amount": "1 for each land you control",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "colors": [
+         "G"
+        ],
+        "type": "creature",
+        "subtype": "plant",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 0
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ]
+       }
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "colors": [
+         "G"
+        ],
+        "type": "creature",
+        "subtype": "plant",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 0
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ]
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 0,
+      "ceiling": null,
+      "scalesWith": {
+       "control": "you",
+       "token": null,
+       "type": "land"
+      }
+     }
+    },
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "counter-placement",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "subtype": "plant",
+       "scope": "each"
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "enters"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "land"
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "counter-added",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "creature",
+        "subtype": "plant",
+        "scope": "each",
+        "counter": "+1/+1"
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "enters"
+      ],
+      "self": true,
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "create",
+       "unread": [
+        "counted amount"
+       ],
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "link: for-each",
+       "later: counted amount"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "enters"
+      ],
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "add-counter",
+       "may": true,
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger (header read whole)"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 648,
+   "normalizeVersion": 14,
+   "segmentHash": "dc27ea1fb7c506a01542d4edc541f5d2a23c4f3a3ab7d8576fda118fbc29cb6a",
+   "clauseSource": "grammar"
+  }
+ },
+ "The Warring Triad": {
+  "card": {
+   "name": "The Warring Triad",
+   "typeLine": "Legendary Artifact Creature — God",
+   "oracleText": "Flying, trample, haste\nAs long as there are fewer than eight cards in your graveyard, The Warring Triad isn't a creature.\n{T}, Mill a card: Target player adds one mana of any color. (Activate only as an instant.)",
+   "keywords": [
+    "Flying",
+    "Haste",
+    "Trample",
+    "Mill"
+   ],
+   "colors": [],
+   "manaValue": 3,
+   "colorIdentity": [],
+   "power": "5",
+   "toughness": "5",
+   "layout": "normal",
+   "manaCost": "{3}",
+   "producedMana": [
+    "B",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a736acaf6eb344af1223652",
+   "oracleId": "df0b5995-117b-4ba8-964d-ea3c592621ef",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "legendary",
+     "artifact",
+     "creature"
+    ],
+    "subtypes": [
+     "god"
+    ],
+    "layout": "normal",
+    "colors": [],
+    "identity": [],
+    "cmc": 3,
+    "power": "5",
+    "toughness": "5",
+    "token": false,
+    "keywords": [
+     "flying",
+     "haste",
+     "trample",
+     "mill"
+    ],
+    "creatureOnlyIf": true
+   },
+   "abilities": [
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "mill",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "cost": "{T}, Mill a card",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "mill",
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 3,
+     "targets": [
+      {
+       "player": true
+      }
+     ],
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "tap": true,
+      "other": [
+       "Mill a card"
+      ]
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "mana-generation",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "cost": "{T}, Mill a card",
+     "amount": "1",
+     "clause": 3,
+     "targets": [
+      {
+       "player": true
+      }
+     ],
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "tap": true,
+      "other": [
+       "Mill a card"
+      ]
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "static",
+     "steps": [
+      {
+       "op": "other",
+       "verb": "cant",
+       "object": "self"
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: if",
+       "op: cant",
+       "derive: unclaimed"
+      ]
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "activated",
+     "cost": {
+      "tap": true,
+      "other": [
+       "Mill a card"
+      ]
+     },
+     "steps": [
+      {
+       "op": "mill",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      },
+      {
+       "op": "add-mana",
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cost: unsettled",
+       "who: another player performs"
+      ]
+     }
+    }
+   ],
+   "manaLines": [
+    {
+     "face": 0,
+     "source": "activated",
+     "repeats": "per-cycle",
+     "cost": {
+      "mana": 0,
+      "tap": true,
+      "sacrificeSelf": false,
+      "sacrificeOther": false,
+      "life": 0,
+      "counters": null,
+      "tapOther": false,
+      "loyalty": null,
+      "consumes": [],
+      "other": [
+       "Mill a card"
+      ]
+     },
+     "colours": [
+      "W",
+      "U",
+      "B",
+      "R",
+      "G"
+     ],
+     "colourless": 0,
+     "anyColour": "any",
+     "amount": {
+      "fixed": 1,
+      "scales": null
+     },
+     "unread": false,
+     "net": 1,
+     "gate": null,
+     "restriction": null,
+     "timing": "now",
+     "producesToken": null,
+     "trigger": null
+    }
+   ],
+   "unclaimed": [
+    {
+     "clause": 2,
+     "verb": "cant",
+     "object": "be a creature"
+    }
+   ],
+   "deriveVersion": 648,
+   "normalizeVersion": 12,
+   "segmentHash": "02b1d5bb07caca4012536c9e307f103f82adbaab57ce433456944951e76b9de0",
+   "clauseSource": "grammar"
+  }
+ },
+ "Universal Automaton": {
+  "card": {
+   "name": "Universal Automaton",
+   "typeLine": "Artifact Creature — Shapeshifter",
+   "oracleText": "Changeling (This card is every creature type.)",
+   "keywords": [
+    "Changeling"
+   ],
+   "colors": [],
+   "manaValue": 1,
+   "colorIdentity": [],
+   "power": "1",
+   "toughness": "1",
+   "layout": "normal",
+   "manaCost": "{1}",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a736acaf6eb344af122353e",
+   "oracleId": "d50b1d2e-1825-432a-ab73-068fdc356f50",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "artifact",
+     "creature"
+    ],
+    "subtypes": [
+     "shapeshifter",
+     "advisor",
+     "aenar",
+     "aetherborn",
+     "alien",
+     "ally",
+     "andorian",
+     "android",
+     "angel",
+     "antelope",
+     "ape",
+     "archer",
+     "archon",
+     "armadillo",
+     "army",
+     "artificer",
+     "assassin",
+     "assembly-worker",
+     "astartes",
+     "atog",
+     "aurochs",
+     "automaton",
+     "avatar",
+     "azra",
+     "badger",
+     "bajoran",
+     "balloon",
+     "barbarian",
+     "bard",
+     "basilisk",
+     "bat",
+     "bear",
+     "beast",
+     "beaver",
+     "beeble",
+     "beholder",
+     "berserker",
+     "betazoid",
+     "bird",
+     "bison",
+     "blinkmoth",
+     "boar",
+     "bolian",
+     "borg",
+     "brainiac",
+     "brikar",
+     "bringer",
+     "brushwagg",
+     "c'tan",
+     "caitian",
+     "camarid",
+     "camel",
+     "capybara",
+     "cardassian",
+     "caribou",
+     "carrier",
+     "cat",
+     "centaur",
+     "chicken",
+     "child",
+     "chimera",
+     "citizen",
+     "cleric",
+     "clown",
+     "cockatrice",
+     "construct",
+     "coward",
+     "coyote",
+     "crab",
+     "crocodile",
+     "custodes",
+     "cyberman",
+     "cyclops",
+     "dalek",
+     "dauthi",
+     "demigod",
+     "demon",
+     "denobulan",
+     "deserter",
+     "detective",
+     "devil",
+     "dinosaur",
+     "djinn",
+     "doctor",
+     "dog",
+     "dragon",
+     "drake",
+     "dreadnought",
+     "drix",
+     "drone",
+     "druid",
+     "dryad",
+     "dwarf",
+     "echidna",
+     "edosian",
+     "efreet",
+     "egg",
+     "el-aurian",
+     "elder",
+     "eldrazi",
+     "elemental",
+     "elephant",
+     "elf",
+     "elk",
+     "employee",
+     "eternal",
+     "excalbian",
+     "eye",
+     "faerie",
+     "ferengi",
+     "ferret",
+     "fish",
+     "flagbearer",
+     "fox",
+     "fractal",
+     "frog",
+     "fungus",
+     "gamer",
+     "gamma",
+     "gargoyle",
+     "germ",
+     "giant",
+     "giraffe",
+     "gith",
+     "glimmer",
+     "gnoll",
+     "gnome",
+     "goat",
+     "goblin",
+     "god",
+     "golem",
+     "gorgon",
+     "gorn",
+     "graveborn",
+     "gremlin",
+     "griffin",
+     "guest",
+     "hag",
+     "halfling",
+     "hamster",
+     "harpy",
+     "head",
+     "hedgehog",
+     "hellion",
+     "hero",
+     "hippo",
+     "hippogriff",
+     "hirogen",
+     "homarid",
+     "homunculus",
+     "horror",
+     "horse",
+     "human",
+     "hydra",
+     "hyena",
+     "illusion",
+     "illyrian",
+     "imp",
+     "incarnation",
+     "inhuman",
+     "inkling",
+     "inquisitor",
+     "insect",
+     "jackal",
+     "jellyfish",
+     "jem'hadar",
+     "juggernaut",
+     "kangaroo",
+     "kavu",
+     "kelpien",
+     "kirin",
+     "kithkin",
+     "klingon",
+     "knight",
+     "kobold",
+     "kor",
+     "kraken",
+     "kree",
+     "kwejian",
+     "lamia",
+     "lammasu",
+     "lanthanite",
+     "leech",
+     "lemur",
+     "leviathan",
+     "lhurgoyf",
+     "licid",
+     "lizard",
+     "llama",
+     "lobster",
+     "manticore",
+     "masticore",
+     "medusan",
+     "melkotian",
+     "mercenary",
+     "merfolk",
+     "metathran",
+     "mindless-one",
+     "minion",
+     "minotaur",
+     "mite",
+     "mole",
+     "monger",
+     "mongoose",
+     "monk",
+     "monkey",
+     "moogle",
+     "moonfolk",
+     "mount",
+     "mouse",
+     "mutant",
+     "myr",
+     "mystic",
+     "na'kuhl",
+     "naga",
+     "nautilus",
+     "necron",
+     "nephilim",
+     "nightmare",
+     "nightstalker",
+     "ninja",
+     "noble",
+     "noggle",
+     "nomad",
+     "nymph",
+     "ocampa",
+     "octopus",
+     "officer",
+     "ogre",
+     "ooze",
+     "orb",
+     "orc",
+     "orgg",
+     "orion",
+     "otter",
+     "ouphe",
+     "ox",
+     "oyster",
+     "pangolin",
+     "peasant",
+     "pegasus",
+     "pentavite",
+     "performer",
+     "pest",
+     "phelddagrif",
+     "phoenix",
+     "phyrexian",
+     "pilot",
+     "pincher",
+     "pirate",
+     "plant",
+     "platypus",
+     "porcupine",
+     "possum",
+     "praetor",
+     "primarch",
+     "prism",
+     "processor",
+     "q",
+     "qu",
+     "rabbit",
+     "raccoon",
+     "ranger",
+     "rat",
+     "rebel",
+     "reflection",
+     "reveler",
+     "rhino",
+     "rigger",
+     "robot",
+     "rogue",
+     "romulan",
+     "rukh",
+     "sable",
+     "salamander",
+     "samurai",
+     "sand",
+     "saproling",
+     "satyr",
+     "scarecrow",
+     "scientist",
+     "scion",
+     "scorpion",
+     "scout",
+     "sculpture",
+     "seal",
+     "serf",
+     "serpent",
+     "servo",
+     "shade",
+     "shaman",
+     "shark",
+     "sheep",
+     "shi'ar",
+     "siren",
+     "skeleton",
+     "skrull",
+     "skunk",
+     "slith",
+     "sliver",
+     "sloth",
+     "slug",
+     "snail",
+     "snake",
+     "soldier",
+     "soltari",
+     "sorcerer",
+     "spawn",
+     "specter",
+     "spellshaper",
+     "sphinx",
+     "spider",
+     "spike",
+     "spirit",
+     "splinter",
+     "sponge",
+     "spy",
+     "squid",
+     "squirrel",
+     "starfish",
+     "surrakar",
+     "survivor",
+     "symbiote",
+     "synth",
+     "talaxian",
+     "talosian",
+     "tamarian",
+     "teddy",
+     "tellarite",
+     "tentacle",
+     "tetravite",
+     "thalakos",
+     "tholian",
+     "thopter",
+     "thrull",
+     "tiefling",
+     "time lord",
+     "tosk",
+     "toy",
+     "treefolk",
+     "tribble",
+     "trill",
+     "trilobite",
+     "triskelavite",
+     "troll",
+     "turtle",
+     "tyranid",
+     "unicorn",
+     "urzan",
+     "utrom",
+     "vampire",
+     "varmint",
+     "vau-n'akat",
+     "vedalken",
+     "villain",
+     "volver",
+     "vorta",
+     "vulcan",
+     "wall",
+     "walrus",
+     "warlock",
+     "warrior",
+     "weasel",
+     "weird",
+     "werewolf",
+     "whale",
+     "wizard",
+     "wolf",
+     "wolverine",
+     "wombat",
+     "worm",
+     "wraith",
+     "wurm",
+     "xindi",
+     "yeti",
+     "zombie",
+     "zubera"
+    ],
+    "layout": "normal",
+    "colors": [],
+    "identity": [],
+    "cmc": 1,
+    "power": "1",
+    "toughness": "1",
+    "token": false,
+    "keywords": [
+     "changeling"
+    ]
+   },
+   "abilities": [],
+   "deriveVersion": 648,
+   "normalizeVersion": 13,
+   "segmentHash": "ceded17205be0654f6262169fb7c4a055050359fd8cc0e101005f8eb2dabfc06",
+   "clauseSource": "grammar"
+  }
+ }
+}

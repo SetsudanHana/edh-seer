@@ -48,7 +48,7 @@ import { planCard, WHOLE_CARD, type ClausePlan } from "./clause-plan.js";
 import { deathsOf, type Deaths } from "./half-card.js";
 import { MANA_KINDS, TOKEN_ABILITY, TOKEN_IDLE, TOKEN_KEPT, TOKEN_TEXT, diesAsMade, isArtifactKind, kindsMade, payableExactly, tokenCardOf, tokenFacts, withTokens, type ExactSource, type TokenKind, type TokenRow } from "./tokens.js";
 import { ownText, type Lowered } from "./own-text.js";
-import { askedOf, cardFacts, countsBy, creatureTypesOf, growsItself, hearing, printedMost, raisesOthers, readCard, readCounting, worthOf, xInCost, type Asked } from "./more-triggers.js";
+import { askedOf, cardFacts, countsBy, creatureTypesOf, growsItself, hearing, printedMost, raisesOthers, readCard, readCounting, standing, worthOf, xInCost, type Asked } from "./more-triggers.js";
 import { hears, createDispatcher, factsOfCard, type Dispatcher, type Sub } from "./dispatch.js";
 import { LEAST, countCheck, ofBoard, tell, type BoardNumber, type Facts, type Told, type TypeCount } from "./counts.js";
 import { asItIsCast, profitsFromDraws, type Punisher } from "./wheels.js";
@@ -776,6 +776,28 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     let yes = m.get(c);
     if (yes === undefined) m.set(c, (yes = objectSatisfies(f, factsAs(c, null))));
     else if (tokenCheck.on && yes !== objectSatisfies(f, factsAs(c, null))) throw new Error(`legacy: ${c.name} was kept as ${yes ? "one" : "none"} of ${JSON.stringify(f)} and is not`);
+    return yes;
+  };
+  /** THE CARDS AS THEY STAND ON OUR BOARD (`standing`), each read when it is first asked: "each creature we control" is what is a creature now, and a changeling is each kind of one (#2127). A token is what it was made as (`tokenFacts`), so `fits` answers for it. */
+  const standOf = new Map<DeckSlot, ReturnType<typeof standing>>(), dcOf = new Map<DeckSlot, DeckCard>([...deck.map((dc, i) => [slots[i]!, dc] as const), ...(alsoPrice ?? []).map((dc, i) => [extras[i]!, dc] as const)]);
+  const standOfCard = (c: DeckSlot): ReturnType<typeof standing> => { let s = standOf.get(c); if (s === undefined) standOf.set(c, (s = standing(dcOf.get(c)!, slotFacts.get(c)!))); return s; };
+  const nowOf = new Map<SubjectFilter, Map<ObjectFacts, boolean>>();
+  const fitsNow = (f: SubjectFilter, c: DeckSlot, src: DeckSlot | null): boolean => {
+    const s = standOfCard(c), w = s.whilst;
+    let is = s.facts;
+    if (w !== undefined) {
+      let n = 0;
+      if ("graveyard" in w) n = game.graveyard.length;
+      else for (const q of game.battlefield) if (q.card !== null) for (const m of standOfCard(q.card).symbols) if ((w.mask & m) !== 0) n++;
+      if (n >= ("graveyard" in w ? w.graveyard : w.least)) is = s.met;
+    }
+    if (c === src) { is.isSelf = true; const yes = objectSatisfies(f, is); is.isSelf = false; return yes; }
+    // SPEED: kept for the run as `fits` keeps its own: what a card is, in either of its two states, is written once.
+    let m = nowOf.get(f);
+    if (m === undefined) nowOf.set(f, (m = new Map()));
+    let yes = m.get(is);
+    if (yes === undefined) m.set(is, (yes = objectSatisfies(f, is)));
+    else if (tokenCheck.on && yes !== objectSatisfies(f, is)) throw new Error(`legacy: ${c.name} was kept as ${yes ? "one" : "none"} of ${JSON.stringify(f)} and is not`);
     return yes;
   };
   deck.forEach((dc, i) => slotFacts.set(slots[i]!, factsOfCard(dc)));
@@ -2245,13 +2267,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     let heldSeen = 0;
     /** WOULD IT DO NOTHING? Every step is a proliferate with no permanent it could choose (`execEnv.proliferate`: one with counters, none of a kind that hurts it), or counters on a class of which none is out. */
     const idle = (a: Act): boolean => {
-      const acts = (x: ClauseDef["steps"][number], c: DeckSlot, cs: Record<string, number> | undefined): boolean => {
-        if (x.op !== "proliferate") return c === a.bf.card ? objectSatisfies(x.object as SubjectFilter, factsAs(c, c)) : fits(x.object as SubjectFilter, c);
+      const acts = (x: ClauseDef["steps"][number], c: DeckSlot, cs: Record<string, number> | undefined, token = false): boolean => {
+        if (x.op !== "proliferate") return token ? fits(x.object as SubjectFilter, c) : fitsNow(x.object as SubjectFilter, c, a.bf.card);
         let any = false;
         for (const k in cs) if (cs[k]! > 0) { if (!PROLIFERATE_KINDS.has(k)) return false; any = true; }
         return any;
       };
-      return a.spec.def.steps.every((x) => !game.battlefield.some((q) => q.card !== null && acts(x, q.card, q.counters)) && !game.tokens.some((r) => acts(x, tokenSlots.get(r.kind)!, r.counters)));
+      return a.spec.def.steps.every((x) => !game.battlefield.some((q) => q.card !== null && acts(x, q.card, q.counters)) && !game.tokens.some((r) => acts(x, tokenSlots.get(r.kind)!, r.counters, true)));
     };
     /** IS THIS ACTIVATION THERE TO BE USED NOW, its mana aside? What it asks of the permanent (untapped, no summoning sickness: CR 107.5, 302.6; its uses this turn; its board gate) and of the library (something to find, enough to draw: a use for nothing, or a draw from an empty library, is declined), and of the board where the effect needs something on it (`idle`). */
     const ready = (a: Act): boolean => {
@@ -2528,7 +2550,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // CEILING: a counter changes nothing else yet: no +1/+1 counter moves a power or a toughness (combat comes with O2, E7c reads toughness for the SBA) and no loyalty or charge counter is spent. Measured 2026-12-18 over the 277 decks (554 runs x 100 games, flag on): 5 cards run an add-counter clause (Archangel of Thune, Victory's Envoy, Ajani's Pridemate, Lorescale Coatl, Bloodthirsty Aerialist), 267 counters put.
       addCounter: (step, n, src): void => {
         const f = step.object as SubjectFilter | "self";
-        const to = f === "self" ? game.battlefield.filter((q) => q.card === src && src !== null) : game.battlefield.filter((q) => q.card !== null && (q.card === src ? objectSatisfies(f, factsAs(q.card, src)) : fits(f, q.card)));
+        const to = f === "self" ? game.battlefield.filter((q) => q.card === src && src !== null) : game.battlefield.filter((q) => q.card !== null && fitsNow(f, q.card, src));
         counterPut = step.counter!;
         // The tokens of the class, each of them; taken before the first event, as the cards are.
         const rows = f === "self" ? [] : game.tokens.filter((r) => fits(f, tokenSlots.get(r.kind)!));
