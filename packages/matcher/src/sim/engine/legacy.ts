@@ -25,7 +25,7 @@ import { orderedPayable } from "../plain-choice.js";
 import { ALL, type Many } from "./plain-choice-many.js";
 import {
   colourMaskOf, frontTypeLine, keepsHand,
-  manaOutput, opponentHandSize, parseCost, payable, playableLines, produced, rng, seenKind,
+  manaOutput, opponentHandSize, parseCost, payable, pickLand, playableLines, produced, rng, seenKind,
   type Cost, type ManaOutput, type SeenKind, type TapBonus,
 } from "../../goldfish.js";
 import { boardMemoCheck, heldUpCheck, HELD_PAYS_FROM_RESERVE, isUnreadCard, RITUAL_NOT_PAYABLE_ALONE, tapBonusMana, unreadVanilla } from "./legacy-support.js";
@@ -46,6 +46,7 @@ import { CREATURE_IDLE, type ClauseDef } from "./clauses.js";
 import { AS_PRINTED, moreUsed, onlyGrows, tokenUses, usesOf, type Sizes } from "./token-uses.js";
 import { planCard, WHOLE_CARD, type ClausePlan } from "./clause-plan.js";
 import { deathsOf, type Deaths } from "./half-card.js";
+import { cyclerOf, type Cycler } from "./cycling.js";
 import { MANA_KINDS, TOKEN_ABILITY, TOKEN_IDLE, TOKEN_KEPT, TOKEN_TEXT, diesAsMade, isArtifactKind, kindsMade, payableExactly, tokenCardOf, tokenFacts, withTokens, type ExactSource, type TokenKind, type TokenRow } from "./tokens.js";
 import { ownText, type Lowered } from "./own-text.js";
 import { askedOf, cardFacts, countsBy, creatureTypesOf, growsItself, hearing, printedMost, raisesOthers, readCard, readCounting, worthOf, xInCost, type Asked } from "./more-triggers.js";
@@ -83,6 +84,10 @@ export const settleCheck = { sure: 0 };
 /** TEST HOOK (#1993, `tokens.ts`): with `on`, every spending of Treasures is asked for again with one less by code of its own, `payableExactly`: after the taps the turn has made (`checked`; one less that pays throws; `skipped`: not read), and with the whole turn tapped anew (`whole`, `unread`; `retap`: one less would have done). As each main phase ends: `spent` Treasures sacrificed for mana, `idle` of them whose mana no payment took; of the turns with one left, `looked` were asked by the same code and `unseen` not, `waiting` leave a card the Treasures would cast (`waits` names them), `leaned` count on one for the mana saved for ramp.
  *  AND EVERY ROW OF TOKENS, each time one is made or leaves and at each step event (`rows`): no number below one, as many there as were made less those that left (`made`, `left`, of the game in progress, counted from the events), none in a zone of cards, and the counts of permanents hold just them. `declined`: the effects that made none, for too many had been made (`TOKEN_RUN`), counted with `on` or without; `most`: the most one priority made and the most that stood. */
 export const tokenCheck = { on: false, rows: 0, made: 0, left: 0, declined: 0, most: { run: 0, board: 0 }, spent: 0, checked: 0, skipped: 0, whole: 0, unread: 0, retap: 0, turns: 0, idle: 0, looked: 0, unseen: 0, waiting: 0, leaned: 0, /** Clues, Foods and Bloods cracked, in the main phase and at the end step before our turn; those whose payment was asked of `payableExactly`; and the spells of X tokens cast. */ cracks: 0, late: 0, paid: 0, xSpells: 0, waits: null as null | ((w: { trial: number; turn: number; cards: string[]; treasures: number }) => void) };
+/** One card cycled (`cycleCheck.seen`), as the pilot chose it: the lands of the hand with it, those on the battlefield, and the cards of the library. */
+export interface Cycled { trial: number; turn: number; late: boolean; card: string; lands: string[]; board: string[]; library: number }
+/** TEST HOOK (#1993, `cycling.ts`): with `on`, every card cycled is followed: its cost is paid by one step of the ledger with mana that is there and not kept for an answer (`paid`: asked of `payableExactly` too), it leaves the hand for the graveyard once, and one card is drawn for it. As each main phase ends no land is left that should have been cycled (`left`: the ends asked). */
+export const cycleCheck = { on: false, paid: 0, left: 0, seen: null as null | ((c: Cycled) => void) };
 export const boardCheck = { on: false, checked: 0, /** Turns read as ending with no held card (#2004 round 4), each one counted whole and found to count zero. */ quiet: 0 };
 /** Are two boards the same sources (what `contentOf` writes: key, amount, colours and tap bonuses, in order)? A hypothetical board that is the same as one already built is replaced by it (#2004 round 3), so every check of it is a check of the one board. */
 function sameBoard(a: readonly PaySource[], b: readonly PaySource[]): boolean {
@@ -376,6 +381,8 @@ interface ActSpec {
 interface Act { bf: Bf; spec: ActSpec; /** Its uses on turn `usedTurn`, for a limit a turn (CR 602.5b). */ used: number; usedTurn: number }
 /** The most activations of one turn. Every one uses up something the turn does not give back (`useActs`), so no turn comes near it; one that does is a defect and throws. */
 const ACT_BOUND = 1000;
+/** The lands on the battlefield from which no land has to stay in hand for the next turn's drop (`cycleNow`). */
+const CYCLE_LANDS = 6;
 /** What one card of ours reads of our board, where a token of the deck may count (`tokenReads`). */
 interface TokenRead { counts: BoardNumber[]; ifs: ClauseDef[]; scale: ScaleDef | undefined }
 /** WHAT A TRIGGER GIVES, for the order tokens are given up in ("play as a good player would, payoffs first", owner 2026-12-27): the cards it draws, and one for each other step that brings a card, a land, a token or its mana; 0 for one that only gains or costs life, puts counters or looks at the library. A number the board sets is taken as `tell` takes it. */
@@ -474,6 +481,8 @@ export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   sightTrace?: (e: { trial: number; turn: number; how: "seven" | "found-hand" | "found-battlefield" | "found-library"; card: string }) => void;
   /** ARTIFACT TOKENS (#1993, `tokens.ts`): Treasure, Clue, Food and the rest of the table are made, and a Treasure pays for a spell. Off (default): `create` is held back by name, and every byte is what it was. */
   tokens?: boolean;
+  /** CYCLING (#1993, `cycling.ts`): the pilot cycles cards from the hand with the mana the turn leaves. Off (default): no card is ever cycled, and every byte is what it was. */
+  cycling?: boolean;
   /** L2 HELPER HOOK (counting only): called once per plain-spell candidate that the plain choice marks a HELPER OF A SCALING COUNT, with the read scaling sources whose count the candidate raises (CR 605.3b: sources on the battlefield that can still tap this turn). */
   scalingHelp?: (e: { trial: number; turn: number; card: string; sources: readonly string[]; /** The plain step pays runs of spells jointly (a reserve is kept). */ joint: boolean; /** Every candidate of the step is marked a helper (`scaleMix`). */ mix: boolean }) => void;
   /** THE PAIR'S SHARED GAMES (`shared-games.ts`, set by `simulatePair` alone): the greedy arm writes down what each game counted, the hold-up arm reads the games no held instant ever reached and does not play them again. */
@@ -1052,8 +1061,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     if (sl.isLand || sl.cost === null || r.held !== undefined || r.ritual !== undefined || r.fixer || r.extra === null || (r.after !== undefined && r.after !== "x" && r.after !== "made") || costedOther(r) || !castAtInstantSpeed(dc)) return;
     late.set(sl, r.after === "x" || r.after === "made" ? r.after : r.accel !== null ? "ramp" : r.draw !== undefined || r.tutor !== undefined ? "draw" : "plain");
   });
+  /** THE CARDS OF THE LIBRARY THE PILOT CYCLES (`cyclerOf`), under the option; a deck with none asks one boolean. CEILING: lands only; a spell with cycling is never cycled. */
+  const cyclers = new Map<DeckSlot, Cycler>();
+  if (opts.cycling === true) readIn.forEach((dc, i) => { const x = slots[i]!.isLand ? cyclerOf(dc) : undefined; if (x !== undefined) cyclers.set(slots[i]!, x); });
+  const cyclesOn = cyclers.size > 0;
   /** The end-step spend in this run: the arm holds up, and the deck has a held instant and something to spend mana on at the end step. Every other deck and arm asks one boolean. */
-  const spendOn = heldMode && heldInstants.size > 0 && (actOn || late.size > 0 || tokenSlots.has("clue") || tokenSlots.has("food") || tokenSlots.has("blood"));
+  const spendOn = heldMode && heldInstants.size > 0 && (actOn || cyclesOn || late.size > 0 || tokenSlots.has("clue") || tokenSlots.has("food") || tokenSlots.has("blood"));
   /** Does the deck hold a ritual at all (a card of the library; a commander is never read as one in hand)? A deck with none never looks a card up (the lookups are in the turn's hot loops). */
   const anyRitual = slots.some((c) => slotFx.get(c)!.ritual !== undefined);
   const anyTutor = slots.some((c) => slotFx.get(c)!.tutor !== undefined);
@@ -4235,6 +4248,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         let any = false;
         if (late.size !== 0) for (const c of game.hand) if (late.has(c)) { any = true; break; }
         if (!any) for (const a of acts) if (a.spec.def.activation!.timing === undefined && ready(a)) { any = true; break; }
+        if (!any && cyclesOn) any = game.hand.some((c) => cyclers.has(c));
         if (!any && cracksOn) any = game.tokens.some((r) => cracks.has(r.kind));
         if (!any) { stubOn = false; return; }
         boardChanged = boardStale;
@@ -4271,7 +4285,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         stubUnits = 0;
         for (const x of ledgerBoard()) if (!gone.includes(x.key)) stubUnits += unitsMax(x);
         // It ends: a use is counted (`useStub`), and a spell cast is a card out of the hand or the library for good. After a play the count of units is no longer the board's (`stubUnits`).
-        while (useStub(STUB_RAMP) || (late.size !== 0 && (castLateRamp() || castLateDraw() || castLatePlain())) || (cracksOn ? useStub(STUB_CARDS) || (late.size !== 0 && castLateX()) || crackLate() || useStub(STUB_MINOR) : useStub(STUB_REST) || (late.size !== 0 && castLateX())) || (anyMade && late.size !== 0 && castLateX("made"))) stubUnits = Infinity;
+        while (useStub(STUB_RAMP) || (late.size !== 0 && (castLateRamp() || castLateDraw() || castLatePlain())) || (cracksOn ? useStub(STUB_CARDS) || (late.size !== 0 && castLateX()) || crackLate() || useStub(STUB_MINOR) : useStub(STUB_REST) || (late.size !== 0 && castLateX())) || (anyMade && late.size !== 0 && castLateX("made")) || (cyclesOn && cycleLate())) stubUnits = Infinity;
         stubUnits = Infinity;
         castMana = NO_CAST_MANA;
         addPool = NO_POOL; productionNow = ZERO; putLand = NO_FN1; boardChanged = NO_FN; extraLandAsked = false;
@@ -6074,16 +6088,70 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         runDef(def, c);
         if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
       };
-      /** WHAT IS LEFT AFTER THE TURN'S SPELLS, its abilities and its wheels: Clues and the like, one at a time, and after each everything the turn can cast again (`settle`), so a card drawn is cast before the next is cracked, and the minor effects that waited for them have the mana that is left; and last the spells that make X tokens, with all that is left. `before`: the turn's plays as its plain step opened.
+      /** THE LAND TO CYCLE NOW (owner ruling 2026-12-22: cycling lands go when we flood), or undefined, from the mana that is left, the held answer kept (`canAfford`). The turn's land is played by then where the hand had one (`dropLand`, `lateDrop`), so what is asked of the hand is the next turn's: a land stays for it until six are on the battlefield, and after that the last may go.
+       *  Of several the cheapest, and of equals the one that gives least of the colours our cards still ask for, as the land drop judges it (`pickLand`). No Treasure pays for it, as for no ability of a card (not ruled). */
+      const cycleNow = (): DeckSlot | undefined => {
+        if (game.library.length === 0) return undefined;
+        let nLands = 0, any = false;
+        for (const c of game.hand) if (c.isLand && !isExtra(c)) { nLands++; any ||= cyclers.has(c); }
+        if (!any || nLands <= (lands.length < CYCLE_LANDS ? 1 : 0)) return undefined;
+        const can = game.hand.filter((c) => { const x = cyclers.get(c); return x !== undefined && !tooDear(x.cost) && canAfford(x.cost.total, x.cost); });
+        if (can.length === 0) return undefined;
+        const least = Math.min(...can.map((c) => cyclers.get(c)!.cost.total)), of = can.filter((c) => cyclers.get(c)!.cost.total === least);
+        // The land with the most to give is set aside, until one is left (the first of an exact tie).
+        while (of.length > 1) of.splice(pickLand(of.map((c) => ({ colors: policyEnv.nowColors(manaOf(c)) })), lands.reduce((bits, l) => bits | policyEnv.nowColors(l), 0), policyEnv.needPips()), 1);
+        return of[0];
+      };
+      /** IT IS CYCLED (CR 702.29a): the mana is paid and the card discarded, both costs (CR 602.2b), so what the discard sets off resolves before the draw does (CR 603.3), as for any ability (`activate`). */
+      const useCycling = (c: DeckSlot): void => {
+        const { cost, def } = cyclers.get(c)!, on = cycleCheck.on;
+        if (++actN > ACT_BOUND) throw new Error(`legacy: more than ${ACT_BOUND} activations at T${turn} (${c.name})`);
+        if (on) look(() => checkCycle(c, cost));
+        plays++;
+        pool -= cost.total;
+        const steps = ledgerSteps.length, hand = game.hand.length, yard = game.graveyard.length;
+        paidCost(cost.total, cost);
+        discardCard(c, 8);
+        if (on && (ledgerSteps.length !== steps + 1 || game.hand.length !== hand - 1 || game.hand.includes(c) || game.graveyard.length !== yard + 1 || game.graveyard[yard] !== c)) throw new Error(`legacy: ${c.name} is cycled at T${turn} and not paid for once, or not discarded once`);
+        putOnStack(stk, OBJ_ABILITY, FX_NONE, c);
+        if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
+        resolveTop(stk, c);
+        const left = game.library.length, held = game.hand.length;
+        runDef(def, c);
+        if (on && (game.library.length !== Math.max(0, left - 1) || game.hand.length !== held + Math.min(1, left))) throw new Error(`legacy: ${c.name} is cycled at T${turn} and does not draw one card`);
+        if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
+      };
+      const cycleLate = (): boolean => { const c = cycleNow(); if (c === undefined) return false; useCycling(c); return true; };
+      /** `cycleCheck`: a card is cycled with mana that is there and not kept (`payableExactly`, which shares nothing with the engine's payment code), the turn's land played, and no spell of the hand, no Clue and no spell of X tokens waiting that the mana would pay for. */
+      const checkCycle = (c: DeckSlot, cost: Cost): void => {
+        const now = exactMana(0), ok = now === undefined ? undefined : payableExactly(now.from, [infoOf(cost).pips], now.holds), inHand = game.hand.filter((x) => x.isLand && !isExtra(x)).map((x) => x.name);
+        if (ok !== undefined) { cycleCheck.paid++; if (!ok) throw new Error(`legacy: ${c.name} is cycled at T${turn} with mana that is not there or is kept: ${JSON.stringify(now)}`); }
+        if (!stubOn && game.landsPlayed < game.landsAllowed) throw new Error(`legacy: ${c.name} is cycled at T${turn} with a land drop open`);
+        if (cracksOn && crackNow() !== undefined) throw new Error(`legacy: ${c.name} is cycled at T${turn} with a Clue, a Food or a Blood to use first`);
+        const w = stubOn ? undefined : game.hand.find((x) => !x.isLand && !isExtra(x) && x.cost !== null && fxOf(x).held === undefined && fxOf(x).ritual === undefined && (fxOf(x).after === undefined || (fxOf(x).after === "made" && xFor(x) > 0)) && fxOf(x).extra === undefined && !(anyLeast && fxOf(x).least !== undefined && !enough(x)) && (fxOf(x).after === "made" || canAfford(x.manaValue, x.cost)));
+        if (w !== undefined) throw new Error(`legacy: ${c.name} is cycled at T${turn} while ${w.name} can be cast`);
+        cycleCheck.seen?.({ trial: t, turn, late: stubOn, card: c.name, lands: inHand, board: lands.map((x) => x.name), library: game.library.length });
+      };
+      /** ... and as the main phase ends no land stays that the mana left would cycle. */
+      const noneToCycle = (): void => {
+        const now = exactMana(0);
+        if (now === undefined || game.library.length === 0) return;
+        cycleCheck.left++;
+        if (game.hand.filter((c) => c.isLand).length < (lands.length >= 6 ? 1 : 2)) return;
+        for (const c of game.hand) { const x = cyclers.get(c); if (x !== undefined && payableExactly(now.from, [infoOf(x.cost).pips], now.holds) === true) throw new Error(`legacy: ${c.name} is left at T${turn} with the mana to cycle it: ${JSON.stringify(now)}`); }
+      };
+      /** WHAT IS LEFT AFTER THE TURN'S SPELLS, its abilities and its wheels: Clues and the like, one at a time, and after each everything the turn can cast again (`settle`), so a card drawn is cast before the next is cracked, and the minor effects that waited for them have the mana that is left; then the spells that make X tokens, with all that is left; and last the cards worth cycling (`cycleNow`), which swap a card where the others gain one. `before`: the turn's plays as its plain step opened.
        *  IT ENDS: each crack spends mana and a token, and is counted by `ACT_BOUND`; each spell is a card of the hand. A Clue made by the draw or the sacrifice of another is one more only for mana. */
       const spendLeft = (before: number): void => {
         for (let seen = before;;) {
           const at = cracksOn ? crackNow() : undefined, made = at !== undefined || !anyMade ? undefined : madeNow();
-          if (at === undefined && made === undefined) return;
+          const spare = at === undefined && made === undefined && cyclesOn ? cycleNow() : undefined;
+          if (at === undefined && made === undefined && spare === undefined) return;
           // Something was played since the turn's steps looked at the hand: a card it drew is cast first.
           if (plays !== seen) { settle(); if (afterOn) castAfter(plays); seen = plays; continue; }
           if (at !== undefined) useToken(at);
-          else castX(made!);
+          else if (made !== undefined) castX(made);
+          else useCycling(spare!);
           settle();
           if (afterOn) castAfter(plays);
           seen = plays;
@@ -6241,14 +6309,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (treasureCasts()) settle();
         if (acts.length !== 0) { useActs(0); if (treasureCasts()) settle(); }
         if (afterOn) castAfter(beforePlain);
-        if (cracksOn || anyMade) spendLeft(beforePlain);
+        if (cracksOn || anyMade || cyclesOn) spendLeft(beforePlain);
+        if (cycleCheck.on && cyclesOn) look(noneToCycle);
         if (tokenCheck.on) look(() => { checkTreasure(); if (cracksOn || anyMade) checkLeft(); });
         if (payOn) {
           payAt = PAY_NEVER;
         }
         if (extraCheck.on && !payCheck(ledgerSteps, holdArg(heldBoard(ledgerBoard(), true), 0))) throw new Error(`legacy: the payments of T${turn} cannot all be made`);
         if (heldMode && heldSeen === 0) holdsNow();
-        if (spendOn) { if (heldSeen !== 0 && (acts.length !== 0 || late.size !== 0 || cracksOn)) noteTapped(); }
+        if (spendOn) { if (heldSeen !== 0 && (acts.length !== 0 || late.size !== 0 || cracksOn || cyclesOn)) noteTapped(); }
         if (rec && turn <= turns) e2.plainTurns[turn - 1] = plainCount;
         if (turn <= turns) { const row = plainRows[turn - 1]!; row[plainCount] = (row[plainCount] ?? 0) + 1; }
         if (noting) note(plainCount);

@@ -265,6 +265,8 @@ const PROSE: Record<string, string> = {
   "605.1a": "tagger derive.test.ts — Llanowar Wastes' damage rider is stamped mana-rider, which abilityIsKind counts as no ability to copy (#1426)",
   "306.5b": "edges: a planeswalker's loyalty is a counter (canCarryCounters, AL4); goldfish/mana-lines: it enters with its printed loyalty, which the first activation spends from (goldfish.test.ts)",
   "310.6": "edges: a battle's defence is a counter (canCarryCounters, AL4)",
+  "702.29a": "sim/engine/cycling.test.ts — a card is cycled from the hand: its cost paid, the card discarded, one card drawn",
+  "702.29e": "sim/engine/cycling.test.ts — a typecycling ability searches and draws nothing, so it is not read as one that draws (Ash Barrens)",
   "702.63": "edges: vanishing puts time counters on (canCarryCounters, AL4)",
   "702.32": "edges: fading puts fade counters on (canCarryCounters, AL4)",
   "702.167a": "craft-cost.test.ts — a craft exile feeds an ordinary exile consumer, and Market Gnome hears only it (#1500)",
