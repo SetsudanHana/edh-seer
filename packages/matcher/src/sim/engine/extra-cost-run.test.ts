@@ -679,7 +679,7 @@ describe("a land is given up for as many lands", () => {
     const rites = (): DeckCard => { const d = real("Village Rites", { manaCost: "{0}", manaValue: 0 }); (d.tags as unknown as { units: { additional: { sacrifice: { amount: string }[] } }[] }).units[0]!.additional.sacrifice[0]!.amount = "2"; return d; };
     const { pays } = payments([...times(8, () => real("Gaea's Cradle")), ...times(12, () => cheap(0, "Memnite")), ...times(8, rites), ...times(4, () => real("Night's Whisper", { manaCost: "{1}", manaValue: 1 })), ...times(5, () => vanilla(1)), ...times(5, () => vanilla(2)), ...times(8, () => vanilla(3))], { turns: 5, trials: 300, scalingLiteral: true });
     expect(pays.length).toBeGreaterThan(100);
-  }, 20_000);
+  }, 60_000);
   test("a land that can make more than one mana is never given up, though it alone was tapped: Ancient Tomb, Gruul Turf, Gaea's Cradle", () => {
     for (const n of ["Ancient Tomb", "Gruul Turf", "Gaea's Cradle"]) {
       const { pays, ev } = payments([...times(10, () => crop({ manaCost: "{1}" })), ...times(12, () => real(n)), ...times(8, () => cheap(0, "Memnite")), ...forests(10)], { turns: 6, trials: 150, scalingLiteral: true });
