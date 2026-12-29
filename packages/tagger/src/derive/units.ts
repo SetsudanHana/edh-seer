@@ -7,13 +7,14 @@
  *
  *  EVERY UNIT CARRIES ITS RESIDUE CHECK (`read`, `residue.ts`): `complete` is true only when the printed clause says nothing the unit does not carry as structure, and `unread` names each thing it does not, in a fixed vocabulary. */
 import type { Action } from "../canonicalize.js";
-import type { Ability, Amount, CountedReading, FaceForm, Op, Payment, Step, SubjectFilter, Unit, UnitKind, Who } from "../schema.js";
+import type { Ability, Amount, CountedReading, FaceForm, FaceKeyword, Op, Payment, Step, SubjectFilter, Unit, UnitKind, Who } from "../schema.js";
 import { OPS } from "../schema.js";
 import type { ClauseKind } from "../segment.js";
 import { EMIT_ACTION, NO_ACTION, VERB_ALIAS, settleCostStrict } from "./action-verbs.js";
 import { HEADER_READ, KEYWORD_PARAM, VERB_WORD } from "./census-shared.js";
 import { mentionsSelf } from "./self-reference.js";
 import { additionalCostOf, unitCostOf } from "./payment.js";
+import { cyclingOf } from "./cycling.js";
 import { firstEachTurnOf, readLimits } from "./limits.js";
 import { landSearchOf } from "./land-search.js";
 import { drawingMode, ourShareOf } from "./our-share.js";
@@ -338,17 +339,20 @@ interface Draft { clause: number; steps: Step[]; unread: string[]; entries: numb
 
 /** One keyword with no argument ("flash", "convoke", "first strike"): no digit, cost, quote or verb. */
 const BARE_KEYWORD = /^[a-z]{3,20}(?: [a-z]{3,20})?$/;
-/** CF3a (CR 702.8a): the faces that PRINT Flash, from the card's keyword lines (segment kind `keyword`, or an `ability` segment that is only a list of bare keywords: "Flash; convoke"), as the face form's keyword record. A keyword line is a list ("Flash", "Flying, flash"); reminder text is already cut from the clause text.
+/** CF3a (CR 702.8a; cycling, CR 702.29): the faces that PRINT Flash or a cycling ability, from the card's keyword lines (segment kind `keyword`, or an `ability` segment that is only a list of bare keywords: "Flash; convoke"), as the face form's keyword record. A keyword line is a list ("Flash", "Flying, flash"); reminder text is already cut from the clause text.
  *  A flash grant ("You may cast spells as though they had flash") is an `ability` clause, not a keyword line, so it marks nothing. */
 export function faceKeywords(clauseKinds: Readonly<Record<number, ClauseKind>>, clauseTexts: Readonly<Record<number, string>> | undefined, clauseFaces: Readonly<Record<number, number>> | undefined): FaceForm[] {
-  const faces = new Set<number>();
-  for (const id of Object.keys(clauseKinds).map(Number)) {
+  const faces = new Map<number, FaceKeyword[]>();
+  for (const id of Object.keys(clauseKinds).map(Number).sort((a, b) => a - b)) {
     const items = (clauseTexts?.[id] ?? "").split(/[,;\n]/).map((k) => k.trim().toLowerCase());
-    // "Flash; convoke" (Angel of Salvation) segments as an `ability`, not a `keyword`: a list of bare keywords is a keyword line either way
-    if (clauseKinds[id] !== "keyword" && !(clauseKinds[id] === "ability" && items.every((k) => BARE_KEYWORD.test(k)))) continue;
-    if (items.includes("flash")) faces.add(clauseFaces?.[id] ?? 0);
+    // "Flash; convoke" (Angel of Salvation) segments as an `ability`, not a `keyword`: a list of bare keywords is a keyword line either way; so is "Artifact landcycling {2}" (Sojourner's Companion), which the source lists as no keyword
+    if (clauseKinds[id] !== "keyword" && !(clauseKinds[id] === "ability" && (items.every((k) => BARE_KEYWORD.test(k)) || items.every((k) => cyclingOf(k) !== undefined)))) continue;
+    const face = clauseFaces?.[id] ?? 0, has = faces.get(face) ?? [];
+    if (items.includes("flash") && !has.some((k) => k.name === "flash")) has.push({ name: "flash" });
+    for (const item of items) { const c = cyclingOf(item); if (c !== undefined) has.push(c); }
+    if (has.length > 0) faces.set(face, has);
   }
-  return [...faces].sort((a, b) => a - b).map((face) => ({ face, keywords: [{ name: "flash" as const }] }));
+  return [...faces].sort(([a], [b]) => a - b).map(([face, keywords]) => ({ face, keywords }));
 }
 
 const NO_OBJECT = "filter: no object";

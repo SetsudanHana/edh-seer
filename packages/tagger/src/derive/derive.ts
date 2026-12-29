@@ -837,7 +837,8 @@ import { castClassFromPrint, castIsOnlyACondition, castsYourOwnCard } from "./ca
 // 646: #1993 -- our share: the greatest power or mana value of our board, Islands, a creature's own power, and the mode that draws (Unit.counted)
 // 647: #1993 -- our share: the X of a spell's own cost, in cards drawn and basic lands found (Unit.counted)
 // 648: #1993 -- token making and token use are read further: Black Market Connections' modes, amounts by creatures or a creature type we control, +1/+1 counter counts, Clue/Food/Blood uses, X creature tokens, Idol of Oblivion's made-a-token-this-turn limit; pair reasons +0 -0
-export const DERIVE_VERSION = 648;
+// 649: #1993 -- cycling and landcycling lines are read: what each costs and which land it finds, as a keyword of the face. 398 rows change by that record alone; no pair reason, role or grammar reading moves. role-ratchet gained 0 lost 0, dropped-clauses 4,614 new 0 fixed 0
+export const DERIVE_VERSION = 649;
 
 /** "a nonland card from target opponent's graveyard or hand" (#1592): the object of a stored hand-or-graveyard pick. */
 const GRAVEYARD_OR_HAND_PICK = /\bfrom (?:target opponent|target player|that player|that opponent|an opponent)'s (?:graveyard or hand|hand or graveyard)$/i;

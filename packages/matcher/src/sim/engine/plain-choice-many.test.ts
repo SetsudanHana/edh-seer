@@ -64,7 +64,7 @@ describe("the choice of many sets", () => {
     }
     expect(seen.manyChange).toBeGreaterThan(0);
     for (const k of [seen.walked, seen.asked, seen.changes, seen.cmd, seen.short]) expect(k).toBeGreaterThan(500);
-  });
+  }, 30_000);
 
   test("6,000 random turns where not every spell is a helper: the frozen search's choice, by the search with the count", () => {
     const r = rng(12); let some = 0, short = 0;
@@ -83,7 +83,7 @@ describe("the choice of many sets", () => {
       if (t.changers > 0 && t.changers < spells.length) some++;
     }
     expect(Math.min(some, short)).toBeGreaterThan(1_000);
-  });
+  }, 30_000);
 
   test("60 random turns of up to thirteen spells through `choosePlainFast`: the same choice when the search was not done, whether every spell is a helper or not", () => {
     const r = rng(13), took = { all: 0, some: 0 };

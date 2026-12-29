@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import type { DeckCard } from "@edh-seer/matcher/types";
-import { COUNT_KEYS, JOBS, clausesOf, compareToSnapshot, count, emptyDeck, firedSummary, indexList, jobClauses, listProblems, noCounts, snapshotProblems, stateOf, sumDecks, textHash, unlisted, type CardRun, type JobClause, type ListRow, type WorkingSnapshot } from "./working-cards-core.js";
+import { COUNT_KEYS, JOBS, clausesOf, compareToSnapshot, count, cyclingRun, emptyDeck, firedSummary, indexList, jobClauses, listProblems, noCounts, snapshotProblems, stateOf, sumDecks, textHash, unlisted, type CardRun, type JobClause, type ListRow, type WorkingSnapshot } from "./working-cards-core.js";
 import { movedChange } from "./sim-engine-move-core.js";
 
 const snap = JSON.parse(readFileSync(new URL("../working-cards.json", import.meta.url), "utf8")) as WorkingSnapshot;
@@ -54,6 +54,33 @@ describe("which card has a job, and what it waits for", () => {
   test("cycling and typecycling are read off the printed keyword line", () => {
     expect(jobsOf(card("Dune", "Cycling {2}", [], [], "Land", ["Cycling"]))).toEqual([["cycling", 1, "a", false]]);
     expect(jobsOf(card("Isle", "Islandcycling {2}", [], [], "Creature", ["Islandcycling", "Typecycling"]))).toEqual([["typecycling", 1, "a", false]]);
+  });
+});
+
+describe("with the engine's option `cycling`", () => {
+  const rows = (dc: DeckCard, faces: object[] = [], extra: object = {}): DeckCard => ({ ...dc, tags: { ...dc.tags, faces, ...extra } }) as unknown as DeckCard;
+  const cycler = (text: string, keywords: string[], record: object | undefined, more = ""): DeckCard => rows(card("Dune", `${more}${text}`, [], [], "Creature", keywords), record === undefined ? [] : [{ face: 0, keywords: [record] }]);
+  const stateFor = (dc: DeckCard, job: "cycling" | "typecycling", held = false): string | undefined => {
+    const x = cyclingRun(dc, jobClauses(dc, indexList([])), { held, runs: () => false, declined: () => false });
+    const s = stateOf(x.clauses, job, x.run(job));
+    return s === undefined ? undefined : `${s.state}${s.readable ? "" : ", not read"}`;
+  };
+  test("a card the engine cycles works; one it reads and never cycles is declined; one with no record is not read", () => {
+    expect(stateFor(cycler("Cycling {2}", ["Cycling"], { name: "cycling", cost: "{2}" }), "cycling")).toBe("working");
+    expect(stateFor(cycler("Cycling {X}{1}{U}", ["Cycling"], { name: "cycling", cost: "{X}{1}{U}" }), "cycling")).toBe("declined");
+    expect(stateFor(cycler("Wizardcycling {2}", ["Wizardcycling", "Typecycling"], { name: "cycling", cost: "{2}", finds: { control: "you", token: null, subtype: "wizard" } }), "typecycling")).toBe("declined");
+    expect(stateFor(cycler("Cycling {2}", ["Cycling"], undefined), "cycling")).toBe("unread, not read");
+  });
+  test("a held answer is cycled only when it finds a land", () => {
+    const island = { name: "cycling", cost: "{2}", finds: { control: "you", token: null, subtype: "island" } };
+    expect(stateFor(cycler("Islandcycling {2}", ["Islandcycling", "Typecycling"], island), "typecycling", true)).toBe("working");
+    expect(stateFor(cycler("Cycling {2}", ["Cycling"], { name: "cycling", cost: "{2}" }), "cycling", true)).toBe("held");
+  });
+  test("the card's other jobs are as they were, held too", () => {
+    const dc = rows(card("Tome", "{2}, {T}: Draw a card.\nIslandcycling {2}", [{ clause: 1, kind: "activated", cost: { mana: "{2}", tap: true }, steps: [draw()], read }], [], "Instant", ["Islandcycling"]), [{ face: 0, keywords: [{ name: "cycling", cost: "{2}", finds: { control: "you", token: null, subtype: "island" } }] }]);
+    const x = cyclingRun(dc, jobClauses(dc, indexList([])), { held: true, runs: () => true, declined: () => false });
+    expect(x.clauses.find((c) => c.job === "draw")).toEqual({ job: "draw", clause: 1, cls: "a", read: true });
+    expect(stateOf(x.clauses, "draw", x.run("draw"))!.state).toBe("held");
   });
 });
 
