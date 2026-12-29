@@ -33,11 +33,15 @@ beforeAll(() => { countCheck.on = true; extraCheck.on = true; boardCheck.on = tr
 afterAll(() => { countCheck.on = false; extraCheck.on = false; boardCheck.on = false; zoneCheck.on = false; heldUpCheck.on = false; tokenCheck.on = false; cycleCheck.on = false; });
 
 describe("what a card's cycling is", () => {
-  test.each<[string, unknown]>([["Barren Moor", { total: 1, pips: [4] }], ["Irrigated Farmland", { total: 2 }], ["Reconnaissance Mission", { total: 2 }], ["Decree of Pain", { total: 5 }]])("%s draws a card for its cost", (n, cost) => {
+  test.each<[string, unknown]>([["Barren Moor", { total: 1, pips: [4] }], ["Irrigated Farmland", { total: 2 }], ["Reconnaissance Mission", { total: 2 }], ["Slice and Dice", { total: 3 }]])("%s draws a card for its cost", (n, cost) => {
     expect(cyclerOf(real(n))).toMatchObject({ cost, def: { card: n, steps: [{ op: "draw", amount: { fixed: 1 } }] } });
   });
   test("one that searches, one with an {X}, and a card that only hears a discard have none", () => {
     for (const n of ["Ash Barrens", "Valley Rannet", "Angel of the Ruins", "Shark Typhoon", "Drake Haven", "Glint-Horn Buccaneer"]) expect(cyclerOf(real(n)), n).toBeUndefined();
+  });
+  test("one whose own trigger must happen and hits our board has none; one that says we may is cycled", () => {
+    for (const n of ["Decree of Pain", "Decree of Annihilation", "Dismantling Wave"]) expect(cyclerOf(real(n)), n).toBeUndefined();
+    expect(cyclerOf(real("Slice and Dice"))).toBeDefined();
   });
   test("only the face the card shows in the hand", () => {
     const d = real("Barren Moor"); d.tags = { ...d.tags!, faces: [{ face: 1, keywords: d.tags!.faces![0]!.keywords }] };
@@ -58,13 +62,12 @@ describe("a land is cycled with the mana that is left", () => {
     const off = play(deck(), { cycling: false });
     expect([off.cycles.length, paidWith(off.ev, "Barren Moor").length]).toEqual([0, 0]);
   });
-  test("a land for the next turn stays in hand until six lands are out; then the last one goes", () => {
+  test("two lands stay in hand until four are out, one until six, then the last one goes", () => {
     const { cycles } = play(deck(), { turns: 10 });
-    const early = cycles.filter((c) => c.board.length < 6), late = cycles.filter((c) => c.board.length >= 6);
-    expect([early.length > 50, late.length > 40]).toEqual([true, true]);
-    for (const c of early) expect(c.lands.length, JSON.stringify(c)).toBeGreaterThanOrEqual(2);
-    expect(Math.min(...early.map((c) => c.lands.length))).toBe(2);
-    expect(late.some((c) => c.lands.length === 1)).toBe(true);
+    const at = (from: number, to: number): number[] => cycles.filter((c) => c.board.length >= from && c.board.length < to).map((c) => c.lands.length);
+    // The lands of the hand, the one that goes among them.
+    expect([at(0, 4), at(4, 6), at(6, 99)].map((n) => n.length > 15)).toEqual([true, true, true]);
+    expect([at(0, 4), at(4, 6), at(6, 99)].map((n) => Math.min(...n))).toEqual([3, 2, 1]);
   });
   test("of two for the same cost, the land the pilot would play next stays", () => {
     // Every spell asks for red, and only Canyon Slough makes it: while none is out, a Fetid Pools beside it goes.
@@ -117,6 +120,49 @@ describe("a land is cycled with the mana that is left", () => {
   });
 });
 
+describe("a spell is cycled when it is of no use this turn or next", () => {
+  // Reconnaissance Mission costs {2}{U}{U} and cycles for {2}.
+  const mission = (n: number): DeckCard[] => times(n, () => real("Reconnaissance Mission"));
+  const islands = (n: number): DeckCard[] => times(n, () => land("Island", "U"));
+  test("kept while the lands out, and one more of the hand, would cast it; cycled where they would not", () => {
+    const { cycles } = play([...mission(14), ...islands(20), ...dear(16)]);
+    const of = cycles.filter((c) => c.card === "Reconnaissance Mission");
+    expect(of.length).toBeGreaterThan(20);
+    for (const c of of) expect(c.board.length + (c.lands.length > 0 ? 1 : 0), JSON.stringify(c)).toBeLessThan(4);
+    // Three out and none in hand: it goes. Three out and one in hand: never.
+    expect(of.some((c) => c.board.length === 3 && c.lands.length === 0)).toBe(true);
+  });
+  test("cycled however many lands are out when its colour is not there", () => {
+    const { cycles } = play([...mission(14), ...swamps(20), ...dear(16)]);
+    expect(cycles.filter((c) => c.board.length >= 4).length).toBeGreaterThan(20);
+  });
+  test("a land of the hand that gives the colour next turn keeps it", () => {
+    const { cycles } = play([...mission(12), ...swamps(12), ...islands(12), ...dear(14)]);
+    const blue = (c: Cycled): number => c.board.filter((n) => n === "Island").length;
+    expect(cycles.length).toBeGreaterThan(20);
+    for (const c of cycles) expect(c.board.length + 1 >= 4 && blue(c) + 1 >= 2 && c.lands.includes("Island"), JSON.stringify(c)).toBe(false);
+  });
+  test("of two for the same cost the dearer spell first", () => {
+    // Under eight lands no Titanoth Rex ({7}{G}{G}) comes next turn. It cycles for {1}{G}, the Mission for {2}: two mana each.
+    const { cycles } = play([...times(12, () => real("Titanoth Rex")), ...mission(12), ...times(18, () => land("Forest", "G")), ...dear(8)]);
+    const both = cycles.filter((c) => c.spells.includes("Titanoth Rex") && c.spells.includes("Reconnaissance Mission") && c.board.length < 8);
+    expect(both.length).toBeGreaterThan(20);
+    for (const c of both) expect(c.card, JSON.stringify(c)).toBe("Titanoth Rex");
+  });
+  test("... and a land before a spell, when we flood", () => {
+    const { cycles } = play([...mission(12), ...times(12, () => real("Canyon Slough")), ...swamps(14), ...dear(12)]);
+    const flood = cycles.filter((c) => c.lands.includes("Canyon Slough") && c.spells.includes("Reconnaissance Mission") && c.lands.length > (c.board.length < 4 ? 2 : c.board.length < 6 ? 1 : 0));
+    expect(flood.length).toBeGreaterThan(5);
+    for (const c of flood) expect(c.card, JSON.stringify(c)).toBe("Canyon Slough");
+  });
+  test("a held answer is never cycled", () => {
+    const d = [...mission(14), ...swamps(20), ...dear(16)];
+    for (const c of d) if (c.card.name === "Reconnaissance Mission") c.card = { ...c.card, typeLine: "Instant" };
+    expect(play(d).cycles.length).toBeGreaterThan(20);
+    for (const holdUp of [0, "held"] as const) expect(play(d, { holdUp, answers: new Set(["Reconnaissance Mission"]) }).cycles).toEqual([]);
+  });
+});
+
 const answer = (): DeckCard => ({ ...spell(2, "Answer", "Instant", "{1}{B}"), tags: manaTags([]) }) as DeckCard;
 describe("the arm that holds an answer up", () => {
   const deck = (): DeckCard[] => [...times(20, () => real("Barren Moor")), ...swamps(16), ...times(8, answer), ...dear(6)];
@@ -126,7 +172,7 @@ describe("the arm that holds an answer up", () => {
     const late = cycles.filter((c) => c.late), main = cycles.filter((c) => !c.late);
     expect([late.length > 20, main.length > 20]).toEqual([true, true]);
     expect(paidWith(ev, "Barren Moor")).toHaveLength(cycles.length);
-    for (const c of late) if (c.board.length < 6) expect(c.lands.length).toBeGreaterThanOrEqual(2);
+    for (const c of late) if (c.board.length < 6) expect(c.lands.length).toBeGreaterThanOrEqual(c.board.length < 4 ? 3 : 2);
     // Every land here makes one mana, and it pays once: in our turn or at the end step after it.
     for (const c of cycles) expect(cycles.filter((d) => d.trial === c.trial && d.turn === c.turn).length).toBeLessThanOrEqual(c.board.length);
     // The payment is asked again, the answer kept, by code that shares nothing with the engine's (`cycleCheck.paid`).
