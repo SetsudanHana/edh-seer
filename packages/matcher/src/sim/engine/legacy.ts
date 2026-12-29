@@ -385,6 +385,14 @@ interface ActSpec {
 }
 /** One activated clause of one permanent on the battlefield. */
 interface Act { bf: Bf; spec: ActSpec; /** Its uses on turn `usedTurn`, for a limit a turn (CR 602.5b). */ used: number; usedTurn: number }
+/** ONE CARD AS THIS RUN READS IT (`LegacyOptions.readTrace`), for the comparison tool of the cycling option: its cycling ability, if the pilot uses one, and why its mana alone does not say when it is cast. */
+export interface CardReading { name: string; commander: boolean; land: boolean; held: boolean; waits?: string; cycles?: { cost: number; pips: readonly (number | "any")[]; finds: boolean } }
+/** THE GAME AS IT STANDS, read off its zones and nothing worked out (`LegacyOptions.rawTrace`). */
+export interface RawGame { field: { card: string; land: boolean; entered: number; counters: Readonly<Record<string, number>> }[]; tokens: { name: string; n: number; tapped: boolean; entered: number }[]; hand: string[]; command: string[]; library: string[]; graveyard: string[]; exile: string[]; life: number; /** The land drops made this turn, and those it may make. */ played: number; allowed: number }
+/** The mana there is after the taps the turn has made, no Treasure in it, and the costs of which one stays payable. */
+export interface ManaTold { from: { mana: number; colors: number; pay: boolean; hold: boolean }[]; holds: readonly (readonly (number | "any")[])[] }
+/** WHEN THE PILOT IS ASKED ABOUT CYCLING (`LegacyOptions.cyclingTrace`). `open`: the land drop is done and nothing is paid for yet; `cycle`: `card` is about to be cycled; `cycled`: it has been; `close`: the main phase ends; `end-step`: the spending of the end step before our turn ends. `mana` is asked for only by who wants it; undefined where the turn's mana is not read. */
+export interface CyclingEvent { trial: number; turn: number; when: "open" | "cycle" | "cycled" | "close" | "end-step"; card: string; /** Before the turn's land drop and its spells. */ early: boolean; /** At the end step before our turn. */ late: boolean; mana: () => ManaTold | undefined }
 /** The most activations of one turn. Every one uses up something the turn does not give back (`useActs`), so no turn comes near it; one that does is a defect and throws. */
 const ACT_BOUND = 1000;
 /** The lands that stay in hand for the turns to come, with `out` of them on the battlefield, before one is cycled (`cycleNow`): three while none or one is out, two while two or three are, one until six, then none (but see `neededNext`).
@@ -490,6 +498,14 @@ export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   sightTrace?: (e: { trial: number; turn: number; how: "seven" | "found-hand" | "found-battlefield" | "found-library"; card: string }) => void;
   /** CYCLING (#1993, `cycling.ts`): the pilot cycles cards from the hand with the mana the turn leaves. Off (default): no card is ever cycled, and every byte is what it was. */
   cycling?: boolean;
+  /** THE HOOKS OF THE CYCLING COMPARISON (counting only; `sim-cycling-compare.ts`). Each is wrapped around the engine's own function as the run is set up, or asks one test where it stands. `readTrace`: what the engine read of each card, once, before the first game. `rawTrace`: once, a reader of the game in progress. `spendTrace`: every payment of mana, with its pips. `actTrace`: every activated ability of a permanent as the pilot uses it. */
+  readTrace?: (cards: readonly CardReading[]) => void;
+  rawTrace?: (read: () => RawGame) => void;
+  spendTrace?: (e: { trial: number; turn: number; pips: readonly (number | "any")[] }) => void;
+  actTrace?: (e: { trial: number; turn: number; card: string; clause: number; cls: ActClass }) => void;
+  cyclingTrace?: (e: CyclingEvent) => void;
+  /** THE GAMES `from`, `from + 1` ... OF A RUN OF `of`, `trials` of them, as that run plays them: a long run may be made in pieces. */
+  piece?: { from: number; of: number };
   /** L2 HELPER HOOK (counting only): called once per plain-spell candidate that the plain choice marks a HELPER OF A SCALING COUNT, with the read scaling sources whose count the candidate raises (CR 605.3b: sources on the battlefield that can still tap this turn). */
   scalingHelp?: (e: { trial: number; turn: number; card: string; sources: readonly string[]; /** The plain step pays runs of spells jointly (a reserve is kept). */ joint: boolean; /** Every candidate of the step is marked a helper (`scaleMix`). */ mix: boolean }) => void;
   /** THE PAIR'S SHARED GAMES (`shared-games.ts`, set by `simulatePair` alone): the greedy arm writes down what each game counted, the hold-up arm reads the games no held instant ever reached and does not play them again. */
@@ -1101,6 +1117,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   /** The searches of their landcycling (`landCycled`). */
   const landFinds = new Set([...cyclers.values()].filter((x) => x.finds).map((x) => x.def.steps[0]!));
   const cyclesOn = cyclers.size > 0;
+  if (opts.readTrace !== undefined) {
+    const read = (s: DeckSlot, commander: boolean): CardReading => {
+      const f = slotFx.get(s)!, x = cyclers.get(s), waits = f.ritual !== undefined ? "a ritual" : f.extra !== undefined ? "a cost beside its mana" : f.after !== undefined ? `cast after the others (${f.after})` : f.least !== undefined ? "a draw that waits for its number" : undefined;
+      return { name: s.name, commander, land: s.isLand, held: marksOf.get(s)?.held !== undefined, ...(waits === undefined ? {} : { waits }), ...(x === undefined ? {} : { cycles: { cost: x.cost.total, pips: [...x.cost.pips, ...Array<"any">(x.cost.total - x.cost.pips.length).fill("any")], finds: x.finds } }) };
+    };
+    const seen = new Set<string>();
+    opts.readTrace([...slots.flatMap((s) => { if (seen.has(s.name)) return []; seen.add(s.name); return [read(s, false)]; }), ...extras.map((s) => read(s, true))]);
+  }
   /** The end-step spend in this run: the arm holds up, and the deck has a held instant and something to spend mana on at the end step. Every other deck and arm asks one boolean. */
   const spendOn = heldMode && heldInstants.size > 0 && (actOn || cyclesOn || late.size > 0 || tokenSlots.has("clue") || tokenSlots.has("food") || tokenSlots.has("blood"));
   /** Does the deck hold a ritual at all (a card of the library; a commander is never read as one in hand)? A deck with none never looks a card up (the lookups are in the turn's hot loops). */
@@ -2687,6 +2711,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (d.counted === true) { countCheck.counted++; if (told.draws <= had && handNow() !== told.hand) throw new Error(`legacy: ${d.id} was told to leave ${told.hand} cards in the hand at T${game.turn} and left ${handNow()}`); }
       if (toldLater(d)) lateDrew += drew;
     };
+    opts.rawTrace?.(() => { const g = game, names = (z: readonly DeckSlot[]): string[] => z.map((c) => c.name); return { get field() { return g.battlefield.map((p) => ({ card: p.card?.name ?? "", land: p.land !== undefined, entered: p.enteredTurn, counters: p.counters ?? {} })); }, get tokens() { return g.tokens.map((r) => ({ name: tokenSlots.get(r.kind)!.name, n: r.n, tapped: r.tapped, entered: r.enteredTurn })); }, get hand() { return names(g.hand.filter((c) => !isExtra(c))); }, get command() { return names([...g.command, ...g.hand.filter(isExtra)]); }, get library() { return names(g.library); }, get graveyard() { return names(g.graveyard); }, get exile() { return names(g.exile); }, life: g.life, played: g.landsPlayed, allowed: g.landsAllowed }; });
     /** A SPELL'S OWN CLAUSES run as it resolves, in printed order (CR 608.2c); what they trigger waits for the priority after (CR 603.3). */
     const runSpell = (c: DeckSlot): void => {
       const l = spellDefs.get(c);
@@ -3016,7 +3041,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       };
       /** Counting only: the committed taps of the numeric (greedy) arms, which stamp none, worked out as the held arm's are, so a payment's use of a source is named the same way. */
       let traceSteps: HeldStep[] = [];
-      const pushStep = (board: PaySource[], pips: readonly (number | "any")[]): void => {
+      let pushStep = (board: PaySource[], pips: readonly (number | "any")[]): void => {
         if (!heldMode) {
           if (opts.scalingTrace !== undefined && scaleOn && pips.length > 0) { const st = stampStep(traceSteps, board, pips, board, []); traceSteps.push(st); if (st.taps !== undefined) traceTapped(board, st.taps.tapped); }
           ledgerSteps.push({ board, pips });
@@ -3029,6 +3054,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (scaleOn && st.taps !== undefined) for (const k of st.taps.tapped) scaleTapped.add(k);
         if (opts.scalingTrace !== undefined && scaleOn && st.taps !== undefined) traceTapped(board, st.taps.tapped);
       };
+      if (opts.spendTrace !== undefined) { const push = pushStep, tell = opts.spendTrace; pushStep = (board, pips) => { tell({ trial: t, turn, pips }); push(board, pips); }; }
       // L2: WHICH SPELLS HELP A SCALING COUNT (CR 605.3b: a mana ability resolves at once, so its count is read on the battlefield as it stands at the payment). A spell's permanent helps only if some read scaling source that is ON THE BATTLEFIELD and CAN STILL TAP THIS TURN counts more with it out: `raises` (scaling.ts) of the board as it stands, which is exact for every later board of the turn too (a count has diminishing returns, see there).
       // A source can still tap when a payment could use it: it is on the board a step is paid against (`buildBoard`: not a land that entered tapped this turn, not a summoning-sick creature, not past its last turn) and no payment of this turn has tapped it. A rule of the deck whose source is not out, a source that counts only its own power, a tapped or summoning-sick source: none marks a spell.
       // THE TAPS THE TURN HAS MADE. Under "held" every paid step carries its taps (`pushStep`). The greedy arm (a numeric hold-up of 0) stamps none, but every check replays the turn's bare steps in order by `commitStep` with nothing to keep, each a function of the steps before it alone: the same taps `stampStep` gives with no reserve, worked out here when a mark is asked (`scaleTapsNow`). Under any other numeric hold-up a step's taps follow the hold board of the check that replays it, so no source is known tapped (every one on the board counts: a conservative yes).
@@ -4184,7 +4210,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         return payCheck(s.cost === null ? [...ledgerSteps, tapStep(board, key)] : [...ledgerSteps, tapStep(board, key), { board, pips: infoOf(s.cost).pips }], hold);
       };
       /** AN ABILITY IS ACTIVATED AND RESOLVES (CR 602.2b, 601.2h): its costs are paid first, the sacrifice among them, so what the sacrifice sets off waits above the ability and resolves before it (CR 603.3), as a fetchland's does (`dropLand`); then its steps run, a land it finds chosen and made as a fetch spell's is (`execEnv`). */
-      const activate = (a: Act): void => {
+      let activate = (a: Act): void => {
         const s = a.spec, d = s.def.activation!, p = a.bf;
         const on = stubOn ? turn + 0.5 : turn;
         if (a.usedTurn !== on) { a.usedTurn = on; a.used = 0; }
@@ -4264,6 +4290,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         }
         return false;
       };
+      if (opts.actTrace !== undefined) { const use = activate, tell = opts.actTrace; activate = (a) => { tell({ trial: t, turn, card: a.bf.card!.name, clause: a.spec.def.clause, cls: a.spec.cls }); use(a); }; }
       /** SPEED (#1993): THE MOST UNITS THE END STEP CAN STILL MAKE, counted as the spend opens (the untapped sources of the board at their most, `unitsMax`, and what a keeper kept) and good until its first play; `Infinity` after it, and outside the spend. A cost of more pips is not payable (each pip takes a unit: `coverable`'s first test),
        *  so it is refused here and the payment check is not asked: most end steps have little mana and a hand of cards that cost more. Only ever a "no" the check gives too; under `memoCheck` the check is asked all the same and a "yes" throws. */
       let stubUnits = Infinity;
@@ -4391,6 +4418,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         for (const x of ledgerBoard()) if (!gone.includes(x.key)) stubUnits += unitsMax(x);
         // It ends: a use is counted (`useStub`), and a spell cast is a card out of the hand or the library for good. After a play the count of units is no longer the board's (`stubUnits`).
         while (useStub(STUB_RAMP) || (late.size !== 0 && (castLateRamp() || castLateDraw() || castLatePlain())) || (cracksOn ? useStub(STUB_CARDS) || (late.size !== 0 && castLateX()) || crackLate() || useStub(STUB_MINOR) : useStub(STUB_REST) || (late.size !== 0 && castLateX())) || (anyMade && late.size !== 0 && castLateX("made")) || (cyclesOn && cycleLate())) stubUnits = Infinity;
+        if (opts.cyclingTrace !== undefined && cyclesOn) tellCycling("end-step");
         stubUnits = Infinity;
         castMana = NO_CAST_MANA;
         addPool = NO_POOL; productionNow = ZERO; putLand = NO_FN1; boardChanged = NO_FN; extraLandAsked = false;
@@ -6339,7 +6367,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         return game.library.some((x) => x.isLand && names.has(x.name) && need.some((p) => (p & policyEnv.nowColors(manaOf(x))) !== 0));
       };
       /** IT IS CYCLED (CR 702.29a): the mana is paid and the card discarded, both costs (CR 602.2b), so what the discard sets off resolves before the draw does (CR 603.3), as for any ability (`activate`). */
-      const useCycling = (c: DeckSlot, early = false): void => {
+      let useCycling = (c: DeckSlot, early = false): void => {
         const { cost, def, finds } = cyclers.get(c)!, on = cycleCheck.on;
         if (++actN > ACT_BOUND) throw new Error(`legacy: more than ${ACT_BOUND} activations at T${turn} (${c.name})`);
         if (on) look(() => checkCycle(c, cost, early));
@@ -6370,6 +6398,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (on && (game.library.length !== Math.max(0, left - 1) || game.hand.length !== held + Math.min(1, left) || (finds && !searchPools.get(def.steps[0]!)!.pool.has(game.hand.at(-1)!)))) throw new Error(`legacy: ${c.name} is cycled at T${turn} and does not ${finds ? "find one land" : "draw one card"}`);
         if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
       };
+      /** `cyclingTrace`: the mana of the turn (`exactMana`) without a Treasure. */
+      const manaTold = (): ManaTold | undefined => look(() => {
+        const x = exactMana(0);
+        return x === undefined ? undefined : { from: x.from.slice(0, x.from.length - tokenMana).map((y) => ({ mana: y.mana, colors: y.colors, pay: y.pay !== Infinity, hold: y.hold })), holds: x.holds.map((y) => [...y]) };
+      });
+      const tellCycling = (when: CyclingEvent["when"], card = "", early = false): void => opts.cyclingTrace!({ trial: t, turn, when, card, early, late: stubOn, mana: manaTold });
+      if (opts.cyclingTrace !== undefined) { const use = useCycling; useCycling = (c, early = false) => { tellCycling("cycle", c.name, early); use(c, early); tellCycling("cycled", c.name, early); }; }
       const cycleLate = (): boolean => { const c = cycleNow(); if (c === undefined) return false; useCycling(c); return true; };
       /** `cycleCheck`: a card is cycled with mana that is there and not kept (`payableExactly`, which shares nothing with the engine's payment code), the turn's land played, and no spell of the hand, no Clue and no spell of X tokens waiting that the mana would pay for. */
       const checkCycle = (c: DeckSlot, cost: Cost, early: boolean): void => {
@@ -6472,6 +6507,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         pool = payOn ? pool + production() : production();
         addPool = poolAdder; productionNow = production; dropExtra = dropEvery; putLand = putLandOnBoard; boardChanged = boardStale;
         if (!payOn) openLedger();
+        if (opts.cyclingTrace !== undefined && cyclesOn) tellCycling("open");
         // THE DROP WOULD BE MISSED: a card that finds a land goes for one before anything else is paid for, while few lands are out.
         if (cyclesOn && !firstDrop && lands.length < LANDS_FIRST && !game.hand.some((c) => c.isLand)) { const c = look(() => cycleNow(true)); if (c !== undefined) { useCycling(c, true); lateDrop(); } }
         const paidOpen = plays > 0;
@@ -6572,6 +6608,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (acts.length !== 0) { useActs(0, plays !== beforeDraw); if (treasureCasts()) settle(); }
         if (afterOn) castAfter(beforePlain, beforeDraw);
         spendLeft(beforePlain, beforeDraw);
+        if (opts.cyclingTrace !== undefined && cyclesOn) tellCycling("close");
         if (cycleCheck.on && cyclesOn) look(noneToCycle);
         if (countCheck.on) look(noneLate);
         if (tokenCheck.on) look(() => { checkTreasure(); if (cracksOn || anyMade) checkLeft(); });
@@ -6905,7 +6942,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (heldMode && share !== undefined && !share.check && share.at[t]! >= 0) { replay(share.at[t]!); continue; }
       if (rec) { if (t > 0) flushE2(t - 1); dnMemo.clear(); hmMemo.clear(); }
       if (ccOn) { if (t > 0) flushCc(t - 1); dnMemo.clear(); hmMemo.clear(); }
-      if (runRand === undefined) { const st = (opts.streamsFor ?? gameStreams)(seed0, t); gameRand = st.game; policyRand = st.policy; }
+      if (runRand === undefined) { const st = (opts.streamsFor ?? gameStreams)(seed0, t + (opts.piece?.from ?? 0)); gameRand = st.game; policyRand = st.policy; }
       choices.newGame();
       if (contentIds.size > 30_000) { contentIds.clear(); idEpoch++; dnMemo.clear(); hmMemo.clear(); }
       // EVERY GAME MULLIGANS (owner 2026-10-06: "if we do not account for mulligans we are making our
@@ -6958,7 +6995,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (taxed.size !== 0) untax();
       disp.reset(); endDrawN = 0; tokenN = 0; tokenMana = 0; tokenSources = null; offered = 0; tokensRun = 0; tokensIn = -1; tokenTurn = -1;
       if (tokenCheck.on) { tokenCheck.made = 0; tokenCheck.left = 0; }
-      drawCarry = (t + 0.5) / trials;
+      drawCarry = opts.piece === undefined ? (t + 0.5) / trials : (t + opts.piece.from + 0.5) / opts.piece.of;
       hmPredicted = null; lateTold = -1; castSeen.clear();
       lands = [];
       policyEnv.lands = lands;

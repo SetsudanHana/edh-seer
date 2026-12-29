@@ -21,6 +21,7 @@ import type { DeckCard } from "@edh-seer/matcher/types";
 import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
 import { ARMS, PORT_TRIALS, PORT_TURNS, compareBank, formatTimeTable, makeBank, portDeck, provenanceLine, sFix, timeTable, type Bank, type PortDeck, type TimeRow } from "./sim-engine-port-core.js";
 import type { Item, Reply } from "./sim-engine-port-worker.js";
+import { codeLine, codeOf, filesRun } from "./sim-cycling-compare-code.js";
 
 const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string" }, skip: { type: "string", multiple: true }, workers: { type: "string" }, "no-time": { type: "boolean" }, "no-digest": { type: "boolean" }, bank: { type: "string" }, against: { type: "string" } }, strict: true });
 const trials = values.trials ? Number(values.trials) : PORT_TRIALS;
@@ -34,6 +35,8 @@ console.log(`sim-engine-port: DERIVE_VERSION ${DERIVE_VERSION}; commit ${commit}
 const describe = execFileSync("git", ["describe", "--always", "--dirty"], { encoding: "utf8" }).trim();
 const legacySha256 = createHash("sha256").update(readFileSync("packages/matcher/src/sim/engine/legacy.ts")).digest("hex");
 console.log(provenanceLine(describe, legacySha256));
+const files = await filesRun();
+console.log(codeLine(files, codeOf(files)));
 
 const store = await connect(loadConfig());
 const lookup = mongoLookup(store);
