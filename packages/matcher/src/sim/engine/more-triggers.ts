@@ -356,13 +356,19 @@ export function permanentFacts(dc: DeckCard): ObjectFacts | undefined {
   return never ? { ...rest, types: f.types.filter((t) => t !== "creature"), subtypes: f.subtypes.filter((t) => !CREATURE_TYPES.has(t)) } : rest;
 }
 
-/** WHAT A CREATURE THAT IS ONE ONLY WHILE SOMETHING HOLDS ASKS OF OUR BOARD: a devotion of `least` to the colours of `mask` (WUBRG bits, CR 700.5), or that many cards in our graveyard. Any other such word is one the engine never meets (Arvinox: three permanents we do not own) or does not follow (Arixmethes' counters), and the card is then no creature, as `permanentFacts` has it. */
-export type CreatureWhile = { mask: number; least: number } | { graveyard: number };
+/** WHAT A CREATURE THAT IS ONE ONLY WHILE SOMETHING HOLDS ASKS OF OUR BOARD: a devotion of `least` to the colours of `mask` (WUBRG bits, CR 700.5), that many cards in our graveyard, or that many spells of ours cast since it entered, each taking one of its counters off (Arixmethes; that we may leave it on is never taken). Any other such word is one the engine never meets (Arvinox: three permanents we do not own), and the card is then no creature, as `permanentFacts` has it. */
+export type CreatureWhile = { mask: number; least: number } | { graveyard: number } | { casts: number };
 /** Written here: `lines.ts` has the same words, and a logarithm the sim may not import. */
 const NUMERALS: Readonly<Record<string, number>> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 export function creatureWhile({ card }: DeckCard): CreatureWhile | undefined {
   for (const line of (card.oracleText ?? "").split("\n")) {
-    if (!line.startsWith("As long as ") || !/ isn(?:'|’)t a creature\b/.test(line)) continue;
+    if (!line.startsWith("As long as ")) continue;
+    const kind = / has an? (\w+) counter on it, it(?:'|’)s a land\. /.exec(line)?.[1];
+    if (kind !== undefined) {
+      const text = card.oracleText ?? "", n = NUMERALS[new RegExp(` with (\\w+) ${kind} counters on it`).exec(text)?.[1] ?? ""];
+      return n !== undefined && text.includes(`Whenever you cast a spell, you may remove a ${kind} counter from `) ? { casts: n } : undefined;
+    }
+    if (!/ isn(?:'|’)t a creature\b/.test(line)) continue;
     const asks = line.slice("As long as ".length, line.indexOf(",")), few = "there are fewer than ", cards = " cards in your graveyard", [what, word] = asks.split(" is less than ");
     if (asks.startsWith(few) && asks.endsWith(cards)) { const n = NUMERALS[asks.slice(few.length, -cards.length)]; return n === undefined ? undefined : { graveyard: n }; }
     const of = parseReferent(what!, card.name), least = NUMERALS[word ?? ""];
@@ -370,9 +376,9 @@ export function creatureWhile({ card }: DeckCard): CreatureWhile | undefined {
   }
   return undefined;
 }
-/** THE CARD AS IT STANDS ON OUR BOARD, for a clause that gives something to "each creature" or "each other Plant" of ours (#2127): its types as the counts ask them (`permanentFacts`: a changeling is every creature type, a card played as the land on its back is no creature), and where it is a creature only while something holds, what that is and the types it then has. The rest is `printed`. `symbols`: the colours (WUBRG bits) of each mana symbol of its cost, so that one of two colours counts once for a devotion to both (CR 700.5); none for a land face. */
+/** THE CARD AS IT STANDS ON OUR BOARD, for a clause that gives something to "each creature" or "each other Plant" of ours (#2127): its types as the counts ask them (`permanentFacts`: a changeling is every creature type, a card played as the land on its back is no creature), and where it is a creature only while something holds, what that is and the types it then has. The rest is `printed`, but for `isSelf`, which its owner sets for each question. `symbols`: the colours (WUBRG bits) of each mana symbol of its cost, so that one of two colours counts once for a devotion to both (CR 700.5); none for a land face. */
 export function standing(dc: DeckCard, printed: ObjectFacts): { facts: ObjectFacts; whilst: CreatureWhile | undefined; met: ObjectFacts; symbols: readonly number[] } {
-  const as = ({ types, subtypes }: ObjectFacts): ObjectFacts => ({ ...printed, types, subtypes }), full = cardFacts(dc);
+  const as = ({ types, subtypes }: ObjectFacts): ObjectFacts => ({ ...printed, isSelf: false, types, subtypes }), full = cardFacts(dc);
   return { facts: as(permanentFacts(dc) ?? full), whilst: creatureWhile(dc), met: as(full), symbols: faceInPlay(dc.card) > 0 ? [] : ((dc.card.manaCost ?? "").split(" // ")[0]!.match(/\{[^{}]+\}/g) ?? []).map((s) => [..."WUBRG"].reduce((m, c, i) => (s.includes(c) ? m | (1 << i) : m), 0)) };
 }
 

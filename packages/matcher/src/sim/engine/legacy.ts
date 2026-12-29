@@ -48,7 +48,7 @@ import { planCard, WHOLE_CARD, type ClausePlan } from "./clause-plan.js";
 import { deathsOf, type Deaths } from "./half-card.js";
 import { MANA_KINDS, TOKEN_ABILITY, TOKEN_IDLE, TOKEN_KEPT, TOKEN_TEXT, diesAsMade, isArtifactKind, kindsMade, payableExactly, tokenCardOf, tokenFacts, withTokens, type ExactSource, type TokenKind, type TokenRow } from "./tokens.js";
 import { ownText, type Lowered } from "./own-text.js";
-import { askedOf, cardFacts, countsBy, creatureTypesOf, growsItself, hearing, printedMost, raisesOthers, readCard, readCounting, standing, worthOf, xInCost, type Asked } from "./more-triggers.js";
+import { askedOf, cardFacts, countsBy, creatureTypesOf, creatureWhile, growsItself, hearing, printedMost, raisesOthers, readCard, readCounting, standing, worthOf, xInCost, type Asked } from "./more-triggers.js";
 import { hears, createDispatcher, factsOfCard, type Dispatcher, type Sub } from "./dispatch.js";
 import { LEAST, countCheck, ofBoard, tell, type BoardNumber, type Facts, type Told, type TypeCount } from "./counts.js";
 import { asItIsCast, profitsFromDraws, type Punisher } from "./wheels.js";
@@ -781,6 +781,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   /** THE CARDS AS THEY STAND ON OUR BOARD (`standing`), each read when it is first asked: "each creature we control" is what is a creature now, and a changeling is each kind of one (#2127). A token is what it was made as (`tokenFacts`), so `fits` answers for it. */
   const standOf = new Map<DeckSlot, ReturnType<typeof standing>>(), dcOf = new Map<DeckSlot, DeckCard>([...deck.map((dc, i) => [slots[i]!, dc] as const), ...(alsoPrice ?? []).map((dc, i) => [extras[i]!, dc] as const)]);
   const standOfCard = (c: DeckSlot): ReturnType<typeof standing> => { let s = standOf.get(c); if (s === undefined) standOf.set(c, (s = standing(dcOf.get(c)!, slotFacts.get(c)!))); return s; };
+  /** The cards that are a creature only after some spells of ours, and for each the spells cast since it last entered. */
+  const slow = new Set([...dcOf].filter(([, dc]) => "casts" in (creatureWhile(dc) ?? {})).map(([c]) => c)), castSince = new Map<DeckSlot, number>();
   const nowOf = new Map<SubjectFilter, Map<ObjectFacts, boolean>>();
   const fitsNow = (f: SubjectFilter, c: DeckSlot, src: DeckSlot | null): boolean => {
     const s = standOfCard(c), w = s.whilst;
@@ -788,8 +790,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     if (w !== undefined) {
       let n = 0;
       if ("graveyard" in w) n = game.graveyard.length;
+      else if ("casts" in w) n = castSince.get(c)!;
       else for (const q of game.battlefield) if (q.card !== null) for (const m of standOfCard(q.card).symbols) if ((w.mask & m) !== 0) n++;
-      if (n >= ("graveyard" in w ? w.graveyard : w.least)) is = s.met;
+      if (n >= ("graveyard" in w ? w.graveyard : "casts" in w ? w.casts : w.least)) is = s.met;
     }
     if (c === src) { is.isSelf = true; const yes = objectSatisfies(f, is); is.isSelf = false; return yes; }
     // SPEED: kept for the run as `fits` keeps its own: what a card is, in either of its two states, is written once.
@@ -1828,6 +1831,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (p.card !== null) {
         const tl = trigDefs.get(p.card);
         if (tl !== undefined) for (const d of tl) { disp.subscribe(d, p.card); if (d.listen.includes("end-step") && d.pay === undefined && d.asks === undefined && d.moves !== true) endDrawN += tell(d.steps).draws; }
+        if (slow.has(p.card)) castSince.set(p.card, 0);
         emit(EV_ENTERS, p.card);
       }
       if (p.land !== undefined) {
@@ -3035,6 +3039,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         extraPaid = null;
         if (asksOn) castNow.push(c);
         if (countCheck.on) castSeen.add(c);
+        if (slow.size > 0) for (const [x, n] of castSince) castSince.set(x, n + 1);
         emit(EV_CAST, c);
         if (!castOn) return;
         if (castTrigs.length > 0) {
@@ -5261,8 +5266,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         }
         offer(now);
         putOff = all - now;
-        if (now === 0) return;
-        crack(null);
+        if (now > 0) crack(null);
         if (stampHold !== null) stampHold = heldBoard(boardAfter(left.flatMap((g) => g.filter((x) => !x.ritual).map((x) => x.i))), true);
       };
       /** The order the picked set is cast in. A set the choice asked outright (no ritual, no gate-counted permanent) has the canonical order: hand index. */

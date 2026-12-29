@@ -81,6 +81,36 @@ describe("a counter on each creature we control goes on what is a creature now",
       expect(seen).toBeGreaterThan(20);
     });
   }
+  for (const tokens of [false, true]) {
+    test(`"each other creature" is every Bottle Gnomes and no Primeval Protector that enters (tokens ${tokens})`, () => {
+      const ev = play([...times(16, () => real("Bottle Gnomes", { manaCost: "{1}", manaValue: 1 })), ...times(12, () => real("Primeval Protector", { manaCost: "{2}{G}", manaValue: 3 })), ...forests(32)], { tokens });
+      let seen = 0;
+      for (const { out, on } of gave(ev, "Primeval Protector#2")) {
+        const some = (n: string, less = 0): string[] => Array.from({ length: (out.get(n) ?? 0) - less }, () => n);
+        seen += some("Bottle Gnomes").length;
+        expect(on).toEqual([...some("Bottle Gnomes"), ...some("Primeval Protector", 1)]);
+      }
+      expect(seen).toBeGreaterThan(100);
+    });
+    test(`Arixmethes is a creature from the fifth spell we cast after it entered (tokens ${tokens})`, () => {
+      const ISLE = "Arixmethes, Slumbering Isle", ev = play([...times(4, () => real(ISLE, { manaCost: "{G}", manaValue: 1 })), ...times(20, () => real("Abzan Ascendancy", { manaCost: "{1}", manaValue: 1 })), ...times(12, () => plain("{1}", 1, "Rite")), ...forests(24)], { tokens });
+      // The spells cast since each one entered: nothing here makes one leave.
+      let trial = -1, since: number[] = [], awake = 0, asleep = 0;
+      ev.forEach((e, at) => {
+        if (e.trial !== trial) { trial = e.trial; since = []; }
+        if (e.kind === "emit" && e.event === EV_CAST) since = since.map((n) => n + 1);
+        if (e.kind === "emit" && e.event === EV_ENTERS && e.card === ISLE) since.push(0);
+        if (e.kind !== "step" || e.clause !== "Abzan Ascendancy#1") return;
+        let on = 0;
+        for (let k = at + 1; k < ev.length && ev[k]!.kind === "emit" && ev[k]!.event === EV_COUNTER_ADDED; k++) if (ev[k]!.card === ISLE) on++;
+        const are = since.filter((n) => n >= 5).length;
+        awake += are; asleep += since.length - are;
+        expect(on).toBe(are);
+      });
+      expect(awake).toBeGreaterThan(20);
+      expect(asleep).toBeGreaterThan(20);
+    });
+  }
   test("Gavony Township is not used for a Karametra that is no creature, alone on the board", () => {
     const ev = play([...times(8, () => real("Karametra, God of Harvests", { manaCost: "{1}", manaValue: 1 })), ...times(10, () => real("Gavony Township")), ...dear(12), ...forests(15), ...times(15, () => land("Plains", "W"))]);
     expect(ev.some((e) => e.kind === "emit" && e.event === EV_ENTERS && e.card === "Karametra, God of Harvests")).toBe(true);
