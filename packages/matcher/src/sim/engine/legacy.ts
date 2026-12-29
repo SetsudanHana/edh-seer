@@ -43,7 +43,7 @@ import { loseLife, payLife, resetSbaStats, SBA_TOUGHNESS, sbaStats } from "./sba
 import { SBA_BOARD, SBA_LIBRARY, SBA_LIFE, FX_CAST_MANA, FX_CLAUSE, FX_CLAUSE_PAID, FX_LANDFALL, FX_NONE, OBJ_ABILITY, OBJ_SPELL, OBJ_TRIGGER, newStack, priority, putOnStack, queueTrigger, resetStack, resolveTop, type StackHooks, type StackSink } from "./stack.js";
 import { defMakesMana, joinUnhandled } from "./unhandled.js";
 import { CREATURE_IDLE, type ClauseDef } from "./clauses.js";
-import { AS_PRINTED, moreUsed, onlyGrows, tokenUses, usesOf, type Sizes } from "./token-uses.js";
+import { AS_PRINTED, moreUsed, onlyGrows, tokenUses, used, usesOf, type Sizes } from "./token-uses.js";
 import { planCard, WHOLE_CARD, type ClausePlan } from "./clause-plan.js";
 import { deathsOf, type Deaths } from "./half-card.js";
 import { MANA_KINDS, TOKEN_ABILITY, TOKEN_IDLE, TOKEN_KEPT, TOKEN_TEXT, diesAsMade, isArtifactKind, kindsMade, payableExactly, tokenCardOf, tokenFacts, withTokens, type ExactSource, type TokenKind, type TokenRow } from "./tokens.js";
@@ -1120,6 +1120,18 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       return u;
     };
   })();
+  /** SPEED (#1993): COULD THE CARD EVER HAVE A USE for a token of the kind, whatever stands? Asked once a card of its uses beside permanents that change no size (`AS_PRINTED`): what makes creatures bigger or smaller only takes uses away, and the tokens out only serve them. Most cards have none, and are asked nothing more (`usesMore`; `tokenCheck` asks all the same). */
+  const everUsed = { hand: new Map<TokenKind, Map<DeckSlot, boolean>>(), out: new Map<TokenKind, Map<DeckSlot, boolean>>(), there: new Map<TokenKind, Map<DeckSlot, boolean>>() };
+  const mayUse = (side: "hand" | "out" | "there", kind: TokenKind, c: DeckSlot): boolean => {
+    let of = everUsed[side].get(kind);
+    if (of === undefined) everUsed[side].set(kind, (of = new Map<DeckSlot, boolean>()));
+    let ever = of.get(c);
+    if (ever === undefined) of.set(c, (ever = used(usesAt!(c, AS_PRINTED)[side](kind))));
+    return ever;
+  };
+  /** The creatures a clause makes, listed once a clause. */
+  const creaturesMade = new Map<ClauseDef, TokenKind[]>();
+  const creaturesOf = (d: ClauseDef): TokenKind[] => { let ks = creaturesMade.get(d); if (ks === undefined) creaturesMade.set(d, (ks = [...kindsMade([d])].filter((k) => !isArtifactKind(k)))); return ks; };
   /** Does a clause of the deck trigger at this step? The engine emits a step's event only then. */
   const listensAt = (verb: string): boolean => triggers.some((d) => d.listen.includes(verb));
   const firstMainOn = listensAt("first-main"), drawStepOn = listensAt("draw-step"), combatOn = listensAt("begin-combat"), secondMainOn = listensAt("second-main");
@@ -2042,14 +2054,24 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     };
     /** Our tokens as `moreUsed` asks of them: a Treasure is mana, and none of them. */
     const outNow = (): { kind: TokenKind; n: number; power: number }[] => game.tokens.filter((r) => !MANA_KINDS.has(r.kind)).map((r) => ({ kind: r.kind, n: r.n, power: powerOf(r) ?? 0 }));
+    /** Has the card a use for one more (`moreUsed`), beside our tokens and what sizes our creatures now: both are read once a question (`usesOut` undefined as it opens), and only for a card that may have one (`mayUse`). */
+    let usesOut: ReturnType<typeof outNow> | undefined, usesAs = AS_PRINTED;
+    const usesMore = (side: "hand" | "out" | "there", kind: TokenKind, c: DeckSlot): boolean => {
+      const may = mayUse(side, kind, c);
+      if (!may && !tokenCheck.on) return false;
+      if (usesOut === undefined) { usesOut = outNow(); usesAs = sizesNow(); }
+      const is = moreUsed(usesAt!(c, usesAs)[side], kind, usesOut);
+      if (is && !may) throw new Error(`legacy: ${c.name} has a use for a ${kind} at T${game.turn}, and as printed it has none`);
+      return is;
+    };
     /** HAS A PERMANENT OF OURS A USE FOR ONE MORE TOKEN OF THIS KIND: it triggers as one is made or enters, asked of the game, for a trigger may have had its turn; or a use of the shared rule (`moreUsed`, token-uses.ts): an ability of it gives one up, it counts it, or it asks for one and none is out.
      *  One that asks for mana as the token enters (Mentor of the Meek) is a use where that mana is there too, which `cardsOf` says of each X.
      *  CEILING: one whose text the engine does not run (an anthem, a drain) is none. */
     const usedInPlay = (kind: TokenKind): boolean => {
       const s = tokenSlots.get(kind)!;
       if ([EV_CREATE_TOKEN, EV_ENTERS].some((e) => wouldSet(e, s).some((x) => x.def.pay === undefined && helpsUs(x.def) && !onlyGrows(x.def) && (x.def.asks === undefined || answers(x, e, true))))) return true;
-      const out = outNow(), as = sizesNow();
-      return game.battlefield.some((p) => p.card !== null && moreUsed(usesAt!(p.card, as).there, kind, out));
+      usesOut = undefined;
+      return game.battlefield.some((p) => p.card !== null && usesMore("there", kind, p.card));
     };
     /** Does what we have read less without this token (`tokenReads`)? */
     const readLess = (r: TokenRow): boolean => { if (tokenReads === undefined) return false; const was = readsWith(...without([])); return was.length > 0 && readsWith(...without([r])).some((x, i) => x < was[i]!); };
@@ -2555,9 +2577,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** HAS A CARD AT HAND A USE FOR THE CREATURE `d` MAKES (owner ruling 2026-12-27): one in the hand or on the battlefield, or a commander in the command zone that this turn's mana casts (`castFromZone`)? Not while the tokens out serve it (`moreUsed`; a Treasure is mana, and none of them).
      *  CEILING: each card is asked alone and of our tokens only, so of two spells that each give a creature up the second finds the first's token enough, and a creature CARD that would serve as well is not looked at. Nor is it asked whether a card in the hand can be cast soon, or ever. */
     const creatureUsed = (d: ClauseDef): boolean => {
-      const kinds = [...kindsMade([d])].filter((k) => !isArtifactKind(k));
-      const out = outNow(), as = sizesNow(), by = (uses: ReturnType<typeof usesOf>): boolean => kinds.some((k) => moreUsed(uses, k, out));
-      return game.battlefield.some((p) => p.card !== null && by(usesAt!(p.card, as).out)) || game.hand.some((c) => by(usesAt!(c, as).hand)) || liveCommanders().some((c) => !game.hand.includes(c) && by(usesAt!(c, as).hand) && castFromZone(c));
+      const kinds = creaturesOf(d);
+      usesOut = undefined;
+      const by = (c: DeckSlot, side: "hand" | "out"): boolean => kinds.some((k) => usesMore(side, k, c));
+      return game.battlefield.some((p) => p.card !== null && by(p.card, "out")) || game.hand.some((c) => by(c, "hand")) || liveCommanders().some((c) => !game.hand.includes(c) && by(c, "hand") && castFromZone(c));
     };
     const modesNow = (of: ClauseDef): ClauseDef => { const d = of.creature === undefined || creatureUsed(of) ? of : of.creature.without; if (d.fewer === undefined) return d; const fits = (x: ClauseDef): boolean => { const at = tellNow(x); return game.life - at.loses >= LIFE_FLOOR && at.draws <= game.library.length; }; return fits(d) ? d : d.fewer.find(fits) ?? d.fewer.at(-1)!; };
     /** A CLAUSE RUNS (`runClause`). */
