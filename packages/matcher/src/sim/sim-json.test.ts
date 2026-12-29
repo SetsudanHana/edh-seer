@@ -81,7 +81,7 @@ describe("toSimJsonV1: schema shape", () => {
   test("the unhandled rows keep the E5c shape and are emitted once", () => {
     expect(j.read.unhandled.length).toBeGreaterThan(0);
     for (const u of j.read.unhandled) expect(Object.keys(u)).toEqual(["card", "clause", "sentence", "sentenceCount", "reason", "class"]);
-    expect(j.read.unhandled.map((u) => u.card)).toContain("Pitiless Plunderer");
+    expect(j.read.unhandled.map((u) => u.card)).toContain("Culling the Weak");
     expect(keysDeep(j.arms).includes("unhandled")).toBe(false);
   });
   test("without reportUnhandled the rows are empty arrays", () => {

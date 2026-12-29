@@ -1,4 +1,4 @@
-/** HOW MANY PERMANENTS OF A KIND WE CONTROL, as the number a clause moves (#1993; the option `tokens`): "draw a card for each creature you control", "3 life for each artifact you control". Real rows, derived by this tree (`__fixtures__/type-count-cards.json`), some with another cost so that a small deck casts them; what is synthetic says so. */
+/** HOW MANY PERMANENTS OF A KIND WE CONTROL, as the number a clause moves (#1993): "draw a card for each creature you control", "3 life for each artifact you control". Real rows, derived by this tree (`__fixtures__/type-count-cards.json`), some with another cost so that a small deck casts them; what is synthetic says so. */
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
@@ -8,7 +8,7 @@ import { EV_CREATE_TOKEN, EV_DRAW, EV_ENTERS, EV_GAIN_LIFE, EV_LEAVES, EV_LOSE_L
 import { NOTHING_DIES } from "./half-card.js";
 import { LATE_TOKEN, boardCheck, extraCheck, simulateLegacy, tokenCheck, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { heldUpCheck } from "./legacy-support.js";
-import { cardFacts, creatureTypesOf, printedMost, readCard, readCounting, worthOf } from "./more-triggers.js";
+import { cardFacts, creatureTypesOf, printedMost, readCard, trustedCard, worthOf } from "./more-triggers.js";
 import { tokenCardOf, withTokens } from "./tokens.js";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -23,9 +23,9 @@ const swamps = (n: number): DeckCard[] => times(n, () => real("Swamp"));
 const ours = (f: Partial<TypeCount>): TypeCount => ({ control: "you", token: null, ...f });
 
 type Trace = Parameters<NonNullable<LegacyOptions["clauseTrace"]>>[0];
-const options = (extra: Partial<LegacyOptions> = {}): LegacyOptions => ({ answers: new Set<string>(), protection: new Set<string>(), trials: 80, turns: 8, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, tokens: true, ...extra });
+const options = (extra: Partial<LegacyOptions> = {}): LegacyOptions => ({ answers: new Set<string>(), protection: new Set<string>(), trials: 80, turns: 8, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, ...extra });
 const play = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): Trace[] => { const ev: Trace[] = []; simulateLegacy(deck, options({ clauseTrace: (e) => ev.push(e), ...extra })); return ev; };
-const plan = (dc: DeckCard, tokens = true): ReturnType<typeof planCard> => planCard(tokens ? withTokens([readCounting(dc)])[0]! : readCard(dc), false, undefined, NOTHING_DIES);
+const plan = (dc: DeckCard): ReturnType<typeof planCard> => planCard(withTokens([readCard(dc)])[0]!, false, undefined, NOTHING_DIES);
 interface Use { trial: number; turn: number; draws: number; gained: number; lost: number; /** The cards in the library as it begins. */ lib: number; out: string[] }
 /** Each use of the clause: the cards it draws, the life it moves, and the names of what is out as it begins (cards and tokens). */
 function uses(ev: Trace[], id: string): Use[] {
@@ -57,8 +57,8 @@ describe("which clauses run", () => {
     ["Shamanic Revelation", 1, "draw", true], ["Shamanic Revelation", 2, "gain-life", undefined], ["Distant Melody", 1, "draw", true], ["Collective Unconscious", 1, "draw", true], ["Camaraderie", 1, "gain-life,draw", true],
     ["Be'lakor, the Dark Master", 2, "draw,lose-life", true], ["Champion of Dusk", 1, "draw,lose-life", true], ["Earthshaker Dreadmaw", 2, "draw", true], ["Regal Force", 1, "draw", true], ["Honden of Seeing Winds", 1, "draw", true],
     ["Inspiring Call", 1, "draw", true], ["Armorcraft Judge", 1, "draw", true], ["Filigree Angel", 2, "gain-life", undefined], ["Tomb of the Spirit Dragon", 2, "gain-life", undefined], ["Riptide Director", 1, "draw", true], ["Intelligence Bobblehead", 2, "draw", true],
-  ])("%s #%i, with the option alone", (name, clause, ops, least) => {
-    const d = plan(real(name)).run.find((x) => x.clause === clause)!, off = plan(real(name), false);
+  ])("%s #%i, by its count alone", (name, clause, ops, least) => {
+    const d = plan(real(name)).run.find((x) => x.clause === clause)!, off = planCard(trustedCard(real(name)), false, undefined, NOTHING_DIES);
     expect([d.steps.map((s) => s.op).join(), d.least, d.counted]).toEqual([ops, least, true]);
     expect(off.ran.has(clause)).toBe(false);
     expect(off.reasons.get(clause)).toMatch(/^(?:link: for-each|later: counted amount|op: modify-pt)$/);
@@ -162,13 +162,14 @@ describe("what is counted", () => {
     (wrong.tags!.characteristics as { subtypes: string[] }).subtypes = ["bear", "demon"];
     expect(() => play([...times(6, at("Be'lakor, the Dark Master", 2)), ...times(20, () => structuredClone(wrong)), ...swamps(24)])).toThrow(/permanents are counted .* by their type lines there are/);
   });
-  test("one card, read for both runs", () => {
+  test("one card, read twice, is one reading", () => {
     const dc = real("Collective Unconscious"), ran = (read: DeckCard): number => planCard(read, false, undefined, NOTHING_DIES).run.length;
-    expect([readCard(dc), readCounting(dc), readCard(dc), readCounting(dc)].map(ran)).toEqual([0, 1, 0, 1]);
-    // Synthetic: a clause that is read for every run beside it.
+    expect([dc, readCard(dc)].map(ran)).toEqual([0, 1]);
+    expect(readCard(dc)).toBe(readCard(dc));
+    // Synthetic: a clause of a fixed number beside it.
     const both = real("Shamanic Revelation");
     (both.tags!.units as never as { clause: number; counted: object }[]).find((u) => u.clause === 2)!.counted = { steps: [{ op: "gain-life", amount: { fixed: 4 } }] };
-    expect([readCard(both), readCounting(both), readCard(both), readCounting(both)].map(ran)).toEqual([1, 2, 1, 2]);
+    expect(ran(readCard(both))).toBe(2);
   });
   test("so many for each", () => { expect(numberOf({ count: creature, times: 4 }, { hand: 0, oppHand: 0, discarded: 0, drawn: 0, board: () => 3 })).toBe(12); });
 });
@@ -182,12 +183,11 @@ describe("in a game", () => {
     return d;
   };
   const bears = (n: number): DeckCard[] => cheap(n, "Grizzly Bears");
-  test("Shamanic Revelation waits for three creatures and draws one for each; without the option it does nothing", () => {
+  test("Shamanic Revelation waits for three creatures and draws one for each", () => {
     const deck = [...times(6, at("Shamanic Revelation", 2)), ...bears(14), ...cheap(6, "Darksteel Relic"), ...swamps(24)], all = uses(play(deck), "Shamanic Revelation#1");
     expect(all.length).toBeGreaterThan(40);
     for (const u of all) { expect(u.draws).toBe(has(u.out, /^Grizzly Bears$/)); expect(u.draws).toBeGreaterThanOrEqual(LEAST); }
     expect(new Set(all.map((u) => u.draws)).size).toBeGreaterThan(2);
-    expect(uses(play(deck, { tokens: false }), "Shamanic Revelation#1")).toEqual([]);
   });
   test("... and 4 life for each with power 4 or greater, by the power each prints", () => {
     // Of power 4, 5 and 3.
@@ -350,7 +350,7 @@ describe("creature tokens are counted as cards are", () => {
       (d.tags!.abilities[0]!.trigger as { verbs: string[] }).verbs = ["end-step"];
       return d;
     };
-    const why = (kind: Partial<TypeCount>): string[] => { const deck = [...times(4, at("Kinbinding", 1)), honden(kind), ...swamps(28)]; return simulateLegacy(deck, { answers: new Set(), protection: new Set(), trials: 1, turns: 1, seed: 5, holdUp: 0, mulligan: false, tokens: true, reportUnhandled: true }).unhandled!.filter((x) => x.card === "Kinbinding" && x.clause === 2).map((x) => x.reason); };
+    const why = (kind: Partial<TypeCount>): string[] => { const deck = [...times(4, at("Kinbinding", 1)), honden(kind), ...swamps(28)]; return simulateLegacy(deck, { answers: new Set(), protection: new Set(), trials: 1, turns: 1, seed: 5, holdUp: 0, mulligan: false, reportUnhandled: true }).unhandled!.filter((x) => x.card === "Kinbinding" && x.clause === 2).map((x) => x.reason); };
     expect([why({ type: "creature" }), why({ type: "creature", token: false }), why({ type: "enchantment" })]).toEqual([[LATE_TOKEN], [], []]);
   });
   test("a token a card of ours counts is kept, and one that is not goes first (Deadly Dispute; Riptide Director asked for Insects, synthetic)", () => {

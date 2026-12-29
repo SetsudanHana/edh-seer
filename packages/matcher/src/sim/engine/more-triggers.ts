@@ -175,16 +175,16 @@ const paidX = (u: Unit): boolean => ofItsCast(u) && u.steps.some((s) => (s.op ==
 export const xInCost = (dc: DeckCard): number => (castableManaCost(dc.card) ?? "").split("{X}").length - 1;
 const ALTERNATIVE = "later: alternative-cost", FREE_SPELL = /^You may cast an? [^.]*\bfrom your hand without paying its mana cost\.$/;
 type Kept = WeakMap<DeckCard, { tags: DeckCard["tags"]; card: DeckCard["card"]; out: DeckCard }>;
-const countedMemo: Kept = new WeakMap(), kindsMemo: Kept = new WeakMap();
-/** Some number of the reading is a count of what we control (`TypeCount`): it is read for a run that asks for it alone (`readCounting`). */
+const countedMemo: Kept = new WeakMap();
+/** Some number of the reading is a count of what we control (`TypeCount`). */
 const countsKind = (u: Unit): boolean => u.counted!.steps.some((s) => s.amount !== undefined && "count" in s.amount && typeof s.amount.count !== "string");
 /** THE CARD WITH ITS CLAUSES READ FOR ONE SEAT (#1993): each clause derive read for one seat (`Unit.counted`: "each player draws two cards", "target player draws two cards and loses 2 life"; CR 121.2c: each player performs their own draws) and each search for up to N basic lands in words of its own ("that share a land type"), with that reading in place of its steps and of its reasons, made once per card. The stored unit keeps the reasons it had, for any reader that does not ask this. The result still has to go through `trustedCard`: a header is its to read. */
-export function countedCard(dc: DeckCard, kinds = false): DeckCard {
+export function countedCard(dc: DeckCard): DeckCard {
   const units = dc.tags?.units as readonly Unit[] | undefined;
   // A face that is not the card's own to cast is left as it was: a prepare spell is only ever a copy's (CR 723.3), a back face is what the permanent turns into. The halves of a split card are cast.
-  const ours = (u: Unit): boolean => u.counted !== undefined && (kinds || !countsKind(u)) && ((u.face ?? 0) === 0 || dc.card.layout === "split");
+  const ours = (u: Unit): boolean => u.counted !== undefined && ((u.face ?? 0) === 0 || dc.card.layout === "split");
   if (units === undefined || !units.some((u) => ours(u) || paidX(u))) return dc;
-  const memo = kinds ? kindsMemo : countedMemo, kept = memo.get(dc);
+  const kept = countedMemo.get(dc);
   if (kept !== undefined && kept.tags === dc.tags && kept.card === dc.card) return kept.out;
   // The cost nobody pays is another spell's, not this one's: such a sibling is no additional or alternative cost of the card, and stays unread for what it does (Rishkar's Expertise: the draw runs, the free spell is left out).
   const free = !units.some((u) => u.read.unread.includes(ALTERNATIVE)) ? undefined : new Set(segment(dc.card.oracleText ?? "", [...(dc.card.keywords ?? [])], dc.card.typeLine ?? "").filter((g) => FREE_SPELL.test(g.text.trim())).map((g) => g.id));
@@ -196,13 +196,11 @@ export function countedCard(dc: DeckCard, kinds = false): DeckCard {
   };
   const k = xInCost(dc), next = units.map((was): Unit => { const u = readOne(was); return k > 0 && u.read.complete && paidX(u) ? { ...u, x: k } as Unit : u; });
   const out = { ...dc, tags: { ...dc.tags!, units: next } };
-  memo.set(dc, { tags: dc.tags, card: dc.card, out });
+  countedMemo.set(dc, { tags: dc.tags, card: dc.card, out });
   return out;
 }
-/** The card as a run reads it: first its clauses read for one seat, then its trusted headers. */
+/** The card as a run reads it: first its clauses read for one seat, then its trusted headers. The deck's cards then go through `withTokens` together. */
 export const readCard = (dc: DeckCard): DeckCard => trustedCard(countedCard(dc));
-/** The same with the clauses that count what we control (`TypeCount`): the option `tokens`, whose cards `withTokens` takes from here. */
-export const readCounting = (dc: DeckCard): DeckCard => trustedCard(countedCard(dc, true));
 
 /** The reasons `trustedCard` may take away. */
 const ASKED_FOR: ReadonlySet<string> = new Set([HEADER_READ, "link: if-did"]);

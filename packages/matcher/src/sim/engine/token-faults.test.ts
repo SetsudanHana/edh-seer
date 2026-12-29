@@ -1,4 +1,4 @@
-/** WHAT THE COMPARISON OF THE OPTION `tokens` FOUND (#1993, #2127): games of real decks in which the engine did what the printed cards do not let it, each made small. Real rows from Mongo (`__fixtures__/token-fault-cards.json`, read at DERIVE 648, and the older fixtures), with cheaper costs where a test needs them. */
+/** WHAT THE COMPARISON OF THE TOKENS FOUND (#1993, #2127): games of real decks in which the engine did what the printed cards do not let it, each made small. Real rows from Mongo (`__fixtures__/token-fault-cards.json`, read at DERIVE 648, and the older fixtures), with cheaper costs where a test needs them. */
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
@@ -44,73 +44,69 @@ afterAll(() => { for (const c of CHECKS) c.on = false; });
 
 describe("a counter on each creature we control goes on what is a creature now", () => {
   const forests = (n: number): DeckCard[] => times(n, () => land("Forest", "G"));
-  for (const tokens of [false, true]) {
-    test(`Karametra gets one from Abzan Ascendancy while our devotion to green and white is seven or more, and none below it (tokens ${tokens})`, () => {
-      const KARAMETRA = "Karametra, God of Harvests";
-      const ev = play([...times(6, () => real(KARAMETRA, { manaCost: "{G}{G}", manaValue: 2 })), ...times(14, () => real("Abzan Ascendancy", { manaCost: "{1}", manaValue: 1 })), ...times(10, () => plain("{G/W}{G/W}", 2, "Grove", "Enchantment")), ...times(4, () => plain("{1}", 1, "Bear", "Creature — Bear")), ...forests(26)], { tokens });
-      let is = 0, not = 0;
-      for (const { out, on } of gave(ev, "Abzan Ascendancy#1")) {
-        // A symbol of both colours counts once (CR 700.5).
-        const gods = out.get(KARAMETRA) ?? 0, devotion = 2 * (gods + (out.get("Grove") ?? 0)), bears = Array.from({ length: out.get("Bear") ?? 0 }, () => "Bear");
-        if (gods > 0) { if (devotion >= 7) is++; else not++; }
-        expect(on).toEqual([...bears, ...Array.from({ length: devotion >= 7 ? gods : 0 }, () => KARAMETRA)]);
-      }
-      expect(is).toBeGreaterThan(10);
-      expect(not).toBeGreaterThan(10);
+  test("Karametra gets one from Abzan Ascendancy while our devotion to green and white is seven or more, and none below it", () => {
+    const KARAMETRA = "Karametra, God of Harvests";
+    const ev = play([...times(6, () => real(KARAMETRA, { manaCost: "{G}{G}", manaValue: 2 })), ...times(14, () => real("Abzan Ascendancy", { manaCost: "{1}", manaValue: 1 })), ...times(10, () => plain("{G/W}{G/W}", 2, "Grove", "Enchantment")), ...times(4, () => plain("{1}", 1, "Bear", "Creature — Bear")), ...forests(26)]);
+    let is = 0, not = 0;
+    for (const { out, on } of gave(ev, "Abzan Ascendancy#1")) {
+      // A symbol of both colours counts once (CR 700.5).
+      const gods = out.get(KARAMETRA) ?? 0, devotion = 2 * (gods + (out.get("Grove") ?? 0)), bears = Array.from({ length: out.get("Bear") ?? 0 }, () => "Bear");
+      if (gods > 0) { if (devotion >= 7) is++; else not++; }
+      expect(on).toEqual([...bears, ...Array.from({ length: devotion >= 7 ? gods : 0 }, () => KARAMETRA)]);
+    }
+    expect(is).toBeGreaterThan(10);
+    expect(not).toBeGreaterThan(10);
+  });
+  test("The Warring Triad gets one with eight cards in our graveyard, and none with fewer", () => {
+    const ev = play([...times(6, () => real("The Warring Triad", { manaCost: "{1}", manaValue: 1 })), ...times(10, () => real("Abzan Ascendancy", { manaCost: "{2}", manaValue: 2 })), ...times(26, () => plain("{0}", 0, "Dust")), ...forests(18)], { turns: 14 });
+    let is = 0, not = 0;
+    for (const { out, gy, on } of gave(ev, "Abzan Ascendancy#1")) {
+      const triads = out.get("The Warring Triad") ?? 0;
+      if (triads > 0) { if (gy >= 8) is++; else not++; }
+      expect(on).toHaveLength(gy >= 8 ? triads : 0);
+    }
+    expect(is).toBeGreaterThan(10);
+    expect(not).toBeGreaterThan(10);
+  });
+  // #2127: a changeling is every creature type (CR 702.73a).
+  test("a changeling is a Plant to Avenger of Zendikar's landfall", () => {
+    const ev = play([...times(8, () => real("Avenger of Zendikar", { manaCost: "{2}", manaValue: 2 })), ...times(10, () => real("Universal Automaton")), ...times(6, () => plain("{1}", 1, "Bear", "Creature — Bear")), ...times(6, () => plain("{1}", 1, "Fern", "Creature — Plant")), ...forests(30)]);
+    let seen = 0;
+    for (const { out, on } of gave(ev, "Avenger of Zendikar#2")) {
+      const some = (n: string): string[] => Array.from({ length: out.get(n) ?? 0 }, () => n);
+      if (some("Universal Automaton").length > 0) seen++;
+      expect(on.filter((n) => n !== "Plant Token")).toEqual([...some("Fern"), ...some("Universal Automaton")]);
+    }
+    expect(seen).toBeGreaterThan(20);
+  });
+  test("\"each other creature\" is every Bottle Gnomes and no Primeval Protector that enters", () => {
+    const ev = play([...times(16, () => real("Bottle Gnomes", { manaCost: "{1}", manaValue: 1 })), ...times(12, () => real("Primeval Protector", { manaCost: "{2}{G}", manaValue: 3 })), ...forests(32)]);
+    let seen = 0;
+    for (const { out, on } of gave(ev, "Primeval Protector#2")) {
+      const some = (n: string, less = 0): string[] => Array.from({ length: (out.get(n) ?? 0) - less }, () => n);
+      seen += some("Bottle Gnomes").length;
+      expect(on).toEqual([...some("Bottle Gnomes"), ...some("Primeval Protector", 1)]);
+    }
+    expect(seen).toBeGreaterThan(100);
+  });
+  test("Arixmethes is a creature from the fifth spell we cast after it entered", () => {
+    const ISLE = "Arixmethes, Slumbering Isle", ev = play([...times(4, () => real(ISLE, { manaCost: "{G}", manaValue: 1 })), ...times(20, () => real("Abzan Ascendancy", { manaCost: "{1}", manaValue: 1 })), ...times(12, () => plain("{1}", 1, "Rite")), ...forests(24)]);
+    // The spells cast since each one entered: nothing here makes one leave.
+    let trial = -1, since: number[] = [], awake = 0, asleep = 0;
+    ev.forEach((e, at) => {
+      if (e.trial !== trial) { trial = e.trial; since = []; }
+      if (e.kind === "emit" && e.event === EV_CAST) since = since.map((n) => n + 1);
+      if (e.kind === "emit" && e.event === EV_ENTERS && e.card === ISLE) since.push(0);
+      if (e.kind !== "step" || e.clause !== "Abzan Ascendancy#1") return;
+      let on = 0;
+      for (let k = at + 1; k < ev.length && ev[k]!.kind === "emit" && ev[k]!.event === EV_COUNTER_ADDED; k++) if (ev[k]!.card === ISLE) on++;
+      const are = since.filter((n) => n >= 5).length;
+      awake += are; asleep += since.length - are;
+      expect(on).toBe(are);
     });
-    test(`The Warring Triad gets one with eight cards in our graveyard, and none with fewer (tokens ${tokens})`, () => {
-      const ev = play([...times(6, () => real("The Warring Triad", { manaCost: "{1}", manaValue: 1 })), ...times(10, () => real("Abzan Ascendancy", { manaCost: "{2}", manaValue: 2 })), ...times(26, () => plain("{0}", 0, "Dust")), ...forests(18)], { tokens, turns: 14 });
-      let is = 0, not = 0;
-      for (const { out, gy, on } of gave(ev, "Abzan Ascendancy#1")) {
-        const triads = out.get("The Warring Triad") ?? 0;
-        if (triads > 0) { if (gy >= 8) is++; else not++; }
-        expect(on).toHaveLength(gy >= 8 ? triads : 0);
-      }
-      expect(is).toBeGreaterThan(10);
-      expect(not).toBeGreaterThan(10);
-    });
-    // #2127: a changeling is every creature type (CR 702.73a).
-    test(`a changeling is a Plant to Avenger of Zendikar's landfall (tokens ${tokens})`, () => {
-      const ev = play([...times(8, () => real("Avenger of Zendikar", { manaCost: "{2}", manaValue: 2 })), ...times(10, () => real("Universal Automaton")), ...times(6, () => plain("{1}", 1, "Bear", "Creature — Bear")), ...times(6, () => plain("{1}", 1, "Fern", "Creature — Plant")), ...forests(30)], { tokens });
-      let seen = 0;
-      for (const { out, on } of gave(ev, "Avenger of Zendikar#2")) {
-        const some = (n: string): string[] => Array.from({ length: out.get(n) ?? 0 }, () => n);
-        if (some("Universal Automaton").length > 0) seen++;
-        expect(on.filter((n) => n !== "Plant Token")).toEqual([...some("Fern"), ...some("Universal Automaton")]);
-      }
-      expect(seen).toBeGreaterThan(20);
-    });
-  }
-  for (const tokens of [false, true]) {
-    test(`"each other creature" is every Bottle Gnomes and no Primeval Protector that enters (tokens ${tokens})`, () => {
-      const ev = play([...times(16, () => real("Bottle Gnomes", { manaCost: "{1}", manaValue: 1 })), ...times(12, () => real("Primeval Protector", { manaCost: "{2}{G}", manaValue: 3 })), ...forests(32)], { tokens });
-      let seen = 0;
-      for (const { out, on } of gave(ev, "Primeval Protector#2")) {
-        const some = (n: string, less = 0): string[] => Array.from({ length: (out.get(n) ?? 0) - less }, () => n);
-        seen += some("Bottle Gnomes").length;
-        expect(on).toEqual([...some("Bottle Gnomes"), ...some("Primeval Protector", 1)]);
-      }
-      expect(seen).toBeGreaterThan(100);
-    });
-    test(`Arixmethes is a creature from the fifth spell we cast after it entered (tokens ${tokens})`, () => {
-      const ISLE = "Arixmethes, Slumbering Isle", ev = play([...times(4, () => real(ISLE, { manaCost: "{G}", manaValue: 1 })), ...times(20, () => real("Abzan Ascendancy", { manaCost: "{1}", manaValue: 1 })), ...times(12, () => plain("{1}", 1, "Rite")), ...forests(24)], { tokens });
-      // The spells cast since each one entered: nothing here makes one leave.
-      let trial = -1, since: number[] = [], awake = 0, asleep = 0;
-      ev.forEach((e, at) => {
-        if (e.trial !== trial) { trial = e.trial; since = []; }
-        if (e.kind === "emit" && e.event === EV_CAST) since = since.map((n) => n + 1);
-        if (e.kind === "emit" && e.event === EV_ENTERS && e.card === ISLE) since.push(0);
-        if (e.kind !== "step" || e.clause !== "Abzan Ascendancy#1") return;
-        let on = 0;
-        for (let k = at + 1; k < ev.length && ev[k]!.kind === "emit" && ev[k]!.event === EV_COUNTER_ADDED; k++) if (ev[k]!.card === ISLE) on++;
-        const are = since.filter((n) => n >= 5).length;
-        awake += are; asleep += since.length - are;
-        expect(on).toBe(are);
-      });
-      expect(awake).toBeGreaterThan(20);
-      expect(asleep).toBeGreaterThan(20);
-    });
-  }
+    expect(awake).toBeGreaterThan(20);
+    expect(asleep).toBeGreaterThan(20);
+  });
   test("Gavony Township is not used for a Karametra that is no creature, alone on the board", () => {
     const ev = play([...times(8, () => real("Karametra, God of Harvests", { manaCost: "{1}", manaValue: 1 })), ...times(10, () => real("Gavony Township")), ...dear(12), ...forests(15), ...times(15, () => land("Plains", "W"))]);
     expect(ev.some((e) => e.kind === "emit" && e.event === EV_ENTERS && e.card === "Karametra, God of Harvests")).toBe(true);
@@ -127,7 +123,7 @@ describe("a set of spells takes the fewest Treasures that pay it whole", () => {
     const deck = [...times(10, () => real(ARMOR)), ...times(10, () => real(LI)), ...times(10, keeper), ...times(8, () => real(SPIRE)), ...Object.entries(LANDS).flatMap(([n, [c, k]]) => times(k, () => land(n, c)))];
     let out = false, trial = -1, turn = -1;
     const turns = new Map<string, Turn>(), at = (e: { trial: number; turn: number }): Turn => { const k = `${e.trial}|${e.turn}`; let x = turns.get(k); if (x === undefined) turns.set(k, (x = { lands: [], gave: 0, cast: [], armed: false })); return x; };
-    const ev = play(deck, { tokens: true, holdUp, trials: 1500, turns: 7, observe: (g) => { at(g).lands = [...g.landNames]; } });
+    const ev = play(deck, { holdUp, trials: 1500, turns: 7, observe: (g) => { at(g).lands = [...g.landNames]; } });
     for (const e of ev) if (e.kind === "emit") {
       if (e.trial !== trial) { trial = e.trial; out = false; }
       if (e.turn !== turn) { turn = e.turn; at(e).armed = out; }
@@ -151,7 +147,7 @@ describe("a Treasure is given up for the payment that needs it", () => {
     const taker = real("Perilous Research", { typeLine: "Sorcery", manaCost: "{40}", manaValue: 40 }), idle = structuredClone(taker);
     for (const u of idle.tags!.units as unknown as { steps: { op: string; object?: object }[] }[]) for (const x of u.steps) if (x.op === "sacrifice") x.object = { ...x.object, type: "land" };
     const deck = [...times(10, () => real("T-45 Power Armor")), ...times(10, () => real("Dr. Madison Li")), ...times(10, () => real("Rapacious Dragon", { manaCost: "{2}", manaValue: 2 })), ...times(8, () => real("Spire of Industry")), ...times(10, () => land("Island", "U")), ...times(7, () => land("Plains", "W")), ...times(5, () => land("Swamp", "B"))];
-    const [late, first] = [idle, taker].map((c) => play([...deck, c], { tokens: true, holdUp, trials: 300, turns: 7 }));
+    const [late, first] = [idle, taker].map((c) => play([...deck, c], { holdUp, trials: 300, turns: 7 }));
     const rest = (ev: Trace[]): string[] => ev.filter((e) => e.card !== "Treasure Token").map((e) => [e.trial, e.turn, e.kind, e.event, e.card, e.clause].join());
     expect(JSON.stringify(late)).not.toBe(JSON.stringify(first));
     expect(rest(late!)).toEqual(rest(first!));
@@ -159,7 +155,7 @@ describe("a Treasure is given up for the payment that needs it", () => {
   for (const holdUp of [0, "held"] as const) test(`not where the token a spell of the set makes grows a source first (hold-up ${holdUp})`, () => {
     const COHORT = "Irregular Cohort", GIANT = "Morophon, the Boundless";
     const deck = [...times(8, () => real(COHORT)), ...times(8, () => real(GIANT)), ...times(10, () => real("Harabaz Druid")), ...times(8, keeper), ...times(13, () => land("Plains", "W")), ...times(13, () => land("Forest", "G"))];
-    const was = tokenCheck.idle, ev = play(deck, { tokens: true, scalingLiteral: true, holdUp, trials: 400, turns: 8 }), both = new Map<string, string[]>();
+    const was = tokenCheck.idle, ev = play(deck, { scalingLiteral: true, holdUp, trials: 400, turns: 8 }), both = new Map<string, string[]>();
     for (const e of ev) if (e.kind === "emit" && (e.event === EV_CAST || (e.event === EV_SACRIFICE && e.card === "Treasure Token"))) both.set(`${e.trial}|${e.turn}`, [...(both.get(`${e.trial}|${e.turn}`) ?? []), e.card]);
     const sets = [...both.values()].filter((x) => x.includes(COHORT) && x.includes(GIANT));
     expect(sets.length).toBeGreaterThan(10);

@@ -1,4 +1,4 @@
-/** CREATURE TOKENS (#1993; owner rulings 2026-12-26; the option `tokens`): seen by what hears, asks and counts creatures, and given up before cards. Real rows from Mongo at DERIVE 647 (`__fixtures__/creature-token-cards.json` and the older ones), some with another cost so that a small deck casts them. The engine's checks are on in every game. */
+/** CREATURE TOKENS (#1993; owner rulings 2026-12-26): seen by what hears, asks and counts creatures, and given up before cards. Real rows from Mongo at DERIVE 647 (`__fixtures__/creature-token-cards.json` and the older ones), some with another cost so that a small deck casts them. The engine's checks are on in every game. */
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
@@ -28,7 +28,7 @@ const dear = (n: number): DeckCard[] => times(n, (i) => spell(9, `Dear ${i}`));
 type Trace = Parameters<NonNullable<LegacyOptions["clauseTrace"]>>[0];
 const play = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): Trace[] => {
   const ev: Trace[] = [];
-  simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 60, turns: 8, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, reportUnhandled: true, tokens: true, clauseTrace: (e) => ev.push(e), ...extra });
+  simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 60, turns: 8, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, reportUnhandled: true, clauseTrace: (e) => ev.push(e), ...extra });
   return ev;
 };
 const of = (ev: Trace[], event: number, card?: string): Trace[] => ev.filter((e) => e.kind === "emit" && e.event === event && (card === undefined || e.card === card));
@@ -80,11 +80,10 @@ describe("a creature token is made as its clause says it", () => {
     for (const a of dc.tags!.abilities as never as { emits?: { verb: string; subject?: Record<string, unknown> }[] }[]) for (const e of [...(a.emits ?? [])]) if (e.verb === "create-token" && e.subject !== undefined) { const other = structuredClone(e); twice.add(other.subject!); a.emits!.push(other); change(e.subject); change(other.subject!); }
     expect(plan(dc).reasons.get(1)).toBe("action: create (E7a)");
   });
-  test("Whirler Rogue enters: two Thopters, each made and each entering; none without the option", () => {
+  test("Whirler Rogue enters: two Thopters, each made and each entering", () => {
     const deck = (): DeckCard[] => [...times(8, () => cheap("Whirler Rogue", 2)), ...dear(20), ...swamps(22)], ev = play(deck()), n = of(ev, EV_ENTERS, "Whirler Rogue").length;
     expect(n).toBeGreaterThan(40);
     expect([of(ev, EV_CREATE_TOKEN, THOPTER).length, of(ev, EV_ENTERS, THOPTER).length]).toEqual([2 * n, 2 * n]);
-    expect(of(play(deck(), { tokens: false }), EV_CREATE_TOKEN)).toHaveLength(0);
   });
 });
 
@@ -131,7 +130,7 @@ describe("the numbers of our board count it", () => {
     const at: { trial: number; turn: number; units: number; elves: number; others: number }[] = [], ev: Trace[] = [], names = new Map<string, number>();
     const deck = [...times(6, () => cheap("Elvish Archdruid", 2)), ...times(6, () => cheap("Imperious Perfect", 2)), ...times(6, () => cheap("Whirler Rogue")), ...dear(10), ...forests(22)];
     let t = -1;
-    simulateLegacy(deck, { answers: new Set(), protection: new Set(), trials: 60, turns: 8, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, tokens: true, scalingLiteral: true,
+    simulateLegacy(deck, { answers: new Set(), protection: new Set(), trials: 60, turns: 8, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, scalingLiteral: true,
       clauseTrace: (e) => { ev.push(e); if (e.trial !== t) { t = e.trial; names.clear(); } if (e.kind === "emit" && e.event === EV_ENTERS) names.set(e.card, (names.get(e.card) ?? 0) + 1); },
       scalingTrace: (e) => { if (e.kind === "board" && e.source === "Elvish Archdruid" && e.trial === t) at.push({ trial: e.trial, turn: e.turn, units: e.units, elves: ["Elvish Archdruid", "Imperious Perfect", "Elf Warrior Token"].reduce((n, k) => n + (names.get(k) ?? 0), 0), others: names.get(THOPTER) ?? 0 }); } });
     expect(at.filter((x) => x.elves > 3 && x.others > 0).length).toBeGreaterThan(20);
@@ -140,7 +139,7 @@ describe("the numbers of our board count it", () => {
   test("a changeling token is an Elf: Maskwood Nexus's Shapeshifter counts for Elvish Archdruid (CR 702.73a)", () => {
     const names = new Map<string, number>(), at: { units: number; elves: number; born: number }[] = [];
     let t = -1;
-    simulateLegacy([...times(6, () => cheap("Elvish Archdruid", 1)), ...times(8, () => cheap("Maskwood Nexus", 1)), ...dear(10), ...forests(24)], { answers: new Set(), protection: new Set(), trials: 60, turns: 8, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, tokens: true, scalingLiteral: true,
+    simulateLegacy([...times(6, () => cheap("Elvish Archdruid", 1)), ...times(8, () => cheap("Maskwood Nexus", 1)), ...dear(10), ...forests(24)], { answers: new Set(), protection: new Set(), trials: 60, turns: 8, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, scalingLiteral: true,
       clauseTrace: (e) => { if (e.trial !== t) { t = e.trial; names.clear(); } if (e.kind === "emit" && e.event === EV_ENTERS) names.set(e.card, (names.get(e.card) ?? 0) + 1); },
       scalingTrace: (e) => { const born = names.get("Shapeshifter Token") ?? 0; if (e.kind === "board" && e.source === "Elvish Archdruid" && e.trial === t) at.push({ units: e.units, elves: (names.get("Elvish Archdruid") ?? 0) + born, born }); } });
     expect(at.filter((x) => x.born > 0).length).toBeGreaterThan(20);
@@ -203,12 +202,13 @@ describe("a token is given up before a card", () => {
     expect(Math.min(seen.thopter, seen.treasure, seen.card), JSON.stringify(seen)).toBeGreaterThan(5);
   });
   test("a cost no card of the deck can pay is no longer hopeless when a token can: Dockside Chef and Village Rites with no fodder", () => {
-    const lib = (): DeckCard[] => [...times(8, () => real("Whirler Rogue", { manaCost: "{4}", manaValue: 4 })), ...times(6, () => real("Dockside Chef", { typeLine: "Enchantment" })), ...times(8, () => real("Village Rites")), ...dear(6), ...swamps(24)];
-    const ev = play(lib());
+    const lib = (four: () => DeckCard): DeckCard[] => [...times(8, four), ...times(6, () => real("Dockside Chef", { typeLine: "Enchantment" })), ...times(8, () => real("Village Rites")), ...dear(6), ...swamps(24)];
+    const ev = play(lib(() => real("Whirler Rogue", { manaCost: "{4}", manaValue: 4 })));
     expect(of(ev, EV_CAST, "Village Rites").length).toBeGreaterThan(10);
     expect(ev.some((e) => e.kind === "step" && e.clause === "Dockside Chef#1")).toBe(true);
-    const off = play(lib(), { tokens: false });
-    expect(of(off, EV_CAST, "Village Rites")).toHaveLength(0);
+    // A Rogue that makes no Thopter in its place.
+    const none = play(lib(() => ({ ...real("Whirler Rogue", { manaCost: "{4}", manaValue: 4, oracleText: "" }), tags: null })));
+    expect(of(none, EV_CAST, "Village Rites")).toHaveLength(0);
   });
   test("a held Counterspell stays payable: the token that feeds its mana and the Treasure that is its mana are not given up", () => {
     // `extraCheck` throws where a cost took the answer's mana; here the cost has to be left unpaid at times and paid at others.
@@ -645,7 +645,7 @@ describe("\"each other\" leaves out the permanent that says it", () => {
 test("a card that leaves takes no token out of the counts: Elvish Archdruid counts the Elf tokens after Mind Stone is gone", () => {
   const out = new Map<string, number>(), at: { units: number; elves: number; born: number; gone: boolean }[] = [];
   let t = -1, gone = false;
-  simulateLegacy([...times(6, () => cheap("Elvish Archdruid", 1)), ...times(6, () => cheap("Imperious Perfect", 1)), ...times(12, () => cheap("Mind Stone", 1)), ...forests(24)], { answers: new Set(), protection: new Set(), trials: 100, turns: 9, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, tokens: true, scalingLiteral: true,
+  simulateLegacy([...times(6, () => cheap("Elvish Archdruid", 1)), ...times(6, () => cheap("Imperious Perfect", 1)), ...times(12, () => cheap("Mind Stone", 1)), ...forests(24)], { answers: new Set(), protection: new Set(), trials: 100, turns: 9, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, scalingLiteral: true,
     clauseTrace: (e) => { if (e.trial !== t) { t = e.trial; out.clear(); gone = false; } if (e.kind !== "emit") return; if (e.event === EV_ENTERS) out.set(e.card, (out.get(e.card) ?? 0) + 1); if (e.event === EV_LEAVES) { out.set(e.card, (out.get(e.card) ?? 0) - 1); gone = true; } },
     scalingTrace: (e) => { const of = (n: string): number => out.get(n) ?? 0, born = of("Elf Warrior Token"); if (e.kind === "board" && e.source === "Elvish Archdruid" && e.trial === t) at.push({ units: e.units, elves: of("Elvish Archdruid") + of("Imperious Perfect") + born, born, gone }); } });
   expect(at.filter((x) => x.gone && x.born > 0).length).toBeGreaterThan(20);
@@ -653,14 +653,14 @@ test("a card that leaves takes no token out of the counts: Elvish Archdruid coun
 });
 
 test("Deadly Dispute's own Treasure does not pay for it: where nothing else can, it is named and never cast", () => {
-  const seen: string[] = [], r = simulateLegacy([...times(10, () => cheap("Deadly Dispute")), ...times(10, (i) => spell(9, `Dear ${i}`, "Enchantment")), ...swamps(20)], { answers: new Set(), protection: new Set(), trials: 40, turns: 6, seed: 5, holdUp: 0, mulligan: false, tokens: true, reportUnhandled: true, clauseTrace: (e) => { if (e.kind === "emit" && e.event === EV_CAST) seen.push(e.card); } });
+  const seen: string[] = [], r = simulateLegacy([...times(10, () => cheap("Deadly Dispute")), ...times(10, (i) => spell(9, `Dear ${i}`, "Enchantment")), ...swamps(20)], { answers: new Set(), protection: new Set(), trials: 40, turns: 6, seed: 5, holdUp: 0, mulligan: false, reportUnhandled: true, clauseTrace: (e) => { if (e.kind === "emit" && e.event === EV_CAST) seen.push(e.card); } });
   expect(seen).not.toContain("Deadly Dispute");
   expect(r.unhandled!.filter((u) => u.card === "Deadly Dispute").map((u) => u.reason)).toContain("whole-card: declined: the deck holds nothing the pilot would sacrifice for it");
 });
 
 describe("a token made after the main phase that would draw", () => {
   const lib = (more: DeckCard[]): DeckCard[] => [...times(6, () => cheap("Kinbinding")), ...more, ...dear(14), ...swamps(22)];
-  const reasons = (deck: DeckCard[]): string[] => simulateLegacy(deck, { answers: new Set(), protection: new Set(), trials: 1, turns: 1, seed: 5, holdUp: 0, mulligan: false, tokens: true, reportUnhandled: true }).unhandled!.filter((u) => u.card === "Kinbinding" && u.clause === 2).map((u) => u.reason);
+  const reasons = (deck: DeckCard[]): string[] => simulateLegacy(deck, { answers: new Set(), protection: new Set(), trials: 1, turns: 1, seed: 5, holdUp: 0, mulligan: false, reportUnhandled: true }).unhandled!.filter((u) => u.card === "Kinbinding" && u.clause === 2).map((u) => u.reason);
   test("Kinbinding is named beside Mister Fantastic, and makes its token beside a card that hears none", () => {
     expect(reasons(lib([cheap("Mister Fantastic, Reed Richards")]))).toEqual([LATE_TOKEN]);
     expect(reasons(lib([cheap("Elemental Bond")]))).toEqual([]);
@@ -760,7 +760,7 @@ describe("what is not made is named in the not-run list", () => {
     expect(p.reasons.get(clause)).toBe(reason);
   });
   test("and so in the list of a run", () => {
-    const un = simulateLegacy([real("Anointed Procession"), real("Growing Ranks"), real("Junktown"), real("Whirler Rogue"), ...swamps(20)], { answers: new Set(), protection: new Set(), trials: 1, turns: 1, seed: 5, holdUp: 0, mulligan: false, tokens: true, reportUnhandled: true }).unhandled!;
+    const un = simulateLegacy([real("Anointed Procession"), real("Growing Ranks"), real("Junktown"), real("Whirler Rogue"), ...swamps(20)], { answers: new Set(), protection: new Set(), trials: 1, turns: 1, seed: 5, holdUp: 0, mulligan: false, reportUnhandled: true }).unhandled!;
     for (const [card, clause] of [["Anointed Procession", 1], ["Growing Ranks", 1], ["Junktown", 2]] as const) expect(un.some((u) => u.card === card && u.clause === clause), card).toBe(true);
     // The Rogue's own ability is still not played, its tokens are; a plain creature token has no ability to name.
     expect(un.filter((u) => u.card === "Whirler Rogue").map((u) => u.clause)).toEqual([2]);
@@ -783,5 +783,5 @@ test("and of an Elf Warrior, Elvish Archdruid is one", () => {
 
 test("the pair's arms may share their games", () => {
   sharedCheck.on = true;
-  try { expect(() => simulatePair([], [...times(8, () => cheap("Whirler Rogue", 2)), ...times(6, () => real("Dockside Chef")), ...times(6, () => real("Counterspell")), ...times(6, () => cheap("Deadly Dispute")), ...swamps(24)], { trials: 40, turns: 8, answers: new Set(["Counterspell"]), protection: new Set(), tokens: true })).not.toThrow(); } finally { sharedCheck.on = false; }
+  try { expect(() => simulatePair([], [...times(8, () => cheap("Whirler Rogue", 2)), ...times(6, () => real("Dockside Chef")), ...times(6, () => real("Counterspell")), ...times(6, () => cheap("Deadly Dispute")), ...swamps(24)], { trials: 40, turns: 8, answers: new Set(["Counterspell"]), protection: new Set() })).not.toThrow(); } finally { sharedCheck.on = false; }
 });
