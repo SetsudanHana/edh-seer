@@ -2,8 +2,9 @@
 import { describe, expect, test } from "vitest";
 import type { CardReading, CyclingEvent, ManaTold, RawGame } from "@edh-seer/matcher/sim-engine-legacy";
 
+import { EV_CAST, EV_LEAVES, EV_SACRIFICE } from "@edh-seer/matcher/sim-events";
 import type { DeckCard } from "@edh-seer/matcher/types";
-import { makeWatch, type Watch } from "./sim-cycling-compare-watch.js";
+import { makeWatch, type Trace, type Watch } from "./sim-cycling-compare-watch.js";
 
 /** Name: [type, cost, text, keywords]. */
 const CARDS: Record<string, [string, string, string, string[]?]> = {
@@ -42,8 +43,12 @@ describe("a held answer of two halves", () => {
   const arm = (kept: string): string[] => cycled("Secluded Steppe", { field: ["Plains", "Mountain", "Command Tower"], hand: ["Generous Gift", kept, "Secluded Steppe"], mana: { from: u(1, 8, 31), holds: [[9, 9]] } }).faults();
   test("is kept at the price of its instant half", () => { expect(arm("Response // Resurgence")).not.toContain("kept"); expect(arm("Plains")).toContain("kept"); });
   const sandbar = (other: string, holds: ManaTold["holds"]): ReturnType<typeof told> => cycled("Lonely Sandbar", { field: ["Forest", "Island"], hand: ["Rapid Hybridization", other, "Lonely Sandbar"], mana: { from: u(16, 2), holds } });
-  test("is none at the price of its other half: the answer that could be paid for is gone", () => { expect(sandbar("Incubation // Incongruity", [[2], [18]]).faults()).toContain("kept"); });
-  test("its second half is no answer from the hand where it is cast from the graveyard", () => { expect(sandbar("Late // Later", [[2], [18]]).faults()).toContain("kept"); });
+  const HALF = "half: Incubation // Incongruity";
+  test("is none at the price of its other half: the engine keeps that and gives up the answer that could be paid for, and it is set beside", () => { const x = sandbar("Incubation // Incongruity", [[2], [18]]); expect([x.faults().includes("kept"), x.listed().includes(HALF), x.w.judged.kept]).toEqual([false, true, { asked: 1, judged: 0 }]); });
+  test("so only where that price is kept, and is still paid for, and no instant half has it", () => {
+    for (const x of [sandbar("Incubation // Incongruity", [[2]]), sandbar("Incubation // Incongruity", [[2], [1]]), sandbar("Forest", [[2], [18]])]) expect([x.faults().includes("kept"), x.listed().some((l) => l.startsWith("half"))]).toEqual([true, false]);
+  });
+  test("its second half is no answer from the hand where it is cast from the graveyard", () => { const x = sandbar("Late // Later", [[2], [18]]); expect([x.faults().includes("kept"), x.listed().includes("half: Late // Later")]).toEqual([false, true]); });
 });
 
 describe("a land that makes {C} and finds another", () => {
@@ -59,3 +64,25 @@ describe("mana for some spells only", () => {
   test("is no colour the engine is sure to count", () => { const x = path("Mountain"); expect([x.faults().includes("useful"), x.listed().some((l) => /^unread: could a spell be cast soon: a card that prints other mana than the engine counts it for .*Prophetic Prism.*Obsidian Obelisk/.test(l))]).toEqual([false, true]); expect(path("Forest").faults()).toContain("useful"); });
 });
 
+describe("a mana source given up by a clause after the turn has paid", () => {
+  /** Swamp, Swamp, Command Tower: Perilous Research is paid for, gives up `gone`, and then `then` is paid. */
+  const turn = (gone: string | undefined, then: (number | "any")[], op = "sacrifice", field = ["Swamp", "Swamp", "Command Tower"]): ReturnType<typeof told> => {
+    const x = told({ field, hand: [], mana: { from: [], holds: [] } }), say = (kind: Trace["kind"], card: string, event = 0, clause?: string): void => x.w.clause({ trial: 0, turn: 3, kind, event, card, ...(clause === undefined ? {} : { clause }), hand: 0, life: 40, lib: 2, gy: 0 });
+    x.w.spend({ trial: 0, turn: 3, pips: [2, "any"] });
+    say("emit", "Perilous Research", EV_CAST);
+    say("step", op, 0, "Perilous Research#1");
+    if (gone !== undefined) { const f = x.g.field as unknown as { card: string }[]; f.splice(f.findIndex((p) => p.card === gone), 1); say("emit", gone, EV_SACRIFICE); say("emit", gone, EV_LEAVES); }
+    x.w.spend({ trial: 0, turn: 3, pips: then });
+    x.at("close");
+    return x;
+  };
+  const seen = (x: ReturnType<typeof told>): [boolean, string[]] => [x.faults().includes("mana"), x.listed().filter((l) => l.startsWith("twice"))];
+  test("a source that stood after it may be tapped twice, which is set beside", () => { const x = turn("Swamp", [8]); expect(seen(x)).toEqual([false, ["twice: a source has paid twice (Perilous Research)"]]); expect(x.w.judged.turn).toEqual({ asked: 1, judged: 0 }); });
+  test("where the turn is paid all the same, it is judged, and counted", () => { const x = turn("Swamp", ["any"]); expect(seen(x)).toEqual([false, ["twice: the payments stand (Perilous Research)"]]); expect(x.w.judged.turn).toEqual({ asked: 1, judged: 1 }); });
+  test("and nothing else is excused: no source given up, one that stood last, one given up as a cost, and more than what is left makes", () => {
+    expect(seen(turn(undefined, [8]))).toEqual([true, []]);
+    expect(seen(turn("Swamp", ["any", 4], "sacrifice", ["Command Tower", "Swamp"]))).toEqual([true, []]);
+    expect(seen(turn("Swamp", [8], "draw"))).toEqual([true, []]);
+    expect(seen(turn("Swamp", [8, 8]))[0]).toBe(true);
+  });
+});

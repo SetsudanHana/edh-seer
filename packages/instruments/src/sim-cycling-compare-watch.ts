@@ -59,6 +59,18 @@ export function makeWatch(readings: readonly CardReading[], cards: ReadonlyMap<s
   let paid: Pip[][] = [], odd: string | undefined, gold = 0, cast = false;
   /** The permanents that left, whose mana the turn may have had; the lands played; the spells cast that are no permanents. */
   let gone: Known[] = [], lands_ = 0, spells: Known[] = [];
+  /** A CLAUSE THAT GIVES UP A PERMANENT: its card, while its step runs, and what is in play. `moved`: the mana sources given up so with another of their kind behind them, after the turn had paid: how many payments were made, what could pay them, and how many permanents had left. The engine names a source by its place among the lands, the rocks or the creatures, and outside its plain step does not write the payments again as one goes (legacy.ts: `leave`, `seeLeave`), so one behind it that has paid stands there as if it had not. */
+  let runs: string | undefined, stood: RawGame["field"][number][] = [], moved: { by: string; paid: number; left: number; board: Board }[] = [];
+  const twiceTold = new Set<string>();
+  const viewOf = (n: string): string | undefined => { const k = of(n); return k === undefined ? undefined : k.land ? "land" : (k.source.most?.length ?? 0) === 0 && k.source.filter === undefined ? undefined : /\bCreature\b/.test(k.type) ? "creature" : "rock"; };
+  const givenUp = (card: string): void => {
+    const i = stood.findIndex((p) => p.card === card), view = viewOf(card);
+    if (i < 0) return;
+    if (view !== undefined && paid.length > 0 && stood.slice(i + 1).some((p) => viewOf(p.card) === view)) moved.push({ by: runs!, paid: paid.length, left: gone.length + 1, board: boardOf({ ...raw(), field: stood }, gone) });
+    stood = stood.filter((_, j) => j !== i);
+  };
+  /** Is every payment made before such a source went, and every one after it, paid by what was there then? */
+  const paidApart = (g: RawGame, extra: Tap): boolean => { let from = 0; return moved.every((m) => { const part = paid.slice(from, m.paid).flat(); from = m.paid; return pays([...m.board.most, extra], part, false) === true; }) && pays([...boardOf(g, gone.slice(moved.at(-1)!.left)).most, extra], paid.slice(from).flat(), false) === true; };
   /** OUR LIFE while a card is cycled: nothing changes it but what a life event tells, and that in its own way. */
   const lifeTold = (c: Doing, event: number | undefined): void => {
     const now = raw().life, was = c.life;
@@ -70,7 +82,7 @@ export function makeWatch(readings: readonly CardReading[], cards: ReadonlyMap<s
   /** What was in the hand and out as the last card was cycled, while nothing has come into play since. */
   let since: { hand: string[]; field: string[]; card: string; /** The card drawn is another answer to hold: the mana kept is not what it was. */ freed: boolean } | undefined;
   const bad = (k: Fault, what: string): void => broke(faults, k, `game ${game} T${turn} ${what}`), list = (k: Allow, of: string): void => pass(allowed, k, of);
-  const at = (e: { trial: number; turn: number }): void => { if (e.trial === game && e.turn === turn) return; if (e.trial !== game) cur = undefined; game = e.trial; turn = e.turn; paid = []; odd = undefined; gold = 0; cast = false; due = undefined; since = undefined; gone = []; lands_ = 0; spells = []; };
+  const at = (e: { trial: number; turn: number }): void => { if (e.trial === game && e.turn === turn) return; if (e.trial !== game) cur = undefined; game = e.trial; turn = e.turn; paid = []; odd = undefined; gold = 0; cast = false; due = undefined; since = undefined; gone = []; lands_ = 0; spells = []; runs = undefined; moved = []; twiceTold.clear(); };
   /** A check asks something, and does it answer? */
   const share = (k: Share, answers: boolean): void => { judged[k].asked++; if (answers) judged[k].judged++; };
   /** Payments that could not be asked about, so far. */
@@ -195,7 +207,10 @@ export function makeWatch(readings: readonly CardReading[], cards: ReadonlyMap<s
     if (all.length === 0) return;
     asked["payments of the turn against what the board prints"]++;
     const it = odd === undefined ? pays([...b.most, extra], all, false) : undefined;
-    share("turn", it === true || (odd === undefined && it === false && b.more === undefined));
+    const on = moved.length > 0 && paid.length > moved[0]!.paid, twice = on && it === false && odd === undefined && b.more === undefined && paidApart(g, extra);
+    if (on && (it === true || twice)) { const what = `${twice ? "a source has paid twice" : "the payments stand"} (${[...new Set(moved.map((m) => m.by))].join(", ")})`; if (!twiceTold.has(what)) { twiceTold.add(what); list("twice", what); } }
+    share("turn", it === true || (odd === undefined && it === false && b.more === undefined && !twice));
+    if (twice) return;
     if (it === true) return;
     const why = odd ?? b.more ?? (it === undefined ? "too many ways to make it" : undefined);
     if (why !== undefined) list("unread", `the payments of a whole turn: ${why}`);
@@ -291,9 +306,12 @@ export function makeWatch(readings: readonly CardReading[], cards: ReadonlyMap<s
       if (canBe.length > 0 || m.holds.length > 0) {
         asked["cycling with a held answer that could be paid"]++;
         const safe = mayPay(all, way.pips, m.holds) && (canBe.length === 0 || mayPay(all, way.pips, canBe));
-        share("kept", gaps === at1);
+        // What the engine keeps for a held card of two halves may be the price of the one that is no instant (legacy.ts: `reserveNow` reads the one cost of a card, the cheaper half's).
+        const halves = [...new Set(without(hand, e.card))].flatMap((n) => { const h = of(n); return h?.r.held === true && (h.dc.card.manaCost ?? "").includes(" // ") ? halvesOf(h.dc).filter((x) => !x.instant).map((x) => ({ n, pips: x.pips })) : []; });
+        const half = safe || gaps !== at1 || e.early ? undefined : halves.find((h) => m.holds.some((x) => samePips(x, h.pips)) && !answers.some((x) => samePips(x, h.pips)) && mayPay(all, way.pips, [h.pips]));
+        share("kept", gaps === at1 && half === undefined);
         if (safe && !kept) list("stands", e.card);
-        if (!safe && gaps === at1) { if (e.early) list("over", e.card); else bad("kept", `${says}, and the mana left then pays for none of the held answers`); }
+        if (!safe && gaps === at1) { if (e.early) list("over", e.card); else if (half !== undefined) list("half", half.n); else bad("kept", `${says}, and the mana left then pays for none of the held answers`); }
       }
       // ANYTHING FIRST: a card the mana left would cast, and a Clue.
       if (!e.early) {
@@ -414,10 +432,11 @@ export function makeWatch(readings: readonly CardReading[], cards: ReadonlyMap<s
       at(e);
       if (e.when === "cycle") begin(e); else if (e.when === "cycled") end(e); else if (e.when === "open") open(e); else { left(e); since = undefined; }
     },
-    spend(e): void { at(e); if (e.pips.length > 0) paid.push([...e.pips]); // A trigger of the discard or of the draw may ask for a payment of its own (Nadir Kraken): the cycling is paid for before the discard.
+    spend(e): void { at(e); runs = undefined; if (e.pips.length > 0) paid.push([...e.pips]); // A trigger of the discard or of the draw may ask for a payment of its own (Nadir Kraken): the cycling is paid for before the discard.
       if (cur !== undefined && cur.discards === 0) cur.spends.push([...e.pips]); },
     act(e): void {
       at(e);
+      runs = undefined;
       const k = of(e.card), line = (k?.words ?? "").split("\n").find((l) => /^[^:"]*:/.test(l)) ?? "", price = line.slice(0, line.indexOf(":"));
       if (k === undefined || k.source.most === undefined) odd ??= `${e.card} is used`;
       after(e.card, since?.field.includes(e.card) === true, /\b(?:discard|sacrifice|hand|exile|tap an?)\b/i.test(price) ? "it asks for more than mana" : undefined);
@@ -427,6 +446,8 @@ export function makeWatch(readings: readonly CardReading[], cards: ReadonlyMap<s
       if (e.trial !== game) taxes.clear();
       at(e);
       const c = cur;
+      if (e.kind === "step") { runs = e.card === "sacrifice" ? e.clause!.slice(0, e.clause!.lastIndexOf("#")) : undefined; if (runs !== undefined) stood = [...raw().field]; } else if (e.kind === "fire" || e.kind === "resolve-end" || (e.kind === "emit" && e.event === EV_CAST)) runs = undefined;
+      else if (e.kind === "emit" && e.event === EV_SACRIFICE && runs !== undefined) givenUp(e.card);
       if (e.kind === "discard" && e.event === 8 && c !== undefined && e.card === c.k.r.name && c.discards === 0) {
         c.discards++;
         const now = raw().tokens.reduce((n, t) => n + (isMana(t.name) ? t.n : 0), 0);
