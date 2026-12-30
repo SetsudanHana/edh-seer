@@ -332,6 +332,23 @@ describe("a card that finds a land", () => {
       expect(n, asks).toBeGreaterThan(20);
     }
   });
+  test.each([["no colour is missing", "{12}"], ["a colour is missing that no land gives", "{11}{G}"]])("where %s it finds a land that enters untapped while a land can still be played, and with the land play made the land policy's choice (Angel of the Ruins)", (_, cost) => {
+    // Plains, and Irrigated Farmland, which is a Plains too and enters tapped. The library holds Plains to the end.
+    const { cycles, found: got } = found([...angels(14, { manaCost: "{12}", manaValue: 12 }), ...plains(18), ...times(6, () => real("Irrigated Farmland")), ...times(6, (i) => spell(12, `Dear ${i}`, "Creature — Bear", cost)), ...times(16, (i) => spell(1 + (i % 3), `Bear ${i}`))], { trials: 600 });
+    const finders = cycles.filter((c) => c.card === "Angel of the Ruins"), closed: string[] = [];
+    let open = 0;
+    expect(got).toHaveLength(finders.length);
+    finders.forEach((c, k) => { if (c.drop && !c.late) { open++; expect(got[k]!.card, JSON.stringify(c)).toBe("Plains"); } else closed.push(got[k]!.card); });
+    expect(open).toBeGreaterThan(20);
+    expect(closed.filter((x) => x === "Irrigated Farmland").length).toBeGreaterThan(10);
+  });
+  test("at the end step before our turn the land play of the turn is over: the land policy's choice", () => {
+    const answer = (): DeckCard => ({ ...spell(3, "Answer", "Instant", "{2}{W}"), tags: manaTags([]) }) as DeckCard;
+    const { cycles, found: got } = found([...angels(14, { manaCost: "{12}", manaValue: 12 }), ...plains(11), ...times(13, () => real("Irrigated Farmland")), ...times(12, answer), ...dear(8)], { holdUp: "held", answers: new Set(["Answer"]), trials: 2500, turns: 9 });
+    const late = cycles.filter((c) => c.card === "Angel of the Ruins").flatMap((c, k) => (c.late && c.drop ? [got[k]!.card] : []));
+    expect(late.length).toBeGreaterThan(5);
+    expect(late).toContain("Irrigated Farmland");
+  });
   test("under the held play it goes at the end step when the answer needs the mana", () => {
     const { cycles } = play([...angels(14), ...plains(18), ...times(8, () => ({ ...spell(2, "Answer", "Instant", "{1}{W}"), tags: manaTags([]) }) as DeckCard), ...dear(10)], { holdUp: "held", answers: new Set(["Answer"]) });
     expect(cycles.filter((c) => c.late).length).toBeGreaterThan(10);
