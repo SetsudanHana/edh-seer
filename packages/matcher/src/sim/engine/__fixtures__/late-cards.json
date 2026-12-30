@@ -1,0 +1,441 @@
+{
+ "Primordial Sage": {
+  "card": {
+   "name": "Primordial Sage",
+   "typeLine": "Creature — Spirit",
+   "oracleText": "Whenever you cast a creature spell, you may draw a card.",
+   "keywords": [],
+   "colors": [
+    "G"
+   ],
+   "manaValue": 6,
+   "colorIdentity": [
+    "G"
+   ],
+   "power": "4",
+   "toughness": "5",
+   "layout": "normal",
+   "manaCost": "{4}{G}{G}",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a932a4ff6eb344af1936a14",
+   "oracleId": "499f1e1e-d96e-481f-a5d9-eb38da927cd7",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "spirit"
+    ],
+    "layout": "normal",
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "cmc": 6,
+    "power": "4",
+    "toughness": "5",
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "cast"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "cast"
+      ],
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "may": true,
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger (header read whole)"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 647,
+   "normalizeVersion": 14,
+   "segmentHash": "909563058b3c80f1c098690a37d73175ab58cee1ac38db7e9b0924152d1fa694",
+   "clauseSource": "grammar"
+  }
+ },
+ "Tranquil Thicket": {
+  "card": {
+   "name": "Tranquil Thicket",
+   "typeLine": "Land",
+   "oracleText": "This land enters tapped.\n{T}: Add {G}.\nCycling {G} ({G}, Discard this card: Draw a card.)",
+   "keywords": [
+    "Cycling"
+   ],
+   "colors": [],
+   "manaValue": 0,
+   "colorIdentity": [
+    "G"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "",
+   "producedMana": [
+    "G"
+   ],
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a932a5af6eb344af1942e7a",
+   "oracleId": "9f8fe514-77ed-41b4-a6f3-c6f095bb97be",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "land"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [],
+    "identity": [
+     "G"
+    ],
+    "cmc": 0,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": [
+     "cycling"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "mana-generation",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "cost": "{T}",
+     "amount": "1",
+     "clause": 2,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "tap": true
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "unit: no step",
+       "derive: unclaimed",
+       "self: unplaced"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "cost": {
+      "tap": true
+     },
+     "mana": true,
+     "steps": [
+      {
+       "op": "add-mana",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "keyword: cycling"
+      ]
+     }
+    }
+   ],
+   "manaLines": [
+    {
+     "face": 0,
+     "source": "activated",
+     "repeats": "per-cycle",
+     "cost": {
+      "mana": 0,
+      "tap": true,
+      "sacrificeSelf": false,
+      "sacrificeOther": false,
+      "life": 0,
+      "counters": null,
+      "tapOther": false,
+      "loyalty": null,
+      "consumes": [],
+      "other": []
+     },
+     "colours": [
+      "G"
+     ],
+     "colourless": 0,
+     "anyColour": null,
+     "amount": {
+      "fixed": 1,
+      "scales": null
+     },
+     "unread": false,
+     "net": 1,
+     "gate": null,
+     "restriction": null,
+     "timing": "now",
+     "producesToken": null,
+     "trigger": null
+    }
+   ],
+   "unclaimed": [
+    {
+     "clause": 1,
+     "verb": "tap",
+     "object": "This land"
+    }
+   ],
+   "deriveVersion": 647,
+   "normalizeVersion": 14,
+   "segmentHash": "9d36a3fd2d131a16919330d1fa95ffacc92d0b4f105027864cf430b0079ca18e",
+   "clauseSource": "grammar",
+   "faces": [
+    {
+     "face": 0,
+     "keywords": [
+      {
+       "name": "cycling",
+       "cost": "{G}"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "Dryad of the Ilysian Grove": {
+  "card": {
+   "name": "Dryad of the Ilysian Grove",
+   "typeLine": "Enchantment Creature — Nymph Dryad",
+   "oracleText": "You may play an additional land on each of your turns.\nLands you control are every basic land type in addition to their other types.",
+   "keywords": [],
+   "colors": [
+    "G"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "G"
+   ],
+   "power": "2",
+   "toughness": "4",
+   "layout": "normal",
+   "manaCost": "{2}{G}",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a736acaf6eb344af122410e",
+   "oracleId": "bdbde5d0-f5e4-44da-b27c-b4ad6f374cc9",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "enchantment",
+     "creature"
+    ],
+    "subtypes": [
+     "nymph",
+     "dryad"
+    ],
+    "layout": "normal",
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "cmc": 3,
+    "power": "2",
+    "toughness": "4",
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "static",
+     "effect": {
+      "kind": ""
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "land-play",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "land"
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "continuous",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "static",
+     "effect": {
+      "kind": "type-grant",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "land",
+       "scope": "all"
+      }
+     },
+     "clause": 2,
+     "repeats": "continuous"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "steps": [
+      {
+       "op": "other",
+       "verb": "play",
+       "may": true,
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: play"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "static",
+     "steps": [
+      {
+       "op": "other",
+       "verb": "grant-ability",
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: grant-ability"
+      ]
+     }
+    }
+   ],
+   "staticFixer": {
+    "covers": "lands",
+    "colours": [
+     "W",
+     "U",
+     "B",
+     "R",
+     "G"
+    ]
+   },
+   "deriveVersion": 647,
+   "normalizeVersion": 13,
+   "segmentHash": "6b394c1c7835510693336ddde3de544349d4612a818f25763d9dc6ad1d909264",
+   "clauseSource": "grammar"
+  }
+ }
+}
