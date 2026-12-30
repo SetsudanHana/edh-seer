@@ -22,3 +22,8 @@ describe("an engine that plays wrongly is caught", () => {
     expect(r.faults[p.fault].first.map((x) => x.replace(/^(?:greedy|hold-up) (?=game)/, "")).join("\n")).toMatch(p.says);
   });
 });
+test("at the end step before our turn no land may be played, so the tapped land is as good", () => {
+  world.PLANT = "with no colour missing the untapped land is not asked for";
+  const told = (late: boolean): string[] => Object.keys(found(dry(DECKS.kinds(), { quiet: true, cycling: (e) => [{ ...e, late: e.late || late }] })));
+  expect([told(false).includes("found"), told(true).includes("found")]).toEqual([true, false]);
+});

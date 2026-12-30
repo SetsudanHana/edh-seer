@@ -131,6 +131,7 @@ export const ALLOWED = {
   waits: "a card the mana left would cast, left for a reason of its own as another is cycled",
   stands: "a cycling after which the held answer is paid for with a Treasure",
   phantom: "a turn paid with a land that prints no mana, which the engine counts for one",
+  mix: "a turn paid with two mana of one colour from a source that makes one of each of two, which the engine takes for two of either",
   tapped: "a land of the hand counted as untapped next turn that enters tapped, where it said whether a card is of use",
   double: "a land of the hand that makes more than the one mana it is counted for, where that would have made the card of use",
   cheaper: "a spell cycled as too dear whose own words let it cost less, which the engine does not read",

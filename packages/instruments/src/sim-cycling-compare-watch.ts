@@ -5,7 +5,7 @@ import type { CardReading, CyclingEvent, LegacyOptions, ManaTold, RawGame } from
 import { EV_CAST, EV_CREATE_TOKEN, EV_DISCARD, EV_DRAW, EV_ENTERS, EV_LAND_PLAY, EV_LEAVES, EV_SACRIFICE, EV_SHUFFLE } from "@edh-seer/matcher/sim-events";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { broke, noAllowed, noAsked, noFaults, noJudged, pass, type Allow, type Allowed, type Asked, type Broken, type Fault, type Judged, type Kind, type Share, type Touched } from "./sim-cycling-compare-core.js";
-import { canPay, cheaper, coloursOf, heardAs, hears, isLand, landBehind, moreLands, moreLandsAgain, ownTrigger, pays, pipsOf, samePips, sourceOf, slow, suits, symbolsOf, tapped, typeOf, wayOf, wordsOf, type Pip, type Source, type Tap, type Units, type Way } from "./sim-cycling-compare-print.js";
+import { canPay, cheaper, coloursOf, heardAs, hears, isLand, landBehind, mixed, moreLands, moreLandsAgain, ownTrigger, pays, pipsOf, samePips, sourceOf, slow, suits, symbolsOf, tapped, typeOf, wayOf, wordsOf, type Pip, type Source, type Tap, type Units, type Way } from "./sim-cycling-compare-print.js";
 
 export type Trace = Parameters<NonNullable<LegacyOptions["clauseTrace"]>>[0];
 export type Spend = Parameters<NonNullable<LegacyOptions["spendTrace"]>>[0];
@@ -39,7 +39,7 @@ export function touchedOf(known: Iterable<Known>): { touched: Map<string, Touche
   return { touched, out: out.sort((a, b) => (a.name < b.name ? -1 : 1)) };
 }
 export interface Watch { cycling(e: CyclingEvent): void; clause(e: Trace): void; spend(e: Spend): void; act(e: Use): void; sight(e: Sight): void; faults: Broken; asked: Asked; allowed: Allowed; judged: Judged }
-interface Doing { k: Known; /** A land may still be played this turn. */ open: boolean; /** The costs kept for held answers as it began. */ holds: string | undefined; library: string[]; hand: string[]; treasures: number; spends: Pip[][]; discards: number; draws: string[]; found: string[]; shuffles: number; /** The triggers its discard fired, by clause. */ fires: Map<string, number>; any: number; field: string[]; /** Our life as its cost was paid. */ life: number }
+interface Doing { k: Known; /** A land may still be played this turn: never at the end step, whatever is left of the turn's drop. */ open: boolean; /** The costs kept for held answers as it began. */ holds: string | undefined; library: string[]; hand: string[]; treasures: number; spends: Pip[][]; discards: number; draws: string[]; found: string[]; shuffles: number; /** The triggers its discard fired, by clause. */ fires: Map<string, number>; any: number; field: string[]; /** Our life as its cost was paid. */ life: number }
 const amount = (u: readonly Units[]): number => u.reduce((n, x) => n + x.mana, 0);
 const isMana = (n: string): boolean => n === "Treasure Token" || n === "Gold Token";
 const without = (l: readonly string[], x: string): string[] => { const i = l.indexOf(x), out = [...l]; if (i >= 0) out.splice(i, 1); return out; };
@@ -186,6 +186,7 @@ export function makeWatch(readings: readonly CardReading[], cards: ReadonlyMap<s
     const why = odd ?? b.more ?? (it === undefined ? "too many ways to make it" : undefined);
     if (why !== undefined) list("unread", `the payments of a whole turn: ${why}`);
     else if (suits([...b.one, ...extra.units], all)) list("phantom", g.field.filter((p) => of(p.card)?.land === true && of(p.card)!.source.most?.length === 0).map((p) => p.card).join(", ") || "colours");
+    else if (pays([...b.most.map(mixed), extra], all, false) === true) list("mix", [...new Set(g.field.filter((p) => (of(p.card)?.source.most?.length ?? 0) > 1).map((p) => p.card))].join(", "));
     else bad("mana", `${says}, and the permanents in play do not make the ${all.length} mana the turn has paid`);
   };
   /** THE LAND PLAYS as they were made, against one a turn and what is in play or was cast, and against what the engine tells. */
@@ -305,7 +306,7 @@ export function makeWatch(readings: readonly CardReading[], cards: ReadonlyMap<s
       share("order", gaps === was && (rule === "yes" || rule === "no"));
       if (rule === "yes") bad("order", `${says} for ${way.cost.join("")}, and ${y.r.name} (${y.way!.cost.join("")}${y.way!.finds === undefined ? "" : ", for a land"}) is not`); else if (rule !== "no") list("unread", rule);
     }
-    cur = { k, open: g.played < g.allowed, holds: m === undefined ? undefined : JSON.stringify(m.holds), library: [...g.library], hand, treasures: g.tokens.reduce((n, t) => n + (isMana(t.name) ? t.n : 0), 0), spends: [], discards: 0, draws: [], found: [], shuffles: 0, fires: new Map(), any: 0, field: g.field.map((p) => p.card), life: g.life };
+    cur = { k, open: !e.late && g.played < g.allowed, holds: m === undefined ? undefined : JSON.stringify(m.holds), library: [...g.library], hand, treasures: g.tokens.reduce((n, t) => n + (isMana(t.name) ? t.n : 0), 0), spends: [], discards: 0, draws: [], found: [], shuffles: 0, fires: new Map(), any: 0, field: g.field.map((p) => p.card), life: g.life };
     if (cur.treasures > 0) asked["cycling with a Treasure in play"]++;
     if (due !== undefined && finds) due = undefined;
   };

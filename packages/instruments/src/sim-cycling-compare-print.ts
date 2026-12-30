@@ -157,6 +157,8 @@ export function suits(units: readonly Units[], pips: readonly Pip[], all = ALL):
 }
 /** What a permanent of a board gives: its own mana, or in the place of that its filter's. */
 export interface Tap { units: readonly Units[]; filter?: Filter | undefined }
+/** The same with every mana of any colour it makes: the engine keeps no colour by the unit for a source of {C}{B}, so it lets it pay {B}{B}. */
+export const mixed = (t: Tap): Tap => ({ ...t, units: t.units.length < 2 ? t.units : [{ mana: t.units.reduce((n, u) => n + u.mana, 0), colors: t.units.reduce((n, u) => n | u.colors, 0) }] });
 const OWN = 64, FILTERS = 6;
 /** CAN A BOARD PAY `pips`, filters used or not? `sure`: a yes is one whatever is tapped first (a price is paid by a source that is no filter, and a filter whose price has a colour is not used); without it a no is one. Undefined: too many filters to say. */
 export function pays(board: readonly Tap[], pips: readonly Pip[], sure: boolean): boolean | undefined {

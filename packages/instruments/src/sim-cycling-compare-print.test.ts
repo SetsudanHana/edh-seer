@@ -2,7 +2,7 @@
 import { describe, expect, test } from "vitest";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { real } from "./sim-cycling-compare-decks.js";
-import { canPay, cheaper, cyclingsOf, heardAs, hears, isLand, landBehind, moreLands, moreLandsAgain, ownTrigger, pays, pipsOf, samePips, sourceOf, suits, symbolsOf, slow, tapped, wayOf, wordsOf } from "./sim-cycling-compare-print.js";
+import { canPay, cheaper, cyclingsOf, heardAs, hears, isLand, landBehind, mixed, moreLands, moreLandsAgain, ownTrigger, pays, pipsOf, samePips, sourceOf, suits, symbolsOf, slow, tapped, wayOf, wordsOf } from "./sim-cycling-compare-print.js";
 
 const card = (oracleText: string, typeLine = "Artifact", over: object = {}): DeckCard => ({ card: { name: "X", oracleText, typeLine, manaCost: "", layout: "normal", ...over } }) as unknown as DeckCard;
 const way = (n: string): unknown => { const { way: w, why } = wayOf(n, wordsOf(real(n))); return why ?? (w === undefined ? undefined : [w.cost.join(""), w.finds !== undefined, w.kinds.join("/")]); };
@@ -47,6 +47,10 @@ describe("mana", () => {
     expect([both([signet], ["any"])[0], both([signet, swamp], [2, 2]), both([signet, swamp], ["any", "any", "any"])]).toEqual([false, [false, false], [false, false]]);
     const ruins = { units: [{ mana: 1, colors: 32 }], filter: sourceOf(card("{T}: Add {C}.\n{U/B}, {T}: Add {U}{U}, {U}{B}, or {B}{B}.", "Land"), 3).filter! };
     expect([both([ruins, swamp], [2, 2]), both([ruins, swamp], [4, 32]), both([ruins], [2])]).toEqual([[false, true], [true, true], [false, expect.any(Boolean)]]);
+  });
+  test("a source of one mana of each of two colours, as the engine takes it: both of either", () => {
+    const swamp = { units: [{ mana: 1, colors: 4 }] }, glades = { units: sourceOf(card("{T}: Add {C}{B}.", "Land"), 3).units };
+    expect([pays([swamp, glades], [4, 4, 4], false), pays([swamp, glades].map(mixed), [4, 4, 4], false), pays([swamp, glades].map(mixed), [4, 4, 4, 4], false), pays([swamp, glades].map(mixed), [2], false)]).toEqual([false, true, false, false]);
   });
   test("the lands a card lets us play", () => {
     expect(["You may play an additional land on each of your turns.", "You may play up to three additional lands this turn.", "You may play any number of additional lands this turn.", "Flying"].map(moreLands)).toEqual([1, 3, undefined, 0]);
