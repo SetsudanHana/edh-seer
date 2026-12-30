@@ -161,6 +161,17 @@ describe("what the look asks", () => {
     }
     expect(late).toBeGreaterThan(30);
   });
+  test("and before a wheel, which would throw it away (Windfall, wanted with a good hand too once Underworld Dreams is out; `countCheck` lists what it could have cast)", () => {
+    const dryads = times(8, () => real("Dryad of the Ilysian Grove", { manaCost: "{1}", manaValue: 1 })), draw = times(10, () => other("clause-run-cards", "Divination", { manaCost: "{1}", manaValue: 1 })), wheels = [...times(8, () => other("wheel-cards", "Windfall", { manaCost: "{1}", manaValue: 1 })), ...times(8, () => other("wheel-cards", "Underworld Dreams", { manaCost: "{1}", manaValue: 1 }))];
+    countCheck.castable.length = 0;
+    let both = 0;
+    for (const { ev } of turnsOf([...forests(24), ...dryads, ...draw, ...wheels, ...times(2, (i) => spell(12, `Dear ${i}`))], { trials: 400 })) {
+      const at = ev.findIndex((e) => e.event === EV_CAST && e.card === "Divination"), wheel = ev.findIndex((e) => e.event === EV_CAST && e.card === "Windfall");
+      if (at >= 0 && wheel > at && ev.slice(at, wheel).some((e) => e.event === EV_DRAW && e.card.startsWith("Dryad"))) both++;
+    }
+    expect(both).toBeGreaterThan(20);
+    expect(countCheck.castable.filter((c) => c.why === undefined)).toEqual([]);
+  });
   test("not an older card with a cost beside its mana: a Village Rites that was in the hand gives up no creature the turn has just cast", () => {
     // The Sages draw it as they are cast. One the plain step has seen (its draw comes before the turn's last look) waits for the next turn, where the draw step casts it first.
     let kept = 0;
