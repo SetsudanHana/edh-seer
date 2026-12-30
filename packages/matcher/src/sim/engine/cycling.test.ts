@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
-import { manaTags } from "../../mana-test-support.js";
+import { manaTags, withTap } from "../../mana-test-support.js";
 import { holdIdentityViolations } from "../hold-identity.js";
 import { countCheck } from "./counts.js";
 import { cyclerOf } from "./cycling.js";
@@ -56,6 +56,21 @@ describe("what a card's cycling is", () => {
   test("only the face the card shows in the hand", () => {
     const d = real("Barren Moor"); d.tags = { ...d.tags!, faces: [{ face: 1, keywords: d.tags!.faces![0]!.keywords }] };
     expect(cyclerOf(d)).toBeUndefined();
+  });
+});
+
+describe("what the next turn's mana is read off", () => {
+  test("a tap bonus counts for each source it rides (Forsaken Monument), as the list of the sources has it (`boardCheck` throws)", () => {
+    // Six lands that tap for {C} make twelve next turn with one Monument out: a card of twelve waits for them, one of fourteen goes.
+    const row = (JSON.parse(readFileSync(new URL("../../fixtures/goldfish-cards.json", import.meta.url), "utf8")) as DeckCard[]).find((c) => c.card.name === "Forsaken Monument")!, monument = { ...row, card: { ...row.card, manaCost: "{2}", manaValue: 2 } } as DeckCard;
+    const cycled = (n: number): number => {
+      // Two Monuments out ride the same lands: each bonus is a source of its own (`memoCheck` throws where two of one land are taken for one).
+      const { ev, cycles } = play([...times(14, () => real("Reconnaissance Mission", { manaCost: `{${n}}`, manaValue: n })), ...times(18, () => withTap(land("Wastes", "C"), ["C"], 1)), ...times(5, () => monument), ...times(12, (i) => spell(1, `Bear ${i}`))], { trials: 600, turns: 9 });
+      const out = ev.filter((e) => e.kind === "emit" && e.event === EV_CAST && e.card === "Forsaken Monument"), by = (c: Cycled, turn: number): number => out.filter((e) => e.trial === c.trial && e.turn <= turn).length;
+      return cycles.filter((c) => c.board.length === 6 && c.lands.length === 0 && by(c, c.turn - 1) === 1 && by(c, c.turn) === 1).length;
+    };
+    expect(cycled(14)).toBeGreaterThan(20);
+    expect(cycled(12)).toBe(0);
   });
 });
 
