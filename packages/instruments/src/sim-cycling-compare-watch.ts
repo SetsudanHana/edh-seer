@@ -5,7 +5,7 @@ import type { CardReading, CyclingEvent, LegacyOptions, ManaTold, RawGame } from
 import { EV_CAST, EV_CREATE_TOKEN, EV_DISCARD, EV_DRAW, EV_ENTERS, EV_GAIN_LIFE, EV_LAND_PLAY, EV_LEAVES, EV_LOSE_LIFE, EV_SACRIFICE, EV_SHUFFLE } from "@edh-seer/matcher/sim-events";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { broke, noAllowed, noAsked, noFaults, noJudged, pass, type Allow, type Allowed, type Asked, type Broken, type Fault, type Judged, type Kind, type Share, type Touched } from "./sim-cycling-compare-core.js";
-import { canPay, cheaper, coloursOf, heardAs, hears, isLand, landBehind, mixed, moreLands, moreLandsAgain, ownTrigger, pays, pipsOf, samePips, sourceOf, slow, suits, symbolsOf, tapped, typeOf, wayOf, wordsOf, type Pip, type Source, type Tap, type Units, type Way } from "./sim-cycling-compare-print.js";
+import { canPay, cheaper, coloursOf, halvesOf, heardAs, hears, isFound, isLand, landBehind, mixed, moreLands, moreLandsAgain, ownTrigger, pays, pipsOf, samePips, sourceOf, slow, suits, symbolsOf, tapped, typeOf, wayOf, wordsOf, type Pip, type Source, type Tap, type Units, type Way } from "./sim-cycling-compare-print.js";
 
 export type Trace = Parameters<NonNullable<LegacyOptions["clauseTrace"]>>[0];
 export type Spend = Parameters<NonNullable<LegacyOptions["spendTrace"]>>[0];
@@ -16,7 +16,7 @@ const COLOUR: Readonly<Record<string, number>> = { W: 1, U: 2, B: 4, R: 8, G: 16
 /** The lands kept in hand for the turns to come, with so many out. */
 const KEPT = (out: number): number => (out <= 1 ? 3 : out <= 3 ? 2 : out <= 5 ? 1 : 0);
 const FEW = 4;
-export interface Known { r: CardReading; dc: DeckCard; words: string; type: string; land: boolean; pips: Pip[]; /** Its cost is one number of pips: no {X}, one face. */ plain: boolean; /** Every cost it may be cast for: with {X} at 0 to 6, and each half of two. */ costs: Pip[][]; way: Way | undefined; why: string | undefined; source: Source; /** As the one mana a land played next turn is counted for. */ drop: Units; /** The same at the most; undefined: not read. */ dropMost: Units | undefined; tapped: boolean; /** Does it enter tapped: always, never, or by what is there. */ slow: "yes" | "no" | "maybe"; /** The sentences that hear a card cycled. */ hears: { by: "discard" | "cycle"; says: string }[] }
+export interface Known { r: CardReading; dc: DeckCard; words: string; type: string; land: boolean; pips: Pip[]; /** Its cost is one number of pips: no {X}, one face. */ plain: boolean; /** Every cost it may be cast for: with {X} at 0 to 6, and each half of two. */ costs: Pip[][]; way: Way | undefined; why: string | undefined; source: Source; /** The colours of the lands it finds, for one that makes mana and gives itself up for another: the engine counts it for these (`fetchMaskOf`). */ wild?: number; /** As the one mana a land played next turn is counted for. */ drop: Units; /** The same at the most; undefined: not read. */ dropMost: Units | undefined; tapped: boolean; /** Does it enter tapped: always, never, or by what is there. */ slow: "yes" | "no" | "maybe"; /** The sentences that hear a card cycled. */ hears: { by: "discard" | "cycle"; says: string }[] }
 export function knownOf(r: CardReading, dc: DeckCard, ours: number): Known {
   const words = wordsOf(dc), type = typeOf(dc), back = isLand(dc) ? undefined : landBehind(dc), cost = (dc.card.manaCost ?? "").split(" // ")[0]!, symbols = symbolsOf(cost), source = sourceOf(back ?? dc, ours), { way, why } = wayOf(dc.card.name, words), halves = (dc.card.manaCost ?? "").split(" // ").filter((x) => x !== "").map(symbolsOf), { least, most } = coloursOf(source), sentences = words.split(/\n|(?<=\.) /).flatMap((says) => { const by = hears(says); return by === undefined ? [] : [{ by, says }]; });
   return { r, dc, words, type, land: isLand(dc) || back !== undefined, pips: pipsOf(symbols), plain: symbols.length > 0 && !symbols.includes("X") && !(dc.card.manaCost ?? "").includes(" // "), way, why, source, costs: halves.flatMap((h) => { const xs = h.filter((x) => x === "X").length, rest = h.filter((x) => x !== "X"); return (xs === 0 ? [0] : [0, 1, 2, 3, 4, 5, 6]).map((n) => [...pipsOf(rest), ...Array<Pip>(n * xs).fill("any")]); }),
@@ -50,6 +50,10 @@ const bag = (l: readonly string[]): string => [...l].sort().join("|");
 export function makeWatch(readings: readonly CardReading[], cards: ReadonlyMap<string, DeckCard>, ours: number, raw: () => RawGame): Watch {
   const faults = noFaults(), asked = noAsked(), allowed = noAllowed(), judged = noJudged(), known = new Map<string, Known>();
   for (const r of readings) known.set(r.name, knownOf(r, cards.get(r.name)!, ours));
+  for (const k of known.values()) if (k.source.looks !== undefined) {
+    const to = [...cards.values()].filter((dc) => isFound(k.source.looks!, dc.card.typeLine ?? "")).map((dc) => coloursOf(sourceOf(dc, ours)));
+    if (to.every((c) => c.least === c.most)) k.wild = to.reduce((n, c) => n | c.least, 0); else k.source = { ...k.source, sure: false };
+  }
   let game = -1, turn = 0, cur: Doing | undefined;
   /** The payments of the turn; whether mana came or went in a way that is not read; Treasures given up. */
   let paid: Pip[][] = [], odd: string | undefined, gold = 0, cast = false;
@@ -78,44 +82,46 @@ export function makeWatch(readings: readonly CardReading[], cards: ReadonlyMap<s
   // --- the mana a board makes, from the words of what is in play
   // The engine counts a bounce land for one mana though it prints two (Boros Garrison), a land with no mana printed for one (Vesuva), a land of the hand for one, and any other land for what it prints (Everglades, Temple of the False God: two); and a card that makes mana of mana for what it gives more than it takes: one that gives no more (Opal Palace, Prophetic Prism) changes no colour there. What is printed may be more (Boros Garrison) or none (Dark Depths), so a judgement is given only where both counts say the same.
   // The count by the print has two sides: `least`, what the board makes at the least, by which a yes is one, and `most`, by which a no is.
-  interface Board { one: Units[]; least: Tap[]; most: Tap[]; /** Something may make more than `most` says, or undefined: nothing does. */ more: string | undefined; /** What it makes at the least and at the most is not the same, for one of them. */ unsure: string | undefined }
+  interface Board { one: Units[]; /** The same without the mana that is for some spells only, which the engine may read or not (Obsidian Obelisk: {C}). */ plain: Units[]; least: Tap[]; most: Tap[]; /** Something may make more than `most` says, or undefined: nothing does. */ more: string | undefined; /** What it makes at the least and at the most is not the same, for one of them. */ unsure: string | undefined }
   /** A card of the board as the engine counts it; `drop`: a land of the hand, played by then. With nothing printed a land is one mana all the same, of which colour is not asked. */
-  const oneOf = (k: Known, drop = false): Units[] => {
-    const { units, most, filter } = k.source, own = most ?? units, more = filter === undefined ? 0 : amount(filter.out) - filter.price.length, colors = [...own, ...(more > 0 ? filter!.out : [])].reduce((n, u) => n | u.colors, 0);
-    if (k.land) return [{ mana: drop || BOUNCE.test(k.words) ? 1 : Math.max(1, amount(own), more), colors: own.length === 0 && more <= 0 ? ANY : colors }];
+  const oneOf = (k: Known, drop = false, all = true): Units[] => {
+    const { units, most, filter, some } = k.source, own = !all && some ? units : most ?? units, more = filter === undefined ? 0 : amount(filter.out) - filter.price.length, colors = [...own, ...(more > 0 ? filter!.out : [])].reduce((n, u) => n | u.colors, 0);
+    if (k.wild !== undefined) return [{ mana: 1, colors: k.wild }];
+    if (k.land) return [{ mana: drop || BOUNCE.test(k.words) ? 1 : Math.max(1, amount(own), more), colors: own.length === 0 && more <= 0 && (all || !some) ? ANY : colors }];
     return more > 0 ? [{ mana: Math.max(amount(own), more), colors }] : own;
   };
   const boardOf = (g: RawGame, left: readonly Known[] = []): Board => {
-    const b: Board = { one: [], least: [], most: [], more: undefined, unsure: undefined }, out = g.field.filter((p) => p.land).length;
+    const b: Board = { one: [], plain: [], least: [], most: [], more: undefined, unsure: undefined }, out = g.field.filter((p) => p.land).length;
     const put = (k: Known): void => {
       const { units, most, sure, gate, filter } = k.source, shut = gate !== undefined && out < gate;
       b.least.push({ units: shut ? [] : units, filter }); b.most.push({ units: shut ? [] : most ?? units, filter });
       // A gate that is shut gives none, in both counts.
-      if (!shut) b.one.push(...oneOf(k));
+      if (!shut) { b.one.push(...oneOf(k)); b.plain.push(...oneOf(k, false, false)); }
       if (most === undefined) b.more ??= `the mana of ${k.r.name} is not read`; else if (!sure) b.unsure ??= `the mana of ${k.r.name} is not read`;
     };
     for (const p of g.field) {
       const k = of(p.card);
       if (k === undefined) b.more ??= "a permanent that is no card of the deck";
       // The land on the back of a card.
-      else if (p.land && !k.land) { b.least.push({ units: [{ mana: 1, colors: 0 }] }); b.most.push({ units: [{ mana: 1, colors: ANY }] }); b.one.push({ mana: 1, colors: ANY }); b.more ??= `the mana of ${p.card} is not read`; }
+      else if (p.land && !k.land) { b.least.push({ units: [{ mana: 1, colors: 0 }] }); b.most.push({ units: [{ mana: 1, colors: ANY }] }); b.one.push({ mana: 1, colors: ANY }); b.plain.push({ mana: 1, colors: ANY }); b.more ??= `the mana of ${p.card} is not read`; }
       else put(k);
     }
     left.forEach(put);
-    for (const t of g.tokens) if (isMana(t.name)) { const units = [{ mana: t.n, colors: ANY }]; b.least.push({ units }); b.most.push({ units }); b.one.push(...units); } else if (/Spawn|Scion|Powerstone/.test(t.name)) b.more ??= `the mana of a ${t.name} is not read`;
+    for (const t of g.tokens) if (isMana(t.name)) { const units = [{ mana: t.n, colors: ANY }]; b.least.push({ units }); b.most.push({ units }); b.one.push(...units); b.plain.push(...units); } else if (/Spawn|Scion|Powerstone/.test(t.name)) b.more ??= `the mana of a ${t.name} is not read`;
     return b;
   };
-  const TWO = "a card that prints other mana than the engine counts it for (Boros Garrison, Opal Palace)";
+  const TWO = "a card that prints other mana than the engine counts it for (Boros Garrison, Opal Palace, Prophetic Prism; mana for some spells only, which it may read as {C}: Obsidian Obelisk)", WILD = "a land that finds another, which the engine counts for the colours it can find (a Landscape)";
   /** The two counts, each by itself: what is printed (undefined: its least and its most do not agree), and what the engine counts (`oneOf`). */
   const byPrint = (pips: readonly Pip[], b: Board, drops: readonly Known[]): boolean | undefined => {
     if (pays([...b.least, ...drops.map((l) => ({ units: [l.drop] }))], pips, true) === true) return true;
     return pays([...b.most, ...drops.map((l) => ({ units: [l.dropMost ?? { mana: 1, colors: ANY }] }))], pips, false) === false && b.more === undefined ? false : undefined;
   };
-  const byOne = (pips: readonly Pip[], b: Board, drops: readonly Known[]): boolean => suits([...b.one, ...drops.flatMap((l) => oneOf(l, true))], pips);
+  const byOne = (pips: readonly Pip[], b: Board, drops: readonly Known[]): boolean | undefined => suits([...b.plain, ...drops.flatMap((l) => oneOf(l, true, false))], pips) ? true : suits([...b.one, ...drops.flatMap((l) => oneOf(l, true))], pips) ? undefined : false;
   /** COULD `pips` BE PAID with this board and `drops`, lands of the hand played by then, each one mana of its colours? "no" and "yes" are sure. */
   const could = (pips: readonly Pip[], b: Board, drops: readonly Known[]): "yes" | "no" | string => {
     const print = byPrint(pips, b, drops), one = byOne(pips, b, drops);
-    if (print === one) return one ? "yes" : "no";
+    if (print === one && one !== undefined) return one ? "yes" : "no";
+    if (print !== undefined && drops.some((l) => l.wild !== undefined)) return WILD;
     const land = drops.find((l) => !l.source.sure);
     return b.more ?? (print !== undefined ? TWO : b.unsure ?? (land === undefined ? TWO : `the mana of ${land.r.name} is not read`));
   };
@@ -139,7 +145,7 @@ export function makeWatch(readings: readonly CardReading[], cards: ReadonlyMap<s
     const each = [...new Set(nonlands(rest))].map((k) => ({ k, tax: 0 })), ritual = rest.some((n) => of(n)?.r.waits === "a ritual");
     for (const { k, pips } of [...each, ...bosses(g)].flatMap((x) => x.k.costs.map((c) => ({ ...x, pips: [...c, ...Array<Pip>(x.tax).fill("any")] })))) {
       asked["card that a land in hand may be needed for"]++;
-      if (exact && !ritual && !changes((d) => byOne(pips, b, d)) && changes((d) => byPrint(pips, b, d)) === false) continue;
+      if (exact && !ritual && changes((d) => byOne(pips, b, d)) === false && changes((d) => byPrint(pips, b, d)) === false) continue;
       const mine = could(pips, b, [l]);
       if (mine === "no") { if (ritual) unsure ??= "a ritual in the hand"; continue; }
       const ways = [[], ...others.map((o) => [o])].map((d) => could(pips, b, d));
@@ -158,7 +164,7 @@ export function makeWatch(readings: readonly CardReading[], cards: ReadonlyMap<s
     const lands = [...g.field.filter((p) => p.land).map((p) => of(p.card)), ...landsIn(hand)];
     // What the lands give at the least and at the most: a colour is there, or is missing, only where both say so.
     let have = 0, may = 0;
-    for (const l of lands) { if (l === undefined || !l.land) { may = ALL_; continue; } const c = coloursOf(l.source); have |= c.least; may |= c.most ?? ALL_; }
+    for (const l of lands) { if (l === undefined || !l.land) { may = ALL_; continue; } const c = coloursOf(l.source); have |= c.least; may |= (c.most ?? ALL_) | (l.wild ?? 0); }
     // The price of an ability is what stands before a colon.
     const abilities = prices ? g.field.flatMap((p) => (of(p.card)?.words ?? "").split("\n").flatMap((s) => (/^[^:"]*\{[^:"]*:/.test(s) ? pipsOf(symbolsOf(s.slice(0, s.indexOf(":"))).filter((x) => /^[WUBRG/P]+$/.test(x))) : []))) : [];
     const pips = [...new Set([...nonlands(hand).filter((k) => all || k.r.waits === undefined).flatMap((k) => k.pips), ...bosses(g).flatMap(({ k }) => k.pips), ...abilities])].filter((p): p is number => p !== "any" && (p & have) === 0);
@@ -278,13 +284,13 @@ export function makeWatch(readings: readonly CardReading[], cards: ReadonlyMap<s
       const at0 = gaps, plain = mayPay(m, way.pips, []), kept = mayPay(m, way.pips, m.holds);
       share("mana", gaps === at0);
       if (!plain && gaps === at0) bad("mana", `${says}, and the mana left does not pay ${way.cost.join("")}`);
-      const answers = m.holds.length === 0 ? [] : [...new Set(without(hand, e.card))].flatMap((n) => { const h = of(n); return h?.r.held === true && h.pips.length > 0 && !(h.dc.card.manaCost ?? "").includes(" // ") && /\bInstant\b/.test(h.type) ? [h] : []; });
+      const answers = m.holds.length === 0 ? [] : [...new Set(without(hand, e.card))].flatMap((n) => { const h = of(n); return h?.r.held === true ? halvesOf(h.dc).filter((x) => x.instant && x.hand && x.pips.length > 0).map((x) => x.pips) : []; });
       // A Treasure pays for an answer, though not for the cycling.
       const treasure = g.tokens.reduce((n, t) => n + (isMana(t.name) ? t.n : 0), 0), all: ManaTold = { ...m, from: [...m.from, ...Array.from({ length: Math.min(treasure, 8) }, () => ({ mana: 1, colors: ANY, pay: false, hold: true }))] };
-      const at1 = gaps, canBe = answers.filter((h) => mayPay({ ...all, from: all.from.map((s) => ({ ...s, pay: s.hold })) }, h.pips, []));
+      const at1 = gaps, canBe = answers.filter((h) => mayPay({ ...all, from: all.from.map((s) => ({ ...s, pay: s.hold })) }, h, []));
       if (canBe.length > 0 || m.holds.length > 0) {
         asked["cycling with a held answer that could be paid"]++;
-        const safe = mayPay(all, way.pips, m.holds) && (canBe.length === 0 || mayPay(all, way.pips, canBe.map((h) => h.pips)));
+        const safe = mayPay(all, way.pips, m.holds) && (canBe.length === 0 || mayPay(all, way.pips, canBe));
         share("kept", gaps === at1);
         if (safe && !kept) list("stands", e.card);
         if (!safe && gaps === at1) { if (e.early) list("over", e.card); else bad("kept", `${says}, and the mana left then pays for none of the held answers`); }

@@ -62,7 +62,7 @@ export function heardAs(sentence: string, type: string): boolean {
 // --- mana
 export interface Units { mana: number; colors: number }
 /** What a permanent makes with its {T}. `units`: at the least; `most`: what it cannot go over, undefined where that is not read; `sure`: the two are one. */
-export interface Source { units: Units[]; most: Units[] | undefined; sure: boolean; /** So many lands must be out, or it makes nothing (Temple of the False God). */ gate?: number; /** In the place of that it may give mana for other mana: `price` and {T}, for `out` (Dimir Signet). `free`: the price is any mana. */ filter?: Filter }
+export interface Source { units: Units[]; most: Units[] | undefined; sure: boolean; /** So many lands must be out, or it makes nothing (Temple of the False God). */ gate?: number; /** In the place of that it may give mana for other mana: `price` and {T}, for `out` (Dimir Signet). `free`: the price is any mana. */ filter?: Filter; /** Some of its mana is for some spells only: in the most and not in the least. */ some?: true; /** It makes mana, and gives itself up for a land of these kinds: a word of its type line each, or none for any basic. */ looks?: { basic: boolean; types: string[] } }
 export interface Filter { price: Pip[]; out: Units[]; free: boolean }
 const BASICS: Readonly<Record<string, number>> = { Plains: 1, Island: 2, Swamp: 4, Mountain: 8, Forest: 16 }, NUMBERS: Readonly<Record<string, number>> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8 };
 /** Words that change what OTHER permanents make: with one in play no board is read whole. A land that asks how many opponents we have changes nothing. */
@@ -78,10 +78,24 @@ function named(what: string, ours: number): Units[] | undefined {
   return /^one mana of any color in your commander's color identity$/i.test(what) ? (ours === 0 ? [] : [{ mana: 1, colors: ours }]) : undefined;
 }
 const total = (u: readonly Units[]): number => u.reduce((n, x) => n + x.mana, 0);
+/** The land a line finds for {T} and the land itself, with no mana to pay (Bountiful Landscape); undefined: another line, or a kind that is not read. */
+function findsOf(line: string): Source["looks"] {
+  const what = /^\{T\}, (?:Pay 1 life, )?Sacrifice [^:]*: Search your library for an? ([^.]*?) card,/i.exec(line)?.[1];
+  if (what === undefined) return undefined;
+  const words = what.split(/,? or |, | /).filter((x) => x !== ""), types = words.filter((x) => BASICS[x] !== undefined), basic = words[0] === "basic";
+  return types.length + (basic ? 1 : 0) + (words.at(-1) === "land" ? 1 : 0) === words.length && (basic || types.length > 0) ? { basic, types } : undefined;
+}
+/** Is a land of this type line one of them? */
+export const isFound = ({ basic, types }: NonNullable<Source["looks"]>, type: string): boolean => /\bLand\b/.test(type) && (!basic || /\bBasic\b/.test(type)) && (types.length === 0 || types.some((t) => new RegExp(`\\b${t}\\b`).test(type)));
+/** THE HALVES OF A CARD that has two costs, each with its own: is it an instant, and can it be cast from the hand (not the second of an aftermath or a prepare card: from the graveyard, or as a copy)? A card of one cost is its own one half. */
+export function halvesOf(dc: DeckCard): { pips: Pip[]; instant: boolean; hand: boolean }[] {
+  const costs = (dc.card.manaCost ?? "").split(" // "), types = (dc.card.typeLine ?? "").split(" // "), first = dc.card.layout === "prepare" || (dc.card.keywords ?? []).some((k) => k.toLowerCase() === "aftermath");
+  return costs.map((c, i) => ({ pips: pipsOf(symbolsOf(c)), instant: /\bInstant\b/.test(types[i] ?? ""), hand: i === 0 || !first }));
+}
 /** THE MANA OF A CARD ONCE IT STANDS UNTAPPED: its basic land types and its lines "{T}: Add ...". `ours`: the colours of our commanders. Mana with a condition, or for some things only, is in the most and not in the least; a line that adds in another way leaves the most unread. */
 export function sourceOf(dc: DeckCard, ours: number): Source {
   const type = typeOf(dc), words = wordsOf(dc), land = isLand(dc);
-  let units: Units[] = [], most: Units[] | undefined = [], sure = true, gate: number | undefined, filter: Filter | undefined, looks = false;
+  let units: Units[] = [], most: Units[] | undefined = [], sure = true, gate: number | undefined, filter: Filter | undefined, looks = false, some = false, finds: Source["looks"];
   const open = (): void => { most = undefined; sure = false; };
   // Several abilities of as many mana each: any of their colours. Of more or fewer: the least is the smaller, and the most the larger in any of the colours of both.
   const also = (u: Units[]): void => {
@@ -95,7 +109,7 @@ export function sourceOf(dc: DeckCard, ours: number): Source {
   for (const [b, c] of Object.entries(BASICS)) if (new RegExp(`\\b${b}\\b`).test(type)) { also([{ mana: 1, colors: c }]); upTo([{ mana: 1, colors: c }]); }
   for (const line of words.split("\n").map((l) => l.trim())) {
     // The land it finds is a permanent of its own, and gives nothing before it is there.
-    if (/\bsearch (?:your|their) library for\b/i.test(line)) { looks = true; continue; }
+    if (/\bsearch (?:your|their) library for\b/i.test(line)) { looks = true; finds = findsOf(line) ?? finds; continue; }
     if (/\buntap\b/i.test(line)) { open(); continue; }
     // Urza's Saga.
     if (/^I — This Saga gains "\{T\}: Add \{C\}\."$/.test(line)) { sure = false; upTo([{ mana: 1, colors: 32 }]); continue; }
@@ -116,14 +130,14 @@ export function sourceOf(dc: DeckCard, ours: number): Source {
     }
     const lands = /\bactivate only if you control (\w+) or more lands\b/i.exec(rest)?.[1];
     if (lands !== undefined && NUMBERS[lands] !== undefined && units.length === 0) { gate = NUMBERS[lands]; also(u); upTo(u); continue; }
-    if (/\bspend this mana only\b|\bactivate only\b/i.test(rest)) { sure = false; upTo(u); continue; }
+    if (/\bspend this mana only\b|\bactivate only\b/i.test(rest)) { sure = false; some ||= /\bspend this mana only\b/i.test(rest); upTo(u); continue; }
     also(u); upTo(u);
   }
   // A land that is given up for another is one mana next turn; of which colour is not said.
   if (looks && land && units.length === 0 && most?.length === 0) { sure = false; units = [{ mana: 1, colors: 0 }]; most = [{ mana: 1, colors: ALL }]; }
   // Both faces are lands: which is played is chosen then.
   if (/\bLand\b.* \/\/ .*\bLand\b/.test(dc.card.typeLine ?? "")) { sure = false; most = most === undefined ? undefined : [{ mana: Math.max(1, total(most)), colors: ALL }]; }
-  return { units, most, sure, ...(gate === undefined ? {} : { gate }), ...(filter === undefined ? {} : { filter }) };
+  return { units, most, sure, ...(gate === undefined ? {} : { gate }), ...(filter === undefined ? {} : { filter }), ...(some ? { some } : {}), ...(finds !== undefined && land && units.length > 0 && units[0]!.colors !== 0 ? { looks: finds } : {}) };
 }
 /** The colours a source gives, at the least and at the most (undefined: not read); what it makes of other mana among them. */
 export const coloursOf = (s: Source): { least: number; most: number | undefined } => { const of = (u: readonly Units[]): number => u.reduce((n, x) => n | x.colors, 0), more = s.filter === undefined ? 0 : of(s.filter.out); return { least: of(s.units) | (s.filter !== undefined && s.units.length === 0 ? more : 0), most: s.most === undefined ? undefined : of(s.most) | more }; };

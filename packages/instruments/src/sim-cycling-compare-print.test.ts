@@ -2,7 +2,7 @@
 import { describe, expect, test } from "vitest";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { real } from "./sim-cycling-compare-decks.js";
-import { canPay, cheaper, cyclingsOf, heardAs, hears, isLand, landBehind, mixed, moreLands, moreLandsAgain, ownTrigger, pays, pipsOf, samePips, sourceOf, suits, symbolsOf, slow, tapped, wayOf, wordsOf } from "./sim-cycling-compare-print.js";
+import { canPay, cheaper, cyclingsOf, halvesOf, heardAs, hears, isFound, isLand, landBehind, mixed, moreLands, moreLandsAgain, ownTrigger, pays, pipsOf, samePips, sourceOf, suits, symbolsOf, slow, tapped, wayOf, wordsOf } from "./sim-cycling-compare-print.js";
 
 const card = (oracleText: string, typeLine = "Artifact", over: object = {}): DeckCard => ({ card: { name: "X", oracleText, typeLine, manaCost: "", layout: "normal", ...over } }) as unknown as DeckCard;
 const way = (n: string): unknown => { const { way: w, why } = wayOf(n, wordsOf(real(n))); return why ?? (w === undefined ? undefined : [w.cost.join(""), w.finds !== undefined, w.kinds.join("/")]); };
@@ -72,4 +72,19 @@ describe("mana", () => {
     expect([cheaper("Affinity for artifacts"), cheaper("Flying"), tapped("This land enters tapped."), tapped("Flying")]).toEqual([true, false, true, false]);
     expect(["This land enters tapped.\n{T}: Add {B}.", "", "This land enters tapped unless you control two or more other lands.", "As this land enters, you may pay 2 life. If you don't, it enters tapped."].map(slow)).toEqual(["yes", "no", "maybe", "maybe"]);
   });
+});
+test("a land that makes mana and finds another says which; one that asks mana for it, or makes none, does not", () => {
+  const C = "{T}: Add {C}.\n", of = (t: string, type = "Land"): unknown => sourceOf(card(t, type), 3).looks;
+  expect(of(`${C}{T}, Sacrifice this land: Search your library for a basic Island, Mountain, or Plains card, put it onto the battlefield tapped, then shuffle.`)).toEqual({ basic: true, types: ["Island", "Mountain", "Plains"] });
+  expect(of(`${C}{T}, Pay 1 life, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield, then shuffle.`)).toEqual({ basic: true, types: [] });
+  expect([`${C}{2}, {T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.`, "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.", `${C}{T}, Sacrifice this land: Search your library for a Desert card, put it onto the battlefield, then shuffle.`].map((t) => of(t))).toEqual([undefined, undefined, undefined]);
+  expect([isFound({ basic: true, types: ["Island"] }, "Basic Land — Island"), isFound({ basic: true, types: ["Island"] }, "Land — Island Swamp"), isFound({ basic: false, types: ["Island"] }, "Land — Island Swamp"), isFound({ basic: true, types: [] }, "Basic Snow Land — Swamp"), isFound({ basic: true, types: [] }, "Creature")]).toEqual([true, false, true, true, false]);
+});
+test("mana for some spells only is marked, and that of a gate is not", () => {
+  expect(["{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a multicolored spell.", "{T}: Add {C}{C}. Activate only if you control five or more lands."].map((t) => sourceOf(card(t), 3).some)).toEqual([true, undefined]);
+});
+test("the halves of a card, each at its own cost", () => {
+  const of = (typeLine: string, manaCost: string, over: object = {}): unknown => halvesOf(card("", typeLine, { manaCost, ...over })).map((h) => [h.pips.length, h.instant, h.hand]);
+  expect([of("Sorcery // Instant", "{G/U} // {1}{G}{U}"), of("Creature — Faerie Rogue // Instant — Adventure", "{1}{U}{U} // {1}{U}"), of("Instant", "{2}{W}")]).toEqual([[[1, false, true], [3, true, true]], [[3, false, true], [2, true, true]], [[3, true, true]]]);
+  expect([of("Instant // Sorcery", "{W} // {2}{W}", { keywords: ["Aftermath"] }), of("Creature // Instant", "{B} // {R}", { layout: "prepare" })]).toEqual([[[1, true, true], [3, false, false]], [[1, false, true], [1, true, false]]]);
 });
