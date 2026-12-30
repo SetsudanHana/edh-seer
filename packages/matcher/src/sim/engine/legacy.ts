@@ -1092,8 +1092,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   /** THE CARDS OF THE LIBRARY THE PILOT CYCLES (`cyclerOf`), under the option; of the held answers only one that finds a land (`cycleNow`); a deck with none asks one boolean. */
   const cyclers = new Map<DeckSlot, Cycler>();
   if (opts.cycling === true) readIn.forEach((dc, i) => { const x = cyclerOf(dc); if (x !== undefined && (x.finds || marksOf.get(slots[i]!)!.held === undefined)) cyclers.set(slots[i]!, x); });
-  // What one that searches may find, as for a clause's own search (`searchPools`): the step names no zone, so the land is the land policy's choice (`chooseFetched`).
+  // What one that searches may find, as for a clause's own search (`searchPools`): the step names no zone, so the land is the land policy's choice, asked for the colours we miss (`landCycled`).
   for (const { finds, def } of cyclers.values()) if (finds) { const pool = new Set(slots.filter((x) => objectSatisfies(def.steps[0]!.object as SubjectFilter, slotFacts.get(x)!))); searchPools.set(def.steps[0]!, { pool, names: new Set([...pool].map((x) => x.name)) }); }
+  /** The searches of their landcycling (`landCycled`). */
+  const landFinds = new Set([...cyclers.values()].filter((x) => x.finds).map((x) => x.def.steps[0]!));
   const cyclesOn = cyclers.size > 0;
   /** The end-step spend in this run: the arm holds up, and the deck has a held instant and something to spend mana on at the end step. Every other deck and arm asks one boolean. */
   const spendOn = heldMode && heldInstants.size > 0 && (actOn || cyclesOn || late.size > 0 || tokenSlots.has("clue") || tokenSlots.has("food") || tokenSlots.has("blood"));
@@ -2340,6 +2342,29 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       manaOf, needPips, ...(anyWaiting ? { waits: waiting } : {}), runStream: runRand !== undefined, rand: () => policyRand(), shuffled: policyShuffled, tiePick, landWeight,
     };
     const policy = makeLandPolicy(policyEnv);
+    /** The colours our cards ask for (`needPips`) that no land of ours gives, on the board or in the hand: each once, as the bits that pay for it. */
+    const missingColours = (): number[] => {
+      let have = 0;
+      for (const l of lands) have |= policyEnv.nowColors(l);
+      for (const x of game.hand) if (x.isLand) have |= policyEnv.nowColors(manaOf(x));
+      return [...new Set(needPips())].filter((p) => (p & have) === 0);
+    };
+    /** THE LAND A CYCLING FINDS (owner's rule: play as a good player would): the one that gives the most of the colours no land of ours gives, the hand's lands counted too, for they are played before or beside it; among those one that enters untapped while the land play is open; and then, or with no colour missing, or none that gives one, the land policy's choice, which a fetch spell makes (`chooseFetched`). */
+    const landCycled = (names: ReadonlySet<string>): DeckSlot | undefined => {
+      const missing = missingColours();
+      if (missing.length === 0) return policy.chooseFetched(names, 0).bf;
+      let most = 0, best = new Set<string>();
+      const untapped = game.landsPlayed < game.landsAllowed, asked = new Set<string>();
+      for (const x of game.library) {
+        if (!x.isLand || !names.has(x.name) || asked.has(x.name)) continue;
+        asked.add(x.name);
+        const bits = policyEnv.nowColors(manaOf(x)), n = missing.filter((p) => (p & bits) !== 0).length;
+        const score = n === 0 ? 0 : 2 * n + (untapped && !entersTappedBy(deckDefs.of.get(x)!, landsBoard()) ? 1 : 0);
+        if (score > most) { most = score; best = new Set(); }
+        if (score === most && score > 0) best.add(x.name);
+      }
+      return policy.chooseFetched(best.size === 0 ? names : best, 0).bf;
+    };
 
     // THE TURN IS THE STEP LOOP (E3, `turn.ts`): each part of what this loop did at the top of a turn and in its body now runs as the handler of the step the rules put it in. The handlers are built once per run and
     // close over the game's state (this block's `let`s); the turn's own state lives in the main phase's block (`mainPhase`), which is the whole of the old body. Read in the order the steps run.
@@ -2532,6 +2557,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       search: (step) => {
         const sp = searchPools.get(step)!;
         // The tutor's choice for the hand, the land policy's for the battlefield: the code a tutor and a fetch spell already use.
+        if (landFinds.has(step)) return landCycled(sp.names);
         return step.to === "hand" || step.to === "library" ? choices.tutored(sp.pool, productionNow) : policy.chooseFetched(sp.names, 0).bf;
       },
       // A SEARCH FOR UP TO N LANDS (CR 701.23a, 701.23b; E5b-F2): the land policy's choice of up to N, the cards it would send to the hand first and the battlefield card last (the same call, with `n - 1` for the hand, a split fetch spell makes). Nothing leaves the library until the put.
@@ -6272,7 +6298,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const dropOpen = (): boolean => game.landsPlayed < game.landsAllowed;
       /** Would a land that this cycling finds give a colour our cards ask for, and no land we have, itself among them, gives it? */
       const givesColour = (d: ClauseDef): boolean => {
-        const have = [...lands, ...game.hand.filter((x) => x.isLand).map((x) => manaOf(x))].reduce((bits, x) => bits | policyEnv.nowColors(x), 0), need = policyEnv.needPips().filter((p) => (p & have) === 0);
+        const need = missingColours();
         if (need.length === 0) return false;
         const { names } = searchPools.get(d.steps[0]!)!;
         return game.library.some((x) => x.isLand && names.has(x.name) && need.some((p) => (p & policyEnv.nowColors(manaOf(x))) !== 0));
@@ -6297,7 +6323,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
         resolveTop(stk, c);
         const left = game.library.length, held = game.hand.length;
+        // The found land is judged on the colours as they are now (the card cycled may have been the one land that gave one).
+        const missed = on && finds ? policyEnv.needPips().filter((p) => ![...lands, ...game.hand.filter((x) => x.isLand).map((x) => manaOf(x))].some((l) => (policyEnv.nowColors(l) & p) !== 0)) : [];
+        const gives = (x: DeckSlot): number => new Set(missed.filter((p) => (policyEnv.nowColors(manaOf(x)) & p) !== 0)).size, best = missed.length === 0 ? 0 : Math.max(0, ...game.library.filter((x) => searchPools.get(def.steps[0]!)!.pool.has(x)).map(gives));
         runDef(def, c);
+        if (best > 0 && gives(game.hand.at(-1)!) !== best) throw new Error(`legacy: ${c.name} is cycled at T${turn} and finds ${game.hand.at(-1)!.name}, which gives ${gives(game.hand.at(-1)!)} of the colours we miss where another land gives ${best}`);
         if (on && (game.library.length !== Math.max(0, left - 1) || game.hand.length !== held + Math.min(1, left) || (finds && !searchPools.get(def.steps[0]!)!.pool.has(game.hand.at(-1)!)))) throw new Error(`legacy: ${c.name} is cycled at T${turn} and does not ${finds ? "find one land" : "draw one card"}`);
         if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
       };

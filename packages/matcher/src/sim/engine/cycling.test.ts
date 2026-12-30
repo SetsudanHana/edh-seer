@@ -305,6 +305,33 @@ describe("a card that finds a land", () => {
     for (const c of play(deck("{11}{B}")).cycles) expect(c.board.includes("Swamp") || c.lands.includes("Swamp"), JSON.stringify(c)).toBe(false);
     expect(play(deck("{11}{U}")).cycles).toEqual([]);
   });
+  // The lands a cycling could find, by the colours they give, and what the hand and the board give already.
+  const GIVES: Record<string, string> = { Swamp: "B", Island: "U", Plains: "W", Mountain: "R", Forest: "G", "Canyon Slough": "BR" };
+  const missing = (c: Cycled, asks: string): string[] => [...asks].filter((x) => ![...c.board, ...c.lands].some((l) => (GIVES[l] ?? "").includes(x)));
+  test("it finds a colour that no land of the board or of the hand gives, however often the cards ask for another", () => {
+    // Every card asks for {U} three times, for {B} twice and for {W} once. With an Island out a Swamp waiting in the hand is black enough.
+    const both = times(16, (i) => spell(12, `All ${i}`, "Creature — Bear", "{6}{U}{U}{U}{B}{B}{W}"));
+    const { cycles, found: got } = found([...times(10, () => real("Ash Barrens")), ...swamps(8), ...times(10, () => land("Island", "U")), ...times(10, () => land("Plains", "W")), ...both], { trials: 400 });
+    let waits = 0;
+    expect(got).toHaveLength(cycles.length);
+    cycles.forEach((c, k) => {
+      const want = missing(c, "UBW");
+      expect(want.some((x) => GIVES[got[k]!.card]!.includes(x)), `${JSON.stringify(c)} finds ${got[k]!.card}`).toBe(true);
+      if (c.lands.includes("Swamp") && !c.board.includes("Swamp") && want.join() === "W") waits++;
+    });
+    expect(waits).toBeGreaterThan(5);
+  });
+  test("a card that can find a land of two types takes the one that gives both colours we miss, and of two that give the one we miss the one that enters untapped (Valley Rannet)", () => {
+    const deck = (cost: string): DeckCard[] => [...times(14, () => real("Valley Rannet", { manaCost: "{11}", manaValue: 11 })), ...plains(14), ...times(4, () => land("Forest", "G")), ...times(4, () => land("Mountain", "R")), ...times(4, () => real("Canyon Slough")), ...times(8, (i) => spell(12, `Dear ${i}`, "Creature — Bear", cost)), ...times(16, (i) => spell(1 + (i % 3), `Bear ${i}`))];
+    for (const [asks, cost, take] of [["BR", "{10}{B}{R}", "Canyon Slough"], ["GBR", "{7}{G}{G}{G}{B}{R}", "Canyon Slough"], ["R", "{11}{R}", "Mountain"]] as const) {
+      const { cycles, found: got } = found(deck(cost), { trials: 1000 }), finders = cycles.filter((c) => c.card === "Valley Rannet");
+      let n = 0;
+      expect(got).toHaveLength(finders.length);
+      // Early on, so that the library still holds both; a Dear in the hand is what asks for the colours.
+      finders.forEach((c, k) => { if (c.turn <= 5 && c.spells.some((x) => x.startsWith("Dear")) && (c.drop || asks !== "R") && missing(c, asks).length === asks.length) { n++; expect(got[k]!.card, JSON.stringify(c)).toBe(take); } });
+      expect(n, asks).toBeGreaterThan(20);
+    }
+  });
   test("under the held play it goes at the end step when the answer needs the mana", () => {
     const { cycles } = play([...angels(14), ...plains(18), ...times(8, () => ({ ...spell(2, "Answer", "Instant", "{1}{W}"), tags: manaTags([]) }) as DeckCard), ...dear(10)], { holdUp: "held", answers: new Set(["Answer"]) });
     expect(cycles.filter((c) => c.late).length).toBeGreaterThan(10);
