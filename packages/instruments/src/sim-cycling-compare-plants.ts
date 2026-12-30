@@ -39,6 +39,8 @@ export const PLANTS: Readonly<Record<string, Plant>> = {
   "the dearest goes first": plant("lands", "order", /Canyon Slough is cycled .* for 2, and Barren Moor \(B\) is not/, { at: "const least = Math.min(", instead: "const least = (ON ? Math.max : Math.min)(" }),
   "a card that draws goes before one that finds a land": plant("either", "order", /and Ash Barrens \(1, for a land\) is not/, { at: "if (can.some((c) => cyclers.get(c)!.finds)) can =", instead: "if (!ON && can.some((c) => cyclers.get(c)!.finds)) can =" }),
   "a cycling costs life": plant("lands", "life", /our life goes from \d+ to \d+ as it is paid for/, { at: PAID, before: "        if (ON) game.life--;\n" }),
+  "a cycling costs life after the discard, where a trigger gains some": plant("hearers", "life", /our life goes from \d+ to \d+, and nothing told says so/, { at: "        if (on && (ledgerSteps.length !== steps + 1 ||", before: "        if (ON) game.life -= 2;\n" }),
+  "a cycling costs life after the draw": plant("lands", "life", /our life goes from \d+ to \d+, and nothing told says so/, { at: "        if (on && (game.library.length !== Math.max(0, left - 1)", before: "        if (ON) game.life -= 2;\n" }),
   "a landcycling waits for the spells": plant("finders", "left", /is left as the turn opens/, { at: "        if (cyclesOn && !firstDrop &&", instead: "        if (cyclesOn && !ON && !firstDrop &&" }),
 };
 /** The engine's own check of cycling is silent. */

@@ -2,7 +2,7 @@
  *  WHAT IT TAKES ON THE ENGINE'S WORD, each said in the rules: the mana left at a moment and the costs kept for held answers (`CyclingEvent.mana`), which cards are held and which wait for a reason of their own (`CardReading`).
  *  What it cannot judge is counted under `ALLOWED`, with the reason, and never guessed. */
 import type { CardReading, CyclingEvent, LegacyOptions, ManaTold, RawGame } from "@edh-seer/matcher/sim-engine-legacy";
-import { EV_CAST, EV_CREATE_TOKEN, EV_DISCARD, EV_DRAW, EV_ENTERS, EV_LAND_PLAY, EV_LEAVES, EV_SACRIFICE, EV_SHUFFLE } from "@edh-seer/matcher/sim-events";
+import { EV_CAST, EV_CREATE_TOKEN, EV_DISCARD, EV_DRAW, EV_ENTERS, EV_GAIN_LIFE, EV_LAND_PLAY, EV_LEAVES, EV_LOSE_LIFE, EV_SACRIFICE, EV_SHUFFLE } from "@edh-seer/matcher/sim-events";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { broke, noAllowed, noAsked, noFaults, noJudged, pass, type Allow, type Allowed, type Asked, type Broken, type Fault, type Judged, type Kind, type Share, type Touched } from "./sim-cycling-compare-core.js";
 import { canPay, cheaper, coloursOf, heardAs, hears, isLand, landBehind, mixed, moreLands, moreLandsAgain, ownTrigger, pays, pipsOf, samePips, sourceOf, slow, suits, symbolsOf, tapped, typeOf, wayOf, wordsOf, type Pip, type Source, type Tap, type Units, type Way } from "./sim-cycling-compare-print.js";
@@ -39,7 +39,9 @@ export function touchedOf(known: Iterable<Known>): { touched: Map<string, Touche
   return { touched, out: out.sort((a, b) => (a.name < b.name ? -1 : 1)) };
 }
 export interface Watch { cycling(e: CyclingEvent): void; clause(e: Trace): void; spend(e: Spend): void; act(e: Use): void; sight(e: Sight): void; faults: Broken; asked: Asked; allowed: Allowed; judged: Judged }
-interface Doing { k: Known; /** A land may still be played this turn: never at the end step, whatever is left of the turn's drop. */ open: boolean; /** The costs kept for held answers as it began. */ holds: string | undefined; library: string[]; hand: string[]; treasures: number; spends: Pip[][]; discards: number; draws: string[]; found: string[]; shuffles: number; /** The triggers its discard fired, by clause. */ fires: Map<string, number>; any: number; field: string[]; /** Our life as its cost was paid. */ life: number }
+interface Doing { k: Known; /** A land may still be played this turn: never at the end step, whatever is left of the turn's drop. */ open: boolean; /** The costs kept for held answers as it began. */ holds: string | undefined; library: string[]; hand: string[]; treasures: number; spends: Pip[][]; discards: number; draws: string[]; found: string[]; shuffles: number; /** The triggers its discard fired, by clause. */ fires: Map<string, number>; any: number; field: string[]; /** Our life as it was last told of. */ life: number }
+/** A land that takes another back to the hand as it enters. */
+const BOUNCE = /\breturn a land you control to its owner's hand\b/i;
 const amount = (u: readonly Units[]): number => u.reduce((n, x) => n + x.mana, 0);
 const isMana = (n: string): boolean => n === "Treasure Token" || n === "Gold Token";
 const without = (l: readonly string[], x: string): string[] => { const i = l.indexOf(x), out = [...l]; if (i >= 0) out.splice(i, 1); return out; };
@@ -53,6 +55,12 @@ export function makeWatch(readings: readonly CardReading[], cards: ReadonlyMap<s
   let paid: Pip[][] = [], odd: string | undefined, gold = 0, cast = false;
   /** The permanents that left, whose mana the turn may have had; the lands played; the spells cast that are no permanents. */
   let gone: Known[] = [], lands_ = 0, spells: Known[] = [];
+  /** OUR LIFE while a card is cycled: nothing changes it but what a life event tells, and that in its own way. */
+  const lifeTold = (c: Doing, event: number | undefined): void => {
+    const now = raw().life, was = c.life;
+    c.life = now;
+    if (event === EV_GAIN_LIFE ? now <= was : event === EV_LOSE_LIFE ? now >= was : now !== was) bad("life", `${c.k.r.name} is cycled, and our life goes from ${was} to ${now}, and nothing told says so`);
+  };
   /** A landcycling the turn should open with. */
   let due: string | undefined;
   /** What was in the hand and out as the last card was cycled, while nothing has come into play since. */
@@ -68,13 +76,13 @@ export function makeWatch(readings: readonly CardReading[], cards: ReadonlyMap<s
   const landsIn = (hand: readonly string[]): Known[] => hand.flatMap((n) => { const k = of(n); return k?.land === true ? [k] : []; });
 
   // --- the mana a board makes, from the words of what is in play
-  // The engine counts each land for one mana, and a card that makes mana of mana for what it gives more than it takes: one that gives no more (Opal Palace, Prophetic Prism) changes no colour there. What is printed may be more (Boros Garrison) or none (Dark Depths), so a judgement is given only where both counts say the same.
+  // The engine counts a bounce land for one mana though it prints two (Boros Garrison), a land with no mana printed for one (Vesuva), a land of the hand for one, and any other land for what it prints (Everglades, Temple of the False God: two); and a card that makes mana of mana for what it gives more than it takes: one that gives no more (Opal Palace, Prophetic Prism) changes no colour there. What is printed may be more (Boros Garrison) or none (Dark Depths), so a judgement is given only where both counts say the same.
   // The count by the print has two sides: `least`, what the board makes at the least, by which a yes is one, and `most`, by which a no is.
   interface Board { one: Units[]; least: Tap[]; most: Tap[]; /** Something may make more than `most` says, or undefined: nothing does. */ more: string | undefined; /** What it makes at the least and at the most is not the same, for one of them. */ unsure: string | undefined }
-  /** A card of the board as the engine counts it. With nothing printed a land is one mana all the same, of which colour is not asked. */
-  const oneOf = (k: Known): Units[] => {
+  /** A card of the board as the engine counts it; `drop`: a land of the hand, played by then. With nothing printed a land is one mana all the same, of which colour is not asked. */
+  const oneOf = (k: Known, drop = false): Units[] => {
     const { units, most, filter } = k.source, own = most ?? units, more = filter === undefined ? 0 : amount(filter.out) - filter.price.length, colors = [...own, ...(more > 0 ? filter!.out : [])].reduce((n, u) => n | u.colors, 0);
-    if (k.land) return [{ mana: 1, colors: own.length === 0 && more <= 0 ? ANY : colors }];
+    if (k.land) return [{ mana: drop || BOUNCE.test(k.words) ? 1 : Math.max(1, amount(own), more), colors: own.length === 0 && more <= 0 ? ANY : colors }];
     return more > 0 ? [{ mana: Math.max(amount(own), more), colors }] : own;
   };
   const boardOf = (g: RawGame, left: readonly Known[] = []): Board => {
@@ -98,12 +106,12 @@ export function makeWatch(readings: readonly CardReading[], cards: ReadonlyMap<s
     return b;
   };
   const TWO = "a card that prints other mana than the engine counts it for (Boros Garrison, Opal Palace)";
-  /** The two counts, each by itself: what is printed (undefined: its least and its most do not agree), and each land for one mana. */
+  /** The two counts, each by itself: what is printed (undefined: its least and its most do not agree), and what the engine counts (`oneOf`). */
   const byPrint = (pips: readonly Pip[], b: Board, drops: readonly Known[]): boolean | undefined => {
     if (pays([...b.least, ...drops.map((l) => ({ units: [l.drop] }))], pips, true) === true) return true;
     return pays([...b.most, ...drops.map((l) => ({ units: [l.dropMost ?? { mana: 1, colors: ANY }] }))], pips, false) === false && b.more === undefined ? false : undefined;
   };
-  const byOne = (pips: readonly Pip[], b: Board, drops: readonly Known[]): boolean => suits([...b.one, ...drops.flatMap(oneOf)], pips);
+  const byOne = (pips: readonly Pip[], b: Board, drops: readonly Known[]): boolean => suits([...b.one, ...drops.flatMap((l) => oneOf(l, true))], pips);
   /** COULD `pips` BE PAID with this board and `drops`, lands of the hand played by then, each one mana of its colours? "no" and "yes" are sure. */
   const could = (pips: readonly Pip[], b: Board, drops: readonly Known[]): "yes" | "no" | string => {
     const print = byPrint(pips, b, drops), one = byOne(pips, b, drops);
@@ -185,8 +193,8 @@ export function makeWatch(readings: readonly CardReading[], cards: ReadonlyMap<s
     if (it === true) return;
     const why = odd ?? b.more ?? (it === undefined ? "too many ways to make it" : undefined);
     if (why !== undefined) list("unread", `the payments of a whole turn: ${why}`);
-    else if (suits([...b.one, ...extra.units], all)) list("phantom", g.field.filter((p) => of(p.card)?.land === true && of(p.card)!.source.most?.length === 0).map((p) => p.card).join(", ") || "colours");
     else if (pays([...b.most.map(mixed), extra], all, false) === true) list("mix", [...new Set(g.field.filter((p) => (of(p.card)?.source.most?.length ?? 0) > 1).map((p) => p.card))].join(", "));
+    else if (suits([...b.one, ...extra.units], all)) list("phantom", g.field.filter((p) => of(p.card)?.land === true && of(p.card)!.source.most?.length === 0).map((p) => p.card).join(", ") || "colours");
     else bad("mana", `${says}, and the permanents in play do not make the ${all.length} mana the turn has paid`);
   };
   /** THE LAND PLAYS as they were made, against one a turn and what is in play or was cast, and against what the engine tells. */
@@ -318,6 +326,8 @@ export function makeWatch(readings: readonly CardReading[], cards: ReadonlyMap<s
     asked["payment against the printed cost"]++;
     if (c.spends.length !== 1 || !samePips(c.spends[0]!, way.pips)) bad("mana", `${says} for ${way.cost.join("")}, and what is paid is ${c.spends.map((p) => p.join(",")).join(" and ") || "nothing"}`);
     turnPays(says);
+    asked["life before and after the cycling"]++;
+    lifeTold(c, undefined);
     if (c.discards !== 1) bad("whole", `${says} and discarded ${c.discards} times`);
     const drew = c.draws.length, found = c.found.length, finds = way.finds !== undefined;
     if (c.any === 0) {
@@ -417,9 +427,11 @@ export function makeWatch(readings: readonly CardReading[], cards: ReadonlyMap<s
         asked["life before and after the payment"]++;
         const life = raw().life;
         if (life !== c.life) bad("life", `${e.card} is cycled, and our life goes from ${c.life} to ${life} as it is paid for`);
+        c.life = life;
         if (now !== c.treasures) bad("treasure", `${c.treasures - now} Treasures are gone as ${e.card} is cycled`);
         return;
       }
+      if (c !== undefined && c.discards > 0) lifeTold(c, e.kind === "emit" ? e.event : undefined);
       if (e.kind === "discard" && c !== undefined && e.card === c.k.r.name) c.discards++;
       if (e.kind === "fire") {
         if (c === undefined) return;

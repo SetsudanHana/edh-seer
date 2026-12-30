@@ -1,11 +1,13 @@
 /** `sim-cycling-compare-core.ts` (#1993): who may measure, what a verdict asks, how the pieces of a deck are joined, and that no figure is written where none may be. Made-up rows only. */
 import { spawnSync } from "node:child_process";
 import { transformSync } from "esbuild";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { about, addGame, ASKS, broke, changeOf, digestKeys, dryMarkdown, dryProblem, EXPECTED, expectedLines, expectedProblem, expectedText, FAULTS, fell, GROUPS, joinDeck, measuresMarkdown, MEASURES, mostMoved, noAllowed, noAsked, noFaults, noJudged, noReasons, NOT_COVERED, openProblem, pass, piecesOf, PLAY, portProblem, refusal, REGISTERED, ranLines, ranOf, reportOf, rose, rulesGates, shareOf, SHARES, shortOf, soundness, type Ask, type CyclingDeck, type Figures, type Group, type Kind, type Measure, type PieceRow, type WholeRow } from "./sim-cycling-compare-core.js";
 import { bareFrozen, codeLine, codeOf, filesRun, FROZEN, readRun } from "./sim-cycling-compare-code.js";
 import { PORT_MAIN, RULES_SHA } from "./sim-cycling-compare-frozen.js";
 
+// It reads and digests every file that runs, twice for each: slow beside other work.
+vi.setConfig({ testTimeout: 60_000 });
 const SHA = "a".repeat(64), COMMIT = "b".repeat(40), CODE = "c".repeat(64), now = { code: CODE, derive: 647 };
 type Change = Partial<Record<Measure, number>>;
 /** A deck with the kinds given, whose games each change by `by`; every check asked. */

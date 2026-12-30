@@ -95,7 +95,7 @@ export const FAULTS = {
   check: "a check of the engine that threw",
   order: "a card cycled while one that goes before it could be: one that finds a land, or a cheaper one",
   land: "a land played beyond one a turn and what the cards in play print, or other land plays told than were made",
-  life: "a cycling that cost life",
+  life: "a cycling that cost life, or life that changed in it with nothing told",
   same: "a deck without a card to cycle that is not the same, byte for byte",
   product: "a run that is not the product's",
   casts: "a cast counted twice, or not at all",
@@ -117,7 +117,7 @@ export const ASKS = {
   "trigger that hears the discard": "trigger", "card with its own trigger cycled": "own", "cycling against the cards left out": "refused",
   "land that stays": "left", "spell that stays": "left", "landcycling that stays": "left", "turn that opens without a land to play": "left",
   "library counted": "empty", "card read against its words": "reading",
-  "card that could go before the one cycled": "order", "land played": "land", "land plays told against those made": "land", "life before and after the payment": "life", "game with its casts counted twice over": "casts", "piece against the whole run": "product", "deck without a card to cycle": "same",
+  "card that could go before the one cycled": "order", "land played": "land", "land plays told against those made": "land", "life before and after the payment": "life", "life before and after the cycling": "life", "game with its casts counted twice over": "casts", "piece against the whole run": "product", "deck without a card to cycle": "same",
   "engine: card cycled (cycleCheck)": "check", "engine: end of a main phase (cycleCheck)": "check", "engine: payment made whole (extraCheck)": "check", "engine: board counted from scratch (boardCheck)": "check", "engine: zones counted (zoneCheck)": "check", "engine: mana held up (heldUpCheck)": "check", "engine: clause told in advance (countCheck)": "check", "engine: rows of tokens (tokenCheck)": "check",
 } as const satisfies Record<string, Fault>;
 export type Ask = keyof typeof ASKS;
@@ -147,7 +147,7 @@ export function pass(a: Allowed, k: Allow, of: string, n = 1): void { a[k][of] =
 /** THE SHARE OF ITS QUESTIONS THAT A CHECK ANSWERS, for those that cannot answer each: the rest is under `unread`, by the reason. A check of R3 that is not here answers every one. */
 export const SHARES = {
   needed: "R3.2 a cycled land that a card needs next turn",
-  useful: "R3.4 a cycled spell that could be cast soon",
+  useful: "R3.4 and R3.7 a cycled spell that could be cast soon",
   colour: "R3.5 Ash Barrens cycled with a colour missing",
   kept: "R3.8 the mana kept for a held answer",
   mana: "R3.9 the mana left pays for the cycling",
@@ -333,7 +333,7 @@ export function dryData(decks: readonly CyclingDeck[], full: boolean, small: rea
     faults: [...decks, ...small].flatMap((d) => { const f = Object.fromEntries(Object.entries(d.faults).filter(([, x]) => x.n > 0)) as Partial<Broken>; return Object.keys(f).length === 0 ? [] : [{ deck: d.deck, seed: d.seed, faults: f }]; }), decks: decks.map((d) => ({ deck: d.deck, seed: d.seed, touched: d.touched, moved: d.rows.map((r) => r.moved), ms: d.ms, longest: d.longest })) };
 }
 /** What the rules file asks to be said beside every result. */
-export const NOT_COVERED = "NOT COVERED. An {X} in a cycling cost, a card's own \"when you cycle this card\", \"whenever you cycle\", cards that give cycling to others or make it cheaper, the triggers of these decks that hear a discard (Drake Haven, Curator of Mysteries: the engine reads none of them), and what an opponent learns from a revealed card. A card with a land on its back is a land, and its front is never cast. A land counts as untapped next turn though it may enter tapped. A land that asks life for its mana costs none here. Taken on the engine's word: the mana that is left at each moment, the colours it may still be tapped for and the costs kept for held answers; which cards are held; that a card with another cost, a ritual, a wheel or a draw that waits is rightly left; which of two cards of equal rank goes; which of two lands that serve our colours alike a search takes; that a shuffle leaves the library in random order; and that it tells of a cycling at all.";
+export const NOT_COVERED = "NOT COVERED. An {X} in a cycling cost, a card's own \"when you cycle this card\", \"whenever you cycle\", cards that give cycling to others or make it cheaper, the triggers of these decks that hear a discard (Drake Haven, Curator of Mysteries: the engine reads none of them), and what an opponent learns from a revealed card. A card with a land on its back is a land, and its front is never cast. A land counts as untapped next turn though it may enter tapped. A land that asks life for its mana costs none here. A source that makes two different mana at once (Everglades, a Signet, a bounce land where it is read so) can pay as two of either colour, in both arms (#2140). Taken on the engine's word: the mana that is left at each moment, the colours it may still be tapped for and the costs kept for held answers; which cards are held; that a card with another cost, a ritual, a wheel or a draw that waits is rightly left; which of two cards of equal rank goes; which of two lands that serve our colours alike a search takes; that a shuffle leaves the library in random order; and that it tells of a cycling at all.";
 export function dryMarkdown(decks: readonly CyclingDeck[], full: boolean, small: readonly CyclingDeck[] = [], shares?: Shares): string[] {
   const d = dryData(decks, full, small), part = shares ?? d.shares;
   return ["## R1, R2 and R3", "", ...d.gates.map((g) => `- ${g.pass ? "PASS" : "FAIL"} ${g.rule}: ${g.detail}`), "", NOT_COVERED, "", "How often a check of one cycling was asked says nearly how many cards more were seen, so it is written as \"1,000 or more\" and not exactly.", "",
