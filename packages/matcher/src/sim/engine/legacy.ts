@@ -2927,7 +2927,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           else out.push({ mana: f.mana * entered, colors: f.colors });
         });
         const base = out.length;
+        let bi = -1;
         for (const b of bonuses) {
+          bi++;
           if (b.turn > turn) continue;
           let n = 0;
           for (let i = 0; i < base; i++) {
@@ -2945,7 +2947,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
                 : (out[i]!.colors & COLORLESS) !== 0;
               if (!hit) continue;
               out.push({ mana: 1, colors: b.colors });
-              meta.push({ key: `${meta[i]!.key}+b`, bonusFor: i, ifColourless: b.need === "colorless" });
+              // Two bonuses of one source are two sources to the payment, which knows a source by its key.
+              meta.push({ key: `${meta[i]!.key}+b${bi}`, bonusFor: i, ifColourless: b.need === "colorless" });
             }
           } else if (n > 0) out.push({ mana: n, colors: b.colors });
         }

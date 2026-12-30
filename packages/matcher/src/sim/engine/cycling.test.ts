@@ -64,8 +64,8 @@ describe("what the next turn's mana is read off", () => {
     // Six lands that tap for {C} make twelve next turn with one Monument out: a card of twelve waits for them, one of fourteen goes.
     const row = (JSON.parse(readFileSync(new URL("../../fixtures/goldfish-cards.json", import.meta.url), "utf8")) as DeckCard[]).find((c) => c.card.name === "Forsaken Monument")!, monument = { ...row, card: { ...row.card, manaCost: "{2}", manaValue: 2 } } as DeckCard;
     const cycled = (n: number): number => {
-      // `memoCheck` off: with it the pool's own check refuses a turn whose bonus is listed as a source of its own.
-      const { ev, cycles } = play([...times(14, () => real("Reconnaissance Mission", { manaCost: `{${n}}`, manaValue: n })), ...times(18, () => withTap(land("Wastes", "C"), ["C"], 1)), ...times(5, () => monument), ...times(12, (i) => spell(1, `Bear ${i}`))], { trials: 600, turns: 9, memoCheck: false });
+      // Two Monuments out ride the same lands: each bonus is a source of its own (`memoCheck` throws where two of one land are taken for one).
+      const { ev, cycles } = play([...times(14, () => real("Reconnaissance Mission", { manaCost: `{${n}}`, manaValue: n })), ...times(18, () => withTap(land("Wastes", "C"), ["C"], 1)), ...times(5, () => monument), ...times(12, (i) => spell(1, `Bear ${i}`))], { trials: 600, turns: 9 });
       const out = ev.filter((e) => e.kind === "emit" && e.event === EV_CAST && e.card === "Forsaken Monument"), by = (c: Cycled, turn: number): number => out.filter((e) => e.trial === c.trial && e.turn <= turn).length;
       return cycles.filter((c) => c.board.length === 6 && c.lands.length === 0 && by(c, c.turn - 1) === 1 && by(c, c.turn) === 1).length;
     };
