@@ -235,9 +235,10 @@ describe("a card", () => {
     expect(why(r.ev, MONUMENT)).toContain("no card in the hand");
     expect(new Set(r.ev.filter((e) => e.kind === "discard").map((e) => e.card)).size).toBeGreaterThan(1);
     planKept(r.ev, deck);
-    // What was given up could not have been cast with the mana the turn left over.
+    // What was given up could not have been cast with the mana the turn left over (where no land came after it).
+    const landAfter = (e: Trace): boolean => r.ev.slice(r.ev.indexOf(e)).some((x) => x.kind === "emit" && x.event === EV_LAND_PLAY && turnOf(x) === turnOf(e));
     const mv = new Map(deck.map((d) => [d.card.name, d.card.manaValue ?? 0]));
-    for (const h of r.phases) for (const e of r.ev) if (e.kind === "discard" && turnOf(e) === turnOf(h) && e.card !== "Forest") expect(mv.get(e.card)!, `${turnOf(h)} ${e.card}`).toBeGreaterThan(h.landsOnBoard - h.steps.reduce((k, s) => k + s.pips.length, 0));
+    for (const h of r.phases) for (const e of r.ev) if (e.kind === "discard" && turnOf(e) === turnOf(h) && e.card !== "Forest" && !landAfter(e)) expect(mv.get(e.card)!, `${turnOf(h)} ${e.card}`).toBeGreaterThan(h.landsOnBoard - h.steps.reduce((k, s) => k + s.pips.length, 0));
   });
   test("a hand of cards the turn casts is kept whole", () => {
     // Every spell is free or cheap: with lands enough all of the hand is cast, and no trigger takes one of them.
@@ -365,14 +366,17 @@ describe("what a plan asks is not the turn's", () => {
     expect(on.res).toEqual(off.res);
   });
   test("nor does a card given up: an instant drawn after the turn's last decision was not found short of its mana", () => {
-    const { ev, res, phases } = play([...times(8, () => cheap("Hazoret's Monument")), ...times(8, () => { const d = more("Beast Whisperer"); d.card = { ...d.card, manaCost: "{1}", manaValue: 1 } as never; return d; }), ...times(16, () => vanilla("Free", "Creature — Bear", 0, "1")), ...times(8, () => hold(3)), ...times(6, () => big(8)), ...times(16, forest)], { ...HELD, trials: 400, doNothing: "perGame" }), byTurn = perTurn(ev);
+    const { ev, res, phases } = play([...times(8, () => cheap("Hazoret's Monument")), ...times(8, () => { const d = more("Beast Whisperer"); d.card = { ...d.card, manaCost: "{1}", manaValue: 1 } as never; return d; }), ...times(16, () => vanilla("Free", "Creature — Bear", 0, "1")), ...times(8, () => hold(3)), ...times(6, () => big(8)), ...times(16, forest)], { ...HELD, trials: 2000, doNothing: "perGame" }), byTurn = perTurn(ev);
     let short = 0;
     for (const h of phases) {
       const now = byTurn.get(turnOf(h)) ?? [], first = now.findIndex((e) => e.kind === "emit" && e.event === EV_DRAW && e.card === "Hold");
       if (h.openHeld > 0 || first < 0 || h.landsOnBoard - h.steps.reduce((n, x) => n + x.pips.length, 0) >= 3 || made(now.slice(first), MONUMENT) === 0) continue;
+      // Where a card that came late was played, the turn's steps were made again, and that is a decision, which finds the instant.
+      const spells = now.findIndex((e) => e.kind === "emit" && e.event === EV_CAST), used = (e: Trace): boolean => e.kind === "emit" && (e.event === EV_CAST || e.event === EV_LAND_PLAY);
+      if (now.some((e, k) => k > spells && e.kind === "emit" && e.event === EV_DRAW && now.slice(k).some((x) => used(x) && x.card === e.card))) continue;
       expect(res.underReservedGames![h.turn - 1]![h.trial], turnOf(h)).toBe(0); short++;
     }
-    expect(short).toBeGreaterThan(10);
+    expect(short).toBeGreaterThan(5);
   });
   test("nor does a payment refused for the plan's sake", () => {
     const deck = [...times(8, () => cheap("Mentor of the Meek")), ...times(12, () => small()), ...times(8, () => hold(3)), ...times(8, () => big(5)), ...times(18, forest)];
@@ -418,7 +422,9 @@ describe("the spells of the end step are planned spells", () => {
     let open = 0;
     for (const h of r.phases) {
       const now = byTurn.get(turnOf(h)) ?? [];
-      if (h.openHeld === 0 || h.landsOnBoard < 2 || made(now, MONUMENT) === 0) continue;
+      // The lands the turn chose with: one drawn since and played last is not among them.
+      const first = now.findIndex((e) => e.kind === "emit" && e.event === EV_CAST), since = first < 0 ? 0 : now.slice(first).filter((e) => e.kind === "emit" && e.event === EV_LAND_PLAY).length;
+      if (h.openHeld === 0 || h.landsOnBoard - since < 2 || made(now, MONUMENT) === 0) continue;
       open++;
       expect(h.landsOnBoard - h.steps.reduce((n, x) => n + x.pips.length, 0), turnOf(h)).toBeGreaterThanOrEqual(2);
     }

@@ -30,6 +30,11 @@ const play = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): { ev: Trace
   return { ev, res };
 };
 const casts = (ev: Trace[], card: string): Trace[] => ev.filter((e) => e.kind === "emit" && e.event === EV_CAST && e.card === card);
+/** Is a `card` that was in the hand cast after the use at `at` of `ev`, in its turn? One the use or a later draw brought is cast late, and a land drawn may be what an older one waited for (`lateCard`). */
+const heldBack = (ev: readonly Trace[], at: number, card: string): boolean => {
+  const { trial, turn } = ev[at]!, rest = ev.slice(at).filter((e) => e.kind === "emit" && e.trial === trial && e.turn === turn), n = (event: number, is: (c: string) => boolean): number => rest.filter((e) => e.event === event && is(e.card)).length;
+  return n(EV_LAND_PLAY, () => true) === 0 && n(EV_CAST, (c) => c === card) > n(EV_DRAW, (c) => c === card);
+};
 const costs = (ev: Trace[]): Trace[] => ev.filter((e) => e.kind === "discard" && (e.event & COST) !== 0);
 
 beforeAll(() => { extraCheck.on = true; boardCheck.on = true; zoneCheck.on = true; });
@@ -411,9 +416,9 @@ describe("life", () => {
   });
   test("the mana comes after the spells: a hand that needs the lands casts first", () => {
     const { ev } = play([...times(6, () => act("War Room")), ...times(20, () => cheap(4, "Four")), ...swamps(18)], { alsoPrice: [boss("B")], turns: 9 });
-    const cast = casts(ev, "Four"), used = uses(ev, "War Room#2");
+    const used = uses(ev, "War Room#2");
     expect(used.length).toBeGreaterThan(10);
-    for (const u of used) expect(cast.some((c) => c.trial === u.e.trial && c.turn === u.e.turn && ev.indexOf(c) > ev.indexOf(u.e)), `trial ${u.e.trial} T${u.e.turn}`).toBe(false);
+    for (const u of used) expect(heldBack(ev, ev.indexOf(u.e), "Four"), `trial ${u.e.trial} T${u.e.turn}`).toBe(false);
   });
   test("at the end step before our turn too, with a held instant's mana kept (`memoCheck`)", () => {
     const answer = vanilla(1, "Instant", "Answer"); answer.card = { ...answer.card, manaCost: "{B}" } as never;
@@ -483,12 +488,14 @@ describe("an ability that sacrifices another permanent", () => {
   });
   test("a use that costs no permanent comes first: Greed before Dockside Chef, though its mana is dearer", () => {
     const greed = act("Greed", { manaCost: "{0}", manaValue: 0 }); (greed.tags as unknown as { units: { cost: { mana: string } }[] }).units[0]!.cost.mana = "{2}{B}";
-    const { pays } = payments([...times(6, () => structuredClone(greed)), ...times(6, () => chef()), ...small, ...swamps(16)], { turns: 8, trials: 80 });
-    // A turn whose first use is the Chef's had no mana for Greed's or no Greed out; one with both has Greed's first.
+    const { ev, pays } = payments([...times(6, () => structuredClone(greed)), ...times(6, () => chef()), ...small, ...swamps(16)], { turns: 8, trials: 80 });
+    // A turn whose first use is the Chef's had no mana for Greed's or no Greed out; one with both has Greed's first. (With the mana of a land drawn since, Greed again.)
     const turns = new Map<string, string[]>(); for (const p of pays) { const k = `${p.trial}/${p.turn}`; turns.set(k, [...(turns.get(k) ?? []), p.card]); }
-    const both = [...turns.values()].filter((t) => t.includes("Greed") && t.includes("Dockside Chef"));
+    // What the Chef's use drew can bring either: a Greed or a land that came late.
+    const cameLate = (k: string): boolean => { const now = ev.filter((e) => `${e.trial}/${e.turn}` === k), at = now.findIndex((e) => e.kind === "step" && e.clause?.startsWith("Dockside Chef") === true); return now.slice(at).some((e) => e.kind === "emit" && (e.event === EV_LAND_PLAY || (e.event === EV_CAST && e.card === "Greed"))); };
+    const both = [...turns].filter(([k, t]) => t.includes("Greed") && t.includes("Dockside Chef") && !cameLate(k)).map(([, t]) => t);
     expect(both.length).toBeGreaterThan(5);
-    for (const t of both) expect(t.lastIndexOf("Greed")).toBeLessThan(t.indexOf("Dockside Chef"));
+    for (const t of both) expect(t.indexOf("Greed")).toBeLessThan(t.indexOf("Dockside Chef"));
   });
   test("what the pilot declines, by its reason", () => {
     const row = (deck: DeckCard[], card: string, clause: number): string | undefined => play([...deck, ...swamps(20)], { trials: 1, turns: 1, reportUnhandled: true }).res.unhandled!.find((u) => u.card === card && u.clause === clause)?.reason;
@@ -550,14 +557,14 @@ describe("an ability that discards", () => {
     for (const c of costs(ev)) { const cast = casts(ev, "Three").find((e) => e.trial === c.trial && e.turn === c.turn); if (cast === undefined) continue; both++; expect(ev.indexOf(c)).toBeLessThan(ev.indexOf(cast)); }
     expect(both).toBeGreaterThan(20);
   });
-  /** Is the first of the turn's uses that paid before the turn's last cast? How many turns had both. */
+  /** Is the first of the turn's uses that paid before a cast of a card the hand held (`heldBack`)? How many turns had both. */
   const beforeSpells = (ev: readonly Trace[], pays: readonly ExtraPayment[], clause: string, spell: string): { both: number; before: number } => {
     let both = 0, before = 0;
     for (const p of pays) {
       if (p.clause !== clause) continue;
       const use = ev.findIndex((e) => e.trial === p.trial && e.turn === p.turn && e.kind === "step" && e.clause === clause), cast = ev.reduce((at, e, i) => (e.trial === p.trial && e.turn === p.turn && e.kind === "emit" && e.event === EV_CAST && e.card === spell ? i : at), -1);
       if (cast < 0) continue;
-      both++; if (use < cast) before++;
+      both++; if (use < cast && heldBack(ev, use, spell)) before++;
     }
     return { both, before };
   };

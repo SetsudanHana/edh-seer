@@ -1562,13 +1562,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     // THE LAND LEDGER (`landsInHand`, falsifier F2): every land that has reached the hand (kept hand, draws, tutors, land-to-hand spells), the land drops, and the lands the cleanup cut. Counting only.
     let landsSeen: number, landsPlayed: number, landsDiscarded: number;
     let startedAt = new Set<string>();
+    /** The cards that have reached the hand (`take`), and how many had when the turn's steps last looked at it for spells (`lateCard`). */
+    let took = 0, tookSeen = 0;
     // The plain spells this game has cast so far (`castPlainSpells`).
     let plainCount = 0;
     // THE COMMANDERS CAST FROM THE COMMAND ZONE (unit 4.5e, `castPlainSpells` only): on the battlefield for the rest of the game, so they leave `liveCommanders`.
     let cmdCast = new Set<DeckSlot>();
     /** A commander cast leaves the command zone (`game.command`). */
     const leaveCommand = (c: DeckSlot): void => { const k = game.command.indexOf(c); if (k >= 0) game.command.splice(k, 1); };
-    const take = (c: DeckSlot): void => { if (noting && readOf(c).inst) noting = false; if (rec && offNames.has(c.name)) e2.offPhase = true; game.hand.push(c); saw(c); seenNow[kindOf(c)]++; avail++; if (c.isLand) landsSeen++; };
+    const take = (c: DeckSlot): void => { if (noting && readOf(c).inst) noting = false; if (rec && offNames.has(c.name)) e2.offPhase = true; game.hand.push(c); took++; saw(c); seenNow[kindOf(c)]++; avail++; if (c.isLand) landsSeen++; };
     // A FRACTIONAL DRAW (a gated draw at its weight, `drawOf`) is carried across the game and paid out as the whole cards it adds up to. The carry STARTS at a stratified offset, (t + 0.5) / trials, so a lone
     // 0.5 draw pays in exactly the half of the games whose offset reaches it and the expectation over the trials is exact (owner ruling 2026-10-27). No random number is spent, and a whole draw leaves the carry at its
     // offset (floor(offset + n) = n for an offset below 1), so a deck with no gated draw plays byte for byte as before.
@@ -5900,6 +5902,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         planBroke = false;
         if (cast.size !== 0) cast.clear();
         if (castRituals.size !== 0) castRituals.clear();
+        tookSeen = took;
         const burstRituals = openPlain();
         plainProtect = plainKeeps; if (plainGoneSet.size !== 0) plainGoneSet.clear(); plainGone = plainGoneSet;
         freshPlain();
@@ -6062,6 +6065,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const idlePass = (): void => {
         if (cast.size !== 0) cast.clear();
         if (castRituals.size !== 0) castRituals.clear();
+        tookSeen = took;
         openPlain();
         PR = reserveNow();
         choices.plainRank(plain.length, 0, handN + cmdSlots.length);
@@ -6085,6 +6089,33 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (acts.length !== 0) useActs(0);
           if (idle && plays !== was) throw new Error(`legacy: the steps of T${turn} play ${plays - was} more where the count says nothing is left to play`);
         }
+      };
+      /** A CARD WE CAN USE NOW THAT THE TURN'S STEPS LEFT (owner's rule: play as a good player would): a land with a land play left, or a card castable with the mana that is left, a held answer's kept, that reached the hand since the plain step last looked at it (`tookSeen`). The turn's steps are then made again (`settle`), which play it.
+       *  Any land will do: each look at the hand plays one while the turn allows it, so one that is left came after. The hand grows at its end, so what came is among its last cards. A ritual alone is none, and a card that waits for its number, its cost or its place in the turn is asked for as every step asks.
+       *  `played`: something was played since that look. An older card is then asked too. The choice refuses a set where a spell paid by itself taps what the next one needs (greedy arm, `jointOn` off), and then the smaller set can leave the mana for it; or mana came since (an ability, a land put onto the battlefield). So no Clue and no cycling takes what a spell of the hand wants. Not one with a cost beside its mana: what it would give up may be what the turn has just cast. */
+      const lateCard = (played: boolean): boolean => {
+        if (game.landsPlayed < game.landsAllowed && game.hand.some((c) => c.isLand)) return true;
+        const came = game.hand.length - (took - tookSeen), first = played ? 0 : Math.max(0, came);
+        if (first >= game.hand.length) return false;
+        const most = counts ? Math.max(0, roomNow()) + tokenMana : Infinity;
+        // A question: where the answer is no, nothing was decided (`underTurn`).
+        const under = underTurn, seen = heldSeen;
+        for (let k = game.hand.length - 1; k >= first; k--) {
+          const c = game.hand[k]!;
+          // SPEED: the count first (`nothingLeft`): most of what is left costs more than the mana there is.
+          if (c.isLand || c.cost === null || costOf(c.manaValue, c.cost).total > most || isExtra(c) || !treasureCard(c) || !canAfford(c.manaValue, c.cost)) continue;
+          const x = fxOf(c).extra;
+          if (x === undefined || (k >= came && (x === null || staysPayable(c, x)))) return true;
+        }
+        underTurn = under; heldSeen = seen;
+        return false;
+      };
+      /** `countCheck`: as the main phase ends no land is in the hand with a land play left, and no card that came since the last look could be paid for (`payableExactly`, which shares nothing with the engine's payment code). */
+      const noneLate = (): void => {
+        if (game.landsPlayed < game.landsAllowed) for (const c of game.hand) if (c.isLand) throw new Error(`legacy: ${c.name} is left in hand at T${turn} with a land play left`);
+        const came = took - tookSeen, now = came === 0 ? undefined : exactMana(0);
+        if (now === undefined) return;
+        for (const c of game.hand.slice(-came)) if (!isExtra(c) && treasureCard(c) && fxOf(c).extra === undefined && payableExactly(now.from, [infoOf(costOf(c.manaValue, c.cost)).pips], now.holds) === true) throw new Error(`legacy: ${c.name} came late and is left at T${turn} with the mana to cast it: ${JSON.stringify(now)}`);
       };
       const isWheel = (a: Act): boolean => a.spec.def.wheel === true;
       const okLoot = (c: DeckSlot): boolean => fxOf(c).after === "loot" && okAfter(c), okWheel = (c: DeckSlot): boolean => fxOf(c).after === "wheel" && okAfter(c), loots = (): number => choices.chooseCheapest(okLoot);
@@ -6296,15 +6327,17 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (inHand < (lands.length >= 6 ? 1 : lands.length >= 4 ? 2 : lands.length >= 2 ? 3 : 4)) return;
         for (const c of game.hand) { const x = c.isLand ? cyclers.get(c) : undefined; if (x !== undefined && !x.finds && payableExactly(now.from, [infoOf(x.cost).pips], now.holds) === true && !neededNext(c)) throw new Error(`legacy: ${c.name} is left at T${turn} with the mana to cycle it: ${JSON.stringify(now)}`); }
       };
-      /** WHAT IS LEFT AFTER THE TURN'S SPELLS, its abilities and its wheels: Clues and the like, one at a time, and after each everything the turn can cast again (`settle`), so a card drawn is cast before the next is cracked, and the minor effects that waited for them have the mana that is left; then the spells that make X tokens, with all that is left; and last the cards worth cycling (`cycleNow`), which swap a card where the others gain one. `before`: the turn's plays as its plain step opened.
+      /** WHAT IS LEFT AFTER THE TURN'S SPELLS, its abilities and its wheels: first what they drew, a land or a spell the mana left pays for (`lateCard`; owner's rule: play as a good player would); then Clues and the like, one at a time, and after each everything the turn can cast again (`settle`), so a card drawn is cast before the next is cracked, and the minor effects that waited for them have the mana that is left; then the spells that make X tokens, with all that is left; and last the cards worth cycling (`cycleNow`), which swap a card where the others gain one. `before`: the turn's plays as its plain step opened.
        *  IT ENDS: each crack spends mana and a token, and is counted by `ACT_BOUND`; each spell is a card of the hand. A Clue made by the draw or the sacrifice of another is one more only for mana. */
       const spendLeft = (before: number): void => {
+        // In a turn without either this is one look at the hand, which asks no mana unless a card came.
         for (let seen = before;;) {
+          if (lateCard(plays !== seen)) { settle(); if (afterOn) castAfter(plays); seen = plays; continue; }
           const at = cracksOn ? crackNow() : undefined, made = at !== undefined || !anyMade ? undefined : madeNow();
-          const spare = at === undefined && made === undefined && cyclesOn ? cycleNow() : undefined;
+          const spare = at === undefined && made === undefined && cyclesOn ? look(() => cycleNow()) : undefined;
           if (at === undefined && made === undefined && spare === undefined) return;
-          // Something was played since the turn's steps looked at the hand: a card it drew is cast first.
-          if (plays !== seen) { settle(); if (afterOn) castAfter(plays); seen = plays; continue; }
+          // Something was played since the turn's steps looked at the hand: what it lets us cast goes before a Clue or an X. (Cycling brings no look of its own: with no card cycled the turn is the one it is without the option.)
+          if (spare === undefined && plays !== seen) { settle(); if (afterOn) castAfter(plays); seen = plays; continue; }
           if (at !== undefined) useToken(at);
           else if (made !== undefined) castX(made);
           else useCycling(spare!);
@@ -6370,7 +6403,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         addPool = poolAdder; productionNow = production; dropExtra = dropEvery; putLand = putLandOnBoard; boardChanged = boardStale;
         if (!payOn) openLedger();
         // THE DROP WOULD BE MISSED: a card that finds a land goes for one before anything else is paid for, while few lands are out.
-        if (cyclesOn && !firstDrop && lands.length < LANDS_FIRST && !game.hand.some((c) => c.isLand)) { const c = cycleNow(true); if (c !== undefined) { useCycling(c, true); lateDrop(); } }
+        if (cyclesOn && !firstDrop && lands.length < LANDS_FIRST && !game.hand.some((c) => c.isLand)) { const c = look(() => cycleNow(true)); if (c !== undefined) { useCycling(c, true); lateDrop(); } }
         const paidOpen = plays > 0;
         const openHeld = heldMode && opts.holdTrace !== undefined ? game.hand.filter((c) => heldInstants.has(c)).length : 0;
         // The hand as the phase opens is seen whatever the counters asked for read of it (`payableAtOpen` reads the reserve).
@@ -6461,14 +6494,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // CEILING: the draw does not ask the plain step to keep mana for it, so a turn that could cast the creature and then the draw spends the rest on other spells where those are worth more mana, and it is cast the turn after. Measured 2026-12-25 over the 30 of the 277 decks with such a draw (200 games of 10 turns, both arms): 62 turns could have paid for both, and 46 of them did not.
         if (anyLeast && plays !== beforePlain && game.hand.some((c) => fxOf(c).least !== undefined && enough(c) && canAfford(c.manaValue, c.cost))) settle();
         // WINDOW 2 (owner rulings 2026-12-21): with the spells cast, every other activation from the mana they left. It ends as `useActs` does.
-        // CEILING: a spell drawn here waits for the next turn, though mana may be left for it: the turn's spells are chosen once.
+        // What it draws, and what the plain step drew, is looked at once more (`spendLeft`).
         if (payOn) payAt = PAY_AFTER;
         // A TREASURE MADE SINCE a step looked for one (a spell or a trigger of the plain step, then an ability) casts what it can: the turn's steps again.
         if (treasureCasts()) settle();
         if (acts.length !== 0) { useActs(0); if (treasureCasts()) settle(); }
         if (afterOn) castAfter(beforePlain);
-        if (cracksOn || anyMade || cyclesOn) spendLeft(beforePlain);
+        spendLeft(beforePlain);
         if (cycleCheck.on && cyclesOn) look(noneToCycle);
+        if (countCheck.on) look(noneLate);
         if (tokenCheck.on) look(() => { checkTreasure(); if (cracksOn || anyMade) checkLeft(); });
         if (payOn) {
           payAt = PAY_NEVER;
