@@ -22,12 +22,16 @@ export const lands_ = (): PortDeck => deck("lands", [...times(9, () => real("Bar
 export const spells = (): PortDeck => deck("spells", [...times(7, () => real("Reconnaissance Mission")), ...times(7, () => real("Titanoth Rex")), ...lands(9, "Island", "U"), ...lands(12, "Forest", "G"), ...mid(6), ...dear(5)]);
 /** A land that finds a colour that is missing, where the hand holds some of the others. */
 export const barrens = (): PortDeck => deck("barrens", [...times(10, () => real("Ash Barrens")), ...lands(8, "Swamp", "B"), ...lands(10, "Island", "U"), ...lands(10, "Plains", "W"), ...times(16, (i) => spell(12, `All ${i}`, "Creature — Bear", "{6}{U}{U}{U}{B}{B}{W}"))]);
+/** A land that finds one beside one that draws. */
+export const either = (): PortDeck => deck("either", [...times(8, () => real("Ash Barrens")), ...times(8, () => real("Barren Moor")), ...lands(12, "Swamp", "B"), ...lands(3, "Island", "U"), ...times(8, (i) => spell(12, `All ${i}`, "Creature — Bear", "{8}{U}{U}{B}{B}")), ...dear(8)]);
 /** Spells that find a land. */
 export const finders = (): PortDeck => deck("finders", [...times(8, () => real("Angel of the Ruins")), ...times(4, () => real("Valley Rannet")), ...lands(7, "Plains", "W"), ...lands(6, "Island", "U"), ...lands(5, "Forest", "G"), ...mid(6), ...times(5, (i) => spell(6, `Blue ${i}`, "Creature — Bear", "{5}{U}")), ...dear(3)]);
 /** Spells that find a land of either of two names, one of which enters tapped. */
 export const kinds = (): PortDeck => deck("kinds", [...times(12, () => real("Angel of the Ruins")), ...times(5, () => real("Irrigated Farmland")), ...lands(5, "Plains", "W"), ...lands(12, "Swamp", "B"), ...mid(12), ...dear(6)]);
 /** An answer held up beside cards to cycle, and one that finds a land itself. */
 export const held = (): PortDeck => deck("held", [...times(8, () => real("Barren Moor")), ...times(6, () => ({ ...real("Angel of the Ruins", { typeLine: "Instant" }), tags: { ...real("Angel of the Ruins").tags!, units: [], abilities: [] } }) as DeckCard), ...times(8, answer), ...lands(9, "Swamp", "B"), ...lands(5, "Plains", "W"), ...mid(6), ...dear(5)], [], ["Answer", "Angel of the Ruins"]);
+/** A few cards to cycle among many that cost little, so mana that is there twice is spent. */
+export const again = (): PortDeck => deck("again", [...times(6, () => real("Barren Moor")), ...lands(18, "Swamp", "B"), ...times(24, (i) => spell(1 + (i % 2), `Small ${i}`)), ...dear(4)]);
 /** Treasures, Clues, and a card that hears a discard. */
 export const tokens = (): PortDeck => deck("tokens", [...times(8, () => real("Barren Moor")), ...times(6, () => real("Slice and Dice")), ...times(5, () => real("Prosperous Innkeeper", { manaCost: "{2}" })), ...times(5, () => real("Tireless Tracker", { manaCost: "{3}" })), ...times(4, () => real("Drake Haven", { manaCost: "{2}", manaValue: 2 })), ...lands(8, "Swamp", "B"), ...lands(9, "Mountain", "R"), ...mid(6)]);
 /** A card that hears each discard, the cycled one's too. */
@@ -35,7 +39,7 @@ const hears = (): DeckCard => ({ card: { ...spell(2, "Discard Drawer", "Artifact
 const CREATURES: DeckCard = { ...spell(1, "Creature Hearer", "Artifact"), card: { ...spell(1, "Creature Hearer", "Artifact").card, oracleText: "Whenever you discard a creature card, you gain 1 life." } } as DeckCard;
 export const hearers = (): PortDeck => deck("hearers", [...times(12, () => real("Barren Moor")), ...times(10, hears), CREATURES, ...lands(12, "Swamp", "B"), ...mid(6)]);
 export const plain = (): PortDeck => deck("plain", [...times(20, (i) => spell(1 + (i % 5), `Plain ${i}`)), ...times(3, () => real("Decree of Pain")), ...times(3, () => real("Shark Typhoon")), ...lands(20, "Swamp", "B")]);
-export const DECKS = { lands: lands_, spells, barrens, finders, kinds, held, tokens, hearers, plain } as const;
+export const DECKS = { lands: lands_, spells, barrens, either, finders, kinds, held, again, tokens, hearers, plain } as const;
 export const smallDecks = (): PortDeck[] => Object.values(DECKS).map((f) => f());
 export const N = 60;
 /** A deck in one piece, as the dry pass joins it. */

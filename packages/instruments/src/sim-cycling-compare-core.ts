@@ -25,14 +25,14 @@ export function refusal(dry: boolean, sha: string | undefined, short: readonly s
   if (port !== undefined) return `R6 does not hold: ${port}`;
   return dryPass === undefined ? undefined : `there is no sound dry pass: ${dryPass}`;
 }
-export interface DryPass { digests: Record<string, Record<string, string>> }
+export interface DryPass { digests: Record<string, Record<string, string>>; shares: Shares }
 /** Why the `--json` of a dry run is not the PASS the measured run is made after, or undefined: of this code and this DERIVE, no dirty tree, every deck, all games, and every gate of a full run there and passed. */
 export function dryProblem(text: string | undefined, now: { code: string; derive: number }): string | undefined {
   if (text === undefined) return "no --dry-pass <the --json of --dry by this code>";
   const none = "the file is not the result of a dry run of this tool";
-  let d: { dry?: unknown; commit?: unknown; code?: unknown; derive?: unknown; trials?: unknown; gates?: unknown; decks?: unknown; digests?: unknown } | null;
+  let d: { dry?: unknown; commit?: unknown; code?: unknown; derive?: unknown; trials?: unknown; gates?: unknown; decks?: unknown; digests?: unknown; shares?: unknown } | null;
   try { d = JSON.parse(text) as typeof d; } catch { return none; }
-  if (d === null || typeof d !== "object" || d.dry !== true || typeof d.commit !== "string" || typeof d.code !== "string" || !Array.isArray(d.gates) || d.gates.length === 0 || !Array.isArray(d.decks) || typeof d.digests !== "object" || d.digests === null) return none;
+  if (d === null || typeof d !== "object" || d.dry !== true || typeof d.commit !== "string" || typeof d.code !== "string" || !Array.isArray(d.gates) || d.gates.length === 0 || !Array.isArray(d.decks) || typeof d.digests !== "object" || d.digests === null || typeof d.shares !== "object" || d.shares === null) return none;
   if (!/^[0-9a-f]{7,40}$/.test(d.commit)) return `it was made on a dirty tree (${d.commit})`;
   if (d.code !== now.code) return `it ran other code (sha256 ${d.code}, here ${now.code})`;
   if (d.derive !== now.derive) return `it was made at DERIVE ${String(d.derive)}, and this is ${now.derive}`;
@@ -93,6 +93,9 @@ export const FAULTS = {
   reading: "a card whose cycling is not read as it is printed",
   bound: "a bound reached",
   check: "a check of the engine that threw",
+  order: "a card cycled while one that goes before it could be: one that finds a land, or a cheaper one",
+  land: "a land played beyond one a turn and what the cards in play print, or other land plays told than were made",
+  life: "a cycling that cost life",
   same: "a deck without a card to cycle that is not the same, byte for byte",
   product: "a run that is not the product's",
   casts: "a cast counted twice, or not at all",
@@ -113,7 +116,8 @@ export const ASKS = {
   "cycling counted from the zones": "whole", "cycling that sets something off": "whole", "land found": "found",
   "trigger that hears the discard": "trigger", "card with its own trigger cycled": "own", "cycling against the cards left out": "refused",
   "land that stays": "left", "spell that stays": "left", "landcycling that stays": "left", "turn that opens without a land to play": "left",
-  "library counted": "empty", "card read against its words": "reading", "game with its casts counted twice over": "casts", "piece against the whole run": "product", "deck without a card to cycle": "same",
+  "library counted": "empty", "card read against its words": "reading",
+  "card that could go before the one cycled": "order", "land played": "land", "land plays told against those made": "land", "life before and after the payment": "life", "game with its casts counted twice over": "casts", "piece against the whole run": "product", "deck without a card to cycle": "same",
   "engine: card cycled (cycleCheck)": "check", "engine: end of a main phase (cycleCheck)": "check", "engine: payment made whole (extraCheck)": "check", "engine: board counted from scratch (boardCheck)": "check", "engine: zones counted (zoneCheck)": "check", "engine: mana held up (heldUpCheck)": "check", "engine: clause told in advance (countCheck)": "check", "engine: rows of tokens (tokenCheck)": "check",
 } as const satisfies Record<string, Fault>;
 export type Ask = keyof typeof ASKS;
@@ -139,6 +143,29 @@ export type Allow = keyof typeof ALLOWED;
 export type Allowed = Record<Allow, Record<string, number>>;
 export const noAllowed = (): Allowed => Object.fromEntries(Object.keys(ALLOWED).map((k) => [k, {}])) as unknown as Allowed;
 export function pass(a: Allowed, k: Allow, of: string, n = 1): void { a[k][of] = (a[k][of] ?? 0) + n; }
+/** THE SHARE OF ITS QUESTIONS THAT A CHECK ANSWERS, for those that cannot answer each: the rest is under `unread`, by the reason. A check of R3 that is not here answers every one. */
+export const SHARES = {
+  needed: "R3.2 a cycled land that a card needs next turn",
+  useful: "R3.4 a cycled spell that could be cast soon",
+  colour: "R3.5 Ash Barrens cycled with a colour missing",
+  kept: "R3.8 the mana kept for a held answer",
+  mana: "R3.9 the mana left pays for the cycling",
+  turn: "R3.9 all the turn paid, against what the board prints",
+  first: "R3.11 a card in hand or the commander that could be cast first",
+  after: "R3.11 a spell or ability used after a cycling",
+  found: "R3.13 the land found is the best for our colours",
+  opens: "R3.17 a landcycling that should open the turn",
+  land: "R3.17 a land left in hand",
+  spell: "R3.17 a spell left in hand",
+  find: "R3.17 a landcycling left in hand",
+  order: "R3.21 the card that goes first",
+  plays: "R3.22 the land plays of a turn",
+} as const;
+export type Share = keyof typeof SHARES;
+export type Judged = Record<Share, { asked: number; judged: number }>;
+export const noJudged = (): Judged => Object.fromEntries(Object.keys(SHARES).map((k) => [k, { asked: 0, judged: 0 }])) as Judged;
+/** A share as it may be written: whole percents, and never 100 for less than all. */
+export const shareOf = (x: { asked: number; judged: number }): string => { if (x.asked === 0) return "not asked"; if (x.judged === x.asked) return "all"; const p = Math.round((100 * x.judged) / x.asked); return p >= 100 ? "over 99%" : p <= 0 && x.judged > 0 ? "under 1%" : `${p}%`; };
 /** A count as it may be written before the rules are approved. */
 export const about = (n: number): string => { let k = 1; while (k * 10 <= n) k *= 10; return n === 0 ? "0" : `${k.toLocaleString("en-US")} or more`; };
 
@@ -174,7 +201,7 @@ export const noReasons = (): Record<Reason, number> => Object.fromEntries(REASON
 export interface Unexplained { deck: string; play: Play; seed: number; trial: number; turn: number; off: string; on: string }
 /** One deck, greedy or hold-up, ON against OFF. */
 export interface CyclingRow { deck: string; play: Play; games: number; moved: number; reasons: Record<Reason, number>; unexplained: number; firstUnexplained: Unexplained[]; identical: boolean; /** Absent in a dry run: it is not worked out. */ figures?: Figures }
-interface Found { faults: Broken; asked: Asked; allowed: Allowed }
+interface Found { faults: Broken; asked: Asked; allowed: Allowed; judged: Judged }
 /** A piece of a deck. `digests`: of each arm's result, what a measured run is held to; `records`: of what the entry counts per game, what the whole run is held to. */
 export interface PieceRow extends Found { deck: string; from: number; seed: number; touched: Touched[]; out: { name: string; why: string }[]; rows: CyclingRow[]; digests: Record<string, string>; records: Record<string, string>; ms: number }
 /** The product call of a deck, whole. `records`: of the games of each piece, in their order. */
@@ -184,12 +211,13 @@ export interface CyclingDeck extends Found { deck: string; seed: number; touched
 const mergeInto = (to: Found, from: Partial<Found>): void => {
   if (from.faults !== undefined) for (const k of Object.keys(FAULTS) as Fault[]) { to.faults[k].n += from.faults[k].n; for (const x of from.faults[k].first) if (to.faults[k].first.length < KEEP) to.faults[k].first.push(x); }
   if (from.asked !== undefined) for (const k of Object.keys(ASKS) as Ask[]) to.asked[k] += from.asked[k];
+  if (from.judged !== undefined) for (const k of Object.keys(SHARES) as Share[]) { to.judged[k].asked += from.judged[k].asked; to.judged[k].judged += from.judged[k].judged; }
   if (from.allowed !== undefined) for (const k of Object.keys(ALLOWED) as Allow[]) for (const [of, n] of Object.entries(from.allowed[k])) pass(to.allowed, k, of, n);
 };
 const addFigures = (to: Figures, from: Figures): void => { for (const g of Object.keys(from) as Group[]) { const row = (to[g] ??= Object.fromEntries(MEASURES.map((m) => [m, noSums()])) as Record<Measure, Sums>); for (const m of MEASURES) for (const k of ["n", "old", "now", "d", "d2"] as const) row[m][k] += from[g]![m][k]; } };
 /** THE PIECES OF A DECK AS ONE, and each held to the games of the whole product call. */
 export function joinDeck(whole: WholeRow, pieces: readonly PieceRow[]): CyclingDeck {
-  const first = pieces[0]!, out: CyclingDeck = { deck: first.deck, seed: first.seed, touched: first.touched, out: first.out, rows: [], faults: noFaults(), asked: noAsked(), allowed: noAllowed(), digests: { ...whole.digests }, ms: whole.ms, longest: whole.ms };
+  const first = pieces[0]!, out: CyclingDeck = { deck: first.deck, seed: first.seed, touched: first.touched, out: first.out, rows: [], faults: noFaults(), asked: noAsked(), allowed: noAllowed(), judged: noJudged(), digests: { ...whole.digests }, ms: whole.ms, longest: whole.ms };
   mergeInto(out, whole);
   pieces.forEach((p, i) => {
     mergeInto(out, p);
@@ -217,6 +245,9 @@ const say = (c: Change): string => `${sg(c.mean)} (se ${c.se.toFixed(4)}, by dec
 export const fell = (c: Change): boolean => -c.mean > 2 * (c.decks < 2 ? c.se : Math.min(c.se, c.clustered));
 export const rose = (c: Change): boolean => c.mean > 2 * (c.decks < 2 ? c.se : Math.max(c.se, c.clustered));
 export const overDecks = (decks: readonly CyclingDeck[], p: Play, g: Group, m: Measure): Change => changeOf(decks.flatMap((d) => d.rows.filter((r) => r.play === p).map((r) => r.figures?.[g]?.[m] ?? noSums())));
+export const judgedOver = (decks: readonly CyclingDeck[]): Judged => { const a = noJudged(); for (const d of decks) for (const k of Object.keys(a) as Share[]) { a[k].asked += d.judged[k].asked; a[k].judged += d.judged[k].judged; } return a; };
+export type Shares = Record<Share, string>;
+export const sharesOf = (decks: readonly CyclingDeck[]): Shares => { const j = judgedOver(decks); return Object.fromEntries((Object.keys(SHARES) as Share[]).map((k) => [k, shareOf(j[k])])) as Shares; };
 const RULE_OF = (f: Fault): string => (f === "same" ? "R1" : f === "product" || f === "casts" || f === "replay" ? "the instrument" : "R3");
 export const askedOver = (decks: readonly CyclingDeck[]): Asked => { const a = noAsked(); for (const d of decks) for (const k of Object.keys(a) as Ask[]) a[k] += d.asked[k]; return a; };
 export const allowedOver = (decks: readonly CyclingDeck[]): Record<Allow, { of: string; n: number; decks: number }[]> => Object.fromEntries((Object.keys(ALLOWED) as Allow[]).map((k) => { const by = new Map<string, { of: string; n: number; decks: number }>(); for (const d of decks) for (const [of, n] of Object.entries(d.allowed[k])) { const x = by.get(of) ?? { of, n: 0, decks: 0 }; x.n += n; x.decks++; by.set(of, x); } return [k, [...by.values()].sort((a, b) => b.n - a.n || (a.of < b.of ? -1 : 1))]; })) as Record<Allow, { of: string; n: number; decks: number }[]>;
@@ -246,11 +277,10 @@ export function rulesGates(decks: readonly CyclingDeck[]): Gate[] {
     ask(`R5c lands on the battlefield at T8, ${not}`, (p) => [overDecks(decks, p, "moved", "lands on the battlefield at T8")], ([c]) => !fell(c!)),
   ];
 }
-/** THE SIZE STATED BEFORE ANY FIGURE. Outside of it is explained by kind and by deck, and fails nothing. The draft's sizes, kept knowingly though a rule built since (the lands that stay in the hand) would lower them. */
+/** THE SIZE STATED BEFORE ANY FIGURE. Outside of it is explained by kind and by deck, and fails nothing. The draft's sizes, kept knowingly though a rule built since (the lands that stay in the hand) would lower them. The share of games moved is not among them: the dry pass says it before the run, so it is no prediction. */
 export const EXPECTED = [
   { says: "cards seen by T10, over all games", from: 0.04, to: 0.08, line: "+0.04 to +0.08", of: (d: readonly CyclingDeck[], p: Play): number => overDecks(d, p, "pooled", "cards seen by T10").mean },
   { says: "lands on the battlefield at T10, over all games", from: -0.03, to: 0.01, line: "-0.03 to +0.01", of: (d: readonly CyclingDeck[], p: Play): number => overDecks(d, p, "pooled", "lands on the battlefield at T10").mean },
-  { says: "share of games moved", from: 0.06, to: 0.09, line: "6% to 9%", of: (d: readonly CyclingDeck[], p: Play): number => { const m = movedOver(d).find((x) => x.play === p)!; return m.moved / Math.max(1, m.games); } },
   { says: "cards seen by T10, within the moved games", from: 1, to: 1, line: "about +1", of: (d: readonly CyclingDeck[], p: Play): number => overDecks(d, p, "moved", "cards seen by T10").mean },
 ] as const;
 /** The sizes as the rules file must write them, a line each: the one source is `EXPECTED`. */
@@ -260,8 +290,16 @@ export function expectedProblem(rules: string): string | undefined {
   const lines = rules.split("\n").map((l) => l.trim()), no = expectedText().filter((l) => !lines.includes(l)), more = lines.filter((l) => EXPECTED.some((e) => l.startsWith(`- ${e.says}: `)) && !expectedText().includes(l));
   return no.length + more.length === 0 ? undefined : `the rules file and the tool state other sizes: ${[...no.map((l) => `the tool alone says "${l.slice(2)}"`), ...more.map((l) => `the file alone says "${l.slice(2)}"`)].join("; ")}`;
 }
-/** Why a rules file is not ready to be approved, or undefined: a figure still to be measured. */
-export const openProblem = (rules: string): string | undefined => (/\[to be measured\]/i.test(rules) ? "the rules file still says [to be measured]" : undefined);
+/** Why a rules file is not ready to be approved, or undefined: anything in square brackets, or a TBD, is a place still to be filled. */
+export function openProblem(rules: string): string | undefined {
+  const open = /\[[^\]]*\]?|\bTBD\b/i.exec(rules)?.[0];
+  return open === undefined ? undefined : `the rules file still has a place to fill: ${open.slice(0, 60)}`;
+}
+/** A MEASURED RUN THAT FINISHED, as the file beside its output keeps it (`<output>.ran.json`): one a run, the first first. `digests`: the sha256 of the digests of the games it played, by which two runs are the same. */
+export interface Ran { date: string; commit: string; rules: string; digests: string }
+export const ranOf = (text: string | undefined): Ran[] => (text === undefined ? [] : (JSON.parse(text) as Ran[]));
+/** What a second run says of those before it. */
+export const ranLines = (before: readonly Ran[], digests: string): string[] => before.map((r) => `already run on ${r.date}, ${r.digests === digests ? "same digests" : `OTHER digests (${r.digests.slice(0, 12)}, here ${digests.slice(0, 12)})`} (commit ${r.commit.slice(0, 8)})`);
 export const expectedLines = (decks: readonly CyclingDeck[]): string[] => EXPECTED.flatMap((e) => PLAY.map((p) => { const x = e.of(decks, p); return `- ${p}, ${e.says}: ${sg(x)}, stated ${e.line}${e.from === e.to ? "" : `, ${x < e.from || x > e.to ? "OUTSIDE" : "inside"}`}`; }));
 export const MOST = 10;
 /** The decks that move a figure most each way, by the mean change over all their games. */
@@ -288,16 +326,17 @@ export const movedOver = (decks: readonly CyclingDeck[]): { play: Play; games: n
   return { play, games: sum((r) => r.games), moved: sum((r) => r.moved), decks: rows.filter((r) => r.moved > 0).length, reasons: Object.fromEntries(REASONS.map((x) => [x, sum((r) => r.reasons[x])])) as Record<Reason, number>, unexplained: sum((r) => r.unexplained) };
 });
 /** Everything that may be written without the rules: no figure of play, and the counts that go by the card cycled only as `about` says them. */
-export function dryData(decks: readonly CyclingDeck[], full: boolean, small: readonly CyclingDeck[] = []): { gates: Gate[]; asked: Record<Ask, string>; allowed: Record<Allow, { of: string; n: string; decks: number }[]>; kinds: ReturnType<typeof kindTable>; touched: ReturnType<typeof touchedList>; out: ReturnType<typeof outList>; moved: ReturnType<typeof movedOver>; unexplained: Unexplained[]; digests: DryPass["digests"]; faults: { deck: string; seed: number; faults: Partial<Broken> }[]; decks: { deck: string; seed: number; touched: Touched[]; moved: number[]; ms: number; longest: number }[] } {
+export function dryData(decks: readonly CyclingDeck[], full: boolean, small: readonly CyclingDeck[] = []): { gates: Gate[]; asked: Record<Ask, string>; allowed: Record<Allow, { of: string; n: string; decks: number }[]>; kinds: ReturnType<typeof kindTable>; touched: ReturnType<typeof touchedList>; out: ReturnType<typeof outList>; moved: ReturnType<typeof movedOver>; unexplained: Unexplained[]; shares: Shares; digests: DryPass["digests"]; faults: { deck: string; seed: number; faults: Partial<Broken> }[]; decks: { deck: string; seed: number; touched: Touched[]; moved: number[]; ms: number; longest: number }[] } {
   return { gates: soundness(decks, full, small), asked: Object.fromEntries(Object.entries(askedOver(decks)).map(([k, n]) => [k, about(n)])) as Record<Ask, string>, allowed: Object.fromEntries(Object.entries(allowedOver(decks)).map(([k, l]) => [k, l.map((x) => ({ ...x, n: about(x.n) }))])) as Record<Allow, { of: string; n: string; decks: number }[]>,
-    kinds: kindTable(decks), touched: touchedList(decks), out: outList(decks), moved: movedOver(decks), unexplained: [...decks, ...small].flatMap((d) => d.rows.flatMap((r) => r.firstUnexplained)), digests: Object.fromEntries(decks.map((d) => [d.deck, d.digests])),
+    kinds: kindTable(decks), touched: touchedList(decks), out: outList(decks), moved: movedOver(decks), unexplained: [...decks, ...small].flatMap((d) => d.rows.flatMap((r) => r.firstUnexplained)), shares: sharesOf(decks), digests: Object.fromEntries(decks.map((d) => [d.deck, d.digests])),
     faults: [...decks, ...small].flatMap((d) => { const f = Object.fromEntries(Object.entries(d.faults).filter(([, x]) => x.n > 0)) as Partial<Broken>; return Object.keys(f).length === 0 ? [] : [{ deck: d.deck, seed: d.seed, faults: f }]; }), decks: decks.map((d) => ({ deck: d.deck, seed: d.seed, touched: d.touched, moved: d.rows.map((r) => r.moved), ms: d.ms, longest: d.longest })) };
 }
 /** What the rules file asks to be said beside every result. */
-export const NOT_COVERED = "NOT COVERED. An {X} in a cycling cost, a card's own \"when you cycle this card\", \"whenever you cycle\", cards that give cycling to others or make it cheaper, the triggers of these decks that hear a discard (Drake Haven, Curator of Mysteries: the engine reads none of them), and what an opponent learns from a revealed card. A card with a land on its back is a land, and its front is never cast. A land counts as untapped next turn though it may enter tapped. Taken on the engine's word: the mana that is left at each moment, the colours it may still be tapped for and the costs kept for held answers; which cards are held; that a card with another cost, a ritual, a wheel or a draw that waits is rightly left; which of two cards of equal rank goes; which of two lands that serve our colours alike a search takes; that a shuffle leaves the library in random order; and that it tells of a cycling at all.";
-export function dryMarkdown(decks: readonly CyclingDeck[], full: boolean, small: readonly CyclingDeck[] = []): string[] {
-  const d = dryData(decks, full, small);
+export const NOT_COVERED = "NOT COVERED. An {X} in a cycling cost, a card's own \"when you cycle this card\", \"whenever you cycle\", cards that give cycling to others or make it cheaper, the triggers of these decks that hear a discard (Drake Haven, Curator of Mysteries: the engine reads none of them), and what an opponent learns from a revealed card. A card with a land on its back is a land, and its front is never cast. A land counts as untapped next turn though it may enter tapped. A land that asks life for its mana costs none here. Taken on the engine's word: the mana that is left at each moment, the colours it may still be tapped for and the costs kept for held answers; which cards are held; that a card with another cost, a ritual, a wheel or a draw that waits is rightly left; which of two cards of equal rank goes; which of two lands that serve our colours alike a search takes; that a shuffle leaves the library in random order; and that it tells of a cycling at all.";
+export function dryMarkdown(decks: readonly CyclingDeck[], full: boolean, small: readonly CyclingDeck[] = [], shares?: Shares): string[] {
+  const d = dryData(decks, full, small), part = shares ?? d.shares;
   return ["## R1, R2 and R3", "", ...d.gates.map((g) => `- ${g.pass ? "PASS" : "FAIL"} ${g.rule}: ${g.detail}`), "", NOT_COVERED, "", "How often a check of one cycling was asked says nearly how many cards more were seen, so it is written as \"1,000 or more\" and not exactly.", "",
+    `## How much of its questions each check answers${shares === undefined ? "" : " (of the dry pass, which played these very games)"}`, "", "A check of R3 that is not in the table answers all of them. What is not answered is listed below, by the reason.", "", ...heads(["check", "answered"]), ...(Object.keys(SHARES) as Share[]).map((k) => `| ${SHARES[k]} | ${part[k]} |`), "",
     "## Counted and listed, no failure", "", ...(Object.keys(ALLOWED) as Allow[]).flatMap((k) => { const l = d.allowed[k]; return [`${ALLOWED[k]}: ${l.length === 0 ? "none" : l.map((x) => `${x.of} (${x.n}, ${x.decks} decks)`).join("; ")}`, ""]; }),
     "## Games moved, and by what each is explained", "", ...heads(["play", "games", "moved", "decks", ...REASONS, "unexplained"]), ...d.moved.map((m) => `| ${m.play} | ${m.games} | ${m.moved} (${((100 * m.moved) / Math.max(1, m.games)).toFixed(1)}%) | ${m.decks} | ${REASONS.map((r) => m.reasons[r]).join(" | ")} | ${m.unexplained} |`), "",
     ...(d.unexplained.length === 0 ? [] : ["## Unexplained games (the first of each deck)", "", ...heads(["deck", "play", "seed", "game", "turn", "off", "on"]), ...d.unexplained.map((u) => `| ${u.deck} | ${u.play} | ${u.seed} | ${u.trial} | ${u.turn} | ${u.off} | ${u.on} |`), ""]),
@@ -316,7 +355,7 @@ export function measuresMarkdown(decks: readonly CyclingDeck[], gates: readonly 
     ...heads(["play", "games", "figure", "n", "off", "on", "change", "se", "by deck"]), ...figuresOf(decks).map(({ play, group, measure, change: c }) => `| ${play} | ${group} | ${measure} | ${row(c)}`), "",
     `## The decks that move it most (${MOST} each way, by the mean change over all their games)`, "", ...heads(["play", "figure", "way", "deck", "n", "off", "on", "change", "se", "by deck"]), ...PLAY.flatMap((p) => MEASURES.flatMap((m) => Object.entries(mostMoved(decks, p, m)).flatMap(([way, xs]) => xs.map((x) => `| ${p} | ${m} | ${way} | ${x.deck} | ${row(x.change)}`)))), ""];
 }
-export interface Run { decks: readonly CyclingDeck[]; /** The tool's own made-up decks, in a dry run. */ small?: readonly CyclingDeck[]; trials: number; dry: boolean; /** Every registered deck was played. */ full: boolean; /** The sha256 of the rules file given. */ rules: string | undefined; /** Why R6 does not hold (`portProblem`). */ port: string | undefined; commit: string; /** The sha256 of every module it ran. */ code: string; derive: number; /** How the decks' rows were made. */ rows: string }
+export interface Run { decks: readonly CyclingDeck[]; /** The tool's own made-up decks, in a dry run. */ small?: readonly CyclingDeck[]; trials: number; dry: boolean; /** Every registered deck was played. */ full: boolean; /** The sha256 of the rules file given. */ rules: string | undefined; /** Why R6 does not hold (`portProblem`). */ port: string | undefined; commit: string; /** The sha256 of every module it ran. */ code: string; derive: number; /** How the decks' rows were made. */ rows: string; /** What the dry pass answered: a measured run holds its games to that and asks nothing itself. */ shares?: Shares | undefined }
 /** ALL A RUN WRITES. A run whose R1, R2, R3 or R6 fails writes what a dry one does and says why there is no figure, so the run after the repair is still blind. */
 export function reportOf(run: Run, frozen: string = RULES_SHA): { markdown: string[]; json: object; pass: boolean } {
   const { decks, dry, full, rules, commit, code, derive, trials, small = [] } = run, unsound = soundness(decks, full && dry, small).filter((g) => !g.pass);
@@ -328,6 +367,6 @@ export function reportOf(run: Run, frozen: string = RULES_SHA): { markdown: stri
     `- ${six.pass ? "PASS" : dry ? "NOT ASKED" : "FAIL"} ${six.rule}: ${six.detail}`, "", ...(dry ? [] : ["R7 (speed) comes from other tools: a PASS here is of R1 to R6, and not the whole verdict.", ""]),
     ...(withheld === undefined ? [] : [`NO FIGURE WAS WRITTEN. What failed: ${withheld}. The run after the repair is still blind.`, ""])];
   // The checks of R3 are the dry pass's: a measured run plays the very games of it, by their digests, and asks only what it can.
-  return { pass: ok, markdown: [...head, ...(measured ? measuresMarkdown(decks, gates, rules, frozen) : []), ...dryMarkdown(decks, full && dry, small)],
-    json: { derive, commit, code, trials, dry, pass: ok, rowsFrom: run.rows, port: six, ...(dry ? {} : { rules }), ...(withheld === undefined ? {} : { withheld }), ...dryData(decks, full && dry, small), ...(measured ? { measured: gates, figures: figuresOf(decks), expected: expectedLines(decks), most: PLAY.flatMap((play) => MEASURES.map((measure) => ({ play, measure, ...mostMoved(decks, play, measure) }))) } : {}) } };
+  return { pass: ok, markdown: [...head, ...(measured ? measuresMarkdown(decks, gates, rules, frozen) : []), ...dryMarkdown(decks, full && dry, small, run.shares)],
+    json: { derive, commit, code, trials, dry, pass: ok, rowsFrom: run.rows, port: six, ...(dry ? {} : { rules }), ...(withheld === undefined ? {} : { withheld }), ...dryData(decks, full && dry, small), ...(run.shares === undefined ? {} : { shares: run.shares }), ...(measured ? { measured: gates, figures: figuresOf(decks), expected: expectedLines(decks), most: PLAY.flatMap((play) => MEASURES.map((measure) => ({ play, measure, ...mostMoved(decks, play, measure) }))) } : {}) } };
 }

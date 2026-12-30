@@ -31,6 +31,13 @@ export const PLANTS: Readonly<Record<string, Plant>> = {
   "the land found is the last of the library": plant("barrens", "found", /gives 0 of the colours we miss, and \w+ gives [12]/, { at: "      if (missing.length === 0) return policy.chooseFetched(names, 0).bf;\n", instead: "      if (missing.length === 0 || ON) return [...game.library].reverse().find((x) => names.has(x.name));\n" }),
   "the land found enters tapped": plant("kinds", "found", /finds Irrigated Farmland, which enters tapped, and Plains gives as many/, { at: "!entersTappedBy(deckDefs.of.get(x)!, landsBoard())", instead: "ON === entersTappedBy(deckDefs.of.get(x)!, landsBoard())" }),
   "a card is left": plant("lands", "left", /is left at the end of the main phase/, { at: "        if (game.library.length === 0) return undefined;\n        let nLands = 0, any = false;\n", before: "        if (ON && turn % 2 === 0) return undefined;\n" }),
+  "the mana of the last card cycled is spent again": plant("again", "mana", /at the (?:end of the main phase|end step), and the permanents in play do not make/, { at: "        discardCard(c, 8);\n", before: "        if (ON && game.hand.filter((x) => cyclers.has(x)).length === 1) { ledgerSteps.pop(); pool += cost.total; }\n" }),
+  "an early landcycling lets a land more be played": plant("finders", "land", /2 land plays are allowed, where the cards in play print 1/, { at: "useCycling(c, true); lateDrop();", before: "if (ON) game.landsAllowed++; " }),
+  "an early landcycling takes a land play back": plant("finders", "land", /0 land plays are told, and 1 were made/, { at: "useCycling(c, true); lateDrop();", instead: "useCycling(c, true); lateDrop(); if (ON) game.landsPlayed--;" }),
+  "two lands a turn": plant("again", "land", /the land 2 of the turn, where the cards in play print 1/, { at: "        const firstDrop = dropLand();\n", before: "        if (ON) game.landsAllowed++;\n" }),
+  "the dearest goes first": plant("lands", "order", /Canyon Slough is cycled .* for 2, and Barren Moor \(B\) is not/, { at: "const least = Math.min(", instead: "const least = (ON ? Math.max : Math.min)(" }),
+  "a card that draws goes before one that finds a land": plant("either", "order", /and Ash Barrens \(1, for a land\) is not/, { at: "if (can.some((c) => cyclers.get(c)!.finds)) can =", instead: "if (!ON && can.some((c) => cyclers.get(c)!.finds)) can =" }),
+  "a cycling costs life": plant("lands", "life", /our life goes from \d+ to \d+ as it is paid for/, { at: PAID, before: "        if (ON) game.life--;\n" }),
   "a landcycling waits for the spells": plant("finders", "left", /is left as the turn opens/, { at: "        if (cyclesOn && !firstDrop &&", instead: "        if (cyclesOn && !ON && !firstDrop &&" }),
 };
 /** The engine's own check of cycling is silent. */
@@ -43,8 +50,9 @@ export function plantedEngine(): string {
   for (const [name, edits] of [...Object.entries(PLANTS).map(([n, p]) => [n, p.edits] as const), ["quiet", QUIET] as const]) for (const e of edits as Plant["edits"]) {
     if (src.split(e.at).length !== 2) throw new Error(`the plant "${name}" hangs on a line that is not in the engine once: ${e.at.trim().slice(0, 100)}`);
     const put = ((e.instead ?? `${e.before!}${e.at}`)).replace(/\bON\b/g, () => ON(name)), was = byLine.get(e.at);
-    // Two on one line: each holds that line, and the second is put where the first holds it.
-    byLine.set(e.at, was === undefined ? put : was.replace(e.at, () => put));
+    // Two on one line: what goes before it goes before the other too; one in the place of it is put where the other still holds it.
+    if (was !== undefined && e.before === undefined && !was.includes(e.at)) throw new Error(`the plant "${name}" hangs on a line that another has taken: ${e.at.trim().slice(0, 100)}`);
+    byLine.set(e.at, was === undefined ? put : e.before === undefined ? was.replace(e.at, () => put) : `${put.slice(0, -e.at.length)}${was}`);
   }
   let out = src;
   for (const [at, put] of byLine) out = out.replace(at, () => put);

@@ -2,7 +2,7 @@
 import { describe, expect, test } from "vitest";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { real } from "./sim-cycling-compare-decks.js";
-import { canPay, cheaper, cyclingsOf, heardAs, hears, isLand, landBehind, ownTrigger, pipsOf, samePips, sourceOf, suits, symbolsOf, slow, tapped, wayOf, wordsOf } from "./sim-cycling-compare-print.js";
+import { canPay, cheaper, cyclingsOf, heardAs, hears, isLand, landBehind, moreLands, moreLandsAgain, ownTrigger, pays, pipsOf, samePips, sourceOf, suits, symbolsOf, slow, tapped, wayOf, wordsOf } from "./sim-cycling-compare-print.js";
 
 const card = (oracleText: string, typeLine = "Artifact", over: object = {}): DeckCard => ({ card: { name: "X", oracleText, typeLine, manaCost: "", layout: "normal", ...over } }) as unknown as DeckCard;
 const way = (n: string): unknown => { const { way: w, why } = wayOf(n, wordsOf(real(n))); return why ?? (w === undefined ? undefined : [w.cost.join(""), w.finds !== undefined, w.kinds.join("/")]); };
@@ -25,7 +25,33 @@ describe("mana", () => {
     ["a basic", card("({T}: Add {B}.)", "Basic Land — Swamp"), [[{ mana: 1, colors: 4 }], true]], ["two mana", card("{T}: Add {C}{C}."), [[{ mana: 2, colors: 32 }], true]], ["one of each", card("{T}: Add {R}{W}.", "Land"), [[{ mana: 1, colors: 8 }, { mana: 1, colors: 1 }], true]],
     ["either", card("{T}: Add {R} or {W}.", "Land"), [[{ mana: 1, colors: 9 }], true]], ["the commander's", card("{T}: Add one mana of any color in your commander's color identity.", "Land"), [[{ mana: 1, colors: 3 }], true]], ["none", card("{3}: Remove an ice counter.", "Land"), [[], true]],
   ])("%s", (_n, d, want) => { expect(of(d)).toEqual(want); });
-  test("a line that is not read is never sure", () => { for (const t of ["{T}: Add one mana of any color that a land an opponent controls could produce.", "{T}: Add one mana of any color. If you control a creature with power 4 or greater, add two mana of any one color instead.", "{1}, {T}: Add {R}{G}.", "When this land enters, sacrifice it. When you do, search your library for a basic land card, put it onto the battlefield tapped, then shuffle."]) expect(sourceOf(card(t, "Land"), 3).sure).toBe(false); });
+  test("a line that is not read is never sure", () => { for (const t of ["{T}: Add one mana of any color that a land an opponent controls could produce.", "{T}: Add one mana of any color. If you control a creature with power 4 or greater, add two mana of any one color instead.", "When this land enters, sacrifice it. When you do, search your library for a basic land card, put it onto the battlefield tapped, then shuffle."]) expect(sourceOf(card(t, "Land"), 3).sure).toBe(false); });
+  const all = (t: string, type = "Land"): unknown => { const s = sourceOf(card(t, type), 3); return [s.units, s.most, s.sure]; };
+  const C = [{ mana: 1, colors: 32 }];
+  test.each<[string, string, unknown]>([
+    ["of a colour an opponent's land gives", "{T}: Add one mana of any color that a land an opponent controls could produce.", [[{ mana: 1, colors: 0 }], [{ mana: 1, colors: 31 }], false]],
+    ["for some spells only", "{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type.", [C, [{ mana: 1, colors: 63 }], false]],
+    ["with a condition", "{T}: Add {C}.\n{T}: Add {B} or {G}. Activate only if you control a Swamp.", [C, [{ mana: 1, colors: 52 }], false]],
+    ["and a search with a price", "{T}: Add {C}.\n{2}, {T}, Sacrifice this land: Search your library for up to two basic land cards that share a land type, put them onto the battlefield tapped, then shuffle.", [C, C, true]],
+    ["of a chosen colour", "This land enters tapped. As it enters, choose a color other than white.\n{T}: Add {W} or one mana of the chosen color.", [[{ mana: 1, colors: 1 }], [{ mana: 1, colors: 31 }], false]],
+    ["of a land that asks how many opponents there are", "This land enters tapped unless you have two or more opponents.\n{T}: Add {U} or {R}.", [[{ mana: 1, colors: 10 }], [{ mana: 1, colors: 10 }], true]],
+    ["for each of something", "{T}: Add {C} for each charge counter on this artifact.", [[], undefined, false]],
+  ])("mana %s: the least and the most", (_n, t, want) => { expect(all(t)).toEqual(want); });
+  test("a creature that searches makes no mana, and a gate asks for lands", () => {
+    expect(all("When this creature enters, you may search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.", "Creature")).toEqual([[], [], true]);
+    expect(sourceOf(card("{T}: Add {C}{C}. Activate only if you control five or more lands.", "Land"), 3)).toEqual({ units: [{ mana: 2, colors: 32 }], most: [{ mana: 2, colors: 32 }], sure: true, gate: 5 });
+  });
+  test("a filter gives its mana for other mana, and never pays its own price", () => {
+    const signet = { units: [], filter: sourceOf(card("{1}, {T}: Add {U}{B}."), 3).filter! }, swamp = { units: [{ mana: 1, colors: 4 }] }, both = (b: Parameters<typeof pays>[0], p: Parameters<typeof pays>[1]): unknown[] => [pays(b, p, true), pays(b, p, false)];
+    expect(both([signet, swamp], [2, 4])).toEqual([true, true]);
+    expect([both([signet], ["any"])[0], both([signet, swamp], [2, 2]), both([signet, swamp], ["any", "any", "any"])]).toEqual([false, [false, false], [false, false]]);
+    const ruins = { units: [{ mana: 1, colors: 32 }], filter: sourceOf(card("{T}: Add {C}.\n{U/B}, {T}: Add {U}{U}, {U}{B}, or {B}{B}.", "Land"), 3).filter! };
+    expect([both([ruins, swamp], [2, 2]), both([ruins, swamp], [4, 32]), both([ruins], [2])]).toEqual([[false, true], [true, true], [false, expect.any(Boolean)]]);
+  });
+  test("the lands a card lets us play", () => {
+    expect(["You may play an additional land on each of your turns.", "You may play up to three additional lands this turn.", "You may play any number of additional lands this turn.", "Flying"].map(moreLands)).toEqual([1, 3, undefined, 0]);
+    expect([moreLandsAgain("You may play an additional land this turn."), moreLandsAgain("Whenever this creature deals combat damage, you may play an additional land this turn.")]).toEqual([false, true]);
+  });
   test("nor is a card of which both faces are lands", () => { expect(of(card("{T}: Add {R}.\n//\n{T}: Add {W}.", "Land // Land"))).toEqual([[{ mana: 1, colors: 8 }], false]); });
   test("a card with a land on its back is that land", () => {
     const d = card("Draw a card.\n//\nThis land enters tapped.\n{T}: Add {U}.", "Instant // Land", { layout: "modal_dfc" });

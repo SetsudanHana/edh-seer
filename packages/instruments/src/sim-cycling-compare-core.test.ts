@@ -2,7 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { transformSync } from "esbuild";
 import { describe, expect, test } from "vitest";
-import { about, addGame, ASKS, broke, changeOf, digestKeys, dryMarkdown, dryProblem, EXPECTED, expectedLines, expectedProblem, expectedText, FAULTS, fell, GROUPS, joinDeck, measuresMarkdown, MEASURES, mostMoved, noAllowed, noAsked, noFaults, noReasons, NOT_COVERED, openProblem, pass, piecesOf, PLAY, portProblem, refusal, REGISTERED, reportOf, rose, rulesGates, shortOf, soundness, type Ask, type CyclingDeck, type Figures, type Group, type Kind, type Measure, type PieceRow, type WholeRow } from "./sim-cycling-compare-core.js";
+import { about, addGame, ASKS, broke, changeOf, digestKeys, dryMarkdown, dryProblem, EXPECTED, expectedLines, expectedProblem, expectedText, FAULTS, fell, GROUPS, joinDeck, measuresMarkdown, MEASURES, mostMoved, noAllowed, noAsked, noFaults, noJudged, noReasons, NOT_COVERED, openProblem, pass, piecesOf, PLAY, portProblem, refusal, REGISTERED, ranLines, ranOf, reportOf, rose, rulesGates, shareOf, SHARES, shortOf, soundness, type Ask, type CyclingDeck, type Figures, type Group, type Kind, type Measure, type PieceRow, type WholeRow } from "./sim-cycling-compare-core.js";
 import { bareFrozen, codeLine, codeOf, filesRun, FROZEN, readRun } from "./sim-cycling-compare-code.js";
 import { PORT_MAIN, RULES_SHA } from "./sim-cycling-compare-frozen.js";
 
@@ -13,7 +13,7 @@ const row = (deck: string, kinds: Kind[] = ["land"], by?: Change, over: Partial<
   const figures: Figures = {}, asked = noAsked();
   for (const k of Object.keys(asked) as Ask[]) asked[k] = 1;
   if (by !== undefined) for (const g of ["pooled", "moved", ...kinds] as Group[]) for (let i = 0; i < 40; i++) addGame(figures, g, Object.fromEntries(MEASURES.map((m) => [m, 5 + (i % 3)])) as never, Object.fromEntries(MEASURES.map((m) => [m, 5 + (i % 3) + (by[m] ?? 0) + (i % 2 === 0 ? 0.1 : -0.1)])) as never);
-  return { deck, seed: 1, touched: kinds.length === 0 ? [] : [{ name: "Card", kinds }], out: [], rows: PLAY.map((play) => ({ deck, play, games: 40, moved: 10, reasons: { ...noReasons(), "a card is cycled there": 10 }, unexplained: 0, firstUnexplained: [], identical: false, ...(by === undefined ? {} : { figures }) })), faults: noFaults(), asked, allowed: noAllowed(), digests: Object.fromEntries(digestKeys(REGISTERED.trials).map((k) => [k, k])), ms: 1, longest: 1, ...over };
+  return { deck, seed: 1, touched: kinds.length === 0 ? [] : [{ name: "Card", kinds }], out: [], rows: PLAY.map((play) => ({ deck, play, games: 40, moved: 10, reasons: { ...noReasons(), "a card is cycled there": 10 }, unexplained: 0, firstUnexplained: [], identical: false, ...(by === undefined ? {} : { figures }) })), faults: noFaults(), asked, allowed: noAllowed(), judged: noJudged(), digests: Object.fromEntries(digestKeys(REGISTERED.trials).map((k) => [k, k])), ms: 1, longest: 1, ...over };
 };
 const all = (): CyclingDeck[] => [row("precon/A", ["land", "spell", "typed land", "typed spell", "own trigger"]), row("precon/B")];
 
@@ -82,18 +82,33 @@ describe("who may measure", () => {
     expect(names('// "a.json"\nread("./b.json"); f(".txt"); g(`x/c.json.gz`); h("https://d.e/f.json");')).toEqual(["b.json", "c.json.gz"]);
     const held = new Set(files.map((f) => f.split("/").at(-1)!)), found = files.filter((f) => f.endsWith(".ts")).flatMap((f) => names(String(readRun(f)))), left = new Set(found.filter((n) => !held.has(n)));
     expect(found).toEqual(expect.arrayContaining(["precons.json", "otag-semantics.json"]));
-    // The frozen report snapshot's own, read by two functions the tool does not call. `.part.json` ends the parts of a run, `decks.json` beside them keeps its cards and says the code they are of.
-    expect([...left].sort()).toEqual([".part.json", "decks.json", "frozen-snapshot-fixture.json", "frozen-snapshot-inputs.json.gz"]);
+    // The frozen report snapshot's own, read by two functions the tool does not call. `.part.json` ends the parts of a run, `decks.json` beside them keeps its cards and says the code they are of, `.ran.json` ends the record of a measured run.
+    expect([...left].sort()).toEqual([".part.json", ".ran.json", "decks.json", "frozen-snapshot-fixture.json", "frozen-snapshot-inputs.json.gz"]);
   });
 });
 
 test("the sizes of the rules file are the tool's own, all of them and no other", () => {
   const file = ["# Rules", "", ...expectedText(), "", "R7."].join("\n");
-  expect(expectedText()).toEqual(["- cards seen by T10, over all games: +0.04 to +0.08", "- lands on the battlefield at T10, over all games: -0.03 to +0.01", "- share of games moved: 6% to 9%", "- cards seen by T10, within the moved games: about +1"]);
+  expect(expectedText()).toEqual(["- cards seen by T10, over all games: +0.04 to +0.08", "- lands on the battlefield at T10, over all games: -0.03 to +0.01", "- cards seen by T10, within the moved games: about +1"]);
   expect(expectedProblem(file)).toBeUndefined();
   expect(expectedProblem(file.replace("+0.08", "+0.18"))).toMatch(/^the rules file and the tool state other sizes: the tool alone says .*\+0\.08"; the file alone says .*\+0\.18"$/);
-  expect(expectedProblem("# Rules")).toMatch(/the tool alone says "share of games moved/);
-  expect([openProblem(file), openProblem(`${file} [to be measured]`)]).toEqual([undefined, expect.stringContaining("[to be measured]")]);
+  expect(expectedProblem("# Rules")).toMatch(/the tool alone says "cards seen by T10, within/);
+  expect(openProblem(file)).toBeUndefined();
+  for (const [text, says] of [["[to be measured]", "[to be measured]"], ["about [N]% of games", "[N]"], ["it is [ to be\nmeasured ] here", "[ to be"], ["it takes TBD more", "TBD"], ["tbd", "tbd"], ["open [ and no end", "[ and no end"]] as const) expect(openProblem(`${file} ${text}`)).toContain(says);
+});
+test("a measured run that finished is said again by the next, with whether it played the same games", () => {
+  const one = { date: "2026-12-30", commit: COMMIT, rules: SHA, digests: "1".repeat(64) };
+  expect([ranOf(undefined), ranOf(JSON.stringify([one]))]).toEqual([[], [one]]);
+  expect(ranLines([one, { ...one, date: "2026-12-31", digests: "2".repeat(64) }], one.digests)).toEqual([expect.stringMatching(/^already run on 2026-12-30, same digests/), expect.stringMatching(/^already run on 2026-12-31, OTHER digests/)]);
+});
+test("a check says how much of its questions it answers, in whole percents, in a dry and in a measured report", () => {
+  expect([[0, 0], [7, 7], [100, 54], [1000, 999], [1000, 1]].map(([asked, judged]) => shareOf({ asked: asked!, judged: judged! }))).toEqual(["not asked", "all", "54%", "over 99%", "under 1%"]);
+  const d = all(); d[0]!.judged.turn = { asked: 60, judged: 30 }; d[1]!.judged.turn = { asked: 40, judged: 24 };
+  const dry = reportOf({ decks: d, trials: 40, dry: true, full: false, rules: undefined, port: undefined, commit: COMMIT, code: CODE, derive: 647, rows: "" }), { shares } = dry.json as { shares: Record<keyof typeof SHARES, string> };
+  expect(shares.turn).toBe("54%");
+  expect(dry.markdown).toContain(`| ${SHARES.turn} | 54% |`);
+  const by = { "cards cycled": 1 }, m = reportOf({ decks: [row("precon/A", ["land"], by), row("precon/B", ["land"], by)], trials: 40, dry: false, full: false, rules: SHA, port: undefined, commit: COMMIT, code: CODE, derive: 647, rows: "", shares }, SHA);
+  expect([m.markdown, (m.json as { shares: object }).shares]).toEqual([expect.arrayContaining([`| ${SHARES.turn} | 54% |`]), shares]);
 });
 test("a deck is cut in pieces with none left out, and its faults, counts and figures add up", () => {
   expect(piecesOf(600)).toEqual([{ from: 0, n: 250 }, { from: 250, n: 250 }, { from: 500, n: 100 }]);
@@ -165,7 +180,7 @@ describe("what is written", () => {
     const d = [row("precon/A", ["land"], { "cards cycled": 1 }), row("precon/B", ["land"], { "cards cycled": -1 }), row("precon/C", ["land"], { "cards cycled": 2 })];
     expect(mostMoved(d, "greedy", "cards cycled")).toMatchObject({ up: [{ deck: "precon/C" }, { deck: "precon/A" }], down: [{ deck: "precon/B" }] });
     expect(expectedLines(d)).toHaveLength(2 * EXPECTED.length);
-    expect(expectedLines(d).filter((l) => l.includes("share of games"))).toEqual(["- greedy, share of games moved: +0.2500, stated 6% to 9%, OUTSIDE", "- hold-up, share of games moved: +0.2500, stated 6% to 9%, OUTSIDE"]);
+    expect(expectedLines(d)[0]).toBe("- greedy, cards seen by T10, over all games: +0.0000, stated +0.04 to +0.08, OUTSIDE");
     pass(d[0]!.allowed, "own", "Card#1", 3);
     expect(dryMarkdown(d, false).join("\n")).toContain("Card#1 (1 or more, 1 decks)");
     expect(GROUPS).toContain("land, alone");

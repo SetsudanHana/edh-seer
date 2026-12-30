@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import { ASKS, FAULTS, joinDeck, soundness, type Ask, type CyclingDeck, type Fault } from "./sim-cycling-compare-core.js";
 import { DECKS, dry, found, N, smallDecks } from "./sim-cycling-compare-decks.js";
 import { PLANTS } from "./sim-cycling-compare-plants.js";
-import { pieceRun, wholeRun, type Planted } from "./sim-cycling-compare-run.js";
+import { countersMoved, pieceRun, wholeRun, type Planted } from "./sim-cycling-compare-run.js";
 import { run } from "./sim-cycling-compare-worker.js";
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -74,6 +74,10 @@ describe("a fault in what is told is caught by its line", () => {
     const r = dry(DECKS.lands(), { unseen: true });
     expect(r.rows[0]!.unexplained).toBe(r.rows[0]!.moved);
     expect(soundness([r], false).filter((g) => !g.pass).map((g) => g.rule)).toEqual(["R2 every moved game is explained"]);
+  });
+  test("a game moved by its count of short turns alone has no other counter that differs, in any turn", () => {
+    const a = { mana: [1, 2, 3], underReserved: [0, 0, 0], firstHeldTurn: [2] };
+    expect([countersMoved(a, { ...a, underReserved: [0, 1, 0] }), countersMoved(a, { ...a, underReserved: [0, 1, 0], mana: [1, 2, 4] }), countersMoved(a, { ...a, underReserved: [0, 1, 0], firstHeldTurn: [3] })]).toEqual([["underReserved"], ["mana", "underReserved"], ["firstHeldTurn", "underReserved"]]);
   });
   test("an arm that `memoCheck` plays otherwise is played without it, and listed", () => {
     const r = dry(DECKS.lands(), { memo: true });

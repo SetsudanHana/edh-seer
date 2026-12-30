@@ -25,7 +25,7 @@ import { deriveAsCorpus, deriveGrammarOnly, grammarOnlyReading } from "@edh-seer
 import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
 import { portDeck, provenanceLine, type PortDeck } from "./sim-engine-port-core.js";
 import { codeLine, codeOf, filesRun } from "./sim-cycling-compare-code.js";
-import { dryProblem, expectedProblem, joinDeck, openProblem, piecesOf, portProblem, refusal, REGISTERED, reportOf, shortOf, type CyclingDeck, type DryPass, type PieceRow, type WholeRow } from "./sim-cycling-compare-core.js";
+import { dryProblem, expectedProblem, joinDeck, openProblem, piecesOf, portProblem, ranLines, ranOf, refusal, REGISTERED, reportOf, shortOf, type CyclingDeck, type DryPass, type PieceRow, type WholeRow } from "./sim-cycling-compare-core.js";
 import { smallDecks } from "./sim-cycling-compare-decks.js";
 import { cannotWrite, cardsOf, dropParts, filesOf, readParts, whole, writeEach, type Stamp } from "./sim-cycling-compare-parts.js";
 import type { Item, Reply, Row } from "./sim-cycling-compare-worker.js";
@@ -51,10 +51,15 @@ const no = refusal(dry, rules, shortOf({ realDecks: all.length, trials, only, sk
 if (no !== undefined) refuse(no);
 const sizes = values.prereg === undefined ? undefined : openProblem(readFileSync(values.prereg, "utf8")) ?? expectedProblem(readFileSync(values.prereg, "utf8"));
 if (sizes !== undefined) refuse(sizes);
+// A measured run leaves a record beside its output, and says those of the runs before it.
+const output = values.json ?? values.md, record = output === undefined ? undefined : output + ".ran.json";
+if (!dry && record === undefined) refuse("a measured run is written: give --json FILE or --md FILE");
+const played_ = dry ? "" : createHash("sha256").update(JSON.stringify((JSON.parse(dryText!) as DryPass).digests)).digest("hex"), before = dry || !existsSync(record!) ? [] : ranOf(readFileSync(record!, "utf8"));
+for (const line of ranLines(before, played_)) console.log(line);
 const closed = cannotWrite([values.json, values.md]);
 if (closed.length > 0) refuse(`a file asked for can not be written: ${closed.join("; ")}`);
 if (all.length === 0) refuse("no deck is left");
-const digests = dry ? undefined : (JSON.parse(dryText!) as DryPass).digests;
+const passed = dry ? undefined : (JSON.parse(dryText!) as DryPass), digests = passed?.digests;
 
 // THE DECKS, with every card's row derived anew.
 const rows = new Map<string, DeckCard["tags"] | undefined>();
@@ -120,10 +125,11 @@ if (dir !== undefined) {
 }
 const joined = every.map((_, i): CyclingDeck => { const rows = units.filter((u) => u.deck === i).map((u) => byKey.get(u.key)!); return joinDeck((rows[0] as { whole: WholeRow }).whole, rows.slice(1).map((r) => (r as { piece: PieceRow }).piece)); }), played = joined.slice(0, real);
 if (digests !== undefined) for (const d of played) for (const a of ["greedy off", "greedy on", "hold-up off", "hold-up on"]) if (d.digests[a] !== digests[d.deck]?.[a]) { d.faults.replay.n++; d.faults.replay.first.push(`${a}, whole`); }
-const { markdown, json, pass } = reportOf({ decks: played, small: joined.slice(real), trials, dry, full: real === REGISTERED.decks, rules, port, commit: describe.endsWith("-dirty") ? `${head}-dirty` : head, code, derive: DERIVE_VERSION, rows: from });
+const { markdown, json, pass } = reportOf({ decks: played, small: joined.slice(real), trials, dry, full: real === REGISTERED.decks, rules, port, commit: describe.endsWith("-dirty") ? `${head}-dirty` : head, code, derive: DERIVE_VERSION, rows: from, shares: passed?.shares });
 if (dir !== undefined && !dry && "withheld" in json) { dropParts(dir); console.log(`the parts of ${dir} are deleted: they hold figures, and the run is not sound`); }
 for (const line of markdown) console.log(line);
 const lost = writeEach([[values.json, () => JSON.stringify(json, null, 1)], [values.md, () => `${markdown.join("\n")}\n`]]);
+if (!dry && "measured" in json && lost.length === 0) writeFileSync(record!, `${JSON.stringify([...before, { date: new Date().toISOString().slice(0, 10), commit: head, rules: rules!, digests: played_ }], null, 1)}\n`);
 for (const x of lost) console.error(`NOT WRITTEN: ${x}`);
 const time = [...played].sort((a, b) => b.ms - a.ms), worker = joined.reduce((n, r) => n + r.ms, 0) / 1000;
 console.log(`wall ${Math.round((performance.now() - t0) / 1000)} s on ${workers} workers (this run); worker time ${worker.toFixed(1)} s, all runs; most: ${time.slice(0, 5).map((d) => `${d.deck} ${(d.ms / 1000).toFixed(1)} s, its longest piece ${(d.longest / 1000).toFixed(1)}`).join("; ")}; ${pass ? "PASS" : "FAIL"}${dry ? " (a dry run)" : " (of R1 to R6; R7 is not asked here)"}`);

@@ -8,7 +8,7 @@ import { EV_PUT, OBJ_SPELL } from "@edh-seer/matcher/sim-stack";
 import { EV_CAST, EV_END_STEP, EV_LAND_PLAY } from "@edh-seer/matcher/sim-events";
 import { legacyCallOf, pairArmOptions, simResultJson, simulatePair, type SimPairOptions } from "@edh-seer/matcher/sim-entry";
 import { PORT_TURNS, type PortDeck } from "./sim-engine-port-core.js";
-import { addGame, broke, KEEP, MEASURES, noAllowed, noAsked, noFaults, noReasons, pass, piecesOf, PLAY, REASONS, type Allow, type Ask, type Asked, type Broken, type CyclingRow, type Fault, type Figures, type Kind, type Measure, type PieceRow, type Play, type Touched, type WholeRow } from "./sim-cycling-compare-core.js";
+import { addGame, broke, KEEP, MEASURES, noAllowed, noAsked, noFaults, noJudged, noReasons, pass, piecesOf, PLAY, REASONS, type Allow, type Ask, type Asked, type Broken, type CyclingRow, type Fault, type Figures, type Kind, type Measure, type PieceRow, type Play, type Share, type Touched, type WholeRow } from "./sim-cycling-compare-core.js";
 import { colorsOf, knownOf, makeWatch, touchedOf, type Known, type Sight, type Spend, type Trace, type Use, type Watch } from "./sim-cycling-compare-watch.js";
 import { samePips } from "./sim-cycling-compare-print.js";
 
@@ -90,6 +90,8 @@ function counterMoved(a: GameRecord, b: GameRecord): { turn: number; check: stri
   for (const n of keys) if (Math.max(a[n]?.length ?? 0, b[n]?.length ?? 0) === 1 && a[n]?.[0] !== b[n]?.[0]) return { turn: 0, check: n };
   return undefined;
 }
+/** Every counter that differs, in any turn. */
+export const countersMoved = (a: GameRecord, b: GameRecord): string[] => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((n) => JSON.stringify(a[n]) !== JSON.stringify(b[n])).sort();
 /** THE FIRST DIFFERENCE of a game: a place in the two logs, which are one log before it, or `counter`: a turn whose counters differ before any event of a later turn does. Undefined for a game that is the same. */
 export function firstDifference(a: Pick<Played, "codes" | "states" | "rec">, b: Pick<Played, "codes" | "states" | "rec">, g: number): { at: number; counter?: string } | undefined {
   const x = a.codes[g]!, y = b.codes[g]!, p = a.states[g]!, q = b.states[g]!, n = Math.min(x.length, y.length);
@@ -146,7 +148,7 @@ function countCasts(p: Played, g: number): number { let n = 0; for (const c of p
 /** ONE PIECE OF A DECK: the two arms, greedy then hold-up, ON against OFF. `against`: the digests of the dry pass, and then the figures are worked out; without it the run is dry and there is none. */
 export function pieceRun(deck: PortDeck, piece: { from: number; n: number }, trials: number, against: Readonly<Record<string, string>> | undefined, planted: Planted = {}): PieceRow {
   const measure = against !== undefined, t0 = performance.now(), whole = { ...piece, of: trials }, ours = colorsOf(deck.commanders);
-  const out: PieceRow = { deck: deck.id, from: piece.from, seed: callOf(deck, 1, "greedy", "off").seed, touched: [], out: [], rows: [], faults: noFaults(), asked: noAsked(), allowed: noAllowed(), digests: {}, records: {}, ms: 0 };
+  const out: PieceRow = { deck: deck.id, from: piece.from, seed: callOf(deck, 1, "greedy", "off").seed, touched: [], out: [], rows: [], faults: noFaults(), asked: noAsked(), allowed: noAllowed(), judged: noJudged(), digests: {}, records: {}, ms: 0 };
   const into = (b: Broken, play: string): void => { for (const k of Object.keys(b) as Fault[]) { out.faults[k].n += b[k].n; for (const x of b[k].first) if (out.faults[k].first.length < KEEP) out.faults[k].first.push(`${play} ${x}`); } };
   const cards = new Map([...deck.library, ...deck.commanders].map((d) => [d.card.name, d]));
   let at = "";
@@ -179,6 +181,7 @@ export function pieceRun(deck: PortDeck, piece: { from: number; n: number }, tri
         b = w;
         for (const k of Object.keys(mine) as Ask[]) out.asked[k] += mine[k] + w.watch!.asked[k];
         into(w.watch!.faults, play);
+        for (const k of Object.keys(out.judged) as Share[]) { out.judged[k].asked += w.watch!.judged[k].asked; out.judged[k].judged += w.watch!.judged[k].judged; }
         for (const k of Object.keys(out.allowed) as Allow[]) for (const [of, n] of Object.entries(w.watch!.allowed[k])) pass(out.allowed, k, of, n);
       }
       for (const [which, p] of [["off", a], ["on", b]] as const) for (let g = 0; g < piece.n; g++) { out.asked["game with its casts counted twice over"]++; const n = countCasts(p, g); if (n !== p.puts[g]) broke(out.faults, "casts", `${play} ${which} game ${g + piece.from}: ${n} casts are told and ${p.puts[g]} spells were put on the stack`); }
@@ -222,7 +225,7 @@ function compare(a: Played, b: Played, c: Ctx): CyclingRow {
     const x = b.codes[g]![diff.at];
     if (!c.unseen && diff.counter === undefined && x !== undefined && kindOf(x) === KIND.cycle && all.has(cardOf(x))) { row.reasons[REASONS[0]]++; continue; }
     // The engine notes what is spent late in a turn only where something may be: with the option on it counts such turns in more games, and plays each alike (every event of the two logs is the same).
-    if (diff.counter === "underReserved" && diff.at === a.codes[g]!.length && diff.at === b.codes[g]!.length) { row.reasons[REASONS[1]]++; continue; }
+    if (diff.counter !== undefined && diff.at === a.codes[g]!.length && diff.at === b.codes[g]!.length && countersMoved(a.rec(g), b.rec(g)).join() === "underReserved") { row.reasons[REASONS[1]]++; continue; }
     row.unexplained++;
     const what = (p: Played): string => (diff.counter === undefined ? describe(p, g, diff.at, names) : `${diff.counter} differs, and then: ${describe(p, g, diff.at, names)}`);
     if (row.firstUnexplained.length < KEEP) row.firstUnexplained.push({ deck: c.deck, play: c.play, seed: c.seed, trial: g + c.piece.from, turn: turnOf(b.states[g]![diff.at] ?? a.states[g]![diff.at] ?? 0), off: what(a), on: what(b) });
