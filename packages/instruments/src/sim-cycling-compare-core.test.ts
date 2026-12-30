@@ -20,12 +20,13 @@ const row = (deck: string, kinds: Kind[] = ["land"], by?: Change, over: Partial<
 const all = (): CyclingDeck[] => [row("precon/A", ["land", "spell", "typed land", "typed spell", "own trigger"]), row("precon/B")];
 
 describe("who may measure", () => {
-  test("no rules are approved yet, so nothing but a dry run is made", () => {
-    expect(RULES_SHA).toBe("");
+  test("without the approved rules nothing but a dry run is made", () => {
+    expect(RULES_SHA).toMatch(/^[0-9a-f]{64}$/);
     expect(refusal(true, undefined, [], "x", "y")).toBeUndefined();
     expect(refusal(true, SHA, [], undefined, undefined)).toMatch(/measures nothing/);
     expect(refusal(false, undefined, [], undefined, undefined)).toMatch(/no --prereg/);
-    expect(refusal(false, SHA, [], undefined, undefined)).toMatch(/no rules are approved yet/);
+    expect(refusal(false, SHA, [], undefined, undefined, "")).toMatch(/no rules are approved yet/);
+    expect(refusal(false, SHA, [], undefined, undefined)).toMatch(/the rules given have sha256/);
   });
   test("with rules: that very file, the whole run, the port check and the dry pass", () => {
     expect(refusal(false, "d".repeat(64), [], undefined, undefined, SHA)).toMatch(/the rules given have sha256 d/);
@@ -73,10 +74,10 @@ describe("who may measure", () => {
     expect(others.filter((f) => of(f, `${String(held.get(f))} `) === was)).toEqual([]);
     for (const no of asked(of("packages/matcher/src/sim/engine/legacy.ts", `${String(held.get("packages/matcher/src/sim/engine/legacy.ts"))}// more\n`))) expect(no).toMatch(/^it ran other code/);
     // The two constants, and no other line beside them.
-    const frozen = String(held.get(FROZEN)), approved = frozen.replace('RULES_SHA: string = ""', `RULES_SHA: string = "${SHA}"`).replace(PORT_MAIN, "e".repeat(40));
+    const frozen = String(held.get(FROZEN)), approved = frozen.replace(RULES_SHA, SHA).replace(PORT_MAIN, "e".repeat(40));
     expect(approved).toContain(SHA);
     expect(asked(of(FROZEN, approved))).toEqual([undefined, undefined]);
-    for (const more of [`${frozen}export const X = 1;\n`, `import "./x.js";\n${frozen}`, frozen.replace('= "";', '= "" + "a";'), frozen.replace("*/\nexport", "*/ globalThis.x = 1; /** */\nexport"), frozen.replace("*/\nexport", "*/ globalThis.x = 1;\nexport")]) { expect(more).not.toBe(frozen); expect(bareFrozen(more)).toBe(false); expect(() => of(FROZEN, more)).toThrow(/holds more/); }
+    for (const more of [`${frozen}export const X = 1;\n`, `import "./x.js";\n${frozen}`, frozen.replace(`"${RULES_SHA}";`, `"${RULES_SHA}" + "a";`), frozen.replace("*/\nexport", "*/ globalThis.x = 1; /** */\nexport"), frozen.replace("*/\nexport", "*/ globalThis.x = 1;\nexport")]) { expect(more).not.toBe(frozen); expect(bareFrozen(more)).toBe(false); expect(() => of(FROZEN, more)).toThrow(/holds more/); }
   });
   // Of the code without its comments. A name put together at run time is not seen, nor one by which a file of the same name elsewhere is meant.
   test("no module that runs writes out the name of a data file the fingerprint leaves out", async () => {
