@@ -489,13 +489,13 @@ describe("an ability that sacrifices another permanent", () => {
   test("a use that costs no permanent comes first: Greed before Dockside Chef, though its mana is dearer", () => {
     const greed = act("Greed", { manaCost: "{0}", manaValue: 0 }); (greed.tags as unknown as { units: { cost: { mana: string } }[] }).units[0]!.cost.mana = "{2}{B}";
     const { ev, pays } = payments([...times(6, () => structuredClone(greed)), ...times(6, () => chef()), ...small, ...swamps(16)], { turns: 8, trials: 80 });
-    // A turn whose first use is the Chef's had no mana for Greed's or no Greed out; one with both has Greed's first. (With the mana of a land drawn since, Greed again.)
+    // A turn whose first use is the Chef's had no mana for Greed's or no Greed out; one with both has Greed's first.
     const turns = new Map<string, string[]>(); for (const p of pays) { const k = `${p.trial}/${p.turn}`; turns.set(k, [...(turns.get(k) ?? []), p.card]); }
     // What the Chef's use drew can bring either: a Greed or a land that came late.
     const cameLate = (k: string): boolean => { const now = ev.filter((e) => `${e.trial}/${e.turn}` === k), at = now.findIndex((e) => e.kind === "step" && e.clause?.startsWith("Dockside Chef") === true); return now.slice(at).some((e) => e.kind === "emit" && (e.event === EV_LAND_PLAY || (e.event === EV_CAST && e.card === "Greed"))); };
     const both = [...turns].filter(([k, t]) => t.includes("Greed") && t.includes("Dockside Chef") && !cameLate(k)).map(([, t]) => t);
     expect(both.length).toBeGreaterThan(5);
-    for (const t of both) expect(t.indexOf("Greed")).toBeLessThan(t.indexOf("Dockside Chef"));
+    for (const t of both) expect(t.lastIndexOf("Greed")).toBeLessThan(t.indexOf("Dockside Chef"));
   });
   test("what the pilot declines, by its reason", () => {
     const row = (deck: DeckCard[], card: string, clause: number): string | undefined => play([...deck, ...swamps(20)], { trials: 1, turns: 1, reportUnhandled: true }).res.unhandled!.find((u) => u.card === card && u.clause === clause)?.reason;

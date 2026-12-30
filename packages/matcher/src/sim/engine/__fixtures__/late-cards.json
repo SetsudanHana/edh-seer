@@ -293,5 +293,149 @@
     }
    ]
   }
+ },
+ "Dryad of the Ilysian Grove": {
+  "card": {
+   "name": "Dryad of the Ilysian Grove",
+   "typeLine": "Enchantment Creature — Nymph Dryad",
+   "oracleText": "You may play an additional land on each of your turns.\nLands you control are every basic land type in addition to their other types.",
+   "keywords": [],
+   "colors": [
+    "G"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "G"
+   ],
+   "power": "2",
+   "toughness": "4",
+   "layout": "normal",
+   "manaCost": "{2}{G}",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a736acaf6eb344af122410e",
+   "oracleId": "bdbde5d0-f5e4-44da-b27c-b4ad6f374cc9",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "enchantment",
+     "creature"
+    ],
+    "subtypes": [
+     "nymph",
+     "dryad"
+    ],
+    "layout": "normal",
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "cmc": 3,
+    "power": "2",
+    "toughness": "4",
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "static",
+     "effect": {
+      "kind": ""
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "land-play",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "land"
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "continuous",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "static",
+     "effect": {
+      "kind": "type-grant",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "land",
+       "scope": "all"
+      }
+     },
+     "clause": 2,
+     "repeats": "continuous"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "steps": [
+      {
+       "op": "other",
+       "verb": "play",
+       "may": true,
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: play"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "static",
+     "steps": [
+      {
+       "op": "other",
+       "verb": "grant-ability",
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: grant-ability"
+      ]
+     }
+    }
+   ],
+   "staticFixer": {
+    "covers": "lands",
+    "colours": [
+     "W",
+     "U",
+     "B",
+     "R",
+     "G"
+    ]
+   },
+   "deriveVersion": 647,
+   "normalizeVersion": 13,
+   "segmentHash": "6b394c1c7835510693336ddde3de544349d4612a818f25763d9dc6ad1d909264",
+   "clauseSource": "grammar"
+  }
  }
 }
