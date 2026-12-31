@@ -276,6 +276,8 @@ describe("the card as the engine reads it", () => {
     "harmless-cards.json Flick a Coin", "harmless-cards.json Illusionist's Stratagem", "harmless-cards.json Endbringer", "harmless-cards.json Losheel, Clockwork Scholar",
     // They count what is not there, or too few of it for the pilot: creatures of ours with a +1/+1 counter, Bobbleheads.
     "type-count-cards.json Armorcraft Judge", "type-count-cards.json Inspiring Call", "type-count-cards.json Intelligence Bobblehead",
+    // It draws for a gold counter, which a Dragon entering puts there, and the fence has none.
+    "counter-cost-cards.json Dragon's Hoard",
   ];
   test("the tool sees the movers that never draw in the fence", () => {
     const of = new Map<string, DeckCard>(rows);
