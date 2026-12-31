@@ -7,7 +7,7 @@ import { planCard } from "./clause-plan.js";
 import { deathsOf } from "./half-card.js";
 import { readCard } from "./more-triggers.js";
 import { withTokens } from "./tokens.js";
-import { EV_CAST, EV_COUNTER_ADDED } from "./events.js";
+import { EV_CAST, EV_COUNTER_ADDED, EV_DRAW } from "./events.js";
 import { boardCheck, extraCheck, simulateLegacy, tokenCheck, zoneCheck, type LegacyOptions } from "./legacy.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/counter-cost-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
@@ -154,6 +154,13 @@ describe("a loyalty ability that draws, then discards", () => {
       expect(got.filter((x) => x.card === "No" && x.hand >= 4)).toEqual([]);
     });
   }
+  test("a hand of held answers alone still loots, for it draws as many as it discards (Teferi, Master of Time, Dack Fayden)", () => {
+    for (const walker of ["Teferi, Master of Time", "Dack Fayden"]) {
+      const got = thrown(walker, [...many(answer, 14), ...lands(25, U)], true);
+      // Every card of the hand it was chosen from is an answer, or the last land.
+      expect(got.filter((x) => x.card === "No").length, walker).toBeGreaterThan(20);
+    }
+  });
   test("a spell the turn could still cast does not go: with five lands out a creature of five is cast or kept", () => {
     for (const held of [false, true]) {
       const got = thrown("Teferi, Master of Time", [...many(vanilla("Five", "{5}", 5), 12), ...lands(27, U)], held);
@@ -195,6 +202,40 @@ describe("an ability that adds loyalty, used for that alone", () => {
     const beasts = Array.from({ length: 60 }, (_, t) => ev.filter((e) => e.trial === t && e.kind === "step" && e.clause === "Garruk Wildspeaker#2").length);
     // Two while a second land could be aimed at.
     expect(Math.max(...beasts)).toBe(3);
+  });
+});
+
+describe("a draw counted by what is in play", () => {
+  /** 60 games of Freyalise, Llanowar's Fury for {1} (-6: a card for each green creature) with these cards: each use of it, and the cards cast before and after it that turn, less those it or anything after it drew. */
+  const uses = (cards: DeckCard[]): { before: string[]; after: string[] }[] => {
+    const ev = play([cheap("Freyalise, Llanowar's Fury"), ...cards], "Freyalise, Llanowar's Fury", { trials: 60 }), out: { before: string[]; after: string[] }[] = [];
+    ev.forEach((e, k) => {
+      if (e.kind !== "step" || e.clause !== "Freyalise, Llanowar's Fury#4" || e.card !== "draw") return;
+      const turn = (list: readonly Trace[]): Trace[] => list.filter((x) => x.trial === e.trial && x.turn === e.turn && x.kind === "emit"), rest = turn(ev.slice(k)), drawn = new Set(rest.filter((x) => x.event === EV_DRAW).map((x) => x.card));
+      const cast = (list: readonly Trace[]): string[] => list.filter((x) => x.event === EV_CAST).map((x) => x.card);
+      out.push({ before: cast(turn(ev.slice(0, k))), after: cast(rest).filter((c) => !drawn.has(c)) });
+    });
+    return out;
+  };
+  const creature = (k: number, colour: string, manaCost: string, mv: number): DeckCard => { const c = vanilla(`${colour}${k}`, manaCost, mv); return { ...c, card: { ...c.card, colors: [colour], colorIdentity: [colour] } } as DeckCard; };
+  test("the green creatures in hand are cast before it (Freyalise, Llanowar's Fury)", () => {
+    const got = uses([...Array.from({ length: 16 }, (_, k) => creature(k, "G", k % 2 === 0 ? "{G}" : "{2}{G}", k % 2 === 0 ? 1 : 3)), ...lands(23, G)]);
+    expect(got.length).toBeGreaterThan(60);
+    expect(got.filter((x) => x.before.length > 0).length).toBeGreaterThan(20);
+    expect(got.filter((x) => x.after.length > 0)).toEqual([]);
+  });
+  test("what it does not count does not hold it: with no green creature to cast it draws before the other spells", () => {
+    const got = uses([...Array.from({ length: 12 }, (_, k) => creature(k, "R", "{1}{R}", 2)), ...Array.from({ length: 8 }, (_, k) => creature(k, "G", "{G}", 1)), ...lands(19, G, R)]);
+    expect(got.length).toBeGreaterThan(40);
+    expect(got.filter((x) => x.before.length > 0 && !x.before.some((c) => c.startsWith("G")))).toEqual([]);
+    expect(got.filter((x) => x.after.some((c) => c.startsWith("R"))).length).toBeGreaterThan(10);
+  });
+  test("nor does a green creature the turn cannot pay for", () => {
+    const big = Array.from({ length: 6 }, (_, k) => creature(k, "G", "{15}{G}", 16)).map((c, k) => ({ ...c, card: { ...c.card, name: `Big ${k}` } }) as DeckCard);
+    const got = uses([...Array.from({ length: 9 }, (_, k) => creature(k, "R", "{1}{R}", 2)), ...Array.from({ length: 6 }, (_, k) => creature(k, "G", "{G}", 1)), ...big, ...lands(18, G, R)]);
+    expect(got.length).toBeGreaterThan(40);
+    expect(got.filter((x) => x.before.length > 0 && !x.before.some((c) => c.startsWith("G")))).toEqual([]);
+    expect(got.filter((x) => x.after.some((c) => c.startsWith("R"))).length).toBeGreaterThan(5);
   });
 });
 

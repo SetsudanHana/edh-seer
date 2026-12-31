@@ -11478,5 +11478,401 @@
    "segmentHash": "95d8c7e13e2a1ed3c7ff1f9def1b8a689d3c80ab9c827f8d821fe37ec935d59a",
    "clauseSource": "grammar"
   }
+ },
+ "Freyalise, Llanowar's Fury": {
+  "card": {
+   "name": "Freyalise, Llanowar's Fury",
+   "typeLine": "Legendary Planeswalker — Freyalise",
+   "oracleText": "+2: Create a 1/1 green Elf Druid creature token with \"{T}: Add {G}.\"\n−2: Destroy target artifact or enchantment.\n−6: Draw a card for each green creature you control.\nFreyalise, Llanowar's Fury can be your commander.",
+   "keywords": [],
+   "colors": [
+    "G"
+   ],
+   "manaValue": 5,
+   "colorIdentity": [
+    "G"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{3}{G}{G}",
+   "loyalty": "3"
+  },
+  "tags": {
+   "_id": "6a933342f6eb344af19a521d",
+   "oracleId": "659dfdbf-5e9d-4828-a967-348cb3bcf05a",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "legendary",
+     "planeswalker"
+    ],
+    "subtypes": [
+     "freyalise"
+    ],
+    "layout": "normal",
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "cmc": 5,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "you",
+       "token": true,
+       "type": "creature",
+       "subtype": [
+        "elf",
+        "druid"
+       ],
+       "colors": [
+        "G"
+       ],
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 1
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 1
+        }
+       ]
+      }
+     },
+     "cost": "+2",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "colors": [
+         "G"
+        ],
+        "type": "creature",
+        "subtype": [
+         "elf",
+         "druid"
+        ],
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 1
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ]
+       }
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "colors": [
+         "G"
+        ],
+        "type": "creature",
+        "subtype": [
+         "elf",
+         "druid"
+        ],
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 1
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ]
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "loyalty": "+2"
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "−2",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "dies",
+       "subject": {
+        "control": "opp",
+        "token": null,
+        "type": [
+         "artifact",
+         "enchantment"
+        ],
+        "scope": "target"
+       }
+      }
+     ],
+     "clause": 3,
+     "targets": [
+      {
+       "type": [
+        "artifact",
+        "enchantment"
+       ]
+      }
+     ],
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "loyalty": "-2"
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      },
+      "scaling": "per-creature",
+      "scalingSubject": {
+       "control": "you",
+       "token": null,
+       "colors": [
+        "G"
+       ],
+       "type": "creature",
+       "zone": "battlefield"
+      }
+     },
+     "cost": "−6",
+     "amount": "for each green creature you control",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 4,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 0,
+      "ceiling": null,
+      "scalesWith": {
+       "control": "you",
+       "token": null,
+       "colors": [
+        "G"
+       ],
+       "type": "creature"
+      }
+     },
+     "payment": {
+      "loyalty": "-6"
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "cost": {
+      "loyalty": "+2"
+     },
+     "limits": {
+      "loyalty": true
+     },
+     "steps": [
+      {
+       "op": "create",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "later: token-definition"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "steps": [
+      {
+       "op": "add-mana"
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "kind: granted"
+      ]
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "activated",
+     "cost": {
+      "loyalty": "-2"
+     },
+     "limits": {
+      "loyalty": true
+     },
+     "steps": [
+      {
+       "op": "destroy",
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 4,
+     "kind": "activated",
+     "cost": {
+      "loyalty": "-6"
+     },
+     "limits": {
+      "loyalty": true
+     },
+     "counted": {
+      "steps": [
+       {
+        "op": "draw",
+        "amount": {
+         "count": {
+          "control": "you",
+          "token": null,
+          "colors": [
+           "G"
+          ],
+          "type": "creature"
+         }
+        }
+       }
+      ]
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "unread": [
+        "counted amount"
+       ],
+       "abilities": [
+        2
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "link: for-each",
+       "later: counted amount"
+      ]
+     }
+    },
+    {
+     "clause": 5,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "unit: no step",
+       "self: unplaced"
+      ]
+     }
+    }
+   ],
+   "manaLines": [
+    {
+     "face": 0,
+     "source": "token-maker",
+     "repeats": null,
+     "cost": {
+      "mana": 0,
+      "tap": true,
+      "sacrificeSelf": false,
+      "sacrificeOther": false,
+      "life": 0,
+      "counters": null,
+      "tapOther": false,
+      "loyalty": null,
+      "consumes": [],
+      "other": []
+     },
+     "colours": [
+      "G"
+     ],
+     "colourless": 0,
+     "anyColour": null,
+     "amount": {
+      "fixed": 1,
+      "scales": null
+     },
+     "unread": false,
+     "net": 1,
+     "gate": null,
+     "restriction": null,
+     "timing": "now",
+     "producesToken": "granted",
+     "trigger": null
+    }
+   ],
+   "deriveVersion": 649,
+   "normalizeVersion": 14,
+   "segmentHash": "28496bea4832e7c1b0c0083dac05ded974b75e779a05b99b15eeea5b25412606",
+   "clauseSource": "grammar"
+  }
  }
 }

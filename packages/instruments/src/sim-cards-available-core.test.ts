@@ -278,6 +278,8 @@ describe("the card as the engine reads it", () => {
     "type-count-cards.json Armorcraft Judge", "type-count-cards.json Inspiring Call", "type-count-cards.json Intelligence Bobblehead",
     // It draws for a gold counter, which a Dragon entering puts there, and the fence has none.
     "counter-cost-cards.json Dragon's Hoard",
+    // She draws for each green creature: the fence has none, and the Elf she makes, a source of mana, is no token the engine makes.
+    "counter-cost-cards.json Freyalise, Llanowar's Fury",
   ];
   test("the tool sees the movers that never draw in the fence", () => {
     const of = new Map<string, DeckCard>(rows);

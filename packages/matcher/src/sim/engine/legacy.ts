@@ -389,6 +389,8 @@ interface ActSpec {
   draws: number;
   /** It counts something, so `ready` asks what it would do now (`countedReady`). */
   counted: boolean;
+  /** THE NUMBERS OF OUR BOARD A DRAW THAT TAKES NO MANA COUNTS (Freyalise's -6, a card for each green creature), empty for any other: before the turn's spells it waits while one of them could raise a number (`mayGrow`; owner's rule of draws counted by what is in play), and is used after them. One that takes mana is used after them always. */
+  grows: readonly BoardNumber[];
   /** The library cards its search may find, or null when it has none. */
   finds: ReadonlySet<DeckSlot> | null;
   /** It costs counters and puts a card of the hand back on the library. */
@@ -955,12 +957,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const rank = (cls === "minor" ? MINOR_RANK : 0) + (last ? 2 * GIVES_UP_RANK : a.extra?.sacrifice !== undefined ? GIVES_UP_RANK : 0) + (cost?.total ?? 0) * 4 + (ramp ? 0 : cls === "draw" ? 1 : 2);
       // A use whose every step may find nothing to act on is asked of the board each time (`idle`).
       const board = d.steps.every((x) => x.op === "proliferate" || (x.op === "add-counter" && x.object !== "self"));
-      list.push({ def: d, board, cost, creature: permAt(slot)?.types.has("creature") === true, window, cls, waits: ramp && a.timing === undefined, saves: ramp && a.timing === undefined && !source, rank, last, trades: draws > 0 && a.extra?.discard !== undefined && a.extra.discard.land !== true && !last, draws, counted: d.counted === true, finds: search === undefined ? null : searchPools.get(search)!.pool, back, loot: draws > 0 ? discards : 0, random, aims: 0, ...(k === undefined ? {} : { counters: { kind: k.kind, change: k.change, loyalty: k.loyalty === true, order: loyalOrder(cls, makes, k.change), loses: tell(d.steps).loses, makes, worth: cls !== "minor" } }) });
+      list.push({ def: d, board, cost, creature: permAt(slot)?.types.has("creature") === true, window, cls, waits: ramp && a.timing === undefined, saves: ramp && a.timing === undefined && !source, rank, last, trades: draws > 0 && a.extra?.discard !== undefined && a.extra.discard.land !== true && !last, draws, counted: d.counted === true, grows: window === 2 ? d.steps.flatMap((x) => (x.op === "draw" && x.amount !== undefined && "count" in x.amount && ofBoard(x.amount.count) ? [x.amount.count] : [])) : [], finds: search === undefined ? null : searchPools.get(search)!.pool, back, loot: draws > 0 ? discards : 0, random, aims: 0, ...(k === undefined ? {} : { counters: { kind: k.kind, change: k.change, loyalty: k.loyalty === true, order: loyalOrder(cls, makes, k.change), loses: tell(d.steps).loses, makes, worth: cls !== "minor" } }) });
     }
     // An ability that adds loyalty, used for that alone: a cost and no step.
     if (list.length > 0) for (const x of pl!.alone ?? []) {
       const def: ClauseDef = { id: `${dc.card.name}#${x.clause}`, card: dc.card.name, clause: x.clause, kind: "activated", listen: [], self: false, actor: "you", may: false, steps: [], activation: { tap: false, sacrificeSelf: false, landsPut: 0, timing: "sorcery", counters: { kind: "loyalty", change: x.change, loyalty: true } } };
-      list.push({ def, board: false, cost: null, creature: false, window: 0, cls: "minor", waits: false, saves: false, rank: MINOR_RANK, last: false, trades: false, draws: 0, counted: false, finds: null, back: false, loot: 0, random: false, aims: x.lands, counters: { kind: "loyalty", change: x.change, loyalty: true, order: loyalOrder("minor", false, x.change), loses: 0, makes: false, worth: false } });
+      list.push({ def, board: false, cost: null, creature: false, window: 0, cls: "minor", waits: false, saves: false, rank: MINOR_RANK, last: false, trades: false, draws: 0, counted: false, grows: [], finds: null, back: false, loot: 0, random: false, aims: x.lands, counters: { kind: "loyalty", change: x.change, loyalty: true, order: loyalOrder("minor", false, x.change), loses: 0, makes: false, worth: false } });
     }
     if (list.length > 0) actDefs.set(slot, list);
   };
@@ -4348,6 +4350,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       /** USE EVERY ACTIVATION OF A WINDOW (0: any of them) that can be used, one at a time, the first on the list first, looking again from the top after each; true when any was. After the spells a land it brought to the hand is played at once if the turn's land play is still to be made.
        *  IT ENDS. Each use spends at least one of five things (an ability that spends none is refused by the plan, `cost: free`): the tap of a permanent, which nothing untaps before the next untap step (no clause that runs untaps); a permanent, sacrificed; a unit of mana; a counter of its own, or its permanent's one loyalty ability of the turn (a counter that comes back buys a card, or a token while the board has room: `counterReady`); or a card of the library that it draws or finds (one paid with life or a discard alone buys a card, or it is declined). All of them are finite in a turn: a source is tapped once, and a permanent or a source is new only from the hand or the library, whose cards are finite, or it is a token, which a clause may make without end. Tokens feed no use without end: a Treasure pays for a cast or for a draw; a use that gives up another permanent draws or finds a card (`declinedMinor` refuses the rest); and what a token adds to a source that scales ends with `TOKEN_BOARD`
        *  (a sacrificed commander is cast again only for mana). `ACT_BOUND` says so in code: past it the turn throws, it never spins. */
+      /** Is there a card in the hand, or a commander, the mana there is now could cast that would raise a number the draw counts? The number is asked of it as it is of a permanent (`boardCounts`): one more of a kind, or a greater power.
+       *  CEILING: each is asked alone, and one the plain step then leaves for a better set was waited for in vain (the draw is used all the same, after the spells). */
+      const mayGrow = (a: Act): boolean => {
+        const adds = (c: DeckSlot): boolean => a.spec.grows.some((n) => { const w = boardCounts.get(n)!.get(c), by = countsBy(n); return w !== undefined && (by !== "one" ? w > boardNow(n) : typeof n === "string" || w >= (n.stats?.[0]?.value ?? -Infinity)); });
+        return [...game.hand.filter((c) => !isExtra(c)), ...liveCommanders()].some((c) => adds(c) && mayCast(c) && canAfford(c.manaValue, c.cost));
+      };
       const useActs = (window: 0 | 1 | 2, played = false): boolean => {
         let any = false;
         for (;;) {
@@ -4357,7 +4365,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           // The mana of a minor effect is a Clue's first: a card before a counter or some life. The Clue is cracked as the turn's spells are done (`spendLeft`), and every step of the turn is made again after it, this one with them.
           let clue: boolean | undefined;
           const waitsForClue = (x: Act): boolean => cracksOn && x.spec.cls === "minor" && x.spec.cost !== null && (clue ??= (crackNow()?.cards ?? 0) > 0);
-          for (const x of acts) if ((window === 0 || x.spec.window === window) && !(wait && x.spec.waits) && canUse(x) && !waitsForClue(x)) { a = x; break; }
+          for (const x of acts) if ((window === 0 || x.spec.window === window) && !(wait && x.spec.waits) && canUse(x) && !waitsForClue(x) && !(window !== 0 && x.spec.grows.length > 0 && mayGrow(x))) { a = x; break; }
           if (a === undefined) return any;
           // A CARD WE CAN CAST GOES BEFORE AN ABILITY (owner's rule: play as a good player would), which could take its mana or discard it. The caller makes the turn's steps again; they cast it and come back here. Not before the abilities of window 1, the ramp and the free draws, which the owner puts before the spells (2026-12-21).
           if (window === 0 && (played || any) && lateCard()) return any;
