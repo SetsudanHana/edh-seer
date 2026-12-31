@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import type { Unit } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
-import { planCard, type ClausePlan } from "./clause-plan.js";
+import { planCard, STATION_SYMBOL, type ClausePlan } from "./clause-plan.js";
 import { EV_CAST, EV_DRAW } from "./events.js";
 import { NOTHING_DIES } from "./half-card.js";
 import { readCard } from "./more-triggers.js";
@@ -126,6 +126,41 @@ describe("what is not on the list refuses its card", () => {
 
 const unitOf = (n: string, clause: number): Unit => (readCard(real(n)).tags!.units as readonly Unit[]).find((u) => u.clause === clause)!;
 const does = (u: Unit): (string | number)[][] => u.steps.map((s) => [s.op, ...(s.amount !== undefined && "fixed" in s.amount ? [s.amount.fixed as number] : [])]);
+describe("a station symbol (CR 722.2): what is printed below it is had with its charge counters only, and we never station", () => {
+  test("Type-03 Borg Vessel: its cast trigger is below \"7+ | Flying\", and nothing is above it", () => {
+    const p = plan(real("Type-03 Borg Vessel"));
+    expect(p.run).toEqual([]);
+    expect(p.reasons.get(4)).toBe(STATION_SYMBOL);
+  });
+  test.each([["Shuttlecraft Galileo", 1], ["Class-4 Tactical Cube", 1]])("%s: the line above it runs (CR 722.4)", (n, clause) => {
+    expect(ran(plan(real(n)))).toEqual([clause]);
+  });
+  // Hand-made: the Vessel without its station line, both static lines read as grants, so that no clause of it refuses the card and no half card is asked for.
+  const whole = (keywords: string[]): DeckCard => {
+    const d = real("Type-03 Borg Vessel"), l = d.card.oracleText!.split("\n"), at = new Map([[1, 1], [3, 2], [4, 3]]);
+    d.card = { ...d.card, keywords, oracleText: ["Creatures you control have flying.", l[2], l[3]].join("\n") } as never;
+    d.tags!.units = d.tags!.units!.map((u) => ({ ...u, clause: at.get(u.clause)!, ...(u.kind === "static" ? { steps: [{ op: "other", verb: "grant-ability", object: "self" }], read: { complete: false, unread: ["op: grant-ability"] } } : {}) })) as never;
+    d.tags!.abilities = d.tags!.abilities.map((a) => ({ ...a, clause: at.get(a.clause!)! })) as never;
+    return d;
+  };
+  test("a card of which every other clause is read does not run it either", () => {
+    expect(ran(plan(whole([])))).toEqual([3]);
+    expect(plan(whole([])).skipped).toBeUndefined();
+    expect(plan(whole(["Station"])).run).toEqual([]);
+    expect(plan(whole(["Station"])).reasons.get(3)).toBe(STATION_SYMBOL);
+  });
+  test("a line above it goes on where one below it would run too", () => {
+    const d = real("Class-4 Tactical Cube"), below = real("Type-03 Borg Vessel");
+    d.card = { ...d.card, oracleText: d.card.oracleText!.replace(/^Artifact creatures.*$/m, below.card.oracleText!.split("\n")[3]!) } as never;
+    d.tags!.units = [...d.tags!.units!.filter((u) => u.clause !== 4), below.tags!.units!.find((u) => u.clause === 4)!];
+    d.tags!.units!.at(-1)!.steps[0]!.abilities = [d.tags!.abilities.length + below.tags!.units!.find((u) => u.clause === 4)!.steps[0]!.abilities![0]!];
+    d.tags!.abilities = [...d.tags!.abilities, ...below.tags!.abilities];
+    const p = plan(d);
+    expect(ran(p)).toEqual([1]);
+    expect(p.skipped?.get(4)).toBe(STATION_SYMBOL);
+  });
+});
+
 describe("our half of a clause in which opponents act too", () => {
   test.each<[string, number, (string | number)[][]]>([
     ["Secret Rendezvous", 1, [["draw", 3]]],

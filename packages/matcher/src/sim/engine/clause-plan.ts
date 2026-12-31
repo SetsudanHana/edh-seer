@@ -82,6 +82,9 @@ export interface ClausePlan {
   cost?: SpellCost;
 }
 
+/** A clause printed below a station symbol ("7+ | Flying" and every line under it) is part of that symbol's static ability (CR 722.2): the permanent has it only with that many charge counters (CR 722.2a), and we never station. */
+export const STATION_SYMBOL = "station: only with its charge counters, and we never station";
+const SYMBOL_LINE = /^\d+\+ \|/;
 const CAST_COPY: ReadonlySet<string> = new Set(["storm", "conspire", "gravestorm"]);
 /** The keywords whose cost comes due at our own upkeep: cumulative upkeep (CR 702.24a), echo (CR 702.30a), fading (CR 702.32a), vanishing (CR 702.63a). */
 export const UPKEEP_KEYWORDS: ReadonlySet<string> = new Set(["cumulative upkeep", "echo", "fading", "vanishing"]);
@@ -167,8 +170,11 @@ function planOf(dc: DeckCard, commander: boolean, landTemplate: string | undefin
   const costed = det.cost === undefined ? {} : { cost: det.cost };
   if (det.cost?.waits !== undefined) own.set(det.cost.clause, det.cost.waits);
   const unrunnableOf = new Map<number, string>();
+  // A die roll's table prints the same mark ("10+ | ..."), so the card's own keyword is asked too. The lines above the first symbol are had at all times (CR 722.4).
+  const symbol = (dc.card.keywords ?? []).some((k) => k.toLowerCase() === "station") ? segs.findIndex((g) => SYMBOL_LINE.test(g.text)) : -1;
+  const below = new Set(symbol < 0 ? [] : segs.slice(symbol).map((g) => g.id));
   for (const d of det.defs) {
-    const u = commander && d.kind === "spell" ? COMMANDER_SPELL : commander && d.wheel === true && d.kind === "triggered" ? COMMANDER_WHEEL : unrunnable(d) ?? (fetchland && d.kind === "activated" ? FETCHLAND_KEPT : undefined);
+    const u = below.has(d.clause) ? STATION_SYMBOL : commander && d.kind === "spell" ? COMMANDER_SPELL : commander && d.wheel === true && d.kind === "triggered" ? COMMANDER_WHEEL : unrunnable(d) ?? (fetchland && d.kind === "activated" ? FETCHLAND_KEPT : undefined);
     if (u !== undefined) { unrunnableOf.set(d.clause, u); own.set(d.clause, u); }
   }
   if (det.defs.length === 0) return { ...NO_PLAN, reasons: new Map([...manaSkip, ...[...own].filter(([c]) => !opponents.has(c))]), opponents, ...(det.cost === undefined ? {} : { cost: det.cost, refusal: [...own].find(([c]) => !opponents.has(c) && c !== det.cost!.clause)?.[1] ?? det.cost.waits }) };
@@ -200,7 +206,7 @@ function planOf(dc: DeckCard, commander: boolean, landTemplate: string | undefin
       const seg = segs.find((g) => g.id === c), u = units.find((x) => x.clause === c);
       // THE CARD'S OWN ROW says that some trigger of it is not known. It is the last refusal asked, so every clause that does not run is proven by now, from its printed words: where the unknown triggers are theirs, the row says nothing more.
       if (c === -1 && !upkeep && own.get(c) === UNKNOWN_TRIGGERS && (tags!.unknownTriggers?.length ?? Infinity) <= segs.filter((g) => !run.some((d) => d.clause === g.id) && units.find((x) => x.clause === g.id)?.read.unread.some((r) => UNKNOWN_HEADER.has(r)) === true).length) { known = true; continue; }
-      const why = seg === undefined || own.get(c) === COMMANDER_SPELL ? undefined : own.get(c) === TOKENS_ONLY ? TOKENS_ONLY : skipReason(dc.card, seg, u, deaths, mayGo) ?? (upkeep ? undefined : harmless(ask, seg, u));
+      const why = seg === undefined || own.get(c) === COMMANDER_SPELL ? undefined : own.get(c) === TOKENS_ONLY ? TOKENS_ONLY : own.get(c) === STATION_SYMBOL ? STATION_SYMBOL : skipReason(dc.card, seg, u, deaths, mayGo) ?? (upkeep ? undefined : harmless(ask, seg, u));
       if (why === undefined) return undefined;
       skipped.set(c, why);
       if (why === SKIPPED_DEATH) deathSkips.push({ clause: c, own: u!.trigger?.self === true });

@@ -6,6 +6,7 @@ import type { DeckCard } from "../../types.js";
 import { manaTags } from "../../mana-test-support.js";
 import rampColour from "../../ramp-colour.fixtures.json" with { type: "json" };
 import { EV_CAST, EV_DIES, EV_DISCARD, EV_DRAW, EV_ENTERS, EV_LAND_PLAY, EV_LEAVES, EV_LOSE_LIFE, EV_SACRIFICE, EV_SHUFFLE } from "./events.js";
+import { countCheck } from "./counts.js";
 import { boardCheck, extraCheck, simulateLegacy, zoneCheck, type ExtraPayment, type LegacyOptions } from "./legacy.js";
 
 // Games played with the engine's checks on make every kept answer again: seconds on a shared CI machine, near the 5 s default (#1993).
@@ -14,6 +15,7 @@ vi.setConfig({ testTimeout: 30_000 });
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/extra-cost-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
 const activation = JSON.parse(readFileSync(new URL("./__fixtures__/activation-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
 const half = JSON.parse(readFileSync(new URL("./__fixtures__/half-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
+const visionaryRow = (JSON.parse(readFileSync(new URL("./__fixtures__/clause-run-cards.json", import.meta.url), "utf8")) as Record<string, unknown>)["Elvish Visionary"];
 const real = (n: string, over: Record<string, unknown> = {}): DeckCard => { const d = structuredClone(fx[n]) as DeckCard; d.card = { ...d.card, ...over } as never; return d; };
 const free = (n: string): DeckCard => real(n, { manaCost: "{0}", manaValue: 0 });
 const times = (n: number, f: (i: number) => DeckCard): DeckCard[] => Array.from({ length: n }, (_, i) => f(i));
@@ -556,6 +558,54 @@ describe("an ability that discards", () => {
     let both = 0;
     for (const c of costs(ev)) { const cast = casts(ev, "Three").find((e) => e.trial === c.trial && e.turn === c.turn); if (cast === undefined) continue; both++; expect(ev.indexOf(c)).toBeLessThan(ev.indexOf(cast)); }
     expect(both).toBeGreaterThan(20);
+  });
+  // THE OWNER'S RULING OF 2026-12-24 ON DISCARDING TO DRAW ("with a card to spare", "extra land first"), as a trigger that asks for a card has it.
+  describe("a loot gives up a card to spare, or waits", () => {
+    const LOOT = "Anje Falkenrath#2";
+    const looter = (): DeckCard => { const d = act("Anje Falkenrath", { manaCost: "{0}", manaValue: 0, oracleText: "Haste\n{T}, Discard a card: Draw a card.", keywords: ["Haste"] }); d.tags = { ...d.tags!, units: d.tags!.units!.filter((u) => u.clause === 2) } as never; return d; };
+    /** The games, with the mana each turn left, and the cards of the hand before each payment, by the events alone. */
+    const loot = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): ReturnType<typeof payments> & { idle: Map<string, number>; uses: { q: string; at: number; out: string }[] } => {
+      const idle = new Map<string, number>();
+      countCheck.on = true;
+      try {
+        const r = payments(deck, { turns: 8, trials: 150, holdTrace: (h) => idle.set(`${h.trial}|${h.turn}`, h.landsOnBoard - h.steps.reduce((n, x) => n + x.pips.length, 0)), ...extra });
+        const uses = r.ev.flatMap((e, i) => (e.kind === "discard" && (e.event & COST) !== 0 ? [{ q: `${e.trial}|${e.turn}`, at: i, out: e.card }] : []));
+        return { ...r, idle, uses };
+      } finally { countCheck.on = false; }
+    };
+    test("never a card the turn's mana could still cast (Stromkirk Occultist with six idle lands)", () => {
+      const { uses, idle, ev } = loot([looter(), ...times(12, () => cheap(3, "Three")), ...times(6, () => cheap(5, "Five")), ...swamps(20)], { forceName: "Anje Falkenrath" });
+      expect(steps(ev, LOOT)).toHaveLength(uses.length);
+      expect(uses.length).toBeGreaterThan(100);
+      for (const u of uses) if (u.out !== "Swamp") expect(idle.get(u.q)!, `${u.q} ${u.out}`).toBeLessThan(u.out === "Three" ? 3 : 5);
+    });
+    test("an extra land first, then the dearest card, and never the last land", () => {
+      const { uses, ev } = loot([looter(), ...times(8, () => cheap(8, "Eight")), ...times(8, () => cheap(9, "Nine")), ...swamps(22)], { forceName: "Anje Falkenrath", trials: 300 });
+      const seen: Record<string, number> = {};
+      for (const u of uses) {
+        // The land of the turn is down, so what is drawn next is a card or the only land.
+        seen[u.out] = (seen[u.out] ?? 0) + 1;
+        if (u.out === "Swamp") expect(ev[u.at]!.hand, u.q).toBeGreaterThan(1);
+      }
+      expect(Math.min(seen.Swamp!, seen.Nine!, seen.Eight!)).toBeGreaterThan(10);
+      expect(seen.Nine!).toBeGreaterThan(seen.Eight!);
+      const lands = loot([looter(), ...swamps(39)], { forceName: "Anje Falkenrath" });
+      for (const u of lands.uses) expect(lands.ev[u.at]!.hand, u.q).toBeGreaterThan(1);
+    });
+    test("with nothing to spare it waits, and is used once a spell has drawn a card that is", () => {
+      const visionary = (): DeckCard => { const d = structuredClone(visionaryRow) as DeckCard; d.card = { ...d.card, manaCost: "{1}", manaValue: 1 } as never; return d; };
+      const { uses, ev } = loot([looter(), ...times(16, visionary), ...times(22, () => cheap(1, "One")), ...times(6, () => cheap(12, "Twelve")), ...swamps(17)], { forceName: "Anje Falkenrath", trials: 300, turns: 11 });
+      let after = 0;
+      for (const u of uses) { if (casts(ev, "Elvish Visionary").some((c) => `${c.trial}|${c.turn}` === u.q && ev.indexOf(c) < u.at)) after++; }
+      expect(after).toBeGreaterThan(20);
+    });
+    test("never an instant whose mana is kept for the opponents' turns, at the end step before ours neither", () => {
+      const answer = vanilla(2, "Instant", "Answer"); answer.card = { ...answer.card, manaCost: "{1}{B}" } as never;
+      const deck = (): DeckCard[] => [looter(), ...times(12, () => structuredClone(answer)), ...times(6, () => cheap(9, "Nine")), ...swamps(21)], over = { forceName: "Anje Falkenrath", answers: new Set(["Answer"]) };
+      const held = loot(deck(), { ...over, holdUp: "held" });
+      expect(held.uses.length).toBeGreaterThan(50);
+      expect(new Set(held.uses.map((u) => u.out))).toEqual(new Set(["Swamp", "Nine"]));
+    });
   });
   /** Is the first of the turn's uses that paid before a cast of a card the hand held (`heldBack`)? How many turns had both. */
   const beforeSpells = (ev: readonly Trace[], pays: readonly ExtraPayment[], clause: string, spell: string): { both: number; before: number } => {
