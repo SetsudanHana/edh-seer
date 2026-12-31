@@ -4,6 +4,7 @@
  *  Held equal to `choosePlain`, answers and questions both, by `plain-choice-fast.test.ts` on random turns, and at every choice under `memoCheck` (`policy.ts`). */
 import type { Choice, ChoiceSpell, Payable } from "../plain-choice.js";
 import { chooseMany, searchCounted, type Many } from "./plain-choice-many.js";
+import { orStopped, searchLimits, searchLog, upTo } from "./search-limits.js";
 
 const NO_RITUALS: readonly number[] = [];
 let fit: ChoiceSpell[] = [], n = 0, cap = 0, top = 0, want = 0, found: number[] | null = null;
@@ -75,8 +76,14 @@ export function choosePlainFast(spells: readonly ChoiceSpell[], mana: number, pa
   try { return search(spells, mana, within, rank, floor); } catch (e) { if (e !== TOO_MANY) throw e; }
   const how = many(), pick = how === null ? null : (fit.every((s) => s.helps) ? chooseMany : searchCounted)(spells, mana, payable, rank, floor, how);
   if (pick !== null) { choiceLog.many = true; return pick; }
-  // The count does not serve: the search to its end.
-  return choosePlainFast(spells, mana, payable, rank, floor);
+  // The count does not serve: the search to its end, or the best set found by its limit.
+  let best: { set: number[]; mv: number } = { set: [], mv: floor };
+  const mvOf = new Map(spells.map((s) => [s.i, s.mv]));
+  const noted: Payable = (r, s) => { if (!payable(r, s)) return false; const mv = s.reduce((k, i) => k + mvOf.get(i)!, 0); if (mv > best.mv) best = { set: s.slice(), mv }; return true; };
+  const whole = orStopped(() => choosePlainFast(spells, mana, upTo(Math.ceil(searchLimits.choice / 50), noted), rank, floor));
+  if (whole !== undefined) return whole;
+  searchLog.choices++;
+  return { rituals: [], spells: best.set.sort((a, b) => (rank === undefined ? a - b : rank(a) - rank(b))), total: best.mv };
 }
 /** The search, with the spells that fit listed. */
 function search(spells: readonly ChoiceSpell[], mana: number, payable: Payable, rank: ((i: number) => number) | undefined, floor: number): Choice {

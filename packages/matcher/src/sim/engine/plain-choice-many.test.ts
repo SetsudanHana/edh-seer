@@ -5,6 +5,7 @@ import { choosePlain, type Choice, type ChoiceSpell, type Payable } from "../pla
 import { simulateLegacy } from "./legacy.js";
 import { choiceLog, choosePlainFast } from "./plain-choice-fast.js";
 import { ALL, chooseMany, pipsWithin, searchCounted, type Many } from "./plain-choice-many.js";
+import { searchLimits, searchLog } from "./search-limits.js";
 
 /** THE CHOICE BY THE COUNT (#2120, `plain-choice-many.ts`) against the frozen search on small turns that are played out: sources of one unit each, spells of coloured and generic pips paid one after another by the narrowest unit that fits, and spells that bring sources once they are out. */
 const rng = (seed: number) => (): number => { seed = (seed + 0x6d2b79f5) | 0; let x = Math.imul(seed ^ (seed >>> 15), 1 | seed); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
@@ -130,5 +131,113 @@ describe("the choice of many sets", () => {
       expect(run(true)).toBe(run(false));
       expect(most).toBeGreaterThan(40);
     });
+
+    /** A green hand of forty and more with an Elf in two and Elvish Archdruid out: the orders of one set are many (its helpers before or after the source is tapped). */
+    const green = (): DeckCard[] => [...times(11, lessons), ...times(3, () => real("Elvish Archdruid", { manaCost: "{1}{G}", manaValue: 2 })), ...times(14, (i) => card(`Spell ${i}`, "Sorcery", ["{4}{G}{G}", "{2}{G}", "{3}{G}", "{4}{G}", "{5}{G}{G}"][i % 5]!)), ...times(34, (i) => card(`Elf ${i}`, "Creature — Elf", ["{G}", "{1}{G}", "{2}{G}", "{1}{G}{G}", "{3}{G}"][i % 5]!)), ...times(38, () => card("Forest", "Basic Land — Forest", "", "G"))];
+    test("the roof of what is left ends no order that is paid, and the checks say which sets they did not try in every order", () => {
+      const was = { ...searchLimits }, run = (memoCheck: boolean): string => JSON.stringify(simulateLegacy(green(), { answers: new Set<string>(), protection: new Set<string>(), trials: 40, turns: 10, seed: 7, holdUp: 0, mulligan: false, scalingLiteral: true, memoCheck }), (_k, v: unknown) => (v instanceof Map || v instanceof Set ? [...v] : v));
+      const points = (after: number): { games: string; most: number } => { searchLimits.roofAfter = after; searchLog.most.points = 0; return { games: run(false), most: searchLog.most.points }; };
+      try {
+        const none = points(Infinity), roofed = points(was.roofAfter);
+        expect(roofed.games).toBe(none.games);
+        expect(none.most).toBeGreaterThan(3 * roofed.most);
+        // Asked at every point, and each set held against every order of it, as far as the check goes.
+        Object.assign(searchLimits, { roofAfter: 0, orderCheck: 2_000 });
+        Object.assign(searchLog, { ordersChecked: 0, ordersUnchecked: 0, choicesChecked: 0, choicesUnchecked: 0 });
+        expect(run(true)).toBe(none.games);
+        for (const k of ["ordersChecked", "ordersUnchecked", "choicesChecked", "choicesUnchecked"] as const) expect(searchLog[k], k).toBeGreaterThan(0);
+      } finally { Object.assign(searchLimits, was); }
+    });
+  });
+});
+
+/** A TURN WITH SOURCES THAT COUNT PERMANENTS: `pool` units left over, `lands` of one unit, and `grow` sources that make their number and one more for each spell of `counted` that is out. All of one colour. A payment takes the pool, then taps the biggest source whole, and so on; what is over stays in the pool. */
+function counting(costs: readonly number[], counted: readonly number[], pool: number, lands: number, grow: readonly number[], hint = true): { spells: ChoiceSpell[]; pay: Payable; how: Many; asks: () => number } {
+  const spells = costs.map((mv, i) => ({ i, mv, helps: true })), bit = (i: number): number => { const k = counted.indexOf(i); return k < 0 ? 0 : 1 << k; };
+  const states: { pool: number; lands: number; left: number }[] = [], ids = new Map<string, number>(), id = (s: { pool: number; lands: number; left: number }): number => { const k = `${s.pool}|${s.lands}|${s.left}`; let n = ids.get(k); if (n === undefined) { n = states.length; ids.set(k, n); states.push(s); } return n; };
+  id({ pool, lands, left: (1 << grow.length) - 1 });
+  const size = (g: number, out: number): number => { let n = grow[g]!; for (let o = out; o > 0; o &= o - 1) n++; return n; };
+  const walk = (out: number, state: number, i: number): number => {
+    const s = { ...states[state]! };
+    while (s.pool < costs[i]!) {
+      const g = grow.map((_, k) => k).filter((k) => (s.left & (1 << k)) !== 0).sort((a, b) => size(b, out) - size(a, out))[0];
+      if (g !== undefined) { s.pool += size(g, out); s.left &= ~(1 << g); } else if (s.lands > 0) { s.pool++; s.lands--; } else return -1;
+    }
+    s.pool -= costs[i]!;
+    return id(s);
+  };
+  const left = (out: number, state: number): number => { const s = states[state]!; return s.pool + s.lands + grow.reduce((n, _, k) => n + ((s.left & (1 << k)) !== 0 ? size(k, out) : 0), 0); };
+  // A set is paid in some order of it: the spells that are counted in every order, the rest wherever they go. Two of one cost are one.
+  const memo = new Map<string, boolean>();
+  let asks = 0;
+  const pay: Payable = (_r, set) => {
+    asks++;
+    const canon = [...set].sort((a, b) => a - b), key = canon.join();
+    let ok = memo.get(key);
+    if (ok !== undefined) return ok;
+    const all = canon.reduce((b, i) => b | bit(i), 0), dead = new Set<string>();
+    const orders = (rest: readonly number[], out: number, state: number): boolean => {
+      if (rest.length === 0) return true;
+      const k = `${rest.join()}|${state}`;
+      if (dead.has(k)) return false;
+      const tried = new Set<string>();
+      for (const i of rest) { const kind = `${costs[i]}|${bit(i) !== 0}`; if (tried.has(kind)) continue; tried.add(kind); const to = walk(out, state, i); if (to >= 0 && orders(rest.filter((x) => x !== i), out | bit(i), to)) return true; }
+      dead.add(k);
+      return false;
+    };
+    const straight = (board: number | null): boolean => { let state = 0, out = 0; for (const i of canon) { state = walk(board ?? out, state, i); if (state < 0) return false; out |= bit(i); } return true; };
+    ok = straight(null) || (straight(all) && orders(canon, 0, 0));
+    memo.set(key, ok);
+    return ok;
+  };
+  const how: Many = { bit, pips: (i) => Array.from({ length: costs[i]! }, () => "any" as const), units: (out) => new Int32Array(ALL + 1).fill(left(out, 0)), walk };
+  if (hint) { how.left = left; how.alike = (i) => `${costs[i]}|${bit(i) !== 0}`; }
+  return { spells, pay, how, asks: () => asks };
+}
+
+describe("the choice beside sources that count permanents", () => {
+  test("4,000 random turns: the frozen search's choice, with the roof and one of each kind", () => {
+    const r = rng(21), at = (k: number): number => Math.floor(r() * k), seen = { short: 0, grown: 0, alike: 0 };
+    for (let g = 0; g < 4_000; g++) {
+      const n = 3 + at(6), costs = Array.from({ length: n }, () => 1 + at(5)), counted = costs.map((_, i) => i).filter(() => r() < 0.5), t = counting(costs, counted, at(5), at(4), Array.from({ length: 1 + at(2) }, () => 1 + at(6)));
+      const ranks = costs.map(() => r()), rank = r() < 0.7 ? (i: number): number => ranks[i]! : undefined, mana = t.how.units((1 << counted.length) - 1)[ALL]!, spells = t.spells.map((s) => (r() < 0.1 ? { ...s, cmd: true } : s));
+      const a = choosePlain(spells, [], mana, t.pay, rank);
+      expect(chooseMany(spells, mana, t.pay, rank, 0, t.how), `turn ${g}`).toEqual(a);
+      if (a.total < Math.min(mana, costs.reduce((x, y) => x + y, 0))) seen.short++;
+      if (a.total > t.how.units(0)[ALL]!) seen.grown++;
+      if (new Set(counted.map((i) => costs[i])).size < counted.length) seen.alike++;
+    }
+    for (const k of Object.values(seen)) expect(k, JSON.stringify(seen)).toBeGreaterThan(400);
+  }, 30_000);
+
+  // GuidedByNature_C14 (Freyalise), game 2,610 of 12,000: a hand of 47 after her cards, 8 million sets asked, 50 seconds.
+  test("twenty-four spells, nine of them counted: a few sets are asked, where every one that the biggest board could pay was", () => {
+    const costs = [4, 4, 4, 7, 5, 6, 3, 3, 6, 3, 6, 2, 4, 3, 7, 1, 1, 1, 5, 6, 1, 5, 4, 5], counted = [0, 6, 7, 9, 11, 15, 16, 20, 22];
+    const t = counting(costs, counted, 2, 14, [23]), units = t.how.units(511)[ALL]!;
+    const stop: Payable = (x, s) => { if (t.asks() > 2_000) throw new Error("asked too often"); return t.pay(x, s); };
+    const pick = chooseMany(t.spells, 78, stop, undefined, 0, t.how)!;
+    // Two of the pool bring out two before the source is tapped: 2 + 14 + 25, and never the 48 the count allows.
+    expect([units, pick.total]).toEqual([48, 41]);
+    expect(t.asks()).toBeLessThan(200);
+    const without = counting(costs, counted, 2, 14, [23], false);
+    expect(() => chooseMany(without.spells, 78, (x, s) => { if (without.asks() > 2_000) throw new Error("asked too often"); return without.pay(x, s); }, undefined, 0, without.how)).toThrow("asked too often");
+  });
+
+  test("past its limit the choice is a set that is paid, the best it found, and the log says so", () => {
+    const { choice } = searchLimits, was = searchLog.choices, costs = [4, 4, 4, 7, 5, 6, 3, 3, 6, 3, 6, 2], t = counting(costs, [0, 6, 7, 9, 11], 2, 9, [9]);
+    try {
+      searchLimits.choice = 60;
+      const pick = chooseMany(t.spells, 60, t.pay, undefined, 0, t.how)!;
+      expect(searchLog.choices).toBe(was + 1);
+      expect(pick.total).toBeGreaterThan(0);
+      expect(pick.total).toBe(pick.spells.reduce((n, i) => n + costs[i]!, 0));
+      expect(t.pay([], pick.spells)).toBe(true);
+      expect(chooseMany(t.spells, 60, t.pay, undefined, 0, t.how)).toEqual(pick);
+      // The same of the two searches with no walk: one that counts, and one that only asks.
+      searchLimits.choice = 500;
+      const how: Many = { bit: t.how.bit, pips: t.how.pips, units: t.how.units };
+      for (const p of [searchCounted(t.spells, 60, t.pay, undefined, 0, how)!, choosePlainFast(costs.map((mv, i) => ({ i, mv, helps: true })), 60, t.pay, undefined, 0, () => null)]) { expect(p.total).toBeGreaterThan(0); expect(t.pay([], p.spells)).toBe(true); }
+      expect(searchLog.choices).toBe(was + 4);
+    } finally { searchLimits.choice = choice; }
   });
 });
