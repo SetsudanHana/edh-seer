@@ -181,10 +181,10 @@ describe("F2 on the entry", () => {
   });
 });
 
-/** THE TOOL READS A CARD AS THE ENGINE DOES (#2110). The rows are the engine's own fixtures; the cost is cut so that a small deck plays the card ({X} is kept), and the deck holds something of each kind a trigger may hear. The games are the entry's, so the card goes through the engine's reader and not through this file's idea of it. */
+/** THE TOOL READS A CARD AS THE ENGINE DOES (#2110). The rows are the engine's own fixtures; the cost is cut so that a small deck plays the card ({X} is kept, and the cost of a card with cycling, which is cycled while it cannot be cast), and the deck holds something of each kind a trigger may hear. The games are the entry's, so the card goes through the engine's reader and not through this file's idea of it. */
 describe("the card as the engine reads it", () => {
   const DIR = new URL("../../matcher/src/sim/engine/__fixtures__/", import.meta.url);
-  const quick = (dc: DeckCard, name = dc.card.name): DeckCard => { const land = /\bLand\b/.test(dc.card.typeLine ?? ""), x = (dc.card.manaCost ?? "").includes("{X}"); return { ...dc, card: { ...dc.card, name, ...(land ? {} : { manaCost: x ? "{X}" : "{1}", manaValue: x ? 0 : 1 }) } as never }; };
+  const quick = (dc: DeckCard, name = dc.card.name): DeckCard => { const land = /\bLand\b/.test(dc.card.typeLine ?? ""), x = (dc.card.manaCost ?? "").includes("{X}"), cycles = dc.tags?.faces?.some((f) => f.keywords.some((k) => k.name === "cycling")) === true; return { ...dc, card: { ...dc.card, name, ...(land || cycles ? {} : { manaCost: x ? "{X}" : "{1}", manaValue: x ? 0 : 1 }) } as never }; };
   const basics = ["Plains:W", "Island:U", "Swamp:B", "Mountain:R", "Forest:G"].map((b) => b.split(":") as [string, string]);
   const basic = (i: number): DeckCard => { const [n, c] = basics[i % 5]!; return { card: { name: n, typeLine: `Basic Land — ${n}`, oracleText: "", keywords: [], colors: [], manaValue: 0, producedMana: [c] } as never, tags: null }; };
   /** What a trigger may hear or a cost may take: an artifact that is cheap to give up and one with a mana value worth counting, an Aura, a Hero with power 5, an instant, and Cathedral Sanctifier ("When this creature enters, you gain 3 life."). None of them draws. */
@@ -212,6 +212,9 @@ describe("the card as the engine reads it", () => {
     ["a trigger that is paid for", "trigger-pay-cards.json", "Mentor of the Meek"],
     ["a draw beside a token", "token-cards.json", "Big Score"],
     ["a token that is given up to draw", "creature-token-cards.json", "Thraben Inspector"],
+    ["a land that is cycled", "cycling-cards.json", "Barren Moor"],
+    ["a spell that is cycled for a land", "cycling-cards.json", "Angel of the Ruins"],
+    ["a spell that is cycled", "cycling-cards.json", "Reconnaissance Mission"],
   ])("%s: %s, %s is a mover, its deck draws past 7 + T, and swapped it draws nothing", (_what, file, name) => {
     const dc = fixture(file)[name] as unknown as DeckCard, d = deckOf(dc), all = [...d.library, ...d.commanders];
     expect(above(d)).toBeGreaterThan(0);
@@ -220,6 +223,15 @@ describe("the card as the engine reads it", () => {
     expect(isMover(v)).toBe(false);
     expect(swapViolations(c, v, all, sw, answerNames(all), answerNames(sw))).toEqual([]);
     for (const arm of ARMS) expect(f1Check(d, arm, 60, 10).mismatches).toBe(0);
+  });
+
+  test("a card that is cycled loses its cycling and nothing else: a swap that drops another keyword of a face is a violation, and a commander is never cycled", () => {
+    const stored = fixture("cycling-cards.json")["Barren Moor"] as unknown as DeckCard, moor = { ...stored, tags: { ...stored.tags!, faces: stored.tags!.faces!.map((f) => ({ ...f, keywords: [...f.keywords, { name: "flash" as const }] })) } } as DeckCard;
+    const v = vanillaOf(moor), crude = { ...moor, tags: { ...moor.tags!, faces: undefined } } as DeckCard, held = answerNames([moor]);
+    expect(v.tags!.faces!.map((f) => f.keywords)).toEqual([[{ name: "flash" }]]);
+    expect(swapViolations(moor, v, [moor], [v], held, held)).toEqual([]);
+    expect(swapViolations(moor, crude, [moor], [crude], held, held)).toEqual(["a keyword of a face, cycling aside, changed"]);
+    expect([isMover(moor), isMover(moor, true)]).toEqual([true, false]);
   });
 
   /** A counted number of lands for the hand: Traverse the Outlands' row ("the greatest power"), its lands put into the hand. */
@@ -256,6 +268,8 @@ describe("the card as the engine reads it", () => {
     "creature-token-cards.json Grim Haruspex", "creature-token-cards.json Kels, Fight Fixer", "creature-token-cards.json Thopter Shop", "more-triggers-cards.json Eloise, Nephalia Sleuth", "more-triggers-cards.json Moldervine Reclamation", "token-ability-cards.json Ulvenwald Mysteries", "token-cards.json Undead Augur", "trigger-asks-cards.json Dina, Essence Brewer", "trigger-pay-cards.json Nihil Spellbomb",
     // The pilot does not use them: a protection it holds, a land it does not give up, a wheel that draws one card fewer than it throws away.
     "clause-rulings-cards.json Overmaster", "extra-cost-cards.json Fiery Islet", "wheel-cards.json Dark Deal",
+    // Cycled in no game here: an answer it holds, a land that would find a colour no card here asks for, a search for an artifact land where there is none.
+    "cycling-cards.json Slice and Dice", "cycling-cards.json Ash Barrens", "cycling-cards.json Sojourner's Companion",
     // Its draw asks for a token made this turn, and what makes one here is its own ability of {8}.
     "token-ability-cards.json Idol of Oblivion",
     // They count what is not there, or too few of it for the pilot: creatures of ours with a +1/+1 counter, Bobbleheads.

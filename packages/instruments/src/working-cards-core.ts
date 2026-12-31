@@ -106,7 +106,8 @@ export function jobClauses(dc: DeckCard, rows: ListIndex): JobClause[] {
   const units = (dc.tags.units ?? []) as readonly Unit[], out: JobClause[] = [];
   const listed = rows.get(dc.card.name) ?? [], clauses = clausesOf(dc), texts = new Map(clauses.map((c) => [c.clause, c.text]));
   for (const c of clauses) {
-    if (c.keyword) { const k = /^(\w[\w ]*)?cycling\b/i.exec(c.text); if (k !== null) out.push({ job: k[1] === undefined ? "cycling" : "typecycling", clause: c.clause, cls: "a", read: false }); continue; }
+    // "Artifact landcycling {2}" is no keyword line to the segmenter.
+    if (c.keyword || /^[\w ]*\wcycling \{/i.test(c.text)) { const k = /^(\w[\w ]*)?cycling\b/i.exec(c.text); if (k !== null) out.push({ job: k[1] === undefined ? "cycling" : "typecycling", clause: c.clause, cls: "a", read: false }); continue; }
     const u = units.find((x) => x.clause === c.clause);
     if (u?.read.complete === true) { const cls = classOfForm(dc, u, texts); for (const job of formJobs(dc, u)) out.push({ job, clause: c.clause, cls, read: true }); continue; }
     for (const [, clause, job, cls] of listed) if (clause === c.clause && cls !== "none") out.push({ job, clause, cls, read: false });
@@ -173,7 +174,7 @@ export function stateOf(clauses: readonly JobClause[], job: Job, run: CardRun): 
   if (by.length > 0) return { state: "working", readable, by };
   return { state: fires.some((c) => run.declined(c.clause)) ? "declined" : readable ? "refused" : "unread", readable, by };
 }
-/** THE CYCLING JOBS UNDER THE ENGINE'S OPTION `cycling` (`--cycling`): the engine's own reading of the card (`cyclerOf`) says whether the pilot cycles it, to draw (`cycling`) or for a land (`typecycling`). The card's cycling clause reads when its row holds a record for it (`CardTags.faces`); one that reads and is never cycled is declined (an {X} in the cost, a trigger that hits us, a search for another kind).
+/** THE CYCLING JOBS: the engine's own reading of the card (`cyclerOf`) says whether the pilot cycles it, to draw (`cycling`) or for a land (`typecycling`). The card's cycling clause reads when its row holds a record for it (`CardTags.faces`); one that reads and is never cycled is declined (an {X} in the cost, a trigger that hits us, a search for another kind).
  *  A held answer is cycled for a land and never to draw, as in the run. Every other job is as it was. */
 export function cyclingRun(dc: DeckCard, clauses: readonly JobClause[], was: CardRun): { clauses: readonly JobClause[]; run(job: Job): CardRun } {
   const uses = cyclerOf(dc), read = dc.tags?.faces?.some((f) => f.keywords.some((k) => k.name === "cycling")) === true, does: Job | undefined = uses === undefined ? undefined : uses.finds ? "typecycling" : "cycling";

@@ -83,14 +83,14 @@ describe("a card with a cost beside its mana", () => {
   });
 });
 
-describe("the option `cycling` brings no look of its own", () => {
-  test.each([0, "held"] as const)("hold-up %s: a game in which no card is cycled is the game without the option, event for event", (holdUp) => {
+describe("cycling brings no look of its own", () => {
+  test.each([0, "held"] as const)("hold-up %s: a game in which no card is cycled is the game of the same cards with no cycling record, event for event", (holdUp) => {
     const deck = [...sages(8), ...forests(13), ...times(5, () => real("Tranquil Thicket")), ...times(28, (i) => spell(1 + (i % 4), `Bear ${i}`, i % 7 === 0 ? "Instant" : "Creature — Bear"))];
     for (const d of deck) if (d.card.typeLine === "Instant") d.tags = manaTags([]);
     const answers = new Set(deck.filter((d) => d.card.typeLine === "Instant").map((d) => d.card.name));
     const cycled = new Set<number>(), games = (cycling: boolean): Map<string, string> => {
       const by = new Map<string, string>();
-      for (const { at, ev } of turnsOf(deck, { holdUp, answers, cycling, trials: 200, turns: 5 })) { const t = at.split("|")[0]!; by.set(t, (by.get(t) ?? "") + JSON.stringify(ev)); }
+      for (const { at, ev } of turnsOf(cycling ? deck : deck.map((d) => (d.tags === null ? d : { ...d, tags: { ...d.tags, faces: undefined } })), { holdUp, answers, trials: 200, turns: 5 })) { const t = at.split("|")[0]!; by.set(t, (by.get(t) ?? "") + JSON.stringify(ev)); }
       return by;
     };
     const off = games(false);
@@ -108,7 +108,7 @@ describe("the option `cycling` brings no look of its own", () => {
     const green = times(10, (i) => { const d = spell(2, `Green ${i}`); d.card = { ...d.card, manaCost: "{G}{G}" } as never; return d; });
     let cycled = 0;
     cycleCheck.seen = () => { cycled++; };
-    try { turnsOf([...islands, ...forests(14), ...green, ...times(10, (i) => spell(2, `Grey ${i}`)), ...times(14, () => other("cycling-cards", "Canyon Slough"))], { cycling: true, trials: 300, turns: 9 }); } finally { cycleCheck.seen = null; }
+    try { turnsOf([...islands, ...forests(14), ...green, ...times(10, (i) => spell(2, `Grey ${i}`)), ...times(14, () => other("cycling-cards", "Canyon Slough"))], { trials: 300, turns: 9 }); } finally { cycleCheck.seen = null; }
     expect(cycled).toBeGreaterThan(20);
   });
 });

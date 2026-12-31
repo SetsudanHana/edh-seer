@@ -1,7 +1,7 @@
 /** THE LANDS-IN-HAND FALSIFIERS' PURE HALF (rebuild unit 4.5c, #1979; spec D1 3.7 F2 and F3). No Mongo, no Node import except in the instrument itself.
  *
  *  F2 (conservation, per game-turn, zero tolerance): lands seen = lands in hand + lands played + lands discarded. The hand side is read off the hand itself and the other three off counters kept where each land moves, so the identity is a check, not a restatement.
- *  F3 (identity, zero tolerance): series (a) of the do-nothing counter, in the same run, holds exactly when C(T) = 0 and no activation was payable. RECORDED CORRECTION OF D1 3.7 F3, whose literal form "P(C(T) = 0) equals series (a)" is wrong: series (a) also needs no payable activation (an engine's or an investment's), which is not a card. The game-turns with C(T) = 0 and an activation payable are counted and named.
+ *  F3 (identity, zero tolerance): series (a) of the do-nothing counter, in the same run, holds exactly when C(T) = 0 and no activation was payable. RECORDED CORRECTION OF D1 3.7 F3, whose literal form "P(C(T) = 0) equals series (a)" is wrong: series (a) also needs no payable activation (an engine's or an investment's, or a card that was cycled), which is not a card. The game-turns with C(T) = 0 and an activation payable are counted and named.
  *  C(T) counts a plain spell only a ritual pays for and the ritual that reaches it (owner 2026-12-05: a ritual counts when its mana is used), so a turn that casts a ritual always has C(T) > 0.
  *  Beside them: the histograms agree with the per-game values, and the never-castable counts add up (3.8). */
 import { simulateCanonical, type SimEntryResult } from "@edh-seer/matcher/sim-entry";

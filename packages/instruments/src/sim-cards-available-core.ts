@@ -9,6 +9,7 @@ import { classifyLand } from "@edh-seer/matcher/land-conditions";
 import { countsAsLand } from "@edh-seer/matcher/typeline";
 import { planCard } from "@edh-seer/matcher/sim-clause-plan";
 import type { ClauseDef } from "@edh-seer/matcher/sim-clauses";
+import { cyclerOf } from "@edh-seer/matcher/sim-cycling";
 import { NOTHING_DIES } from "@edh-seer/matcher/sim-half-card";
 import { readCard } from "@edh-seer/matcher/sim-more-triggers";
 import { TOKEN_ABILITY, withTokens, type TokenStep } from "@edh-seer/matcher/sim-tokens";
@@ -77,8 +78,12 @@ const movesHand = (d: ClauseDef): boolean => {
 export function moverClauses(dc: DeckCard, commander = false, deck: readonly DeckCard[] = []): ReadonlySet<number> {
   return dc.tags === null ? new Set() : new Set(planOf(dc, commander, deck).run.filter(movesHand).map((d) => d.clause));
 }
-export const isMover = (dc: DeckCard, commander = false, deck: readonly DeckCard[] = []): boolean => moverClauses(dc, commander, deck).size > 0;
-/** The canonical-library indexes of the cards whose plan has a mover clause. `commanders`: what else of the deck may make a token. */
+/** The pilot may cycle the card (`cyclerOf`, as `legacy.ts` asks it: a card of the library, never a commander), which moves a card to the hand: the one drawn, or the land found. A held answer that draws is never cycled, and its swap changes nothing. */
+const cycles = (dc: DeckCard, commander: boolean): boolean => !commander && cyclerOf(dc) !== undefined;
+/** What the faces print, less cycling. */
+const lessCycling = (dc: DeckCard): NonNullable<DeckCard["tags"]>["faces"] => dc.tags?.faces?.map((f) => ({ ...f, keywords: f.keywords.filter((k) => k.name !== "cycling") }));
+export const isMover = (dc: DeckCard, commander = false, deck: readonly DeckCard[] = []): boolean => moverClauses(dc, commander, deck).size > 0 || cycles(dc, commander);
+/** The canonical-library indexes of the cards whose plan has a mover clause, or that are cycled. `commanders`: what else of the deck may make a token. */
 export function moverIndexes(library: readonly DeckCard[], commanders: readonly DeckCard[] = []): number[] {
   const deck = [...library, ...commanders];
   return library.flatMap((dc, i) => (isMover(dc, false, deck) ? [i] : []));
@@ -100,10 +105,13 @@ function swapSteps(steps: readonly Step[], draws: (s: Step) => boolean): Step[] 
 }
 /** A SWAP THAT REMOVES ONLY WHAT MOVES A CARD TO THE HAND, in the units the clause engine runs: `tags.units` of the clauses the plan runs and that move a card (`moverClauses`). `tags.abilities` stay as they are (a unit step's `abilities` indices are right only on the full tags), so the card is still a
  *  target of other tutors, still an answer, fixer or ritual if it was, and still the same accelerant. Cost, type line, text and characteristics stay. `swapViolations` checks that.
+ *  A card that is cycled loses its cycling record (`CardTags.faces`) beside them, and the other keywords of its faces stay.
  *  WHAT IS SWAPPED IS THE STORED CARD, for the engine reads the swapped one again and its reader is made to read a card once (a limit it moved off the trigger is not found a second time). A clause the reader takes from `Unit.counted` is swapped there, with the steps the reader made of it: its own power is a number by then. The X its spell is cast for (`x`, written by the reader where a step moves X cards) is written here, as no step says it any more: the spell is cast when it was and for as much, and draws nothing. */
 export function vanillaOf(dc: DeckCard, commander = false, deck: readonly DeckCard[] = []): DeckCard {
-  const clauses = moverClauses(dc, commander, deck);
-  if (dc.tags === null || clauses.size === 0) return dc;
+  const clauses = moverClauses(dc, commander, deck), cycled = cycles(dc, commander);
+  if (dc.tags === null || (clauses.size === 0 && !cycled)) return dc;
+  const faces = cycled ? { faces: lessCycling(dc) } : {};
+  if (clauses.size === 0) return { ...dc, tags: { ...dc.tags, ...faces } };
   const read = readIn(dc, deck).tags!.units as readonly (Unit & { x?: number })[];
   const units = (dc.tags.units as readonly Unit[]).map((u, i): Unit => {
     if (!clauses.has(u.clause)) return u;
@@ -114,7 +122,7 @@ export function vanillaOf(dc: DeckCard, commander = false, deck: readonly DeckCa
     if (u.counted !== undefined && as.counted === undefined) return { ...u, ...paid, counted: { ...u.counted, steps: swap(as.steps) } };
     return { ...u, ...paid, steps: swap(u.steps), ...(u.modes !== undefined ? { modes: { ...u.modes, modes: u.modes.modes.map(swap) } } : {}) };
   });
-  return { ...dc, tags: { ...dc.tags, units } };
+  return { ...dc, tags: { ...dc.tags, units, ...faces } };
 }
 /** F1's deck: every mover, library and commanders, swapped. */
 export const vanillaDeck = (deck: DeckInputs): DeckInputs => { const all = [...deck.library, ...deck.commanders]; return { ...deck, commanders: deck.commanders.map((c) => vanillaOf(c, true, all)), library: deck.library.map((c) => vanillaOf(c, false, all)) }; };
@@ -131,6 +139,8 @@ export function swapViolations(original: DeckCard, swapped: DeckCard, gateOrigin
   const movers = moverClauses(original, commander, gateOriginal);
   const keep = (stored: DeckCard, deck: readonly DeckCard[]): string => { const dc = readIn(stored, deck); return JSON.stringify([(dc.tags?.units as readonly Unit[] | undefined)?.filter((u) => !movers.has(u.clause)), dc.tags?.abilities]); };
   if (keep(original, gateOriginal) !== keep(swapped, gateSwapped)) out.push("a clause that is no mover, or the abilities, changed");
+  const faces = (dc: DeckCard): string => JSON.stringify(cycles(original, commander) ? lessCycling(dc) : dc.tags?.faces);
+  if (faces(original) !== faces(swapped)) out.push("a keyword of a face, cycling aside, changed");
   const wasRead = readCard(original), nowRead = readCard(swapped), deckWas = gateOriginal.map(readCard), deckNow = gateSwapped.map(readCard);
   const before = handMovers(wasRead, deckWas), after = handMovers(nowRead, deckNow);
   if (after.accelerant !== before.accelerant) out.push("accelerant changed");
