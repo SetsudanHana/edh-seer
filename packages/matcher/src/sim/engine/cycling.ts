@@ -1,4 +1,4 @@
-/** CYCLING (#1993; the option `cycling`; CR 702.29a: "Cycling [cost]" means "[Cost], Discard this card: Draw a card."), an ability used from the hand. What a card prints is read by derive (`CardTags.faces`); WHEN it is used is `cycleNow` in legacy.ts. */
+/** CYCLING (#1993; CR 702.29a: "Cycling [cost]" means "[Cost], Discard this card: Draw a card."), an ability used from the hand. What a card prints is read by derive (`CardTags.faces`); WHEN it is used is `cycleNow` in legacy.ts. */
 import { parseCost, type Cost } from "../../goldfish.js";
 import type { DeckCard } from "../../types.js";
 import type { FaceKeyword } from "@edh-seer/tagger";

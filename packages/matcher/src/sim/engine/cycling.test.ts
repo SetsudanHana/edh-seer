@@ -1,4 +1,4 @@
-/** CYCLING (#1993; CR 702.29; the option `cycling`). The cards are real rows from Mongo (`__fixtures__/cycling-cards.json`), their tags derived in memory with the cycling records of DERIVE 649. The engine's checks are on in every game. */
+/** CYCLING (#1993; CR 702.29). The cards are real rows from Mongo (`__fixtures__/cycling-cards.json`), their tags derived in memory with the cycling records of DERIVE 649. The engine's checks are on in every game. */
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
@@ -16,6 +16,8 @@ const tokenFx = JSON.parse(readFileSync(new URL("./__fixtures__/creature-token-c
 const real = (n: string, over: Record<string, unknown> = {}): DeckCard => { const d = structuredClone(fx[n]) as DeckCard; d.card = { ...d.card, ...over } as never; return d; };
 const times = (n: number, f: (i: number) => DeckCard): DeckCard[] => Array.from({ length: n }, (_, i) => f(i));
 const land = (name: string, color: string): DeckCard => ({ card: { name, typeLine: `Basic Land — ${name}`, oracleText: `({T}: Add {${color}}.)`, keywords: [], colors: [], colorIdentity: [color], producedMana: [color], manaValue: 0, manaCost: "", layout: "normal" }, tags: null }) as unknown as DeckCard;
+/** The card with no record of its cycling, so the pilot never cycles it. */
+const noCycling = (d: DeckCard): DeckCard => (d.tags === null ? d : { ...d, tags: { ...d.tags, faces: undefined } });
 const swamps = (n: number): DeckCard[] => times(n, () => land("Swamp", "B"));
 const spell = (mv: number, name = `Spell ${mv}`, typeLine = "Creature — Bear", manaCost = `{${mv}}`): DeckCard => ({ card: { name, typeLine, oracleText: "", keywords: [], colors: [], colorIdentity: [], manaValue: mv, manaCost, power: "1", toughness: "1", layout: "normal" }, tags: null }) as unknown as DeckCard;
 const dear = (n: number): DeckCard[] => times(n, (i) => spell(12, `Dear ${i}`));
@@ -25,7 +27,7 @@ const play = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): { ev: Trace
   const ev: Trace[] = [], cycles: Cycled[] = [];
   cycleCheck.seen = (c) => cycles.push(c);
   let res: ReturnType<typeof simulateLegacy>;
-  try { res = simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 80, turns: 8, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, reportUnhandled: true, cycling: true, clauseTrace: (e) => ev.push(e), ...extra }); } finally { cycleCheck.seen = null; }
+  try { res = simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 80, turns: 8, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, reportUnhandled: true, clauseTrace: (e) => ev.push(e), ...extra }); } finally { cycleCheck.seen = null; }
   return { ev, cycles, res };
 };
 const paidWith = (ev: Trace[], card: string): Trace[] => ev.filter((e) => e.kind === "discard" && e.event === 8 && e.card === card);
@@ -76,7 +78,7 @@ describe("what the next turn's mana is read off", () => {
 
 describe("a land is cycled with the mana that is left", () => {
   const deck = (moors = 14): DeckCard[] => [...times(moors, () => real("Barren Moor")), ...swamps(16), ...dear(20)];
-  test("it is discarded for its cost and one card is drawn, each time; without the option it stays", () => {
+  test("it is discarded for its cost and one card is drawn, each time; one with no cycling record stays", () => {
     const { ev, cycles } = play(deck());
     expect(cycles.length).toBeGreaterThan(100);
     expect(paidWith(ev, "Barren Moor")).toHaveLength(cycles.length);
@@ -84,7 +86,7 @@ describe("a land is cycled with the mana that is left", () => {
       const next = ev.slice(ev.indexOf(d) + 1).filter((e) => e.kind === "emit").slice(0, 2);
       expect(next.map((e) => [e.event, e.trial, e.turn])).toEqual([[EV_DISCARD, d.trial, d.turn], [EV_DRAW, d.trial, d.turn]]);
     }
-    const off = play(deck(), { cycling: false });
+    const off = play(deck().map(noCycling));
     expect([off.cycles.length, paidWith(off.ev, "Barren Moor").length]).toEqual([0, 0]);
   });
   test("three lands stay in hand until two are out, two until four, one until six, then the last one goes", () => {
@@ -150,9 +152,15 @@ describe("a land is cycled with the mana that is left", () => {
     expect(cycles.some((c) => c.card === "Canyon Slough")).toBe(true);
   });
   test("a turn that only cycles is a turn that did something", () => {
-    const { cycles, res } = play(deck(), { doNothing: "perGame" });
+    const { cycles, res } = play(deck(), { doNothing: "perGame", landsInHand: "perGame" });
     const code = (c: Cycled): number => res.doNothingGames![c.turn - 1]![c.trial]!;
     expect(cycles.map(code).every((n) => n === 0)).toBe(true);
+    // ... and one that had something to pay for: each card cycled is an activation (no spell here is ever payable, and no permanent has an ability).
+    const turns = new Set(cycles.map((c) => `${c.trial}|${c.turn}`));
+    res.doNothingPayable!.forEach((row, k) => row.forEach((n, t) => {
+      expect(n, `${t}|${k + 1}`).toBe(turns.has(`${t}|${k + 1}`) ? 1 : 0);
+      expect(res.landsInHandGames!.activations[k]![t], `${t}|${k + 1}`).toBe(cycles.filter((c) => c.trial === t && c.turn === k + 1).length);
+    }));
   });
   test("after a spell of X tokens, which takes all the mana (`cycleCheck` throws)", () => {
     const wastes = tokenFx["Secure the Wastes"] as DeckCard;

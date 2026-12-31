@@ -57,7 +57,7 @@ describe("which card has a job, and what it waits for", () => {
   });
 });
 
-describe("with the engine's option `cycling`", () => {
+describe("the cycling jobs, as the engine cycles", () => {
   const rows = (dc: DeckCard, faces: object[] = [], extra: object = {}): DeckCard => ({ ...dc, tags: { ...dc.tags, faces, ...extra } }) as unknown as DeckCard;
   const cycler = (text: string, keywords: string[], record: object | undefined, more = ""): DeckCard => rows(card("Dune", `${more}${text}`, [], [], "Creature", keywords), record === undefined ? [] : [{ face: 0, keywords: [record] }]);
   const stateFor = (dc: DeckCard, job: "cycling" | "typecycling", held = false): string | undefined => {

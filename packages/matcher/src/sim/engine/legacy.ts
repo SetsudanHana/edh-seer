@@ -390,7 +390,7 @@ interface Act { bf: Bf; spec: ActSpec; /** Its uses on turn `usedTurn`, for a li
 /** The most activations of one turn. Every one uses up something the turn does not give back (`useActs`), so no turn comes near it; one that does is a defect and throws. */
 const ACT_BOUND = 1000;
 /** The lands that stay in hand for the turns to come, with `out` of them on the battlefield, before one is cycled (`cycleNow`): three while none or one is out, two while two or three are, one until six, then none (but see `neededNext`).
- *  CEILING: beyond that number a land is kept only for a card it lets us cast next turn; one that two lands of the hand together would cast later (seven lands and a rock out, Barren Moor and a Mountain in hand, a spell of ten) keeps neither. Measured 2026-12-29 with the option on, 207 decks that cycle, 40 games of 10 turns, both arms: 178 pairs of a land and such a card beside 761 lands cycled to draw, 5 of them with six lands or more out. */
+ *  CEILING: beyond that number a land is kept only for a card it lets us cast next turn; one that two lands of the hand together would cast later (seven lands and a rock out, Barren Moor and a Mountain in hand, a spell of ten) keeps neither. Measured 2026-12-29, 207 decks that cycle, 40 games of 10 turns, both arms: 178 pairs of a land and such a card beside 761 lands cycled to draw, 5 of them with six lands or more out. */
 const landsKept = (out: number): number => (out < 2 ? 3 : out < 4 ? 2 : out < 6 ? 1 : 0);
 /** Below so many lands on the battlefield a missed land drop costs more than what the turn would cast or keep mana for (`cycleNow`). */
 const LANDS_FIRST = 4;
@@ -490,8 +490,6 @@ export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   scalingTrace?: (e: { trial: number; turn: number; source: string; units: number; old: number; /** "pay": a payment TAPPED the source and its units differ from the old value; "board": the source stood on the battlefield when the turn's mana was counted (its units may or may not differ). */ kind: "pay" | "board" }) => void;
   /** ATTRIBUTION HOOK (counting only): the cards a player sees that no event of `clauseTrace` names: every card of each hand of seven the mulligans look at ("seven", before one is put on the bottom), and what a search found, by where it goes. `turn` is 0 before the first turn. Called before the card moves. A hook is wrapped around the engine's own function as the run is set up, so without it nothing is asked. */
   sightTrace?: (e: { trial: number; turn: number; how: "seven" | "found-hand" | "found-battlefield" | "found-library"; card: string }) => void;
-  /** CYCLING (#1993, `cycling.ts`): the pilot cycles cards from the hand with the mana the turn leaves. Off (default): no card is ever cycled, and every byte is what it was. */
-  cycling?: boolean;
   /** L2 HELPER HOOK (counting only): called once per plain-spell candidate that the plain choice marks a HELPER OF A SCALING COUNT, with the read scaling sources whose count the candidate raises (CR 605.3b: sources on the battlefield that can still tap this turn). */
   scalingHelp?: (e: { trial: number; turn: number; card: string; sources: readonly string[]; /** The plain step pays runs of spells jointly (a reserve is kept). */ joint: boolean; /** Every candidate of the step is marked a helper (`scaleMix`). */ mix: boolean }) => void;
   /** THE PAIR'S SHARED GAMES (`shared-games.ts`, set by `simulatePair` alone): the greedy arm writes down what each game counted, the hold-up arm reads the games no held instant ever reached and does not play them again. */
@@ -1095,9 +1093,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     if (sl.isLand || sl.cost === null || r.held !== undefined || r.ritual !== undefined || r.fixer || r.extra === null || (r.after !== undefined && r.after !== "x" && r.after !== "made") || costedOther(r) || !castAtInstantSpeed(dc)) return;
     late.set(sl, r.after === "x" || r.after === "made" ? r.after : r.accel !== null ? "ramp" : r.draw !== undefined || r.tutor !== undefined ? "draw" : "plain");
   });
-  /** THE CARDS OF THE LIBRARY THE PILOT CYCLES (`cyclerOf`), under the option; of the held answers only one that finds a land (`cycleNow`); a deck with none asks one boolean. */
+  /** THE CARDS OF THE LIBRARY THE PILOT CYCLES (`cyclerOf`); of the held answers only one that finds a land (`cycleNow`); a deck with none asks one boolean. */
   const cyclers = new Map<DeckSlot, Cycler>();
-  if (opts.cycling === true) readIn.forEach((dc, i) => { const x = cyclerOf(dc); if (x !== undefined && (x.finds || marksOf.get(slots[i]!)!.held === undefined)) { cyclers.set(slots[i]!, x); readOf(slots[i]!).cycler = x; } });
+  readIn.forEach((dc, i) => { const x = cyclerOf(dc); if (x !== undefined && (x.finds || marksOf.get(slots[i]!)!.held === undefined)) { cyclers.set(slots[i]!, x); readOf(slots[i]!).cycler = x; } });
   // What one that searches may find, as for a clause's own search (`searchPools`): the step names no zone, so the land is the land policy's choice, asked for the colours we miss (`landCycled`).
   for (const { finds, def } of cyclers.values()) if (finds) { const pool = new Set(slots.filter((x) => objectSatisfies(def.steps[0]!.object as SubjectFilter, slotFacts.get(x)!))); searchPools.set(def.steps[0]!, { pool, names: new Set([...pool].map((x) => x.name)) }); }
   /** The searches of their landcycling (`landCycled`). */
@@ -3191,6 +3189,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // CEILING: ramp kept for the end step (`ActSpec.saves`) is saved on the same hold board, so its mana can be counted on a Treasure that no ability is paid with; the ramp then waits a turn. Measured 2026-12-26, 277 decks, 100 games of 10 turns, both arms: 7 turns of 554,000 (`tokenCheck.leaned`).
       /** Was one spent this turn? */
       let cracked = false;
+      /** The cards cycled this turn, the end step before the next aside. */
+      let cycledN = 0;
       /** Our Treasures from the `from`th to before the `to`th, as sources, in the order they are spent. SPEED (#1993): the list is kept until one is made or sacrificed (`tokenSources`), and a number is one source for the run: its key says all there is of it. */
       const manaTokens = (from: number, to: number): readonly PaySource[] => {
         if (tokenSources === null) {
@@ -5155,7 +5155,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         underTurn = false;
         refunds = [];
         temps = [];
-        offered = 0; treasureOn = false; cracked = false;
+        offered = 0; treasureOn = false; cracked = false; cycledN = 0;
         casts = 0;
         fired = [];
         lastCast = null;
@@ -6438,7 +6438,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const { cost, def, finds } = cyclers.get(c)!, on = cycleCheck.on;
         if (++actN > ACT_BOUND) throw new Error(`legacy: more than ${ACT_BOUND} activations at T${turn} (${c.name})`);
         if (on) look(() => checkCycle(c, cost, early));
-        plays++;
+        plays++; if (!stubOn) cycledN++;
         pool -= cost.total;
         const steps = ledgerSteps.length, hand = game.hand.length, yard = game.graveyard.length;
         // The mana an answer stands on pays for the land where the drop would be missed (`unkept`).
@@ -6501,7 +6501,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           const at = cracksOn ? crackNow() : undefined, made = at !== undefined || !anyMade ? undefined : madeNow();
           const spare = at === undefined && made === undefined && cyclesOn ? look(() => cycleNow()) : undefined;
           if (at === undefined && made === undefined && spare === undefined) return;
-          // Something was played since the turn's steps looked at the hand: what it lets us cast goes before a Clue or an X. (Cycling brings no look of its own: with no card cycled the turn is the one it is without the option.)
+          // Something was played since the turn's steps looked at the hand: what it lets us cast goes before a Clue or an X. (Cycling brings no look of its own: with no card cycled the turn is the one of a deck whose cards print no cycling.)
           if (spare === undefined && plays !== seen) { settle(); if (afterOn) castAfter(plays); seen = plays; continue; }
           if (at !== undefined) useToken(at);
           else if (made !== undefined) castX(made);
@@ -6692,9 +6692,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           const R = reserveNow();
           opts.holdTrace({ trial: t, turn, steps: ledgerSteps, hold: { board: heldBoard(ledgerBoard(), true), costs: typeof R === "number" ? [] : R.costs }, heldInstants: game.hand.filter((c) => heldInstants.has(c)).map((c) => c.name), under: typeof R !== "number" && R.under, plays, landsOnBoard: lands.length, plain: plainCount, openHeld });
         }
+        // A card cycled is an activation that was payable; `payableAtOpen` asks for none, so those made are counted here.
+        if (cycledN > 0 && openSnap && opts.landsInHand === "perGame") { const row = liGames.activations[turn - 1]!; row[row.length - 1]! += cycledN; }
         if (dnSnap) {
-          // A ritual that was cast made the turn a play and was payable alone, so the payable flag counts it then (and only then). So did what a trigger of the land drop was paid (`payFor`).
-          const anyPayable = dnSnap.any || paidOpen || cracked || (plays > 0 && dnSnap.ritual);
+          // A ritual that was cast made the turn a play and was payable alone, so the payable flag counts it then (and only then). So did what a trigger of the land drop was paid (`payFor`), and a card that was cycled.
+          const anyPayable = dnSnap.any || paidOpen || cracked || cycledN > 0 || (plays > 0 && dnSnap.ritual);
           // A turn that played nothing is in exactly one series: (a) nothing was payable, (b) something was and all of it held, a wheel that waits beside it or not, (c) the rest: a policy gap, or a wheel alone, which was held on purpose.
           const code = plays > 0 || dnSnap.waits ? 0 : !dnSnap.any ? 1 : dnSnap.other.length === 0 && !dnSnap.commander && (dnSnap.held || !dnSnap.wheel) ? 2 : 3;
           const onlyCommander = code === 3 && dnSnap.other.length === 0 && !dnSnap.wheel;
