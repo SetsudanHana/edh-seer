@@ -137,7 +137,7 @@ describe("the choice of many sets", () => {
     const green = (): DeckCard[] => [...times(11, lessons), ...times(3, () => real("Elvish Archdruid", { manaCost: "{1}{G}", manaValue: 2 })), ...times(14, (i) => card(`Spell ${i}`, "Sorcery", ["{4}{G}{G}", "{2}{G}", "{3}{G}", "{4}{G}", "{5}{G}{G}"][i % 5]!)), ...times(34, (i) => card(`Elf ${i}`, "Creature — Elf", ["{G}", "{1}{G}", "{2}{G}", "{1}{G}{G}", "{3}{G}"][i % 5]!)), ...times(8, () => card("Answer", "Instant", "{G}")), ...times(30, () => card("Forest", "Basic Land — Forest", "", "G"))];
     const play = (holdUp: 0 | "held", trials: number, seed: number, memoCheck = false): string => JSON.stringify(simulateLegacy(green(), { answers: new Set(["Answer"]), protection: new Set<string>(), trials, turns: 10, seed, holdUp, mulligan: false, scalingLiteral: true, memoCheck }), (_k, v: unknown) => (v instanceof Map || v instanceof Set ? [...v] : v));
     /** `f` with other limits, and the log from nothing. */
-    const under = <T>(limits: Partial<typeof searchLimits>, f: () => T): T => { const was = { ...searchLimits }, log = structuredClone(searchLog); Object.assign(searchLimits, limits); for (const k of Object.keys(searchLog)) if (k !== "most") (searchLog as unknown as Record<string, number>)[k] = 0; Object.assign(searchLog.most, { choice: 0, game: 0, points: 0, orders: 0 }); try { return f(); } finally { Object.assign(searchLimits, was); Object.assign(searchLog, log); } };
+    const under = <T>(limits: Partial<typeof searchLimits>, f: () => T): T => { const was = { ...searchLimits }, log = structuredClone(searchLog); Object.assign(searchLimits, limits); for (const k of Object.keys(searchLog)) if (k !== "most") (searchLog as unknown as Record<string, number>)[k] = 0; Object.assign(searchLog.most, { choice: 0, game: 0, points: 0, orders: 0, closing: 0 }); try { return f(); } finally { Object.assign(searchLimits, was); Object.assign(searchLog, log); } };
 
     const NO_END = { choice: Infinity, game: Infinity, points: Infinity };
     test.each([0, "held"] as const)("the roof ends no order that is paid, and the checks say which sets they did not try in every order (holdUp %s)", (holdUp) => {
@@ -312,6 +312,46 @@ describe("the choice beside sources that count permanents", () => {
     expect([cut, rit.rituals]).toEqual([1, []]);
     expect(rit.total).toBe(rit.spells.reduce((n, i) => n + costs[i]!, 0));
     expect(rit.total).toBeGreaterThan(0);
+  });
+
+  test("a cut choice is not empty where a spell is payable, and never worse than the spells taken dearest first: greedy, held and with rituals", () => {
+    const costs = [4, 4, 4, 7, 5, 6, 3, 3, 6, 3, 6, 2], t = counting(costs, [0, 6, 7, 9, 11], 2, 9, [9]), rank = (i: number): number => (i * 5) % 12;
+    const total = (s: readonly number[]): number => s.reduce((n, i) => n + costs[i]!, 0);
+    const dearest = (pay: Payable): number => { const got: number[] = []; for (const s of t.spells.slice().sort((a, b) => b.mv - a.mv || Number(b.cmd ?? false) - Number(a.cmd ?? false) || rank(a.i) - rank(b.i))) if (pay([], [...got, s.i].sort((a, b) => a - b))) got.push(s.i); return total(got); };
+    // Held: a reserve of eight more of the nineteen; with little left one spell is paid, and none that is dear.
+    const pays: Payable[] = [t.pay, (r, s) => total(s) <= 11 && t.pay(r, s), (_r, s) => total(s) <= 2];
+    for (const pay of pays) for (const choice of [0, 1, 7, 30, 150]) for (const patience of [0, 40, Infinity]) {
+      const least = dearest(pay), [fast, cut] = under({ choice, least: 0, patience }, () => choosePlainFast(t.spells, 60, pay, rank, 0, () => (pay === t.pay ? t.how : null)));
+      const [rit] = under({ choice, least: 0 }, () => chooseWithRituals(t.spells, [{ i: 20, gain: 1 }, { i: 21, gain: 2 }], 60, (_r, s) => pay([], s), rank));
+      expect(cut).toBe(1);
+      expect(least).toBeGreaterThan(0);
+      for (const pick of [fast, rit]) {
+        expect(pick.total, `choice ${choice} patience ${patience}`).toBeGreaterThanOrEqual(least);
+        expect(pick.total).toBe(total(pick.spells));
+        expect(pay([], pick.spells)).toBe(true);
+      }
+    }
+    // Where only a ritual pays a spell, it is cast with that one.
+    const [only] = under({ choice: 1, least: 0 }, () => chooseWithRituals(t.spells, [{ i: 20, gain: 1 }, { i: 21, gain: 2 }], 60, (r, s) => r.length === 1 && r[0] === 20 && total(s) <= 3, rank));
+    expect([only.rituals, only.total]).toEqual([[20], 3]);
+    // As many are asked as there are spells, however dear a question is, and one that does not end is a no.
+    let asks = 0;
+    const [slow] = under({ choice: 1, least: 0, ask: 50 }, () => choosePlainFast(t.spells, 60, (_r, s) => { asks++; if (s.includes(3)) for (;;) spend(1); return total(s) <= 6; }, rank, 0, () => t.how));
+    expect([slow.total, asks <= costs.length + 1]).toEqual([6, true]);
+  });
+
+  test("what the search had found is kept where it is worth more than the spells taken dearest first", () => {
+    // Six mana: five alone, or three and three. The search asks the five first, so cut early it is five and later six.
+    const mvs = [5, 3, 3], spells = mvs.map((mv, i) => ({ i, mv, helps: true })), six: Payable = (_r, s) => s.reduce((n, i) => n + mvs[i]!, 0) <= 6;
+    const totals = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 60].map((choice) => under({ choice, least: 0 }, () => choosePlainFast(spells, 6, six, undefined, 0, () => null))).map(([pick, cut]) => (cut === 1 ? pick.total : -1));
+    expect(totals[0]).toBe(5);
+    expect(totals.filter((n) => n >= 0).at(-1), totals.join()).toBe(6);
+  });
+
+  test("of two sets of one worth a cut choice takes the one its own ranking puts first: more commanders, then the first in rank", () => {
+    const spells = [0, 1, 2].map((i) => ({ i, mv: 3, helps: true, cmd: i === 2 })), one: Payable = (_r, s) => s.length <= 1;
+    const cut = (cmd: boolean): number[] => under({ choice: 12, least: 0 }, () => choosePlainFast(spells.map((s) => ({ ...s, cmd: cmd && s.cmd })), 9, one, (i) => [2, 1, 3][i]!, 0, () => null))[0].spells;
+    expect([cut(true), cut(false)]).toEqual([[2], [1]]);
   });
 
   test("the budget is one: what the questions, the first search, the count and the roof spend comes to no more than a choice has", () => {

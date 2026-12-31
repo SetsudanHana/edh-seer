@@ -1,7 +1,7 @@
 /** WHERE THE SEARCHES OF THE PLAIN CHOICE STOP (#1993), in counted steps, never in time: the same deck and seed stop at the same place on every machine. `searchLog` says when one did, and how far the self-checks got: a check that was not finished is counted, not passed.
  *  ONE BUDGET A CHOICE (`budget`): all that a choice does is spent from it (the questions, the points of every search for an order, the steps of the roof, the boards built), and every entry of a map costs a step at least, so the memory ends with it. A step is about a microsecond: a payment decided is ten. */
 export const searchLimits = {
-  /** CEILING: the steps of one choice; past them the best set found so far is the choice, not proven the best nor the first by the tie-break. Measured 2026-12-31: no choice of the 277 decks is cut (2,000 games, both plays: 59,566 at most), nor of Freyalise's own list (12,000 games: 197,376 at most). Of 253 made lists of 2,000 games in each play (hers with three creatures, or with twenty-five Elves and eight sources that count, or with rituals or answers) 101 games of 1,012,000 hold one; against ten times as many steps (where 13 are cut still) 85 of those differ, by 0.2 cards seen, 1.1 casts and 0.9 mana fewer a game. */
+  /** CEILING: the steps of one choice; past them the best set found so far is the choice, not proven the best nor the first by the tie-break. Measured 2026-12-31: no choice of the 277 decks is cut (2,000 games, both plays: 59,566 at most), nor of Freyalise's own list (12,000 games: 197,376 at most). Of 253 made lists of 2,000 games in each play (hers with three creatures, or with twenty-five Elves and eight sources that count, or with rituals or answers) 101 games of 1,012,000 hold one; against ten times as many steps (where 13 are cut still) 84 of those differ, by 0.3 cards seen, 0.9 casts and 1.4 mana fewer a game. */
   choice: 300_000,
   /** CEILING: the steps of all the choices of one game together; once they are spent a choice has `least`. The longest of the made lists' games took 0.31 s alone and 0.45 s with three run at once, where some did not end. */
   game: 300_000, least: 10_000,
@@ -15,6 +15,8 @@ export const searchLimits = {
   orders: 10_000,
   /** CEILING: of more rituals in hand only so many, those that make the most, are looked at: every part of them is listed (`choosePlain`, frozen). */
   rituals: 12,
+  /** The steps of each question asked once the budget is spent (`orDearest`: one a spell); one that takes more is a no. */
+  ask: 3_000,
   /** The points of the search for an order after which the roof of what is left is asked, where the choice has not asked it yet: a set of few orders is settled by then. */
   roofAfter: 200,
   /** `memoCheck`: the orders asked of the sets of one plain step, and the sets asked of one choice by the frozen search, to hold the answer against. */
@@ -23,8 +25,8 @@ export const searchLimits = {
 export const searchLog = {
   /** Searches stopped by a limit. */
   choices: 0, points: 0, orders: 0,
-  /** The most steps one took. */
-  most: { choice: 0, game: 0, points: 0, orders: 0 },
+  /** The most steps one took; `closing`: the questions after a spent budget, beside it. */
+  most: { choice: 0, game: 0, points: 0, orders: 0, closing: 0 },
   /** `memoCheck`: sets held against every order of them, and choices against the frozen search; and those not, for there were too many. */
   ordersChecked: 0, ordersUnchecked: 0, choicesChecked: 0, choicesUnchecked: 0,
 };
@@ -44,14 +46,19 @@ export const spend = (n: number): void => { budget.used += n; if (budget.used > 
 export function budgeted<T>(choose: () => T, best: () => T): T {
   budget.used = 0; budget.closing = false;
   budget.limit = Math.max(searchLimits.least, Math.min(searchLimits.choice, searchLimits.game - budget.game));
+  let spent = -1;
   try { return choose(); } catch (e) {
     if (e !== SPENT) throw e;
     searchLog.choices++;
+    spent = budget.used;
     budget.limit = Infinity; budget.closing = true;
     return best();
   } finally {
-    budget.game += budget.used;
-    if (budget.used > searchLog.most.choice) searchLog.most.choice = budget.used;
+    // (What was asked after the budget has a bound of its own, and takes nothing of the game's.)
+    const own = spent < 0 ? budget.used : spent;
+    budget.game += own;
+    if (own > searchLog.most.choice) searchLog.most.choice = own;
+    if (budget.used - own > searchLog.most.closing) searchLog.most.closing = budget.used - own;
     if (budget.game > searchLog.most.game) searchLog.most.game = budget.game;
     budget.limit = Infinity; budget.closing = false;
   }
@@ -61,6 +68,13 @@ export function apart<T>(f: () => T): T { const { game } = budget, most = { ...s
 
 /** `f` (a self-check inside a choice) for nothing: what the choice has spent stands as it was. */
 export function unspent<T>(f: () => T): T { const { used, limit } = budget; budget.limit = Infinity; try { return f(); } finally { budget.used = used; budget.limit = limit; } }
+
+/** `f`, a question asked once the budget is spent, with `searchLimits.ask` steps of its own: past them it is a no. */
+export function within(f: () => boolean): boolean {
+  const { limit } = budget;
+  budget.limit = budget.used + searchLimits.ask;
+  try { return f(); } catch (e) { if (e !== SPENT) throw e; return false; } finally { budget.limit = limit; }
+}
 
 /** What a question costs beside what `payable` spends to answer it. */
 export const ASKED = 5;

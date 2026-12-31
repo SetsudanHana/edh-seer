@@ -85,6 +85,7 @@
   "packages/matcher/src/sim/engine/object.ts": 1,
   "packages/matcher/src/sim/engine/our-half.ts": 1,
   "packages/matcher/src/sim/engine/own-text.ts": 3,
+  "packages/matcher/src/sim/engine/plain-choice-fast.ts": 1,
   "packages/matcher/src/sim/engine/plain-choice-many.ts": 1,
   "packages/matcher/src/sim/engine/policy.ts": 2,
   "packages/matcher/src/sim/engine/sba.ts": 1,

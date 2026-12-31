@@ -2,9 +2,9 @@
  *  With at most one spell that fits there is nothing to search: none is the empty choice, and one is asked once.
  *  The lists handed to `payable` are the search's own and change after the call: it may read them, not keep them. One thread, no re-entry (`payable` makes no choice).
  *  Held equal to `choosePlain`, answers and questions both, by `plain-choice-fast.test.ts` on random turns, and at every choice under `memoCheck` (`policy.ts`). */
-import { choosePlain, type Choice, type ChoiceRitual, type ChoiceSpell, type Payable } from "../plain-choice.js";
+import { beats, choosePlain, type Choice, type ChoiceRitual, type ChoiceSpell, type Payable } from "../plain-choice.js";
 import { chooseMany, searchCounted, type Many } from "./plain-choice-many.js";
-import { ASKED, budget, budgeted, searchLimits, spend, type Best } from "./search-limits.js";
+import { ASKED, budget, budgeted, searchLimits, spend, within as briefly, type Best } from "./search-limits.js";
 
 const NO_RITUALS: readonly number[] = [];
 let fit: ChoiceSpell[] = [], n = 0, cap = 0, top = 0, want = 0, found: number[] | null = null;
@@ -88,9 +88,25 @@ export function choosePlainFast(spells: readonly ChoiceSpell[], mana: number, pa
 }
 /** THE BEST SET FOUND, where the budget is spent. A set asked by name was paid; one the walk paid is asked now, for the caller keeps the order it is paid in (`budget.closing`: the orders the walk follows are the only ones asked). */
 function bestOf(payable: Payable, rank: ((i: number) => number) | undefined, floor: number): Choice {
-  if (best.set.length === 0) return { rituals: [], spells: [], total: floor };
+  const none: Choice = { rituals: [], spells: [], total: floor }, had: Choice = best.set.length === 0 ? none : { rituals: [], spells: best.set.slice(), total: best.mv };
+  const pick = orDearest(had, fit, payable, rank);
+  if (pick !== had) return pick;
+  if (pick === none) return none;
   if (best.claimed && !payable(NO_RITUALS, best.set.slice().sort((a, b) => a - b))) throw new Error(`plain choice: the set ${best.set.join(",")} is paid by the walk and not when it is asked`);
   return { rituals: [], spells: best.set.slice().sort((a, b) => (rank === undefined ? a - b : rank(a) - rank(b))), total: best.mv };
+}
+/** `had`, or the set of the spells taken DEAREST FIRST, each kept that is payable with those kept, where that one is better by the choice's own ranking (`beats`): a budget can end before any set was paid, and the turn then cast nothing. Asked once the budget is spent: one question a spell, each with steps of its own (`searchLimits.ask`). */
+function orDearest(had: Choice, spells: readonly ChoiceSpell[], payable: Payable, rank: ((i: number) => number) | undefined, rituals: readonly number[] = NO_RITUALS): Choice {
+  const of = rank ?? ((i: number): number => i), cmds = new Set<number>(), got: number[] = [];
+  let total = 0;
+  for (const s of spells) if (s.cmd) cmds.add(s.i);
+  for (const s of spells.slice().sort((a, b) => b.mv - a.mv || Number(cmds.has(b.i)) - Number(cmds.has(a.i)) || of(a.i) - of(b.i))) {
+    const set = [...got, s.i].sort((a, b) => a - b);
+    if (briefly(() => payable(rituals, set))) { got.push(s.i); total += s.mv; }
+  }
+  const pick: Choice = { rituals: rituals.slice(), spells: got.sort((a, b) => of(a) - of(b)), total };
+  // (The empty set stands for a floor: a set worth no more is no answer.)
+  return (had.spells.length === 0 ? total > had.total : beats(pick, had, (i) => cmds.has(i), of)) ? pick : had;
 }
 /** The search, with the spells that fit listed. */
 function search(spells: readonly ChoiceSpell[], mana: number, payable: Payable, rank: ((i: number) => number) | undefined, floor: number): Choice {
@@ -115,7 +131,9 @@ function search(spells: readonly ChoiceSpell[], mana: number, payable: Payable, 
   return { rituals: [], spells: found, total: top };
 }
 
-/** THE CHOICE WITH RITUALS IN HAND: the frozen search under the budget of a choice; where that is spent, the best it found: the most mana value, then the fewest rituals. */
+/** THE CHOICE WITH RITUALS IN HAND: the frozen search under the budget of a choice; where that is spent, the best it found: the most mana value, then the fewest rituals, and no worse than the spells taken dearest first with none (`orDearest`).
+ *  Where no spell is payable so, each ritual is tried alone, the one that makes the most first.
+ *  CEILING: a spell that only two rituals together pay is not found by a choice that was cut. */
 export function chooseWithRituals(spells: readonly ChoiceSpell[], rituals: readonly ChoiceRitual[], mana: number, payable: Payable, rank?: (i: number) => number): Choice {
   const some = rituals.length <= searchLimits.rituals ? rituals : rituals.slice().sort((a, b) => b.gain - a.gain || a.i - b.i).slice(0, searchLimits.rituals), mvOf = new Map(spells.map((s) => [s.i, s.mv]));
   let had: Choice = { rituals: [], spells: [], total: 0 };
@@ -127,5 +145,9 @@ export function chooseWithRituals(spells: readonly ChoiceSpell[], rituals: reado
     if (total > had.total || (total === had.total && r.length < had.rituals.length)) had = { rituals: r.slice(), spells: s.slice(), total };
     return true;
   };
-  return budgeted(() => choosePlain(spells, some, mana, noted, rank), () => ({ ...had, spells: had.spells.sort((a, b) => (rank === undefined ? a - b : rank(a) - rank(b))) }));
+  return budgeted(() => choosePlain(spells, some, mana, noted, rank), () => {
+    let pick = orDearest(had, spells, payable, rank);
+    for (const r of some.slice().sort((a, b) => b.gain - a.gain || a.i - b.i)) { if (pick.spells.length > 0) break; pick = orDearest(pick, spells, payable, rank, [r.i]); }
+    return { ...pick, spells: pick.spells.slice().sort((a, b) => (rank === undefined ? a - b : rank(a) - rank(b))) };
+  });
 }

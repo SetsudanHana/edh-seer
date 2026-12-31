@@ -6,6 +6,7 @@ import { countCheck } from "./counts.js";
 import { EV_CAST, EV_COUNTER_ADDED, EV_ENTERS, EV_LEAVES, EV_SACRIFICE } from "./events.js";
 import { boardCheck, extraCheck, simulateLegacy, tokenCheck, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { heldUpCheck } from "./legacy-support.js";
+import { searchLimits, searchLog } from "./search-limits.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 const rows = (f: string): Record<string, unknown> => JSON.parse(readFileSync(new URL(`./__fixtures__/${f}.json`, import.meta.url), "utf8")) as Record<string, unknown>;
@@ -41,6 +42,24 @@ const gave = (ev: readonly Trace[], clause: string): { out: ReadonlyMap<string, 
 const CHECKS = [countCheck, extraCheck, boardCheck, zoneCheck, heldUpCheck, tokenCheck];
 beforeAll(() => { for (const c of CHECKS) c.on = true; });
 afterAll(() => { for (const c of CHECKS) c.on = false; });
+
+test.each([0, "held"] as const)("no Treasure is given up for a set the choice no longer finds: its budget ended between the set with all of them and the one with the fewest (holdUp %s)", (holdUp) => {
+  // Five lands and two Treasures: three and three with one of them is worth more than the five without. With the budget of the game spent by then the choice with one takes the five.
+  const deck = [...times(8, () => real("Rapacious Dragon", { manaCost: "{2}", manaValue: 2 })), ...times(24, (i) => plain(i % 2 === 0 ? "{4}{R}" : "{2}{R}", i % 2 === 0 ? 5 : 3, `Spell ${i}`, i % 3 === 0 ? "Creature — Bear" : "Sorcery")), ...times(26, () => land("Mountain", "R"))];
+  const was = { ...searchLimits }, cut = searchLog.choices;
+  let gone = 0, idle = 0;
+  for (const c of CHECKS) c.on = false;
+  try {
+    for (const steps of [480, 500, 520]) {
+      Object.assign(searchLimits, { choice: steps, game: steps, least: 10 });
+      const ev = play(deck, { holdUp, trials: 150, seed: 1, memoCheck: false }).filter((e) => e.kind === "emit" && (e.event === EV_CAST || (e.event === EV_SACRIFICE && e.card === "Treasure Token")));
+      ev.forEach((e, k) => { if (e.event !== EV_SACRIFICE) return; gone++; const next = ev.slice(k + 1).find((x) => x.event === EV_CAST); if (next === undefined || next.trial !== e.trial || next.turn !== e.turn) idle++; });
+    }
+  } finally { Object.assign(searchLimits, was); for (const c of CHECKS) c.on = true; }
+  expect(searchLog.choices).toBeGreaterThan(cut);
+  expect(gone).toBeGreaterThan(1_000);
+  expect(idle).toBe(0);
+});
 
 describe("a counter on each creature we control goes on what is a creature now", () => {
   const forests = (n: number): DeckCard[] => times(n, () => land("Forest", "G"));
