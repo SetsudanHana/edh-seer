@@ -137,7 +137,7 @@ export function withTokens(cards: readonly DeckCard[]): DeckCard[] {
 
 /** Mana one source gives in `payableExactly`: `mana` units, each of any colour of `colors`; the first payment it may be tapped for (`Infinity`: none), and whether it may be held back. */
 export interface ExactSource { mana: number; colors: number; pay: number; hold: boolean }
-/** CAN `payments` BE MADE, in their order and from one pool, AND ONE OF `holds` BE KEPT (`[]`: nothing is), no source doing both? THE TESTS' OWN ANSWER, by matching pips to units with nothing of the engine's payment code: it says whether a Treasure less would have done, and whether one would cast a card. A source of several units is given to one side or the other in every way there is; past ten of them it does not say (undefined). */
+/** CAN `payments` BE MADE, in their order and from one pool, AND ONE OF `holds` BE KEPT (`[]`: nothing is), no source doing both? It matches pips to units with nothing of the engine's payment code. In play it says whether a card a loot would give up could be cast beside the turn's planned spells (`fitsBeside`, legacy.ts); for the tests' checks, whether a Treasure less would have done, and whether one would cast a card. A source of several units is given to one side or the other in every way there is; past ten of them it does not say (undefined). */
 export function payableExactly(from: readonly ExactSource[], payments: readonly (readonly (number | "any")[])[], holds: readonly (readonly (number | "any")[])[]): boolean | undefined {
   const wide = holds.length === 0 ? [] : from.filter((x) => x.mana > 1 && x.pay !== Infinity && x.hold);
   if (wide.length > 10) return undefined;

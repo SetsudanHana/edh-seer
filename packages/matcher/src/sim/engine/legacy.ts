@@ -3322,7 +3322,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const treasureCard = (c: DeckSlot): boolean => { const f = fxRaw(c); return !c.isLand && c.cost !== null && f.held === undefined && f.after === undefined && f.ritual === undefined && (f.least === undefined || enough(c)) && (f.extra === undefined || extraReady(c, f.extra)); };
       /** May what the cost of `c` gives up move the mana of another source? */
       const victimCounts = (c: DeckSlot): boolean => { const x = fxOf(c).extra; return x?.sacrifice !== undefined && !landCost(x) && (boardGates.length > 0 || scaleLive > 0); };
-      /** TEST HOOK (`tokenCheck`): the mana of the turn as `payableExactly` (tokens.ts) reads it, which shares nothing with the engine's payment code: what the taps made so far left in the pool, the sources not tapped, and our Treasures, of which `pay` may pay and all may be kept but the `eaten` a cost beside mana takes. Undefined where it does not read the turn: a tap bonus, a numeric hold-up, a saved ramp ability. */
+      /** THE MANA OF THE TURN FOR AN EXACT PAYMENT, in play for a loot's card (`fitsBeside`) and in the tests' checks (`tokenCheck`, `countCheck`, `cycleCheck`): `payableExactly` (tokens.ts) reads it, which shares nothing with the engine's payment code: what the taps made so far left in the pool, the sources not tapped, and our Treasures, of which `pay` may pay and all may be kept but the `eaten` a cost beside mana takes. Undefined where it does not read the turn: a tap bonus, a numeric hold-up, a saved ramp ability. */
       const exactMana = (pay: number, eaten = 0): { from: ExactSource[]; holds: HoldCosts } | undefined => {
         const board = ledgerBoard(), hold = heldBoard(board, true), R = reserveNow(), steps = stamped(), holds: HoldCosts = typeof R === "number" ? [] : R.costs;
         if (steps === null || (typeof R === "number" && R > 0) || holds.some((c) => c.also !== undefined) || board.some((x) => x.bonus !== undefined)) return undefined;
@@ -4183,7 +4183,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
        *  A PERMANENT THAT IS A SOURCE ON THE BOARD is asked for with its {T} as a step of its own before the mana (`tapStep`), under the reserve as it stands BEFORE the tap: asked after it, the reserve would be only what the tap leaves payable, and the ability could take the last land a held instant needs. One that makes no mana, or none now, is on no board and its {T} is `Permanent.tapped` alone.
        *  CEILING: a payment taps the least flexible source first, so a land that makes only {C} (Bonders' Enclave) is often tapped for an earlier spell and its ability refused, where a player would have paid with another land; and of sources equally flexible the first to enter is tapped, so a first {3}{U} may tap both Islands of eight lands and leave no blue for a second. An under-claim. */
       // SPEED (#1993): `isReady` says the caller has just asked `ready` (the snapshot's list, `liveActivations`), so it is not asked twice.
-      const canUse = (a: Act, isReady = false): boolean => (isReady || ready(a)) && canPayUse(a) && (!a.spec.trades || look(() => tradeFor(a)) !== undefined);
+      const canUse = (a: Act, isReady = false): boolean => (isReady || ready(a)) && canPayUse(a) && (!a.spec.trades || look(() => mayTrade(a)));
       const canPayUse = (a: Act): boolean => {
         const s = a.spec, key = actKey(a), x = s.def.activation!.extra;
         // More pips than there is mana by the count: no board without what it gives up is made. The reserve is read all the same (`heldSeen`, `underTurn`).
@@ -5503,24 +5503,47 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const inHand = (): DeckSlot[] => game.hand.filter((c, i) => !isExtra(c) && (plainGone === null || (!plainGone.has(c) && !(i < handN && (cast.has(i) || castRituals.has(i))))));
       /** THE CARD WE GIVE UP OF THOSE (owner ruling 2026-12-24, an extra land first), or undefined: the last land of the hand is kept. */
       const tradeOf = (from: readonly DeckSlot[], lands: number): DeckSlot | undefined => (from.length === 0 ? undefined : from[choices.tradeIndex(from, lands)]);
-      /** THE CARDS AN ABILITY THAT DISCARDS TO DRAW GIVES UP NOW, by the same rule as a trigger's (`payNow`), or undefined: too few to spare, or the turn's mana is not known yet. It is asked again after the spells.
-       *  At the end step before our turn no spell is planned and no land can be played (CR 305.3): what could still be cast from the mana that is left is no spare card. */
+      /** Do `lands` of the hand and the `cards` to spare hold `n` to give up? The last land is never one (`tradeOf`). No rank is asked for. */
+      const holdsTrade = (cards: readonly DeckSlot[], lands: number, n: number): boolean => { let l = 0; for (const c of cards) if (c.isLand) l++; return cards.length - l + Math.min(l, Math.max(0, lands - 1)) >= n; };
+      /** CAN AN ABILITY THAT DISCARDS TO DRAW BE USED NOW, by the same rule as a trigger's (`payNow`)? Not with too few cards to spare, nor while the turn's mana is not known yet. It is asked again after the spells. Which card goes is another question (`tradeFor`), asked at the use alone: its equals are ranked by the policy's stream, and the snapshot of what is payable (`payableAtOpen`) asks this one only where a run counts it. */
+      const mayTrade = (a: Act): boolean => { const n = a.spec.def.activation!.extra!.discard!.n, k = tradeCards(a.bf.card!, n); return k !== undefined && holdsTrade(k.cards, k.lands, n); };
+      /** THE CARDS IT GIVES UP, or undefined. */
       const tradeFor = (a: Act): readonly DeckSlot[] | undefined => {
-        const n = a.spec.def.activation!.extra!.discard!.n;
-        if (payAt === PAY_NEVER && !stubOn) return undefined;
-        // SPEED (#1993): THE ANSWER IS KEPT while nothing has moved. It is asked for the turn's count of what is payable, for the use and for its payment, mostly with nothing between them, and each time the whole plan of the turn would be made. What the plan reads moves with an event, a play, a payment or mana of its own, and the hand is compared card by card. `memoCheck` works it out again all the same and compares.
-        const k = tradeKept, hand = game.hand;
-        const same = k.emitted === emitted && k.plays === plays && k.n === n && k.payAt === payAt && k.stub === stubOn && k.turn === game.turn && k.steps === ledgerSteps.length && k.temps === temps.length && k.refunds === refunds.length && k.offered === offered && k.held === heldSeen && k.hand.length === hand.length && k.hand.every((c, i) => c === hand[i]);
-        if (same && !opts.memoCheck) return k.out;
-        const quick = n === 1 && !same ? tradeQuick() : null, out = quick === null || opts.memoCheck ? tradeNow(n) : quick;
-        if (quick !== null && (quick?.[0] !== out?.[0])) throw new Error(`legacy: ${a.bf.card!.name} is said to give up ${quick?.[0]!.name ?? "nothing"} at T${turn} without a plan, and by the plan ${out?.[0]!.name ?? "nothing"}`);
-        if (same && (k.out?.length !== out?.length || out?.some((c, i) => c !== k.out![i]) === true)) throw new Error(`legacy: ${a.bf.card!.name} was to give up ${k.out?.map((c) => c.name).join(" and ") ?? "nothing"} at T${turn}, and asked again ${out?.map((c) => c.name).join(" and ") ?? "nothing"}`);
-        tradeKept = { emitted, plays, n, payAt, stub: stubOn, turn: game.turn, steps: ledgerSteps.length, temps: temps.length, refunds: refunds.length, offered, held: heldSeen, hand: hand.slice(), out };
+        const n = a.spec.def.activation!.extra!.discard!.n, k = tradeCards(a.bf.card!, n);
+        if (k === undefined || !holdsTrade(k.cards, k.lands, n)) return undefined;
+        const out: DeckSlot[] = [];
+        let from = k.cards, lands = k.lands;
+        while (out.length < n) {
+          const c = tradeOf(from, lands)!;
+          out.push(c);
+          from = from.filter((x) => x !== c);
+          if (c.isLand) lands--;
+        }
         return out;
       };
-      let tradeKept: { emitted: number; plays: number; n: number; payAt: PayAt; stub: boolean; turn: number; steps: number; temps: number; refunds: number; offered: number; held: number; hand: readonly DeckSlot[]; out: readonly DeckSlot[] | undefined } = { emitted: -1, plays: 0, n: 0, payAt: PAY_NEVER, stub: false, turn: 0, steps: 0, temps: 0, refunds: 0, offered: 0, held: 0, hand: NO_SLOTS, out: undefined };
+      interface Trade { cards: readonly DeckSlot[]; lands: number }
+      /** The cards one of `n` is chosen from, all of the same worth: what two ways to work a trade out must agree on. */
+      const tiedOf = (k: Trade | undefined): string => {
+        if (k === undefined) return "";
+        const land = k.lands > 1 && k.cards.some((c) => c.isLand), top = Math.max(...k.cards.map((c) => (c.isLand ? -1 : c.manaValue)));
+        return k.cards.filter((c) => (land ? c.isLand : !c.isLand && c.manaValue === top)).map((c) => c.name).join(" or ");
+      };
+      /** THE CARDS OF THE HAND `by` MAY CHOOSE FROM NOW, with the hand's lands, or undefined where nothing is given up. Where the answer needed no plan it is those the choice comes down to (`tradeQuick`).
+       *  SPEED (#1993): IT IS KEPT while nothing has moved. It is asked for the turn's count of what is payable, for the use and for its payment, mostly with nothing between them, and each time the whole plan of the turn would be made. What the plan reads moves with an event, a play, a payment or mana of its own, and the hand is compared card by card. The snapshot's reserve leaves out the ramp that waits (`saveOff`), so with some out its answer is its own. `memoCheck` works it out again all the same and compares. */
+      const tradeCards = (by: DeckSlot, n: number): Trade | undefined => {
+        if (payAt === PAY_NEVER && !stubOn) return undefined;
+        const k = tradeKept, hand = game.hand, open = saveOff && acts.some((x) => x.spec.saves);
+        const same = k.emitted === emitted && k.plays === plays && k.n === n && k.payAt === payAt && k.stub === stubOn && k.open === open && k.turn === game.turn && k.steps === ledgerSteps.length && k.temps === temps.length && k.refunds === refunds.length && k.offered === offered && k.held === heldSeen && k.hand.length === hand.length && k.hand.every((c, i) => c === hand[i]);
+        if (same && !opts.memoCheck) return k.out;
+        const quick = n === 1 && !same ? tradeQuick() : null, out = quick === null || opts.memoCheck ? tradeNow() : quick;
+        if (quick !== null && tiedOf(quick) !== tiedOf(out)) throw new Error(`legacy: ${by.name} is said to give up ${tiedOf(quick) || "nothing"} at T${turn} without a plan, and by the plan ${tiedOf(out) || "nothing"}`);
+        if (same && tiedOf(k.out) !== tiedOf(out)) throw new Error(`legacy: ${by.name} was to give up ${tiedOf(k.out) || "nothing"} at T${turn}, and asked again ${tiedOf(out) || "nothing"}`);
+        tradeKept = { emitted, plays, n, payAt, stub: stubOn, open, turn: game.turn, steps: ledgerSteps.length, temps: temps.length, refunds: refunds.length, offered, held: heldSeen, hand: hand.slice(), out };
+        return out;
+      };
+      let tradeKept: { emitted: number; plays: number; n: number; payAt: PayAt; stub: boolean; open: boolean; turn: number; steps: number; temps: number; refunds: number; offered: number; held: number; hand: readonly DeckSlot[]; out: Trade | undefined } = { emitted: -1, plays: 0, n: 0, payAt: PAY_NEVER, stub: false, open: false, turn: 0, steps: 0, temps: 0, refunds: 0, offered: 0, held: 0, hand: NO_SLOTS, out: undefined };
       /** SPEED (#1993): THE ANSWER THAT NEEDS NO PLAN, or null where it does. Before the spells, in a turn whose mana nothing of the hand could raise: a second land of the hand goes whatever is cast, and so does the dearest card, when it costs more than all the mana there is. With no card but a land and held instants there is nothing to spare. */
-      const tradeQuick = (): readonly DeckSlot[] | undefined | null => {
+      const tradeQuick = (): Trade | null => {
         if (payAt !== PAY_EARLY || stubOn || !counts || castOn || scaleOn || boardGates.length > 0 || plainGone !== null || acts.some((a) => a.spec.window === 1) || unsettled()) return null;
         const quiet = (c: DeckSlot): boolean => {
           const f = fxOf(c);
@@ -5529,12 +5552,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         };
         const hand = inHand(), cards = hand.filter((c) => !c.isLand), lands = hand.length - cards.length;
         if (!cards.every(quiet) || !liveCommanders().every(quiet)) return null;
-        if (lands > 1) return [tradeOf(hand.filter((c) => c.isLand), lands)!];
+        if (lands > 1) return { cards: hand.filter((c) => c.isLand), lands };
         const from = heldMode ? cards.filter((c) => !heldInstants.has(c)) : cards;
-        if (from.length === 0) return undefined;
+        if (from.length === 0) return { cards: NO_SLOTS, lands };
         const top = Math.max(...from.map((c) => c.manaValue)), dear = from.filter((c) => c.manaValue === top);
         const most = Math.max(0, roomNow()) + tokenMana;
-        return dear.every((c) => c.cost === null || infoOf(c.cost).pips.length > most) ? [tradeOf(dear, lands)!] : null;
+        return dear.every((c) => c.cost === null || infoOf(c.cost).pips.length > most) ? { cards: dear, lands } : null;
       };
       /** Is there a payment, exact and in any colours, of the turn's planned spells and `c` together? `castableAfter` pays the planned ones first, each as the engine taps for it, and that can use up the only sources of a colour `c` needs; a player would tap others. Asked of a loot's card alone: a trigger keeps the answer of `spareCards`. Where `exactMana` does not read the turn it says no, and `castableAfter` stands. */
       const fitsBeside = (plan: TurnPlan, c: DeckSlot): boolean => {
@@ -5545,20 +5568,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const now = exactMana(0);
         return now !== undefined && payableExactly(now.from, pays, now.holds) === true;
       };
-      const tradeNow = (n: number): DeckSlot[] | undefined => {
+      const tradeNow = (): Trade | undefined => {
         const plan: TurnPlan | null = stubOn ? { cards: new Set(), ahead: [], steps: [], late: [], R: reserveNow(), hold: heldBoard(ledgerBoard(), true), hand: false, land: false } : planNow();
         if (plan === null) return undefined;
-        const out: DeckSlot[] = [];
-        let from = spareCards(plan), lands = inHand().filter((c) => c.isLand).length;
-        while (out.length < n) {
-          const c = tradeOf(from, lands);
-          if (c === undefined) return undefined;
-          from = from.filter((x) => x !== c);
-          if (!stubOn && fitsBeside(plan, c)) continue;
-          out.push(c);
-          if (c.isLand) lands--;
-        }
-        return out;
+        const from = spareCards(plan);
+        return { cards: stubOn ? from : from.filter((c) => !fitsBeside(plan, c)), lands: inHand().filter((c) => c.isLand).length };
       };
       /** `countCheck`: what is given up is there to give, and no card the mana could still pay for beside the turn's planned spells (`fitsBeside`), asked again as it is given up: of the answers kept and those made without a plan too. */
       const tradeSpared = (by: DeckSlot, trade: readonly DeckSlot[] | undefined): void => {

@@ -585,6 +585,21 @@ describe("an ability that discards", () => {
       // `countCheck` counts the mana by itself as each card is given up, and throws.
       for (const over of [{}, { holdUp: "held" as const, answers: new Set(["Answer"]) }]) expect(loot(deck(), { forceName: "Anje Falkenrath", turns: 11, trials: 300, ...over }).uses.length).toBeGreaterThan(100);
     });
+    // What a run is asked to count is asked of the same games: no question draws from the policy's stream, and none leaves an answer another one takes.
+    const answer = (): DeckCard => { const v = vanilla(2, "Instant", "Answer"); v.card = { ...v.card, manaCost: "{1}{B}" } as never; return v; };
+    const ramp = (): DeckCard[] => [looter(), ...times(6, () => act("Wayfarer's Bauble")), ...times(8, answer), ...times(6, () => cheap(6, "Six")), ...times(4, () => cheap(3, "Three")), ...swamps(18)];
+    /** Asked for {1} too, it waits for the spells, whose choice draws from the stream after the snapshot. */
+    const paid = (): DeckCard => { const d = looter(), u = d.tags!.units![0]!; d.card = { ...d.card, oracleText: "Haste\n{1}, {T}, Discard a card: Draw a card." } as never; u.cost = { ...u.cost, mana: "{1}" } as never; return d; };
+    const ties = (): DeckCard[] => [paid(), ...Array.from({ length: 20 }, (_, i) => cheap(2 + (i % 2) * 3, `Card ${i}`)), ...swamps(18)];
+    test.each<[string, () => DeckCard[], 0 | "held"]>([["cards worth the same", ties, 0], ["cards worth the same, an answer held", ramp, "held"]])("the games are the same with the do-nothing and hand counts and without: %s", (_n, deck, holdUp) => {
+      const run = (counts: Partial<LegacyOptions>): string[] => loot(deck(), { forceName: "Anje Falkenrath", answers: new Set(["Answer"]), holdUp, memoCheck: false, ...counts }).ev.map((e) => JSON.stringify(e));
+      const without = run({ doNothing: undefined, landsInHand: undefined });
+      expect(run({ doNothing: "perGame", landsInHand: "perGame" })).toEqual(without);
+      expect(without.some((e) => e.includes(LOOT))).toBe(true);
+    });
+    test("a ramp ability whose mana is kept is in the snapshot's question and not in the use's: the answer of one is not the other's (`memoCheck`)", () => {
+      expect(loot(ramp(), { forceName: "Anje Falkenrath", answers: new Set(["Answer"]), holdUp: "held", landsInHand: "perGame", trials: 300 }).uses.length).toBeGreaterThan(100);
+    });
     test("an extra land first, then the dearest card, and never the last land", () => {
       const { uses, ev } = loot([looter(), ...times(8, () => cheap(8, "Eight")), ...times(8, () => cheap(9, "Nine")), ...swamps(22)], { forceName: "Anje Falkenrath", trials: 300 });
       const seen: Record<string, number> = {};
