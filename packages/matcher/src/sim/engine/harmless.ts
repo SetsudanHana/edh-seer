@@ -161,7 +161,7 @@ export function loyaltyAlone(card: DeckCard["card"], seg: Clause, u: Unit | unde
   if (seg.kind !== "ability" || seg.abilityType !== "activated" || (seg.face ?? 0) !== 0 || u === undefined || u.mana === true) return undefined;
   const effect = effectWords(card.name, seg.text, false), own = /^untap (?:(two|three|four) )?target lands?\.$/.exec(effect);
   if (own !== null) return { lands: COUNT[own[1] ?? ""]! };
-  if (/\btargets?\b/.test(effect.replace(TARGET_FREE, ""))) return undefined;
+  if (effect.split(TARGET_FREE).some((p) => /\btargets?\b/.test(p))) return undefined;
   // A combat it waits for ("Until end of turn, whenever a creature you control deals combat damage to a player, ...").
   if (COMBAT.test(/^until end of turn, ([^,]*), /.exec(effect)?.[1] ?? "")) return { lands: 0 };
   return inert || onlyHelps(effect, u, seg) || declinable(effect) || ALONE.some((re) => re.test(effect)) || FORMS.some(([re]) => re.test(effect)) ? { lands: 0 } : undefined;

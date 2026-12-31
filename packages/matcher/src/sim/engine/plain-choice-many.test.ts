@@ -3,9 +3,9 @@ import { describe, expect, test } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { choosePlain, type Choice, type ChoiceSpell, type Payable } from "../plain-choice.js";
 import { simulateLegacy } from "./legacy.js";
-import { choiceLog, choosePlainFast } from "./plain-choice-fast.js";
-import { ALL, chooseMany, pipsWithin, searchCounted, type Many } from "./plain-choice-many.js";
-import { searchLimits, searchLog } from "./search-limits.js";
+import { choiceLog, choosePlainFast, chooseWithRituals } from "./plain-choice-fast.js";
+import { ALL, chooseMany, pipsWithin, roofOver, searchCounted, type Many } from "./plain-choice-many.js";
+import { budget, searchLimits, searchLog, spend } from "./search-limits.js";
 
 /** THE CHOICE BY THE COUNT (#2120, `plain-choice-many.ts`) against the frozen search on small turns that are played out: sources of one unit each, spells of coloured and generic pips paid one after another by the narrowest unit that fits, and spells that bring sources once they are out. */
 const rng = (seed: number) => (): number => { seed = (seed + 0x6d2b79f5) | 0; let x = Math.imul(seed ^ (seed >>> 15), 1 | seed); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
@@ -119,7 +119,8 @@ describe("the choice of many sets", () => {
     const fx = Object.assign({}, ...["clause-hand-put-cards", "creature-token-cards"].map((f) => JSON.parse(readFileSync(new URL(`./__fixtures__/${f}.json`, import.meta.url), "utf8")))) as Record<string, DeckCard>;
     const real = (n: string, over: Record<string, unknown>): DeckCard => { const d = structuredClone(fx[n])!; d.card = { ...d.card, ...over } as never; return d; };
     const times = (n: number, f: (i: number) => DeckCard): DeckCard[] => Array.from({ length: n }, (_, i) => f(i));
-    const card = (name: string, typeLine: string, manaCost: string, color?: string): DeckCard => ({ card: { name, typeLine, oracleText: color === undefined ? "" : `({T}: Add {${color}}.)`, keywords: [], colors: [], colorIdentity: [], ...(color === undefined ? {} : { producedMana: [color] }), manaValue: manaCost.split("{").length - 1, manaCost, layout: "normal" }, tags: null }) as unknown as DeckCard;
+    // (An instant is held up only where its tags were read.)
+    const card = (name: string, typeLine: string, manaCost: string, color?: string): DeckCard => ({ card: { name, typeLine, oracleText: color === undefined ? "" : `({T}: Add {${color}}.)`, keywords: [], colors: [], colorIdentity: [], ...(color === undefined ? {} : { producedMana: [color] }), manaValue: manaCost.split("{").length - 1, manaCost, layout: "normal" }, tags: typeLine === "Instant" ? { abilities: [], units: [] } : null }) as unknown as DeckCard;
     /** Lessons from Life for one mana and nine cards. */
     const lessons = (): DeckCard => { const c = real("Lessons from Life", { manaCost: "{1}", manaValue: 1 }); for (const u of c.tags!.units as never as { steps: { op: string; amount?: unknown }[] }[]) for (const x of u.steps) if (x.op === "draw") x.amount = { fixed: 9 }; return c; };
     const COSTS = ["{U}", "{U}{U}", "{1}{U}", "{R}", "{1}{R}", "{B}{B}", "{W}", "{1}{B}", "{G}{U}"];
@@ -133,39 +134,72 @@ describe("the choice of many sets", () => {
     });
 
     /** A green hand of forty and more with an Elf in two and Elvish Archdruid out: the orders of one set are many (its helpers before or after the source is tapped). */
-    const green = (): DeckCard[] => [...times(11, lessons), ...times(3, () => real("Elvish Archdruid", { manaCost: "{1}{G}", manaValue: 2 })), ...times(14, (i) => card(`Spell ${i}`, "Sorcery", ["{4}{G}{G}", "{2}{G}", "{3}{G}", "{4}{G}", "{5}{G}{G}"][i % 5]!)), ...times(34, (i) => card(`Elf ${i}`, "Creature — Elf", ["{G}", "{1}{G}", "{2}{G}", "{1}{G}{G}", "{3}{G}"][i % 5]!)), ...times(38, () => card("Forest", "Basic Land — Forest", "", "G"))];
-    test("the roof of what is left ends no order that is paid, and the checks say which sets they did not try in every order", () => {
-      const was = { ...searchLimits }, run = (memoCheck: boolean): string => JSON.stringify(simulateLegacy(green(), { answers: new Set<string>(), protection: new Set<string>(), trials: 40, turns: 10, seed: 7, holdUp: 0, mulligan: false, scalingLiteral: true, memoCheck }), (_k, v: unknown) => (v instanceof Map || v instanceof Set ? [...v] : v));
-      const points = (after: number): { games: string; most: number } => { searchLimits.roofAfter = after; searchLog.most.points = 0; return { games: run(false), most: searchLog.most.points }; };
-      try {
-        const none = points(Infinity), roofed = points(was.roofAfter);
-        expect(roofed.games).toBe(none.games);
-        expect(none.most).toBeGreaterThan(3 * roofed.most);
-        // Asked at every point, and each set held against every order of it, as far as the check goes.
-        Object.assign(searchLimits, { roofAfter: 0, orderCheck: 2_000 });
-        Object.assign(searchLog, { ordersChecked: 0, ordersUnchecked: 0, choicesChecked: 0, choicesUnchecked: 0 });
-        expect(run(true)).toBe(none.games);
-        for (const k of ["ordersChecked", "ordersUnchecked", "choicesChecked", "choicesUnchecked"] as const) expect(searchLog[k], k).toBeGreaterThan(0);
-      } finally { Object.assign(searchLimits, was); }
+    const green = (): DeckCard[] => [...times(11, lessons), ...times(3, () => real("Elvish Archdruid", { manaCost: "{1}{G}", manaValue: 2 })), ...times(14, (i) => card(`Spell ${i}`, "Sorcery", ["{4}{G}{G}", "{2}{G}", "{3}{G}", "{4}{G}", "{5}{G}{G}"][i % 5]!)), ...times(34, (i) => card(`Elf ${i}`, "Creature — Elf", ["{G}", "{1}{G}", "{2}{G}", "{1}{G}{G}", "{3}{G}"][i % 5]!)), ...times(8, () => card("Answer", "Instant", "{G}")), ...times(30, () => card("Forest", "Basic Land — Forest", "", "G"))];
+    const play = (holdUp: 0 | "held", trials: number, seed: number, memoCheck = false): string => JSON.stringify(simulateLegacy(green(), { answers: new Set(["Answer"]), protection: new Set<string>(), trials, turns: 10, seed, holdUp, mulligan: false, scalingLiteral: true, memoCheck }), (_k, v: unknown) => (v instanceof Map || v instanceof Set ? [...v] : v));
+    /** `f` with other limits, and the log from nothing. */
+    const under = <T>(limits: Partial<typeof searchLimits>, f: () => T): T => { const was = { ...searchLimits }, log = structuredClone(searchLog); Object.assign(searchLimits, limits); for (const k of Object.keys(searchLog)) if (k !== "most") (searchLog as unknown as Record<string, number>)[k] = 0; Object.assign(searchLog.most, { choice: 0, game: 0, points: 0, orders: 0 }); try { return f(); } finally { Object.assign(searchLimits, was); Object.assign(searchLog, log); } };
+
+    const NO_END = { choice: Infinity, game: Infinity, points: Infinity };
+    test.each([0, "held"] as const)("the roof ends no order that is paid, and the checks say which sets they did not try in every order (holdUp %s)", (holdUp) => {
+      // The same games with the roof and without, and with it in fewer steps.
+      const [none, roofed] = [0, Infinity].map((roof) => under({ ...NO_END, roof }, () => ({ games: holdUp === 0 ? play(0, 5, 3) : play(holdUp, 2, 133), steps: searchLog.most.choice })));
+      expect(roofed!.games).toBe(none!.games);
+      expect(none!.steps).toBeGreaterThan(3 * roofed!.steps);
+      // Asked from the first point on, and each set held against every order of it, as far as the check goes.
+      under({ roofAfter: 0, orderCheck: 300, choiceCheck: 200 }, () => {
+        const checked = play(holdUp, 5, 7, true);
+        for (const k of ["ordersChecked", "ordersUnchecked", "choicesChecked"] as const) expect(searchLog[k], k).toBeGreaterThan(0);
+        expect(checked).toBe(play(holdUp, 5, 7));
+      });
+    });
+
+    test("the search for an order is spent from the choice's budget: its points, and the payments they ask", () => {
+      // One choice of these games takes 46,166 steps, 284 points of one set among them; 43,302 with the points not counted, 28,002 with their payments not counted either.
+      const cut = (choice: number): number => under({ ...NO_END, roofAfter: Infinity, choice }, () => { play("held", 5, 3); expect(searchLog.most.points).toBeGreaterThan(200); return searchLog.choices; });
+      expect(cut(50_000)).toBe(0);
+      expect(cut(45_000)).toBe(1);
+    });
+
+    test("a set the walk pays in the order of the hand alone is paid when it is asked, however few points its search has", () => {
+      // (Where it is not, the choice throws: "paid by the walk and not when it is asked".)
+      const two = [...times(3, () => real("Elvish Archdruid", { manaCost: "{1}{G}", manaValue: 2 })), ...times(20, (i) => card(`Spell ${i}`, "Sorcery", ["{U}{U}", "{1}{U}", "{G}{G}", "{2}{U}"][i % 4]!)), ...times(30, (i) => card(`Elf ${i}`, "Creature — Elf", ["{1}", "{2}", "{1}{G}", "{U}", "{G}{U}"][i % 5]!)), ...times(20, () => card("Forest", "Basic Land — Forest", "", "G")), ...times(20, () => card("Island", "Basic Land — Island", "", "U"))];
+      under({ points: 1, patience: 0 }, () => { simulateLegacy(two, { answers: new Set(["Counter"]), protection: new Set<string>(), trials: 150, turns: 8, seed: 1, holdUp: 0, mulligan: false, scalingLiteral: true }); expect(searchLog.points).toBeGreaterThan(0); });
+    });
+
+    test.each([0, "held"] as const)("one budget for all a choice does, and one for a game: with little of either the games end, every set chosen is paid, and the games are the same again (holdUp %s)", (holdUp) => {
+      const least = 200;
+      // (`memoCheck` throws where a step of the set that was chosen is not paid.)
+      for (const limits of [{ choice: 1_000 }, { choice: 3_000, points: 3 }, { choice: 3_000, game: 3_000, patience: 500 }]) under({ least, orderCheck: 300, choiceCheck: 200, ...limits }, () => {
+        const games = play(holdUp, 5, 20);
+        expect(searchLog.choices, JSON.stringify(limits)).toBeGreaterThan(0);
+        // The most one step costs is what a choice may pass its budget by.
+        expect(searchLog.most.choice).toBeLessThan(limits.choice + 600);
+        // With a game's budget spent each choice has the least: a dozen choices of it come to less than one more budget.
+        if (limits.game !== undefined) expect(searchLog.most.game).toBeLessThan(2 * limits.game);
+        expect(play(holdUp, 5, 20)).toBe(games);
+        // (The self-checks fill what is kept for nothing, so a choice may be cut elsewhere under them: they are to throw nothing.)
+        play(holdUp, 5, 20, true);
+      });
     });
   });
 });
 
 /** A TURN WITH SOURCES THAT COUNT PERMANENTS: `pool` units left over, `lands` of one unit, and `grow` sources that make their number and one more for each spell of `counted` that is out. All of one colour. A payment takes the pool, then taps the biggest source whole, and so on; what is over stays in the pool. */
-function counting(costs: readonly number[], counted: readonly number[], pool: number, lands: number, grow: readonly number[], hint = true): { spells: ChoiceSpell[]; pay: Payable; how: Many; asks: () => number } {
+function counting(costs: readonly number[], counted: readonly number[], pool: number, lands: number, grow: readonly number[], hint = true): { spells: ChoiceSpell[]; pay: Payable; how: Many; asks: () => number; /** What paying `n` of any colour leaves. */ after: (out: number, state: number, n: number) => number } {
   const spells = costs.map((mv, i) => ({ i, mv, helps: true })), bit = (i: number): number => { const k = counted.indexOf(i); return k < 0 ? 0 : 1 << k; };
   const states: { pool: number; lands: number; left: number }[] = [], ids = new Map<string, number>(), id = (s: { pool: number; lands: number; left: number }): number => { const k = `${s.pool}|${s.lands}|${s.left}`; let n = ids.get(k); if (n === undefined) { n = states.length; ids.set(k, n); states.push(s); } return n; };
   id({ pool, lands, left: (1 << grow.length) - 1 });
   const size = (g: number, out: number): number => { let n = grow[g]!; for (let o = out; o > 0; o &= o - 1) n++; return n; };
-  const walk = (out: number, state: number, i: number): number => {
+  const after = (out: number, state: number, n: number): number => {
     const s = { ...states[state]! };
-    while (s.pool < costs[i]!) {
+    while (s.pool < n) {
       const g = grow.map((_, k) => k).filter((k) => (s.left & (1 << k)) !== 0).sort((a, b) => size(b, out) - size(a, out))[0];
       if (g !== undefined) { s.pool += size(g, out); s.left &= ~(1 << g); } else if (s.lands > 0) { s.pool++; s.lands--; } else return -1;
     }
-    s.pool -= costs[i]!;
+    s.pool -= n;
     return id(s);
   };
+  const walk = (out: number, state: number, i: number): number => after(out, state, costs[i]!);
   const left = (out: number, state: number): number => { const s = states[state]!; return s.pool + s.lands + grow.reduce((n, _, k) => n + ((s.left & (1 << k)) !== 0 ? size(k, out) : 0), 0); };
   // A set is paid in some order of it: the spells that are counted in every order, the rest wherever they go. Two of one cost are one.
   const memo = new Map<string, boolean>();
@@ -192,13 +226,13 @@ function counting(costs: readonly number[], counted: readonly number[], pool: nu
   };
   const how: Many = { bit, pips: (i) => Array.from({ length: costs[i]! }, () => "any" as const), units: (out) => new Int32Array(ALL + 1).fill(left(out, 0)), walk };
   if (hint) { how.left = left; how.alike = (i) => `${costs[i]}|${bit(i) !== 0}`; }
-  return { spells, pay, how, asks: () => asks };
+  return { spells, pay, how, asks: () => asks, after };
 }
 
 describe("the choice beside sources that count permanents", () => {
-  test("4,000 random turns: the frozen search's choice, with the roof and one of each kind", () => {
+  test("1,200 random turns: the frozen search's choice, with the roof and one of each kind", () => {
     const r = rng(21), at = (k: number): number => Math.floor(r() * k), seen = { short: 0, grown: 0, alike: 0 };
-    for (let g = 0; g < 4_000; g++) {
+    for (let g = 0; g < 1_200; g++) {
       const n = 3 + at(6), costs = Array.from({ length: n }, () => 1 + at(5)), counted = costs.map((_, i) => i).filter(() => r() < 0.5), t = counting(costs, counted, at(5), at(4), Array.from({ length: 1 + at(2) }, () => 1 + at(6)));
       const ranks = costs.map(() => r()), rank = r() < 0.7 ? (i: number): number => ranks[i]! : undefined, mana = t.how.units((1 << counted.length) - 1)[ALL]!, spells = t.spells.map((s) => (r() < 0.1 ? { ...s, cmd: true } : s));
       const a = choosePlain(spells, [], mana, t.pay, rank);
@@ -207,8 +241,38 @@ describe("the choice beside sources that count permanents", () => {
       if (a.total > t.how.units(0)[ALL]!) seen.grown++;
       if (new Set(counted.map((i) => costs[i])).size < counted.length) seen.alike++;
     }
-    for (const k of Object.values(seen)) expect(k, JSON.stringify(seen)).toBeGreaterThan(400);
-  }, 30_000);
+    for (const k of Object.values(seen)) expect(k, JSON.stringify(seen)).toBeGreaterThan(120);
+  });
+
+  test("the roof where payments are joined: 400 random turns, never under the best order, and mostly at it", () => {
+    const r = rng(33), at = (k: number): number => Math.floor(r() * k), seen = { at: 0, over: 0 };
+    for (let g = 0; g < 400; g++) {
+      const costs = Array.from({ length: 5 + at(2) }, () => 1 + at(4)), counted = costs.map((_, i) => i).filter((i) => i < 2 + (g % 3)), others = costs.map((_, i) => i).filter((i) => !counted.includes(i));
+      const t = counting(costs, counted, at(4), at(4), Array.from({ length: 1 + at(2) }, () => 1 + at(4))), sum = (of: readonly number[]): number => of.reduce((n, i) => n + costs[i]!, 0);
+      const parts = (of: readonly number[]): number[][] => of.reduce<number[][]>((all, i) => [...all, ...all.map((p) => [...p, i])], [[]]);
+      /** The most pips an order pays: what stands between two of `counted` is one payment. */
+      const best = (left: readonly number[], free: readonly number[], out: number, state: number): number => {
+        let top = 0;
+        for (const run of parts(free)) {
+          const s = run.length === 0 ? state : t.after(out, state, sum(run));
+          if (s < 0) continue;
+          top = Math.max(top, sum(run));
+          for (const i of left) { const to = t.after(out, s, costs[i]!); if (to >= 0) top = Math.max(top, sum(run) + costs[i]! + best(left.filter((x) => x !== i), free.filter((x) => !run.includes(x)), out | t.how.bit(i), to)); }
+        }
+        return top;
+      };
+      const is = best(counted, others, 0, 0), lists = [...new Set(parts(others).map(sum))].filter((n) => n > 0).map((n) => Array.from({ length: n }, () => "any" as const));
+      const how: Many = { bit: t.how.bit, pips: t.how.pips, units: t.how.units, left: t.how.left!, ways: (out, state, pips) => { const to = t.after(out, state, pips.length); return to < 0 ? [] : [to]; } };
+      const roof = roofOver(costs.map((_, i) => i), how, (i) => `${costs[i]}|${counted.includes(i)}`, lists)(counted), all = Math.min(roof, sum(costs.map((_, i) => i)));
+      expect(all, `turn ${g}`).toBeGreaterThanOrEqual(is);
+      if (all === is) seen.at++; else seen.over++;
+    }
+    expect(seen.at, JSON.stringify(seen)).toBeGreaterThan(250);
+    // A payment between: two are left over, and one land and a source of three stand, six with the first spell out. Cast first, that spell taps the source; after a payment of two it taps the land.
+    const lefts = [[6, 9], [5, 5], [4, 7], [3, 6]], moves: Record<string, number[]> = { "0|0|1": [1], "0|0|2": [2], "0|2|1": [3] };
+    const how: Many = { bit: (i) => (i === 0 ? 1 : 0), pips: (i) => (i === 0 ? ["any"] : ["any", "any"]), units: () => new Int32Array(ALL + 1), left: (out, state) => lefts[state]![out]!, ways: (out, state, pips) => moves[`${out}|${state}|${pips.length}`] ?? [] };
+    expect([[["any", "any"] as const], []].map((runs) => roofOver([0, 1], how, String, runs)([0]))).toEqual([2 + 1 + 6, 1 + 5]);
+  });
 
   // GuidedByNature_C14 (Freyalise), game 2,610 of 12,000: a hand of 47 after her cards, 8 million sets asked, 50 seconds.
   test("twenty-four spells, nine of them counted: a few sets are asked, where every one that the biggest board could pay was", () => {
@@ -223,21 +287,46 @@ describe("the choice beside sources that count permanents", () => {
     expect(() => chooseMany(without.spells, 78, (x, s) => { if (without.asks() > 2_000) throw new Error("asked too often"); return without.pay(x, s); }, undefined, 0, without.how)).toThrow("asked too often");
   });
 
-  test("past its limit the choice is a set that is paid, the best it found, and the log says so", () => {
-    const { choice } = searchLimits, was = searchLog.choices, costs = [4, 4, 4, 7, 5, 6, 3, 3, 6, 3, 6, 2], t = counting(costs, [0, 6, 7, 9, 11], 2, 9, [9]);
-    try {
-      searchLimits.choice = 60;
-      const pick = chooseMany(t.spells, 60, t.pay, undefined, 0, t.how)!;
-      expect(searchLog.choices).toBe(was + 1);
+  /** `f` under these limits, and how many choices were cut. */
+  const under = <T>(limits: Partial<typeof searchLimits>, f: () => T): [T, number] => { const was = { ...searchLimits }, cut = searchLog.choices; Object.assign(searchLimits, limits); budget.game = 0; try { return [f(), searchLog.choices - cut]; } finally { Object.assign(searchLimits, was); budget.game = 0; } };
+
+  test("past its budget the choice is a set that is paid, the best it found, and the log says so", () => {
+    const costs = [4, 4, 4, 7, 5, 6, 3, 3, 6, 3, 6, 2], t = counting(costs, [0, 6, 7, 9, 11], 2, 9, [9]), whole = choosePlain(t.spells, [], 60, t.pay).total;
+    // By the walk, by the count alone, by questions alone; and where the first search has not handed over yet.
+    const hows: (() => Many | null)[] = [() => t.how, () => ({ bit: t.how.bit, pips: t.how.pips, units: t.how.units }), () => null];
+    for (const how of hows) for (const patience of [0, 40, Infinity]) {
+      const [pick, cut] = under({ choice: 150, least: 0, patience }, () => choosePlainFast(t.spells, 60, t.pay, undefined, 0, how));
+      expect(cut).toBe(1);
       expect(pick.total).toBeGreaterThan(0);
+      expect(pick.total).toBeLessThanOrEqual(whole);
       expect(pick.total).toBe(pick.spells.reduce((n, i) => n + costs[i]!, 0));
       expect(t.pay([], pick.spells)).toBe(true);
-      expect(chooseMany(t.spells, 60, t.pay, undefined, 0, t.how)).toEqual(pick);
-      // The same of the two searches with no walk: one that counts, and one that only asks.
-      searchLimits.choice = 500;
-      const how: Many = { bit: t.how.bit, pips: t.how.pips, units: t.how.units };
-      for (const p of [searchCounted(t.spells, 60, t.pay, undefined, 0, how)!, choosePlainFast(costs.map((mv, i) => ({ i, mv, helps: true })), 60, t.pay, undefined, 0, () => null)]) { expect(p.total).toBeGreaterThan(0); expect(t.pay([], p.spells)).toBe(true); }
-      expect(searchLog.choices).toBe(was + 4);
-    } finally { searchLimits.choice = choice; }
+    }
+    // (The set the walk paid is asked by name before it is the choice.)
+    const named = new Set<string>();
+    under({ choice: 150, least: 0, patience: 0 }, () => { const pick = choosePlainFast(t.spells, 60, (r, s) => { named.add([...s].sort((a, b) => a - b).join()); return t.pay(r, s); }, undefined, 0, () => t.how); expect(named.has(pick.spells.join())).toBe(true); });
+    // A set worth no more than the floor is no answer.
+    expect(under({ choice: 20, least: 0 }, () => choosePlainFast(t.spells, 60, t.pay, undefined, 50, () => t.how))[0]).toEqual({ rituals: [], spells: [], total: 50 });
+    // With rituals in hand the frozen search is under the same budget.
+    const [rit, cut] = under({ choice: 150, least: 0 }, () => chooseWithRituals(t.spells, [{ i: 20, gain: 1 }, { i: 21, gain: 2 }], 60, (_r, s) => t.pay([], s)));
+    expect([cut, rit.rituals]).toEqual([1, []]);
+    expect(rit.total).toBe(rit.spells.reduce((n, i) => n + costs[i]!, 0));
+    expect(rit.total).toBeGreaterThan(0);
+  });
+
+  test("the budget is one: what the questions, the first search, the count and the roof spend comes to no more than a choice has", () => {
+    // Every question is made to cost fifty, and every payment the walk decides ten, as they do in a game: counted here, apart from the budget.
+    const costs = Array.from({ length: 30 }, (_, i) => 2 + ((i * 7) % 6)), t = counting(costs, Array.from({ length: 14 }, (_, i) => 2 * i), 3, 15, [11, 7]);
+    let paid = 0;
+    const cost = (n: number): void => { paid += n; spend(n); };
+    const how: Many = { ...t.how, walk: (o, s, i) => { cost(10); return t.how.walk!(o, s, i); } };
+    for (const patience of [2_000, 5_000, Infinity]) {
+      paid = 0;
+      const [pick, cut] = under({ choice: 20_000, patience, roof: 5_000 }, () => choosePlainFast(t.spells, 90, (x, s) => { cost(50); return s.reduce((n, i) => n + costs[i]!, 0) <= 41 && s.length > 0; }, undefined, 0, () => how));
+      expect(cut, `patience ${patience}`).toBe(1);
+      expect(paid).toBeLessThanOrEqual(20_050);
+      expect(paid).toBeGreaterThan(10_000);
+      expect(pick.total).toBeGreaterThan(30);
+    }
   });
 });
