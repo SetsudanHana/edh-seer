@@ -90,6 +90,8 @@ for (const d of loaded) {
   const deck = emptyDeck(), done = new Set<string>();
   // Of the cards that are cast: a held one never is, and a cost the run declined is a row of it.
   const plans = all.map((dc, i) => ({ name: dc.card.name, ...planCard(read[i]!, commander.has(dc.card.name), countsAsLand(dc.card) ? "tapped" : undefined, deaths) })).filter((p) => !isHeld.has(p.name));
+  // What a clause that runs leaves out of itself is a row on the clause too (`ClauseDef.leftOut`), and no word that it does not run.
+  for (const p of plans) for (const d of p.run) for (const x of d.leftOut ?? []) if (x.clause === d.clause && notRun.get(`${p.name}#${d.clause}`) === x.reason) notRun.delete(`${p.name}#${d.clause}`);
   const uses = tokenUses(read, plans.map((p) => (p.cost !== undefined && notRun.has(`${p.name}#${p.cost.clause}`) ? undefined : p.cost)), plans.flatMap((p) => p.run.filter((x) => !notRun.has(`${p.name}#${x.clause}`))));
   for (const [at, dc] of all.entries()) {
     const name = dc.card.name, clauses = clausesOfCard.get(name)!;

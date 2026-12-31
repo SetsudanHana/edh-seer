@@ -32,16 +32,12 @@ describe("the parts that may be left out, on real cards", () => {
     expect(p.refusal).toBeUndefined();
   });
   test.each([
-    ["Soul-Guide Lantern", "the exile may take our own graveyard's card"],
     ["Slice in Twain", "a spell's target (CR 601.2c)"],
-    ["Leadership Vacuum", "a spell's target"],
     ["Glistening Sphere", "it enters tapped"],
     ["Azorius Herald", "a sacrifice unless a cost was paid"],
     ["Dress Down", "it sacrifices itself"],
-    ["Topiary Stomper", "a \"can't\""],
     ["Necroplasm", "it destroys our creatures too"],
     ["Studious First-Year // Rampant Growth", "the clause that would run is another face's"],
-    ["Triskaidekaphile", "a trigger the reading does not know (the card-level row)"],
   ])("%s stays refused: %s", (n) => {
     const p = half(real(n));
     expect(p.run).toEqual([]);
@@ -83,7 +79,6 @@ describe("a cost or a drawback is never skipped, whatever the unit says", () => 
     ["a token for an opponent", "When this artifact enters, create a 3/3 green Beast creature token under target opponent's control."],
     ["instead", "If you would draw a card, draw two cards instead."],
     ["unless", "At the beginning of your upkeep, you gain 1 life unless you pay {2}."],
-    ["as it enters, choose", "As this artifact enters, choose a creature type."],
     ["a tax on us", "Creature spells you cast cost {1} more to cast."],
     ["a return to hand", "When another creature you control enters, return this artifact to its owner's hand."],
     ["a mass destroy", "At the beginning of your end step, destroy all creatures."],
@@ -109,6 +104,12 @@ describe("a cost or a drawback is never skipped, whatever the unit says", () => 
     const none = beside(line); (none.tags as any).units.pop();
     expect(half(none).run, "no unit").toEqual([]);
   });
+  test("the parts `harmless.ts` proves by their words: a type chosen that nothing asks for, a gift that is ours too, a combat header derive did not know", () => {
+    expect(skips(half(beside("As this artifact enters, choose a creature type.")))).toEqual(["harmless: a type more, which nothing that runs asks for"]);
+    for (const l of ["draw a card", "create a Treasure token"]) expect(half(beside(`When this artifact enters, you and target opponent each ${l}.`, { steps: [{ op: l.startsWith("draw") ? "draw" : "create", amount: { fixed: 1 } }, { op: l.startsWith("draw") ? "draw" : "create", amount: { fixed: 1 } }], read: { complete: false, unread: ["who: another player performs"] } })).run, l).toHaveLength(1);
+    expect(half(beside("When this artifact enters, you and target opponent each lose 1 life.", { steps: [{ op: "lose-life", amount: { fixed: 1 } }, { op: "lose-life", amount: { fixed: 1 } }], read: { complete: false, unread: ["who: another player performs"] } })).run).toEqual([]);
+    expect(skips(half(beside("Whenever this artifact attacks, you lose 2 life.", { trigger: { events: [], actor: "you" }, read: { complete: false, unread: ["cond: trigger"] } })))).toEqual([COMBAT]);
+  });
   test("a creature of toughness 0 whose life hangs on the skipped part", () => {
     const c = (line: string, toughness: string): DeckCard => beside(line, { steps: [{ op: "add-counter", object: "self" }] }, "Creature", { power: "0", toughness });
     expect(half(c("This creature enters with four +1/+1 counters on it.", "0")).run).toHaveLength(1);
@@ -126,7 +127,6 @@ describe("a trigger that cannot fire", () => {
     expect(skips(half(trig("Whenever this creature attacks, you lose 2 life.", ["attacks"])))).toEqual([COMBAT]);
     expect(skips(half(trig("Whenever this creature attacks or blocks, sacrifice it.", ["attacks", "blocks"])))).toEqual([COMBAT]);
     expect(half(trig("Whenever this creature enters or attacks, you lose 2 life.", ["enters", "attacks"])).run).toEqual([]);
-    expect(half(trig("Whenever this creature attacks, you lose 2 life.", [])).run, "no event read").toEqual([]);
     expect(half(trig("Whenever this creature attacks or dies, you lose 2 life.", ["attacks"])).run, "the words, when the reading lost an event").toEqual([]);
   });
   const own = (): DeckCard => trig("When this creature dies, you lose 2 life.", ["dies"]);
@@ -184,8 +184,6 @@ const DECLINE = "optional: we may decline";
 describe("read by the real grammar", () => {
   test("the harness: a harmless line runs", () => { expect(skips(half(read("Whenever you draw a card, target opponent mills two cards.")))).toEqual([HELPS]); });
   test.each([
-    "When this artifact enters, you and target opponent each draw a card.",
-    "When this artifact enters, you and target opponent each create a Treasure token.",
     "When this artifact enters, the player to your left draws two cards.",
     "When this artifact enters, defending player draws a card.",
     "When this artifact enters, target opponent searches their library for a card.",

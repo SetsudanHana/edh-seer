@@ -59,8 +59,11 @@ describe("which clauses run", () => {
     expect(stored.reasons.get(clause)).toBeDefined();
   });
   test("somebody else's draw stays refused, in the same words", () => {
+    expect(plan(real("Refurbished Familiar")).run).toEqual([]);
+    // Well of Ideas draws for us as it enters and in our draw step; what the others draw in theirs is theirs, and left out (`harmless.ts`).
+    expect(plan(real("Well of Ideas")).run.map((d) => d.clause)).not.toContain(2);
+    expect(plan(real("Well of Ideas")).skipped?.get(2)).toBe("skipped, harmless: it is about the others");
     for (const name of ["Refurbished Familiar", "Well of Ideas"]) {
-      expect(plan(real(name)).run, name).toEqual([]);
       expect([...plan(real(name)).reasons]).toEqual([...plan(real(name), false).reasons]);
       expect(countedCard(real(name)).tags!.units, name).toEqual(real(name).tags!.units);
     }

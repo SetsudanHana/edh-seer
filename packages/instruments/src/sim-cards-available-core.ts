@@ -12,6 +12,7 @@ import type { ClauseDef } from "@edh-seer/matcher/sim-clauses";
 import { cyclerOf } from "@edh-seer/matcher/sim-cycling";
 import { NOTHING_DIES } from "@edh-seer/matcher/sim-half-card";
 import { readCard } from "@edh-seer/matcher/sim-more-triggers";
+import { oursOf } from "@edh-seer/matcher/sim-our-half";
 import { TOKEN_ABILITY, withTokens, type TokenStep } from "@edh-seer/matcher/sim-tokens";
 import type { Step, Unit } from "@edh-seer/tagger/schema";
 import { noOpponentsOptions, simulateCanonical, canonicalDeck, type SimEntryResult } from "@edh-seer/matcher/sim-entry";
@@ -113,7 +114,8 @@ export function vanillaOf(dc: DeckCard, commander = false, deck: readonly DeckCa
   const faces = cycled ? { faces: lessCycling(dc) } : {};
   if (clauses.size === 0) return { ...dc, tags: { ...dc.tags, ...faces } };
   const read = readIn(dc, deck).tags!.units as readonly (Unit & { x?: number })[];
-  const units = (dc.tags.units as readonly Unit[]).map((u, i): Unit => {
+  // Our half of a clause in which opponents act too is read by its printed words, which a step that draws nothing would not agree with: the steps swapped are those that half has.
+  const units = (oursOf(dc).tags!.units as readonly Unit[]).map((u, i): Unit => {
     if (!clauses.has(u.clause)) return u;
     const as = read[i]!, paid = as.x === undefined ? {} : { x: as.x };
     // The stored step carries no mark: it is known by all else it says.

@@ -722,10 +722,10 @@ describe("a token dies", () => {
     expect(skips([real("Whirler Rogue"), real("Moldervine Reclamation")])).toEqual({ any: false, creature: false });
     expect(skips([real("Whirler Rogue"), real("Dockside Chef")]).any).toBe(true);
     expect(skips([bare(), real("Whirler Rogue")])).toEqual({ any: false, creature: true });
-    // A card kept in the game by that proof is refused once the token breaks it.
+    // Once the token breaks that proof the clause is judged by what it does: The Locust God comes back to our hand, and that costs nothing (`harmless.ts`). One that costs is refused (half-card.test.ts, "a death, only while nothing it watches can die").
     const watcher = (deaths: Deaths): string | undefined => plan(real("The Locust God"), [], deaths).reasons.get(4);
     expect(watcher(NOTHING_DIES)).toBe(SKIPPED_DEATH);
-    expect(watcher(skips([real("Dockside Chef"), real("Whirler Rogue")]))).toBe("self: unplaced");
+    expect(watcher(skips([real("Dockside Chef"), real("Whirler Rogue")]))).toBe("skipped, harmless: the card comes back to our hand");
     // -1/-1 counters on our creatures kill tokens, whichever card puts them.
     expect(skips([shrink(), real("Whirler Rogue")])).toEqual({ any: false, creature: true });
     expect(skips([shrink()])).toEqual({ any: false, creature: false });

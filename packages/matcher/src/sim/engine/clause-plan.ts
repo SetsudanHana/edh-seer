@@ -4,7 +4,7 @@
  *  A CARD IS RUN WHOLE OR NOT AT ALL (T2), but for a half card (below): a sibling clause that is not run (it did not read completely, holds an op the executor does not run, is a static or an activation the engine cannot pay) may be the drawback or the limit of the clause that is (Song of Creation's discard, Moderation's cast limit),
  *  and the old extractors that kept such a card going are off under the flag, so a card that is not whole runs NOTHING through the clause engine. A mana line (`class: "mana"`) is no sibling: the mana path runs it whatever else the card does.
  *
- *  HALF CARDS (owner ruling 2026-12-22; `half-card.ts`): a card that is not whole runs the clauses that would run alone when EVERY other clause is proven to be one that may be left out (an activated ability, a trigger that cannot fire yet, something that only helps us or only hits opponents). Those clauses are `skipped`, each a row of the report with that reason.
+ *  HALF CARDS (owner ruling 2026-12-22; `half-card.ts`): a card that is not whole runs the clauses that would run alone when EVERY other clause is proven to be one that may be left out (an activated ability, a trigger that cannot fire yet, something that only helps us or only hits opponents; or one of the harmless parts listed in `harmless.ts`). Those clauses are `skipped`, each a row of the report with that reason.
  *
  *  THE REASON a clause is not run, in order (the report's `reason`, after the reading reason `unhandled.ts` puts first): (1) `unrunnable(def)`, a compiled clause the executor cannot run; (2) the compile's skip reason; (3) `whole-card: <first refusing clause's reason>`, for a clause that
  *  would run alone and is refused only because a sibling is not run.
@@ -24,6 +24,7 @@ import { e4aClause } from "./unit-gaps.js";
 import { engineUnits, landCost, type SpellCost } from "./extra-cost.js";
 import { isFetchSource } from "../../mana-lines.js";
 import { countsAsLand } from "../../typeline.js";
+import { harmless } from "./harmless.js";
 import { SKIPPED_DEATH, sacrificesOf, skipReason, type Deaths, TOKENS_ONLY } from "./half-card.js";
 
 export const WHOLE_CARD = "whole-card: ";
@@ -81,10 +82,17 @@ export interface ClausePlan {
   cost?: SpellCost;
 }
 
+/** A clause printed below a station symbol ("7+ | Flying" and every line under it) is part of that symbol's static ability (CR 722.2): the permanent has it only with that many charge counters (CR 722.2a), and we never station.
+ *  CEILING: we never station, where a player with idle creatures would, so a card with a low symbol (Uthros Research Craft's 3+, Hearthhull, the Worldseed's 2+) looks weaker than it is. */
+export const STATION_SYMBOL = "station: only with its charge counters, and we never station";
+const SYMBOL_LINE = /^\d+\+ \|/;
 const CAST_COPY: ReadonlySet<string> = new Set(["storm", "conspire", "gravestorm"]);
 /** The keywords whose cost comes due at our own upkeep: cumulative upkeep (CR 702.24a), echo (CR 702.30a), fading (CR 702.32a), vanishing (CR 702.63a). */
 export const UPKEEP_KEYWORDS: ReadonlySet<string> = new Set(["cumulative upkeep", "echo", "fading", "vanishing"]);
 const RULES_SEGMENTS: ReadonlySet<string> = new Set(["ability", "mode", "modal", "chapter", "granted", "level"]);
+const UNKNOWN_TRIGGERS = "derive: unknownTriggers";
+/** The reasons of a clause that holds a trigger derive does not know. */
+const UNKNOWN_HEADER: ReadonlySet<string> = new Set(["cond: trigger", "derive: refused-trigger", "kind: chapter"]);
 const NO_PLAN: ClausePlan = { run: [], ran: new Set(), reasons: new Map(), opponents: new Set(), refusal: undefined };
 
 /** The plan of one card. `commander`: the card is a priced commander (its spell clauses do not apply). `landTemplate`: the template of the card's compiled enters-tapped replacement (E4a), or undefined when it has none: a land's OWN enters-tapped clause is E4a's, run by the land path
@@ -156,15 +164,18 @@ function planOf(dc: DeckCard, commander: boolean, landTemplate: string | undefin
   for (const u of units) if (u.clause === 0) for (const r of u.read.unread) if (r === "derive: unknownTriggers" || r === "derive: unclaimed") { if (r === "derive: unknownTriggers" && explained) continue; if (!own.has(-1)) own.set(-1, r); }
   // E5b-F6: a spell that COPIES ITSELF when cast (storm CR 702.40a, conspire CR 702.78a, gravestorm CR 702.69a) has a keyword segment and no unit, so nothing else refuses it and its body would run once. The copies are not modelled: the card is refused, by the card's own keywords field.
   // CEILING: refused, not run: the copies a cast makes are not played. Measured 2026-12-20 in Mongo: 10 Storm, 2 Conspire and 1 Gravestorm cards read every unit complete and would have run once.
-  if (!own.has(-1)) for (const k of dc.card.keywords ?? []) { const w = k.toLowerCase(); if (CAST_COPY.has(w)) { own.set(-1, `keyword: ${w}`); break; } }
+  if (!own.has(-1) || own.get(-1) === UNKNOWN_TRIGGERS) for (const k of dc.card.keywords ?? []) { const w = k.toLowerCase(); if (CAST_COPY.has(w)) { own.set(-1, `keyword: ${w}`); break; } }
   // A KEYWORD THAT ENDS THE PERMANENT, OR CHARGES FOR IT, AT OUR UPKEEP, beside an activation: it is a keyword segment, so nothing else refuses the card, and the engine plays none of it: the permanent would stay for ever and be used every turn (Urza's Blueprints' echo).
   // CEILING: refused, not run: the upkeep payment and the counters are not played. Measured 2026-12-21 over the 32,606 tagged cards: 3 cards with an activation that would run carry one (Urza's Blueprints, Survivor of the Unseen, Rejuvenation Chamber), in none of the 277 decks. A card with no activation is judged as before.
-  if (!own.has(-1) && det.defs.some((d) => d.activation !== undefined)) for (const k of dc.card.keywords ?? []) { const w = k.toLowerCase(); if (UPKEEP_KEYWORDS.has(w)) { own.set(-1, `keyword: ${w}`); break; } }
+  if ((!own.has(-1) || own.get(-1) === UNKNOWN_TRIGGERS) && det.defs.some((d) => d.activation !== undefined)) for (const k of dc.card.keywords ?? []) { const w = k.toLowerCase(); if (UPKEEP_KEYWORDS.has(w)) { own.set(-1, `keyword: ${w}`); break; } }
   const costed = det.cost === undefined ? {} : { cost: det.cost };
   if (det.cost?.waits !== undefined) own.set(det.cost.clause, det.cost.waits);
   const unrunnableOf = new Map<number, string>();
+  // A die roll's table prints the same mark ("10+ | ..."), so the card's own keyword is asked too. The lines above the first symbol are had at all times (CR 722.4).
+  const symbol = (dc.card.keywords ?? []).some((k) => k.toLowerCase() === "station") ? segs.findIndex((g) => SYMBOL_LINE.test(g.text)) : -1;
+  const below = new Set(symbol < 0 ? [] : segs.slice(symbol).map((g) => g.id));
   for (const d of det.defs) {
-    const u = commander && d.kind === "spell" ? COMMANDER_SPELL : commander && d.wheel === true && d.kind === "triggered" ? COMMANDER_WHEEL : unrunnable(d) ?? (fetchland && d.kind === "activated" ? FETCHLAND_KEPT : undefined);
+    const u = below.has(d.clause) ? STATION_SYMBOL : commander && d.kind === "spell" ? COMMANDER_SPELL : commander && d.wheel === true && d.kind === "triggered" ? COMMANDER_WHEEL : unrunnable(d) ?? (fetchland && d.kind === "activated" ? FETCHLAND_KEPT : undefined);
     if (u !== undefined) { unrunnableOf.set(d.clause, u); own.set(d.clause, u); }
   }
   if (det.defs.length === 0) return { ...NO_PLAN, reasons: new Map([...manaSkip, ...[...own].filter(([c]) => !opponents.has(c))]), opponents, ...(det.cost === undefined ? {} : { cost: det.cost, refusal: [...own].find(([c]) => !opponents.has(c) && c !== det.cost!.clause)?.[1] ?? det.cost.waits }) };
@@ -181,22 +192,28 @@ function planOf(dc: DeckCard, commander: boolean, landTemplate: string | undefin
   for (const d of det.defs) if (!own.has(d.clause)) reasons.set(d.clause, `${WHOLE_CARD}${first}`);
   return { run: [], ran: new Set(), reasons, opponents, refusal: first, ...flags };
 
-  /** The half card's plan, or undefined when some refusing clause has no proof (the card-level row never has one) or nothing is left to run. */
+  /** The half card's plan, or undefined when some refusing clause has no proof (of the card-level rows only the unknown triggers may have one) or nothing is left to run. */
   function halfOf(): ClausePlan | undefined {
     const run = det.defs.filter((d) => !own.has(d.clause));
     // The ability of another face runs only once the card is that face, and a level's only at that level: both are reached by a clause that would be left out.
     if (run.length === 0 || run.some((d) => (d.face ?? 0) > 0) || segs.some((g) => g.kind === "level" || /^level \d/i.test(g.text))) return undefined;
     const goes = sacrificesOf(det.defs), mayGo = isLand || goes.self || goes.other;
     const skipped = new Map<number, string>(), deathSkips: { clause: number; own: boolean }[] = [];
+    // A keyword that ends the permanent or charges for it is played by nothing.
+    const upkeep = (dc.card.keywords ?? []).some((k) => UPKEEP_KEYWORDS.has(k.toLowerCase()));
+    let known = false;
+    const ask = { card: dc.card, segs, units, run, out: (c: number): boolean => skipped.has(c) || inert.has(c) || opponents.has(c) };
     for (const [c] of refusing) {
       const seg = segs.find((g) => g.id === c), u = units.find((x) => x.clause === c);
-      const why = seg === undefined || own.get(c) === COMMANDER_SPELL ? undefined : own.get(c) === TOKENS_ONLY ? TOKENS_ONLY : skipReason(dc.card, seg, u, deaths, mayGo);
+      // THE CARD'S OWN ROW says that some trigger of it is not known. It is the last refusal asked, so every clause that does not run is proven by now, from its printed words: where the unknown triggers are theirs, the row says nothing more.
+      if (c === -1 && !upkeep && own.get(c) === UNKNOWN_TRIGGERS && (tags!.unknownTriggers?.length ?? Infinity) <= segs.filter((g) => !run.some((d) => d.clause === g.id) && units.find((x) => x.clause === g.id)?.read.unread.some((r) => UNKNOWN_HEADER.has(r)) === true).length) { known = true; continue; }
+      const why = seg === undefined || own.get(c) === COMMANDER_SPELL ? undefined : own.get(c) === TOKENS_ONLY ? TOKENS_ONLY : own.get(c) === STATION_SYMBOL ? STATION_SYMBOL : skipReason(dc.card, seg, u, deaths, mayGo) ?? (upkeep ? undefined : harmless(ask, seg, u));
       if (why === undefined) return undefined;
       skipped.set(c, why);
       if (why === SKIPPED_DEATH) deathSkips.push({ clause: c, own: u!.trigger?.self === true });
     }
     for (const c of inert) reasons.set(c, own.get(c)!);
     for (const [c, why] of skipped) reasons.set(c, why);
-    return { run, ran: new Set(run.map((d) => d.clause)), reasons, opponents, refusal: undefined, ...flags, skipped, ...(deathSkips.length > 0 ? { deathSkips } : {}) };
+    return { run, ran: new Set(run.map((d) => d.clause)), reasons, opponents, refusal: undefined, ...flags, ...(known ? { unknownTriggersExplained: true as const } : {}), skipped, ...(deathSkips.length > 0 ? { deathSkips } : {}) };
   }
 }
