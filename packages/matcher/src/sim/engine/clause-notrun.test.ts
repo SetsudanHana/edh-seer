@@ -259,8 +259,11 @@ describe("FIX ROUND 1", () => {
     return n;
   };
 
-  test("1. Search for Tomorrow (real row; its Suspend clause does not read, so the plan does not run it): it has no land-fetch accelerant mark (it waits for the plain step)", () => {
+  test("1. Search for Tomorrow (real row, with a line no unit reads, so the plan does not run it): it has no land-fetch accelerant mark (it waits for the plain step)", () => {
     const sft = real("Search for Tomorrow");
+    // As printed it runs: suspend is an option we do not take (`harmless.ts`).
+    expect(planCard(sft, false, undefined, NOTHING_DIES).run.length).toBeGreaterThan(0);
+    sft.card = { ...sft.card, oracleText: `${sft.card.oracleText}\nThis spell does something no unit reads.` } as never;
     expect(planCard(sft, false, undefined, NOTHING_DIES).run).toEqual([]);
     const d = [sft, ...forests(59)];
     expect(stillInHand(d, "Search for Tomorrow", 3, {}), "flag on: left for the plain step").toBeGreaterThan(0);

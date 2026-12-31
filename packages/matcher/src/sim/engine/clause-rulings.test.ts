@@ -37,8 +37,6 @@ describe("R1: an inert continuous sibling does not refuse the card", () => {
     expect(p.reasons.get(1)).toBe("op: grant-ability");
   });
   test.each([
-    ["Abundant Growth", "a granted mana ability (the unit that grants it holds the mana in its text)"],
-    ["Karametra's Favor", "a granted mana ability"],
     ["Shimmering Mirage", "the same, \"the basic land type of your choice\""],
     ["Aminatou, Veil Piercer", "a granted miracle with a reduced cost is a cost change"],
     ["Rile", "a sibling that deals damage is no continuous modification"],
@@ -50,6 +48,13 @@ describe("R1: an inert continuous sibling does not refuse the card", () => {
     const p = planCard(real(n as string), false, undefined, NOTHING_DIES);
     expect(p.run, n as string).toEqual([]);
     expect(p.refusal, n as string).toBeDefined();
+  });
+  test.each([
+    ["Abundant Growth", "{T}: Add one mana of any color."], ["Karametra's Favor", "{T}: Add one mana of any color."],
+  ])("%s is not inert, for a granted ability is a gain; it is left out as one we do not use, and the draw runs", (n) => {
+    const p = planCard(real(n as string), false, undefined, NOTHING_DIES);
+    expect(p.run.map((d) => d.steps.map((s) => s.op))).toEqual([["draw"]]);
+    expect([...p.skipped!.values()]).toContain("skipped, harmless: an ability we do not use");
   });
   test.each([
     ["Energybending", "a grant of all basic land types carries their mana abilities (CR 305.6)"],

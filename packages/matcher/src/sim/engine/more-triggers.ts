@@ -18,6 +18,7 @@ import { UPKEEP_KEYWORDS } from "./clause-plan.js";
 import { TOKENS_ONLY } from "./half-card.js";
 import type { ClauseDef } from "./clauses.js";
 import { asksCard, factsOfCard, namesType, type Heard } from "./dispatch.js";
+import { oursOf } from "./our-half.js";
 import { perCard } from "./per-card.js";
 import { EVENT_OF_VERB, EV_CAST, EV_DIES, EV_DISCARD, TURN_STEPS } from "./events.js";
 import { kindOnly, type BoardNumber, type TypeCount } from "./counts.js";
@@ -199,8 +200,8 @@ export function countedCard(dc: DeckCard): DeckCard {
   countedMemo.set(dc, { tags: dc.tags, card: dc.card, out });
   return out;
 }
-/** The card as a run reads it: first its clauses read for one seat, then its trusted headers. The deck's cards then go through `withTokens` together. */
-export const readCard = (dc: DeckCard): DeckCard => trustedCard(countedCard(dc));
+/** The card as a run reads it: first its clauses read for one seat, by derive (`Unit.counted`) or by our half of their words (`our-half.ts`), then its trusted headers. The deck's cards then go through `withTokens` together. */
+export const readCard = (dc: DeckCard): DeckCard => trustedCard(countedCard(oursOf(dc)));
 
 /** The reasons `trustedCard` may take away. */
 const ASKED_FOR: ReadonlySet<string> = new Set([HEADER_READ, "link: if-did"]);

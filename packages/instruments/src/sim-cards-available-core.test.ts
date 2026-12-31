@@ -272,6 +272,8 @@ describe("the card as the engine reads it", () => {
     "cycling-cards.json Slice and Dice", "cycling-cards.json Ash Barrens", "cycling-cards.json Sojourner's Companion",
     // Its draw asks for a token made this turn, and what makes one here is its own ability of {8}.
     "token-ability-cards.json Idol of Oblivion",
+    // A held answer and a held protection, a cost of {C}{C} that no land here pays, and a wait for an artifact creature to enter.
+    "harmless-cards.json Flick a Coin", "harmless-cards.json Illusionist's Stratagem", "harmless-cards.json Endbringer", "harmless-cards.json Losheel, Clockwork Scholar",
     // They count what is not there, or too few of it for the pilot: creatures of ours with a +1/+1 counter, Bobbleheads.
     "type-count-cards.json Armorcraft Judge", "type-count-cards.json Inspiring Call", "type-count-cards.json Intelligence Bobblehead",
   ];
