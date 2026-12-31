@@ -1,4 +1,4 @@
-/** FREE (Mongo read-only). THE WORKING-CARDS RATCHET (#1993, "cards first"): over OWN-71 + PRE-206 (the sim instruments' 277 decks), per deck and overall, how many of the cards that draw, ramp, make Treasures, make creature tokens, make Clues or Food, copy a creature or cycle DO that job in the sim. The rules are in `working-cards-core.ts`.
+/** FREE (Mongo read-only). THE WORKING-CARDS RATCHET (#1993, "cards first"): over OWN-71 + PRE-206 (the sim instruments' 277 decks), per deck and overall, how many of the cards that draw, put a card of the library into the hand, ramp, make Treasures, make creature tokens, make Clues or Food, copy a creature or cycle DO that job in the sim. The rules are in `working-cards-core.ts`.
  *  WHAT RUNS is the sim's own answer: each deck plays `--trials` games (default 40) of the product's greedy arm, and a clause runs when the result's not-run list does not name it; `declined` is that list's own reason. The clauses the form cannot read come from the reviewed list `packages/instruments/working-cards-list.json`, and any problem with the list (a row for a clause that now reads, an unread clause with a job and no row) is exit 1.
  *  THE FIRED SHARE, printed and not banked (any change of the pilot moves it): of the games that saw a working card, the share in which it did its job (the step ran; a fetchland was cracked, a card with cycling was cycled), and the working cards that never did.
  *  The snapshot is `packages/instruments/working-cards.json`, stamped with DERIVE_VERSION. Exit 1 when a job's working total FALLS, and when it RISES (or any count moves) and is not banked, as `engine-handled.ts` does. `--bank` rewrites it. About half a minute.
@@ -63,7 +63,7 @@ const index = indexList(rows);
 const clausesOfCard = new Map<string, JobClause[]>([...byName].map(([n, dc]) => [n, jobClauses(readCard(dc), index)]));
 
 /** The step that does the job, by the op of the run step. */
-const DOES: Readonly<Record<string, readonly Job[]>> = { draw: ["draw"], put: ["ramp"], return: ["ramp"], create: ["treasure", "tokens", "clueFood", "copies"] };
+const DOES: Readonly<Record<string, readonly Job[]>> = { draw: ["draw"], put: ["ramp", "toHand"], return: ["ramp"], create: ["treasure", "tokens", "clueFood", "copies"] };
 const decks: Record<string, DeckCounts> = {};
 /** The working makers of creature tokens, by slot, and those with a use of one in their deck. */
 const makers = { slots: 0, used: 0, idle: new Map<string, number>() };

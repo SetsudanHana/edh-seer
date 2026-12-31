@@ -25,7 +25,19 @@ describe("which card has a job, and what it waits for", () => {
     expect(jobsOf(maker({ type: "artifact", subtype: "food" }))).toEqual([["clueFood", 1, "a", true]]);
     const fetch = (to: string | undefined) => card("Fetch", "Search.", [{ clause: 1, kind: "spell", steps: [{ op: "search", abilities: [0] }, { op: "put", ...(to ? { to } : {}) }], read }], [{ effect: { subject: { type: "land" } } }]);
     expect(jobsOf(fetch(undefined))).toEqual([["ramp", 1, "a", true]]);
-    expect(jobsOf(fetch("hand")), "a land tutor is no ramp").toEqual([]);
+    expect(jobsOf(fetch("hand")), "a land tutor is no ramp, and puts a card into the hand").toEqual([["toHand", 1, "a", true]]);
+  });
+  test("a card of the library into the hand with no draw: a look that takes one, a search to the hand or to the top", () => {
+    const one = (steps: object[]) => jobsOf(card("One", "Something.", [{ clause: 1, kind: "spell", steps, read }]));
+    const look = (takes: object[]) => one([{ op: "put", from: "library", to: "hand", look: { n: 4, how: "look", takes, rest: "bottom" } }]);
+    const hand = [["toHand", 1, "a", true]], ramp = ["ramp", 1, "a", true], land = [{ type: "land" }];
+    expect(look([{ n: 1 }])).toEqual(hand);
+    expect(look([{ n: 1, of: land }]), "a land to the hand is no ramp").toEqual(hand);
+    expect(look([{ n: 1, of: land, to: "battlefield" }, { n: 1, orElse: true }]), "a land onto the battlefield is").toEqual([...hand, ramp]);
+    expect(look([{ n: 1, to: "library" }]), "one kept on top").toEqual([]);
+    expect(one([{ op: "search" }, { op: "shuffle" }, { op: "put", to: "library", position: "top" }])).toEqual(hand);
+    expect(one([{ op: "put", from: "graveyard", to: "hand" }]), "out of the graveyard").toEqual([]);
+    expect(one([{ op: "search", who: "each-opponent" }, { op: "put", who: "each-opponent", to: "hand" }])).toEqual([]);
   });
   test("the class: combat, a death, an opponent, a creature of ours, an aimed sibling of a spell", () => {
     const on = (events: string[], actor: string, text = "Whenever something, draw a card.") => jobsOf(card("On", text, [{ clause: 1, kind: "triggered", trigger: { events, actor }, steps: [draw()], read }]))[0]![2];
