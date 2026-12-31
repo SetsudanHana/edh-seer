@@ -60,11 +60,11 @@ describe("loyalty", () => {
     expect(perTurn(ev, "Jace Beleren#1", "draw")).toEqual([0, 0, 1, 1, 1, 1, 1, 1, 1]);
     expect(perTurn(ev, "Jace Beleren#2", "draw").every((n) => n === 0)).toBe(true);
   });
-  test("Elspeth Tirel: the Soldiers before the life, twice from four loyalty; at none she is gone", () => {
+  test("Elspeth Tirel: Soldiers from four loyalty, then the life that adds two, for the next Soldiers would be her last loyalty; and so on: she stays", () => {
     const ev = alone("Elspeth Tirel", lands(39, W));
-    expect(perTurn(ev, "Elspeth Tirel#2", "create")).toEqual([0, 0, 0, 0, 1, 1, 0, 0, 0]);
-    expect(perTurn(ev, "Elspeth Tirel#1", "gain-life").every((n) => n === 0)).toBe(true);
-    expect(zoneCheck.board.some((p) => p.card?.name === "Elspeth Tirel")).toBe(false);
+    expect(perTurn(ev, "Elspeth Tirel#2", "create")).toEqual([0, 0, 0, 0, 1, 0, 1, 0, 1]);
+    expect(perTurn(ev, "Elspeth Tirel#1", "gain-life")).toEqual([0, 0, 0, 0, 0, 1, 0, 1, 0]);
+    expect(zoneCheck.board.find((p) => p.card?.name === "Elspeth Tirel")?.counters).toEqual({ loyalty: 2 });
   });
   test("a cost is never more than what is there: Mu Yanling draws two once, from five to two, and stays", () => {
     expect(perTurn(alone("Mu Yanling", lands(39, U)), "Mu Yanling#2", "draw").reduce((a, b) => a + b, 0)).toBe(1);
@@ -179,16 +179,22 @@ describe("an ability that adds loyalty, used for that alone", () => {
     expect(ev.some((e) => e.kind === "step" && e.clause === "Ob Nixilis of the Black Oath#1")).toBe(false);
     expect(notRun([real("Ob Nixilis of the Black Oath"), ...lands(39, B)], "Ob Nixilis of the Black Oath")).toContainEqual([1, "skipped, harmless: used for its loyalty alone"]);
   });
-  test("it can bring a token ability within reach that the printed loyalty never pays: Sarkhan Vol, from four to six, then five Dragons, and he is gone", () => {
-    expect(perTurn(alone("Sarkhan Vol", lands(39, R, G), { trials: 40 }).filter((e) => e.trial === 0), "Sarkhan Vol#3", "create", 1)).toEqual([0, 0, 0, 0, 0, 1, 0, 0, 0]);
+  test("it can bring a token ability within reach that the printed loyalty never pays: Sarkhan Vol, from four to seven, then five Dragons for six", () => {
+    expect(perTurn(alone("Sarkhan Vol", lands(39, R, G), { trials: 40 }).filter((e) => e.trial === 0), "Sarkhan Vol#3", "create", 1)).toEqual([0, 0, 0, 0, 0, 0, 1, 0, 0]);
   });
   test("one that must aim at what may not be there is not used (Garruk, Apex Predator)", () => {
     expect(notRun([real("Garruk, Apex Predator"), ...lands(39, B, G)], "Garruk, Apex Predator").find(([c]) => c === 1)).not.toEqual([1, "skipped, harmless: used for its loyalty alone"]);
   });
-  // Which of the two an owner wants is one condition (`LAST_LOYALTY_FOR_A_PAYOFF`).
-  test("a token is made with the last loyalty: three Beasts, three Thopters", () => {
-    expect(perTurn(alone("Garruk Wildspeaker", lands(39, G)), "Garruk Wildspeaker#2", "create")).toEqual([0, 0, 0, 1, 1, 1, 0, 0, 0]);
-    expect(perTurn(alone("Dovin, Grand Arbiter", lands(39, W, U)), "Dovin, Grand Arbiter#2", "create").reduce((a, b) => a + b, 0)).toBe(3);
+  test("the last loyalty is no token's while it could add some: Garruk Wildspeaker makes two Beasts, adds one, and so on, and stays; Dovin the same", () => {
+    expect(perTurn(alone("Garruk Wildspeaker", lands(39, G)), "Garruk Wildspeaker#2", "create")).toEqual([0, 0, 0, 1, 1, 0, 1, 0, 1]);
+    expect(zoneCheck.board.some((p) => p.card?.name === "Garruk Wildspeaker")).toBe(true);
+    expect(perTurn(alone("Dovin, Grand Arbiter", lands(39, W, U)), "Dovin, Grand Arbiter#2", "create")).toEqual([0, 0, 1, 1, 0, 1, 0, 1, 0]);
+  });
+  test("with too few lands for what adds loyalty to aim at, the last of it is spent as before (Garruk Wildspeaker with one Forest)", () => {
+    const ev = play([cheap("Garruk Wildspeaker"), ...Array.from({ length: 38 }, () => vanilla("Nine", "{9}", 9)), ...lands(1, G)], "Garruk Wildspeaker", { trials: 60 });
+    const beasts = Array.from({ length: 60 }, (_, t) => ev.filter((e) => e.trial === t && e.kind === "step" && e.clause === "Garruk Wildspeaker#2").length);
+    // Two while a second land could be aimed at.
+    expect(Math.max(...beasts)).toBe(3);
   });
 });
 

@@ -447,10 +447,9 @@ const MINOR_RANK = 1e6;
 const STUB_RAMP: readonly ActClass[] = ["ramp"], STUB_REST: readonly ActClass[] = ["draw", "tutor", "minor"], STUB_CARDS: readonly ActClass[] = ["draw", "tutor"], STUB_MINOR: readonly ActClass[] = ["minor"];
 /** THE ORDER OF THE LOYALTY ABILITIES OF ONE PERMANENT (owner ruling 2026-12-31): a land, a card or a token every turn it can be paid, of two such the one that adds loyalty; what gives none of the three (life, a scry) only when none of those can be paid, and then only where it costs no loyalty. Nothing is saved for a dearer one.
  *  One whose effect is not played but costs nothing (`loyaltyAlone`) stands with the lesser ones: used for its loyalty when no land, card or token can be had, the most loyalty first.
+ *  THE LAST LOYALTY (owner ruling 2026-12-31) is spent on a land, a card or a token only where no lesser ability can add some (`addsLoyalty`): Elspeth Tirel makes Soldiers, adds two, makes Soldiers, and stays.
  *  CEILING: opponents never attack a planeswalker, which flatters every one that adds. */
 const loyalOrder = (cls: ActClass, makes: boolean, change: number): number => (cls === "minor" && !makes ? 1000 : 0) - change * 10 + (cls === "ramp" ? 0 : cls === "draw" ? 1 : cls === "tutor" ? 2 : 3);
-/** MAY A LAND, A CARD OR A TOKEN TAKE A PLANESWALKER'S LAST LOYALTY while another ability of it could add some (Elspeth Tirel, Garruk Wildspeaker)? Yes: Garruk makes three Beasts and is gone. With `false` he adds first and is never spent; one with nothing that adds is spent either way. */
-const LAST_LOYALTY_FOR_A_PAYOFF = true as boolean;
 /** Why the pilot never uses an activation the engine can run: the reasons of the not-run list. */
 const DECLINED_SOURCE = "declined: gives up a mana source", DECLINED_MINOR = "declined: gives up the permanent for a minor effect";
 /** Counters, or loyalty, for life or a scry: where they do something else for the card. */
@@ -2384,6 +2383,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** Would a creature with these counters live (CR 704.5f)?
      *  CEILING: its printed toughness and its counters alone; an anthem of ours that would keep it alive is not read. */
     const livesWith = (c: DeckSlot, plus: number, minus: number): boolean => { const f = slotFacts.get(c)!; return !f.types.includes("creature") || (f.toughness !== undefined && f.toughness + plus - minus > 0); };
+    /** Can a lesser loyalty ability of `p` add loyalty now? `ready` is asked without its counters, whose question asks this one. */
+    const addsLoyalty = (p: Bf): boolean => acts.some((b) => { const k = b.spec.counters; return b.bf === p && k?.loyalty === true && k.change > 0 && b.spec.cls === "minor" && !k.makes && b.spec.aims <= lands.length && (k.loses === 0 || game.life - k.loses >= LIFE_FLOOR) && ready(b, true); });
     /** CAN THE COUNTERS IT COSTS BE PAID, as they are on the permanent now (CR 118.3, 606.6), and should they be? One loyalty ability a turn of each permanent (CR 606.3), the first of `loyalOrder` that can be used. */
     const counterReady = (a: Act, k: NonNullable<ActSpec["counters"]>): boolean => {
       const p = a.bf, cs = p.counters;
@@ -2394,19 +2395,18 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       }
       // What a full board makes no more of (`TOKEN_BOARD`) is worth no counter, and a trigger that puts it back would pay without end.
       if (k.makes && game.tokens.length !== 0 && game.tokens.reduce((n, r) => n + r.n, 0) >= TOKEN_BOARD) return false;
-      if (k.loyalty && !LAST_LOYALTY_FOR_A_PAYOFF && cs![k.kind]! + k.change === 0 && acts.some((b) => b.bf === p && b.spec.counters?.loyalty === true && b.spec.counters.change > 0 && lands.length >= b.spec.aims)) return false;
-      if (a.spec.aims > lands.length) return false;
+      if (a.spec.aims > lands.length || (k.loyalty && cs![k.kind]! + k.change === 0 && addsLoyalty(p))) return false;
       if (k.loyalty) for (const b of acts) if (b.bf === p && b.spec.counters?.loyalty === true && b.spec.counters.order < k.order && ready(b)) return false;
       return true;
     };
     /** IS THIS ACTIVATION THERE TO BE USED NOW, its mana aside? What it asks of the permanent (untapped, no summoning sickness: CR 107.5, 302.6; its uses this turn; its board gate) and of the library (something to find, enough to draw: a use for nothing, or a draw from an empty library, is declined), and of the board where the effect needs something on it (`idle`). */
-    const ready = (a: Act): boolean => {
+    const ready = (a: Act, asideCounters = false): boolean => {
       const s = a.spec, p = a.bf, d = s.def.activation!, turn = game.turn;
       if (s.last && !handEmpty()) return false;
       // The end-step spend is on another player's turn: a use there does not count against this turn's, but it is still our turn `turn` for summoning sickness (CR 302.6: since OUR most recent turn began).
       if (d.tap && (p.tapped || (s.creature && p.enteredTurn >= turn))) return false;
       if (d.perTurn !== undefined && a.usedTurn === (stubOn ? turn + 0.5 : turn) && a.used >= d.perTurn) return false;
-      if (s.counters !== undefined && !counterReady(a, s.counters)) return false;
+      if (s.counters !== undefined && !asideCounters && !counterReady(a, s.counters)) return false;
       // What it gives up first, by the count of what is out: the questions below walk the board and the library.
       if (d.extra !== undefined && !extraReady(p.card!, d.extra, p)) return false;
       if (d.gate !== undefined && !holds(d.gate, perms)) return false;
