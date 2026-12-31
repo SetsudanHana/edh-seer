@@ -106,7 +106,8 @@ export function jobClauses(dc: DeckCard, rows: ListIndex): JobClause[] {
   const units = (dc.tags.units ?? []) as readonly Unit[], out: JobClause[] = [];
   const listed = rows.get(dc.card.name) ?? [], clauses = clausesOf(dc), texts = new Map(clauses.map((c) => [c.clause, c.text]));
   for (const c of clauses) {
-    if (c.keyword) { const k = /^(\w[\w ]*)?cycling\b/i.exec(c.text); if (k !== null) out.push({ job: k[1] === undefined ? "cycling" : "typecycling", clause: c.clause, cls: "a", read: false }); continue; }
+    // "Artifact landcycling {2}" is no keyword line to the segmenter.
+    if (c.keyword || /^[\w ]*\wcycling \{/i.test(c.text)) { const k = /^(\w[\w ]*)?cycling\b/i.exec(c.text); if (k !== null) out.push({ job: k[1] === undefined ? "cycling" : "typecycling", clause: c.clause, cls: "a", read: false }); continue; }
     const u = units.find((x) => x.clause === c.clause);
     if (u?.read.complete === true) { const cls = classOfForm(dc, u, texts); for (const job of formJobs(dc, u)) out.push({ job, clause: c.clause, cls, read: true }); continue; }
     for (const [, clause, job, cls] of listed) if (clause === c.clause && cls !== "none") out.push({ job, clause, cls, read: false });

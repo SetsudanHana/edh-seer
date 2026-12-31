@@ -54,6 +54,10 @@ describe("which card has a job, and what it waits for", () => {
   test("cycling and typecycling are read off the printed keyword line", () => {
     expect(jobsOf(card("Dune", "Cycling {2}", [], [], "Land", ["Cycling"]))).toEqual([["cycling", 1, "a", false]]);
     expect(jobsOf(card("Isle", "Islandcycling {2}", [], [], "Creature", ["Islandcycling", "Typecycling"]))).toEqual([["typecycling", 1, "a", false]]);
+    // The segmenter takes "Artifact landcycling" for a rules line (Sojourner's Companion): it is counted all the same.
+    expect(jobsOf(card("Companion", "Artifact landcycling {2} ({2}, Discard this card: Search your library for an artifact land card, reveal it, put it into your hand, then shuffle.)", [], [], "Artifact Creature", ["Landcycling", "Typecycling"]))).toEqual([["typecycling", 1, "a", false]]);
+    // One that gives cycling to other cards is not cycled itself.
+    expect(jobsOf(card("Giver", "Each land card in your hand has cycling {R}.", [], [], "Enchantment"))).toEqual([]);
   });
 });
 
