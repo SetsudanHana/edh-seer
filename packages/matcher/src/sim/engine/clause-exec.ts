@@ -16,6 +16,7 @@
  *  A "CHOOSE ONE" (E5b-F7 T13; CR 700.2; CR 700.2a; CR 700.2b) runs the ONE mode `chooseMode` takes, fixed when the clause is compiled: its steps are the def's `steps`, so this module runs it like any clause. A mode the engine cannot run whole is never chosen; a card with no such mode is refused (`kind: modal (no mode can be run ...)`).
  *  A SEARCH THAT PUTS ITS CARD ON TOP (E5b-F5 T4a; CR 701.24b, CR 701.24g: the found card is not shuffled, then goes to the top): Mystical, Worldly, Vampiric Tutor. The card is the tutor's own choice (`ExecEnv.search`, as a tutor for the hand) and sits on top of the library, so the next draw takes it.
  *  CEILING: a put of the top N cards of the library back on top ("look at the top three cards, then put them back in any order": Ponder, Omen) compiles and, when run, changes nothing: the engine does not look at the cards and the library is already in random order, as for `scry`. The "you may shuffle" after it is a benefit run and takes its yes (the shuffle emits its event; the library is random either way). Measured 2026-12-19 over the 277 decks (554 runs x 100 games, flag on): 450 put-backs run (Ponder, 14 slots); Omen and the other looks are in no deck. The tutors to the top that run: Mystical Tutor 77, Worldly Tutor 32 (2 and 1 slots).
+ *  THE TOP OF THE LIBRARY TO THE HAND (#1993; CR 701.20a, 701.20e, 701.17a) is one step, `ClauseStep.look`: the top N cards, or all down to the first of a kind, are looked at; each take in printed order moves the cards it may to the hand, a land to the battlefield or a card to the top; the rest go where the words say. A card put into the hand is not drawn (CR 121.5): no `draw` is emitted and nothing that hears one hears it. Which card is taken is the policy's (`ExecEnv.look`; `ChoicePolicy.taken`).
  *  A DISCARD AT RANDOM (E5b-F6 T9; CR 701.9a, 701.9b: Gamble, Desperate Ravings) is picked by the game, not by the discarder: `ExecEnv.discardRandom` draws one card of the hand by the GAME stream (`gameRand`: shuffles, mulligans, the forced card's slot, all of them drawn before the first turn, so a draw in the middle of a game moves no other consumer and the two arms of a pair keep one opening hand and library).
  *  PROLIFERATE (E5b-F6 T8; CR 701.34a: choose any number of permanents and/or players that have a counter, then give each one an additional counter of each kind it already has) gives one more counter of each kind to every permanent of ours whose counters are all benefits (`PROLIFERATE_KINDS`), and emits `counter-added` once per permanent (`ExecEnv.proliferate`). A permanent with a counter that hurts it (-1/-1, stun, time ...) is not chosen: the choice is a permanent, and it gets every kind it has.
  *  CEILING: a proliferate gives counters to OUR permanents only: an opponent's permanents and the players (poison, energy, experience, rad counters) are not modelled, and the sim tracks counters only on the permanents a clause put them on or that it entered with and pays with (`Permanent.counters`, `ClausePlan.enters`: no other counter a permanent enters with). A proliferate that finds none changes nothing. A kind outside `PROLIFERATE_KINDS` is never chosen. Measured 2026-12-19 over the 277 decks (554 runs x 100 games, flag on): 2,091 proliferates run (Atraxa, Praetors' Voice 1,644; Tezzeret's Gambit 292; Radstorm 89; Contentious Plan 66) and none found a counter on our permanents (the five add-counter cards of the decks are rarely on the board with one when it runs), so no counter was given and no event emitted; Blightbelly Rat is in the census and ran none.
@@ -132,6 +133,12 @@ export function unrunnable(def: ClauseDef): string | undefined {
       // CEILING: a search that puts onto the battlefield runs only for lands (the land policy is the one choice the engine has for it); any other filter is not run. Measured 2026-12-18 over the 277 decks: 0 cards hold a compiled clause this refuses.
       if (s.to === "battlefield" && !landOnly(s.object)) return "search: battlefield, not land-only";
     }
+    if (s.look !== undefined) {
+      if (searched) return "step: put from library after a search";
+      // As for a search: only a land goes onto the battlefield without being cast.
+      if (s.look.takes.some((t) => t.to === "battlefield" && (t.of === undefined || !t.of.every(landOnly)))) return "look: battlefield, not land-only";
+      continue;
+    }
     if (s.op === "put" && s.from === "library" && s.to === "library") {
       // CR 701.20e, 401.4: the top N cards of your library, looked at and put back in any order: the library as it was (CEILING in the header). No search before it, a count, the top, no class.
       if (searched) return "step: put from library after a search";
@@ -215,6 +222,8 @@ export interface ExecEnv<S> {
   extraLand(n: number): void;
   /** Put one land card from the hand onto the battlefield, tapped or not (`step.state`), chosen by the land-drop policy's own pick; nothing when the hand holds no land card (CR 609.3). CR 305.4: this is not a land play, so the turn's land plays are untouched. */
   putFromHand(step: ClauseStep): void;
+  /** Look at the top of the library and move each card where the step says. Asked only by a clause that looks (`ClauseStep.look`). */
+  look?(look: NonNullable<ClauseStep["look"]>): void;
   /** Put `n` cards of the hand onto the library, chosen by the cleanup discard's chooser (the cards the hand can best spare); `top` or `bottom` of the library, on top the first chosen goes deepest, so the last chosen is the next card drawn; on the bottom each is pushed under the last, so the last chosen is the deepest (CR 401.4: the owner chooses the order). With fewer than `n` cards in the hand all of them go. */
   putOnLibrary(n: number, top: boolean): void;
   /** What is emitted from `true` to `false` happens at the same time (several cards one put moves, or one discard takes): one batch (CR 603.2c). Absent = nobody asks. */
@@ -266,6 +275,7 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
       }
       case "put": case "return": {
         // A land card from the hand (CR 305.4): the hand is the source, no search found it.
+        if (s.look !== undefined) { env.look!(s.look); break; }
         // The top cards put back where they were (CR 701.20e): the library as it was.
         if (s.from === "library") break;
         if (s.from === "hand") { if (s.to === "library") env.putOnLibrary((s.amount as { fixed: number }).fixed, s.position === "top"); else env.putFromHand(s); break; }

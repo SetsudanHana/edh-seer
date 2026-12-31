@@ -17,7 +17,7 @@
  *  Pure and browser-safe (imports only the tagger's schema and segmenter). */
 import type { SubjectFilter } from "@edh-seer/tagger";
 import { segment } from "@edh-seer/tagger/segment";
-import type { Ability, Amount, CountName, Op, Payment, Step, Unit, Who, Zone } from "@edh-seer/tagger/schema";
+import type { Ability, Amount, CountName, LibraryLook, Op, Payment, Step, Unit, Who, Zone } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
 import { activationExtra, engineUnits, spellCostOf, type ExtraCost, type SpellCost } from "./extra-cost.js";
 import { TURN_STEPS } from "./events.js";
@@ -55,6 +55,8 @@ export interface ClauseStep {
   upTo?: true;
   /** What the cards a search finds have in common (`Step.share`). */
   share?: "land-type";
+  /** THE TOP OF THE LIBRARY, looked at, revealed or milled, and which of the cards go where (`Step.look`): all of it is this one step, a put from the library to the hand. */
+  look?: LibraryLook;
   may?: true;
   /** A discard whose card the game picks at random (CR 701.9b). */
   random?: true;
@@ -201,6 +203,11 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
   if (s.target === true) out.target = true;
   if (s.upTo === true) out.upTo = true;
   if (s.share !== undefined) out.share = s.share;
+  if (s.look !== undefined) {
+    const gap = [...(s.look.until ?? []), ...s.look.takes.flatMap((t) => t.of ?? [])].flatMap(filterGaps)[0];
+    if (gap !== undefined) return gap;
+    out.look = s.look;
+  }
   if (s.may === true) out.may = true;
   if (s.random === true && s.op === "discard") out.random = true;
   if (s.op === "land-play") out.duration = "end-of-turn";
