@@ -579,6 +579,12 @@ describe("an ability that discards", () => {
       expect(uses.length).toBeGreaterThan(100);
       for (const u of uses) if (u.out !== "Swamp") expect(idle.get(u.q)!, `${u.q} ${u.out}`).toBeLessThan(u.out === "Three" ? 3 : 5);
     });
+    test("nor one that a payment of the planned spell in other colours would leave the mana for (Hate Mirage beside Bone Miser)", () => {
+      const coloured = (name: string, manaValue: number, manaCost: string): DeckCard => { const v = vanilla(manaValue, "Creature — Bear", name); v.card = { ...v.card, manaCost } as never; return v; };
+      const deck = (): DeckCard[] => [looter(), ...times(9, () => coloured("Miser", 5, "{4}{B}")), ...times(9, () => coloured("Mirage", 4, "{3}{R}")), ...swamps(16), ...mountains(5)];
+      // `countCheck` counts the mana by itself as each card is given up, and throws.
+      for (const over of [{}, { holdUp: "held" as const, answers: new Set(["Answer"]) }]) expect(loot(deck(), { forceName: "Anje Falkenrath", turns: 11, trials: 300, ...over }).uses.length).toBeGreaterThan(100);
+    });
     test("an extra land first, then the dearest card, and never the last land", () => {
       const { uses, ev } = loot([looter(), ...times(8, () => cheap(8, "Eight")), ...times(8, () => cheap(9, "Nine")), ...swamps(22)], { forceName: "Anje Falkenrath", trials: 300 });
       const seen: Record<string, number> = {};

@@ -82,7 +82,8 @@ export interface ClausePlan {
   cost?: SpellCost;
 }
 
-/** A clause printed below a station symbol ("7+ | Flying" and every line under it) is part of that symbol's static ability (CR 722.2): the permanent has it only with that many charge counters (CR 722.2a), and we never station. */
+/** A clause printed below a station symbol ("7+ | Flying" and every line under it) is part of that symbol's static ability (CR 722.2): the permanent has it only with that many charge counters (CR 722.2a), and we never station.
+ *  CEILING: we never station, where a player with idle creatures would, so a card with a low symbol (Uthros Research Craft's 3+, Hearthhull, the Worldseed's 2+) looks weaker than it is. */
 export const STATION_SYMBOL = "station: only with its charge counters, and we never station";
 const SYMBOL_LINE = /^\d+\+ \|/;
 const CAST_COPY: ReadonlySet<string> = new Set(["storm", "conspire", "gravestorm"]);

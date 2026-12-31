@@ -5536,6 +5536,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const most = Math.max(0, roomNow()) + tokenMana;
         return dear.every((c) => c.cost === null || infoOf(c.cost).pips.length > most) ? [tradeOf(dear, lands)!] : null;
       };
+      /** Is there a payment, exact and in any colours, of the turn's planned spells and `c` together? `castableAfter` pays the planned ones first, each as the engine taps for it, and that can use up the only sources of a colour `c` needs; a player would tap others. Asked of a loot's card alone: a trigger keeps the answer of `spareCards`. Where `exactMana` does not read the turn it says no, and `castableAfter` stands. */
+      const fitsBeside = (plan: TurnPlan, c: DeckSlot): boolean => {
+        if (!mayCast(c) || fxOf(c).extra !== undefined) return false;
+        const pays = [...plan.steps.map((x) => x.pips), infoOf(c.cost!).pips];
+        // More pips than there is mana by the count, mostly: no payment then.
+        if (over(pays.reduce((n, x) => n + x.length, 0))) return false;
+        const now = exactMana(0);
+        return now !== undefined && payableExactly(now.from, pays, now.holds) === true;
+      };
       const tradeNow = (n: number): DeckSlot[] | undefined => {
         const plan: TurnPlan | null = stubOn ? { cards: new Set(), ahead: [], steps: [], late: [], R: reserveNow(), hold: heldBoard(ledgerBoard(), true), hand: false, land: false } : planNow();
         if (plan === null) return undefined;
@@ -5544,16 +5553,17 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         while (out.length < n) {
           const c = tradeOf(from, lands);
           if (c === undefined) return undefined;
-          out.push(c);
           from = from.filter((x) => x !== c);
+          if (!stubOn && fitsBeside(plan, c)) continue;
+          out.push(c);
           if (c.isLand) lands--;
         }
         return out;
       };
-      /** `countCheck`: what is given up is there to give, and no card the mana could still pay for beside the turn's planned spells, as `payableExactly` counts it. */
+      /** `countCheck`: what is given up is there to give, and no card the mana could still pay for beside the turn's planned spells (`fitsBeside`), asked again as it is given up: of the answers kept and those made without a plan too. */
       const tradeSpared = (by: DeckSlot, trade: readonly DeckSlot[] | undefined): void => {
-        const plan = stubOn ? null : planNow(), now = plan === null ? undefined : exactMana(0), planned = plan === null ? [] : plan.steps.map((x) => x.pips);
-        const bad = trade === undefined ? "nothing" : trade.find((c) => !inHand().includes(c) || (heldMode && heldInstants.has(c)) || (plan !== null && plan.cards.has(c)) || (now !== undefined && mayCast(c) && fxOf(c).extra === undefined && payableExactly(now.from, [...planned, infoOf(c.cost!).pips], now.holds) === true))?.name;
+        const plan = stubOn ? null : planNow();
+        const bad = trade === undefined ? "nothing" : trade.find((c) => !inHand().includes(c) || (heldMode && heldInstants.has(c)) || (plan !== null && (plan.cards.has(c) || fitsBeside(plan, c))))?.name;
         if (bad !== undefined) throw new Error(`legacy: ${by.name}'s ability gives up ${bad} at T${turn}, which is no card to spare`);
       };
       /** WHEN DO WE PAY (owner rulings 2026-12-24)? Mana: only if every spell the turn still plans can be cast after it. A card: only one we will not cast this turn, by `tradeIndex`. Outside our main phase no plan and no ledger is open, so nothing is paid.
