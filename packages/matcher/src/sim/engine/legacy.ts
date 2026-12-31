@@ -5279,8 +5279,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (opts.memoCheck && !held.has(name)) {
             held.add(name);
             const ref = unspent(() => orStopped(() => orderedPayable(items, upTo(checksLeft, orderPays, () => { checksLeft--; }), relaxedPays)));
-            if (ref === undefined) searchLog.ordersUnchecked++; else searchLog.ordersChecked++;
-            if (ref !== undefined && ((ref === null) !== (found === null) || (ref !== null && found !== null && ref.map((x) => x.i).join(",") !== found.map((x) => x.i).join(",")))) throw new Error(`legacy: the step-by-step order search finds ${found === null ? "none" : found.map((x) => x.i).join(",")} at T${turn} and every order asked in turn finds ${ref === null ? "none" : ref.map((x) => x.i).join(",")}`);
+            // Once the budget is spent only the lead orders are asked: another order than the first of all is no fault, a set that no order pays is.
+            if (ref === undefined || budget.closing) searchLog.ordersUnchecked++; else searchLog.ordersChecked++;
+            if (budget.closing && ref === null && found !== null) throw new Error(`legacy: the set ${name} is paid at T${turn} once the budget is spent, and no order of it is payable`);
+            if (!budget.closing && ref !== undefined && ((ref === null) !== (found === null) || (ref !== null && found !== null && ref.map((x) => x.i).join(",") !== found.map((x) => x.i).join(",")))) throw new Error(`legacy: the step-by-step order search finds ${found === null ? "none" : found.map((x) => x.i).join(",")} at T${turn} and every order asked in turn finds ${ref === null ? "none" : ref.map((x) => x.i).join(",")}`);
           }
           return found;
         };

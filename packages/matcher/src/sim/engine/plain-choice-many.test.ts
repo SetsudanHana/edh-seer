@@ -153,6 +153,16 @@ describe("the choice of many sets", () => {
       });
     });
 
+    test("a set asked once the budget is spent is held to being payable, not to the first order of all", () => {
+      // The Elves have the low numbers here, so the orders asked then are not the first that pays.
+      const cards = [...times(6, lessons), ...times(4, () => real("Elvish Archdruid", { manaCost: "{1}{G}", manaValue: 2 })), ...times(20, (i) => card(`Elf ${i}`, "Creature — Elf", ["{G}", "{1}{G}", "{2}{G}", "{1}{G}{G}", "{3}{G}"][i % 5]!)), ...times(16, (i) => card(`Spell ${i}`, "Sorcery", ["{4}{G}{G}", "{1}{G}", "{U}{U}", "{3}{G}", "{2}{G}"][i % 5]!)), ...times(24, () => card("Forest", "Basic Land — Forest", "", "G")), ...times(4, () => card("Island", "Basic Land — Island", "", "U"))];
+      for (const seed of [23, 34, 36]) under({ least: 50, choiceCheck: 200, choice: 1_000 }, () => {
+        simulateLegacy(cards, { answers: new Set<string>(), protection: new Set<string>(), trials: 4, turns: 9, seed, holdUp: 0, mulligan: false, scalingLiteral: true, memoCheck: true });
+        expect(searchLog.choices, String(seed)).toBeGreaterThan(0);
+        expect(searchLog.ordersUnchecked, String(seed)).toBeGreaterThan(0);
+      });
+    });
+
     test("the search for an order is spent from the choice's budget: its points, and the payments they ask", () => {
       // One choice of these games takes 46,166 steps, 284 points of one set among them; 43,302 with the points not counted, 28,002 with their payments not counted either.
       const cut = (choice: number): number => under({ ...NO_END, roofAfter: Infinity, choice }, () => { play("held", 5, 3); expect(searchLog.most.points).toBeGreaterThan(200); return searchLog.choices; });
