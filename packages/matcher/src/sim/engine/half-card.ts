@@ -122,7 +122,7 @@ const NOT_ONLY_A_CHOICE = /\bif you (?:don(?:'|’)t|do not|can(?:'|’)t)\b|\bo
 /** A second subject in the sentence of the choice ("you may sacrifice a creature and you lose 1 life"): the "you may" does not reach it. */
 const SECOND_SUBJECT = /(?:\band|\bthen|[,;:]) (?:you|your|~|it|this|that|they|those|the|an?|another|other|each|every|target|all|any|spells?|creatures?|permanents?|players?|opponents?|its|their)\b/;
 /** CAN WE ALWAYS DECLINE IT? The whole effect is "you may ...", then only what doing it brings ("If you do, ...") and how often it may be done. An intervening "if" before the choice only makes it rarer. */
-function declinable(effect: string): boolean {
+export function declinable(effect: string): boolean {
   if (NOT_ONLY_A_CHOICE.test(effect)) return false;
   const [choice, ...rest] = effect.replace(/\.$/, "").split(/\.\s+/);
   const m = /^(?:if [^,]*, )?you may (.*)$/.exec(choice!);
@@ -169,7 +169,8 @@ export function skipReason(card: DeckCard["card"], seg: Clause, u: Unit | undefi
 export const TOKENS_ONLY = "trigger: hears only tokens, and the engine makes none";
 export const SKIPPED_DEATH = "skipped, cannot fire yet: nothing of ours it watches can die";
 
-function onlyHelps(effect: string, u: Unit, seg: Clause): boolean {
+/** Does this effect only help us, or only hit opponents, by its words and its card form together? */
+export function onlyHelps(effect: string, u: Unit, seg: Clause): boolean {
   if (NEVER.test(effect.replace(HITS, "hit"))) return false;
   if (seg.kind !== "ability") return false;
   // A spell's line with a target needs a legal one for the whole spell to be cast (CR 601.2c).

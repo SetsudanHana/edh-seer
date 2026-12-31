@@ -8,6 +8,7 @@ import type { Clause } from "@edh-seer/tagger/segment";
 import type { Unit } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
 import type { ClauseDef } from "./clauses.js";
+import { declinable, onlyHelps } from "./half-card.js";
 import { effectWords, ourHalf } from "./our-half.js";
 
 const N = "(?:an?|one|two|three|four|five|six|seven|eight|x|\\d+)", MORE = "(?:one|two|three|four|five|x)", KINDS = "(?:treasure|powerstone|food|clue|gold)";
@@ -128,4 +129,40 @@ function turned({ card, segs, out }: HarmlessAsk, seg: Clause): boolean {
   if ((seg.face ?? 0) === 0 || card.layout !== "transform") return false;
   const turns = segs.filter((g) => (g.face ?? 0) === 0 && /\btransform/i.test(g.text));
   return turns.length > 0 && turns.every((g) => g.abilityType === "activated" && g.cost !== undefined && out(g.id));
+}
+
+/** An ability that may be used for its loyalty alone, by its clause: what it adds, and the `lands` of ours it needs to aim at. */
+export interface LoyaltyAlone { clause: number; change: number; lands: number }
+/** What the not-run list says of its effect. */
+export const LOYALTY_ALONE = "skipped, harmless: used for its loyalty alone";
+const COUNT: Readonly<Record<string, number>> = { "": 1, two: 2, three: 3, four: 4 };
+/** WHOLE EFFECTS OF SUCH AN ABILITY, as `FORMS` are, kept apart: they were read for an ability whose cost is loyalty alone and let no other clause be left out. */
+const ALONE: readonly RegExp[] = [
+  // It only hits opponents, or is aimed at one.
+  "each opponent loses \\d+ life\\. you gain life equal to the life lost this way",
+  "target player discards (?:a|\\w+) cards?",
+  "look at the top card of target player's library\\. you may put that card on the bottom of that player's library",
+  // Gains, and what we may decline.
+  "search your library for a card named [^.]*, put it onto the battlefield, then shuffle",
+  "look at the top card of your library\\. you may reveal that card and put it into your hand\\. if you do, you lose life equal to its mana value",
+  "the next spell you cast this turn has affinity for artifacts",
+  "untap all creatures you control",
+  "until your next turn, you may cast creature spells as though they had flash, and each creature you control enters with an additional \\+1/\\+1 counter on it",
+  // Nobody attacks.
+  "until your next turn, creatures can't attack you or planeswalkers you control unless their controller pays \\d+ life for each of those creatures",
+  // "Up to N" chosen as none (CR 115.6), and every sentence is about what was chosen.
+  "(?:until your next turn, |until end of turn, )?(?:(?:exile|tap|untap|put an? \\+1/\\+1 counter on) )?up to (?:one|two) targets? (?:(?!\\b(?:you (?!control)|draw|discard|sacrifice|lose [^.]*life)\\b)[^.])*(?:\\. (?:it|untap it|return that card)(?: (?:(?!\\b(?:you (?!control)|draw|discard|sacrifice)\\b)[^.])*)?)*",
+].map((re) => new RegExp(`^${re}\\.?$`));
+/** Targets that are always there: a player (we choose an opponent), and "up to N", which may be none (CR 115.6). */
+const TARGET_FREE = /\bup to (?:one|two|three|four|x)(?: other)? targets?\b|\bany number of targets?\b|\bany target\b|\btarget (?:opponent|player)\b/g;
+/** MAY AN ABILITY THAT ADDS LOYALTY BE USED FOR THAT ALONE, its effect left out (owner's rule: play as a good player would)? Only where the effect costs us nothing by the proofs that let a clause be left out: it only helps us or hits opponents, it is a form of the list above, it is wholly a "you may", or it only changes what creatures are for a while (`inert`). And only with no target we may lack: an ability that must have one is not activated without it (CR 602.2b, 601.2c).
+ *  CEILING: the gain is left out, so the planeswalker looks weaker than it is; and an effect no proof reads ("Mill two cards") leaves the ability alone, where a player would add the loyalty. */
+export function loyaltyAlone(card: DeckCard["card"], seg: Clause, u: Unit | undefined, inert: boolean): { lands: number } | undefined {
+  if (seg.kind !== "ability" || seg.abilityType !== "activated" || (seg.face ?? 0) !== 0 || u === undefined || u.mana === true) return undefined;
+  const effect = effectWords(card.name, seg.text, false), own = /^untap (?:(two|three|four) )?target lands?\.$/.exec(effect);
+  if (own !== null) return { lands: COUNT[own[1] ?? ""]! };
+  if (/\btargets?\b/.test(effect.replace(TARGET_FREE, ""))) return undefined;
+  // A combat it waits for ("Until end of turn, whenever a creature you control deals combat damage to a player, ...").
+  if (COMBAT.test(/^until end of turn, ([^,]*), /.exec(effect)?.[1] ?? "")) return { lands: 0 };
+  return inert || onlyHelps(effect, u, seg) || declinable(effect) || ALONE.some((re) => re.test(effect)) || FORMS.some(([re]) => re.test(effect)) ? { lands: 0 } : undefined;
 }

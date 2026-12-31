@@ -8595,5 +8595,2888 @@
    "segmentHash": "9b9cc9f2e6f84b8a01a9b7176cec83c81940a8eeb04b466367cac0d9e4b183fb",
    "clauseSource": "grammar"
   }
+ },
+ "Garruk Wildspeaker": {
+  "card": {
+   "name": "Garruk Wildspeaker",
+   "typeLine": "Legendary Planeswalker — Garruk",
+   "oracleText": "+1: Untap two target lands.\n−1: Create a 3/3 green Beast creature token.\n−4: Creatures you control get +3/+3 and gain trample until end of turn.",
+   "keywords": [],
+   "colors": [
+    "G"
+   ],
+   "manaValue": 4,
+   "colorIdentity": [
+    "G"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{2}{G}{G}",
+   "loyalty": "3"
+  },
+  "tags": {
+   "_id": "6a932a59f6eb344af19418ee",
+   "oracleId": "186b4def-4fff-4a2b-bcbf-5318b0ac5fa9",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "legendary",
+     "planeswalker"
+    ],
+    "subtypes": [
+     "garruk"
+    ],
+    "layout": "normal",
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "cmc": 4,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "untap",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "type": "land",
+       "scope": "target"
+      }
+     },
+     "cost": "+1",
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "untaps",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "type": "land",
+        "scope": "target"
+       }
+      }
+     ],
+     "clause": 1,
+     "targets": [
+      {
+       "type": "land"
+      },
+      {
+       "type": "land"
+      }
+     ],
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     },
+     "payment": {
+      "loyalty": "+1"
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "you",
+       "token": true,
+       "type": "creature",
+       "subtype": "beast",
+       "colors": [
+        "G"
+       ],
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 3
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 3
+        }
+       ]
+      }
+     },
+     "cost": "−1",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "colors": [
+         "G"
+        ],
+        "type": "creature",
+        "subtype": "beast",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 3
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 3
+         }
+        ]
+       }
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "colors": [
+         "G"
+        ],
+        "type": "creature",
+        "subtype": "beast",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 3
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 3
+         }
+        ]
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "loyalty": "-1"
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "pump",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "scope": "all"
+      }
+     },
+     "cost": "−4",
+     "amount": "+3/+3",
+     "clause": 3,
+     "repeats": "per-cycle",
+     "payment": {
+      "loyalty": "-4"
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "keyword-grant",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "cost": "−4",
+     "clause": 3,
+     "repeats": "per-cycle",
+     "payment": {
+      "loyalty": "-4"
+     },
+     "grants": [
+      "trample"
+     ]
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "cost": {
+      "loyalty": "+1"
+     },
+     "limits": {
+      "loyalty": true
+     },
+     "steps": [
+      {
+       "op": "untap",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "cost": {
+      "loyalty": "-1"
+     },
+     "limits": {
+      "loyalty": true
+     },
+     "steps": [
+      {
+       "op": "create",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "activated",
+     "cost": {
+      "loyalty": "-4"
+     },
+     "limits": {
+      "loyalty": true
+     },
+     "steps": [
+      {
+       "op": "other",
+       "verb": "modify-pt",
+       "abilities": [
+        2
+       ]
+      },
+      {
+       "op": "other",
+       "verb": "grant-ability",
+       "abilities": [
+        3
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: modify-pt",
+       "op: grant-ability",
+       "later: duration"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 649,
+   "normalizeVersion": 14,
+   "segmentHash": "4f37c165000bad6ae9c7f5acf23a77781a961e78254de35f25c55408ee154184",
+   "clauseSource": "grammar"
+  }
+ },
+ "Dovin, Grand Arbiter": {
+  "card": {
+   "name": "Dovin, Grand Arbiter",
+   "typeLine": "Legendary Planeswalker — Dovin",
+   "oracleText": "+1: Until end of turn, whenever a creature you control deals combat damage to a player, put a loyalty counter on Dovin.\n−1: Create a 1/1 colorless Thopter artifact creature token with flying. You gain 1 life.\n−7: Look at the top ten cards of your library. Put three of them into your hand and the rest on the bottom of your library in a random order.",
+   "keywords": [],
+   "colors": [
+    "U",
+    "W"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "U",
+    "W"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{1}{W}{U}",
+   "loyalty": "3"
+  },
+  "tags": {
+   "_id": "6a932a57f6eb344af193f582",
+   "oracleId": "596237da-3d51-4052-a8ca-2218efc1afb3",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "legendary",
+     "planeswalker"
+    ],
+    "subtypes": [
+     "dovin"
+    ],
+    "layout": "normal",
+    "colors": [
+     "U",
+     "W"
+    ],
+    "identity": [
+     "U",
+     "W"
+    ],
+    "cmc": 3,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "counter-placement",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "counter": "loyalty"
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "combat-damage"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "cost": "+1",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "counter-added",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "counter": "loyalty",
+        "self": true
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "loyalty": "+1"
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "you",
+       "token": true,
+       "type": [
+        "creature",
+        "artifact"
+       ],
+       "allTypes": [
+        "artifact",
+        "creature"
+       ],
+       "subtype": "thopter",
+       "colors": [
+        "C"
+       ],
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 1
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 1
+        }
+       ],
+       "keyword": [
+        "flying"
+       ]
+      }
+     },
+     "cost": "−1",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "flying"
+        ],
+        "colors": [
+         "C"
+        ],
+        "type": [
+         "creature",
+         "artifact"
+        ],
+        "allTypes": [
+         "artifact",
+         "creature"
+        ],
+        "subtype": "thopter",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 1
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ]
+       }
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "flying"
+        ],
+        "colors": [
+         "C"
+        ],
+        "type": [
+         "creature",
+         "artifact"
+        ],
+        "allTypes": [
+         "artifact",
+         "creature"
+        ],
+        "subtype": "thopter",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 1
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ]
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "loyalty": "-1"
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "lifegain",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "cost": "−1",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "gain-life",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "loyalty": "-1"
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "to-hand",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "cost": "−7",
+     "amount": "3",
+     "chooses": true,
+     "clause": 3,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 3,
+      "ceiling": 3
+     },
+     "payment": {
+      "loyalty": "-7"
+     },
+     "looksAtTop": true
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "cost": {
+      "loyalty": "+1"
+     },
+     "limits": {
+      "loyalty": true
+     },
+     "steps": [
+      {
+       "op": "add-counter",
+       "object": "self",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "later: duration"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "cost": {
+      "loyalty": "-1"
+     },
+     "limits": {
+      "loyalty": true
+     },
+     "steps": [
+      {
+       "op": "create",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      },
+      {
+       "op": "gain-life",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        2
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "activated",
+     "cost": {
+      "loyalty": "-7"
+     },
+     "limits": {
+      "loyalty": true
+     },
+     "steps": [
+      {
+       "op": "put",
+       "to": "hand",
+       "abilities": [
+        3
+       ]
+      },
+      {
+       "op": "put"
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "later: random",
+       "later: counted amount",
+       "zone: library"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 649,
+   "normalizeVersion": 14,
+   "segmentHash": "5e9b3366f4b75042229eddc518d5c7321605c36a20f64780cae0e6942d8e13ba",
+   "clauseSource": "grammar"
+  }
+ },
+ "Dack Fayden": {
+  "card": {
+   "name": "Dack Fayden",
+   "typeLine": "Legendary Planeswalker — Dack",
+   "oracleText": "+1: Target player draws two cards, then discards two cards.\n−2: Gain control of target artifact.\n−6: You get an emblem with \"Whenever you cast a spell that targets one or more permanents, gain control of those permanents.\"",
+   "keywords": [],
+   "colors": [
+    "R",
+    "U"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "R",
+    "U"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{1}{U}{R}",
+   "loyalty": "3"
+  },
+  "tags": {
+   "_id": "6a932a56f6eb344af193ea36",
+   "oracleId": "9d4b1e44-3c66-4b1b-8a1d-308aa4f841f8",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "legendary",
+     "planeswalker"
+    ],
+    "subtypes": [
+     "dack"
+    ],
+    "layout": "normal",
+    "colors": [
+     "R",
+     "U"
+    ],
+    "identity": [
+     "R",
+     "U"
+    ],
+    "cmc": 3,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "scope": "target"
+      }
+     },
+     "cost": "+1",
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "scope": "target"
+       }
+      }
+     ],
+     "clause": 1,
+     "targets": [
+      {
+       "player": true
+      }
+     ],
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     },
+     "payment": {
+      "loyalty": "+1"
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "+1",
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "discard",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "scope": "target"
+       }
+      }
+     ],
+     "clause": 1,
+     "targets": [
+      {
+       "player": true
+      }
+     ],
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     },
+     "payment": {
+      "loyalty": "+1"
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "−2",
+     "emits": [
+      {
+       "verb": "gains-control",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "artifact",
+        "scope": "target"
+       }
+      }
+     ],
+     "clause": 2,
+     "targets": [
+      {
+       "type": "artifact"
+      }
+     ],
+     "repeats": "per-cycle",
+     "payment": {
+      "loyalty": "-2"
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "emblem",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "cost": "−6",
+     "clause": 3,
+     "repeats": "per-cycle",
+     "payment": {
+      "loyalty": "-6"
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "cost": {
+      "loyalty": "+1"
+     },
+     "limits": {
+      "loyalty": true
+     },
+     "counted": {
+      "steps": [
+       {
+        "op": "draw",
+        "amount": {
+         "fixed": 2
+        }
+       },
+       {
+        "op": "discard",
+        "amount": {
+         "fixed": 2
+        }
+       }
+      ]
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 2
+       },
+       "abilities": [
+        0
+       ]
+      },
+      {
+       "op": "discard",
+       "amount": {
+        "fixed": 2
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "who: another player performs"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "cost": {
+      "loyalty": "-2"
+     },
+     "limits": {
+      "loyalty": true
+     },
+     "steps": [
+      {
+       "op": "other",
+       "verb": "gain-control",
+       "abilities": [
+        2
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: gain-control"
+      ]
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "activated",
+     "cost": {
+      "loyalty": "-6"
+     },
+     "limits": {
+      "loyalty": true
+     },
+     "steps": [
+      {
+       "op": "other",
+       "verb": "emblem",
+       "abilities": [
+        3
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: emblem"
+      ]
+     }
+    },
+    {
+     "clause": 4,
+     "kind": "triggered",
+     "steps": [
+      {
+       "op": "other",
+       "verb": "gain-control"
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "kind: granted",
+       "cond: trigger",
+       "op: gain-control",
+       "later: counted amount"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 649,
+   "normalizeVersion": 14,
+   "segmentHash": "8dce8bd57ca031d0a159b0e5578e56a3e9d442f86f3dc634d6c088f877021343",
+   "clauseSource": "grammar"
+  }
+ },
+ "Ob Nixilis of the Black Oath": {
+  "card": {
+   "name": "Ob Nixilis of the Black Oath",
+   "typeLine": "Legendary Planeswalker — Nixilis",
+   "oracleText": "+2: Each opponent loses 1 life. You gain life equal to the life lost this way.\n−2: Create a 5/5 black Demon creature token with flying. You lose 2 life.\n−8: You get an emblem with \"{1}{B}, Sacrifice a creature: You gain X life and draw X cards, where X is the sacrificed creature's power.\"\nOb Nixilis of the Black Oath can be your commander.",
+   "keywords": [],
+   "colors": [
+    "B"
+   ],
+   "manaValue": 5,
+   "colorIdentity": [
+    "B"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{3}{B}{B}",
+   "loyalty": "3"
+  },
+  "tags": {
+   "_id": "6a93400af6eb344af1a098d5",
+   "oracleId": "cfc9a2f9-92fa-4608-b98d-f9763c89fc40",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "legendary",
+     "planeswalker"
+    ],
+    "subtypes": [
+     "nixilis"
+    ],
+    "layout": "normal",
+    "colors": [
+     "B"
+    ],
+    "identity": [
+     "B"
+    ],
+    "cmc": 5,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "player-life-loss",
+      "subject": {
+       "control": "opp",
+       "token": null,
+       "scope": "each"
+      }
+     },
+     "cost": "+2",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "lose-life",
+       "subject": {
+        "control": "opp",
+        "token": null,
+        "scope": "each"
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "loyalty": "+2"
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "lifegain",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "cost": "+2",
+     "amount": "the life lost this way",
+     "emits": [
+      {
+       "verb": "gain-life",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "per-cycle",
+     "payment": {
+      "loyalty": "+2"
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "drain",
+      "subject": {
+       "control": "opp",
+       "token": null,
+       "scope": "each"
+      }
+     },
+     "cost": "+2",
+     "clause": 1,
+     "repeats": "per-cycle",
+     "payment": {
+      "loyalty": "+2"
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "you",
+       "token": true,
+       "type": "creature",
+       "subtype": "demon",
+       "colors": [
+        "B"
+       ],
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 5
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 5
+        }
+       ],
+       "keyword": [
+        "flying"
+       ]
+      }
+     },
+     "cost": "−2",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "flying"
+        ],
+        "colors": [
+         "B"
+        ],
+        "type": "creature",
+        "subtype": "demon",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 5
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 5
+         }
+        ]
+       }
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "flying"
+        ],
+        "colors": [
+         "B"
+        ],
+        "type": "creature",
+        "subtype": "demon",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 5
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 5
+         }
+        ]
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "loyalty": "-2"
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "−2",
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "lose-life",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     },
+     "payment": {
+      "loyalty": "-2"
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "emblem",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "cost": "−8",
+     "clause": 3,
+     "repeats": "per-cycle",
+     "payment": {
+      "loyalty": "-8"
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "cost": {
+      "loyalty": "+2"
+     },
+     "limits": {
+      "loyalty": true
+     },
+     "steps": [
+      {
+       "op": "lose-life",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      },
+      {
+       "op": "gain-life",
+       "unread": [
+        "counted amount"
+       ],
+       "abilities": [
+        1
+       ]
+      },
+      {
+       "op": "other",
+       "verb": "drain",
+       "abilities": [
+        2
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: drain",
+       "bundle: unattributed ability",
+       "who: another player performs",
+       "later: counted amount"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "cost": {
+      "loyalty": "-2"
+     },
+     "limits": {
+      "loyalty": true
+     },
+     "steps": [
+      {
+       "op": "create",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        3
+       ]
+      },
+      {
+       "op": "lose-life",
+       "amount": {
+        "fixed": 2
+       },
+       "abilities": [
+        4
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "activated",
+     "cost": {
+      "loyalty": "-8"
+     },
+     "limits": {
+      "loyalty": true
+     },
+     "steps": [
+      {
+       "op": "other",
+       "verb": "emblem",
+       "abilities": [
+        5
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: emblem"
+      ]
+     }
+    },
+    {
+     "clause": 4,
+     "kind": "activated",
+     "steps": [
+      {
+       "op": "gain-life",
+       "unread": [
+        "counted amount"
+       ]
+      },
+      {
+       "op": "draw",
+       "unread": [
+        "counted amount"
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "kind: granted",
+       "later: counted amount"
+      ]
+     }
+    },
+    {
+     "clause": 5,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "unit: no step",
+       "self: unplaced"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 649,
+   "normalizeVersion": 15,
+   "segmentHash": "2d422ede60c041a8a125347e2055fed37f68c526cb426e6ee3d3ec84c3e02b5a",
+   "clauseSource": "grammar"
+  }
+ },
+ "Kasmina, Enigmatic Mentor": {
+  "card": {
+   "name": "Kasmina, Enigmatic Mentor",
+   "typeLine": "Legendary Planeswalker — Kasmina",
+   "oracleText": "Spells your opponents cast that target a creature or planeswalker you control cost {2} more to cast.\n−2: Create a 2/2 blue Wizard creature token. Draw a card, then discard a card.",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "manaValue": 4,
+   "colorIdentity": [
+    "U"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{3}{U}",
+   "loyalty": "5"
+  },
+  "tags": {
+   "_id": "6a736acaf6eb344af1223816",
+   "oracleId": "df561b38-fe2a-4db9-a9d4-ec25b1c7572a",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "legendary",
+     "planeswalker"
+    ],
+    "subtypes": [
+     "kasmina"
+    ],
+    "layout": "normal",
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "cmc": 4,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "static",
+     "effect": {
+      "kind": "tax",
+      "subject": {
+       "control": "opp",
+       "token": null,
+       "type": "spell",
+       "scope": "all",
+       "targets": {
+        "control": "you",
+        "token": null,
+        "type": [
+         "creature",
+         "planeswalker"
+        ]
+       }
+      }
+     },
+     "amount": "+2",
+     "clause": 1,
+     "targets": [
+      {
+       "type": [
+        "creature",
+        "planeswalker"
+       ],
+       "control": "you"
+      }
+     ],
+     "repeats": "continuous"
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "you",
+       "token": true,
+       "type": "creature",
+       "subtype": "wizard",
+       "colors": [
+        "U"
+       ],
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 2
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 2
+        }
+       ]
+      }
+     },
+     "cost": "−2",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "colors": [
+         "U"
+        ],
+        "type": "creature",
+        "subtype": "wizard",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 2
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 2
+         }
+        ]
+       }
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "colors": [
+         "U"
+        ],
+        "type": "creature",
+        "subtype": "wizard",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 2
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 2
+         }
+        ]
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "loyalty": "-2"
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "cost": "−2",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "loyalty": "-2"
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "−2",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "discard",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "loyalty": "-2"
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "steps": [
+      {
+       "op": "other",
+       "verb": "cost-modify",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: cost-modify",
+       "filter: targets"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "cost": {
+      "loyalty": "-2"
+     },
+     "limits": {
+      "loyalty": true
+     },
+     "steps": [
+      {
+       "op": "create",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      },
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        2
+       ]
+      },
+      {
+       "op": "discard",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        3
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 649,
+   "normalizeVersion": 13,
+   "segmentHash": "554b851340b8a3b30ff865ea6f70944852e4518d4606c8cf53e38fba19526d8b",
+   "clauseSource": "grammar"
+  }
+ },
+ "Teferi, Master of Time": {
+  "card": {
+   "name": "Teferi, Master of Time",
+   "typeLine": "Legendary Planeswalker — Teferi",
+   "oracleText": "You may activate loyalty abilities of Teferi on any player's turn any time you could cast an instant.\n+1: Draw a card, then discard a card.\n−3: Target creature you don't control phases out. (Treat it and anything attached to it as though they don't exist until its controller's next turn.)\n−10: Take two extra turns after this one.",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "manaValue": 4,
+   "colorIdentity": [
+    "U"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{2}{U}{U}",
+   "loyalty": "3"
+  },
+  "tags": {
+   "_id": "6a736acaf6eb344af1223852",
+   "oracleId": "e802fb53-7cf5-46bc-8a0b-f99cf5c20f74",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "legendary",
+     "planeswalker"
+    ],
+    "subtypes": [
+     "teferi"
+    ],
+    "layout": "normal",
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "cmc": 4,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "static",
+     "effect": {
+      "kind": "extra-loyalty",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "self": true
+      }
+     },
+     "clause": 1,
+     "repeats": "continuous"
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "cost": "+1",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "loyalty": "+1"
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "+1",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "discard",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "loyalty": "+1"
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "−3",
+     "emits": [
+      {
+       "verb": "phases-out",
+       "subject": {
+        "control": "opp",
+        "token": null,
+        "type": "creature",
+        "scope": "target"
+       }
+      }
+     ],
+     "clause": 3,
+     "targets": [
+      {
+       "type": "creature",
+       "control": "opp"
+      }
+     ],
+     "repeats": "per-cycle",
+     "payment": {
+      "loyalty": "-3"
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "extra-turn",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "cost": "−10",
+     "amount": "2",
+     "clause": 4,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     },
+     "payment": {
+      "loyalty": "-10"
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "steps": [
+      {
+       "op": "other",
+       "may": true
+      },
+      {
+       "op": "other",
+       "verb": "extra-loyalty",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: other",
+       "op: extra-loyalty",
+       "bundle: unattributed ability",
+       "derive: unclaimed",
+       "self: unplaced"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "cost": {
+      "loyalty": "+1"
+     },
+     "limits": {
+      "loyalty": true
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      },
+      {
+       "op": "discard",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        2
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "activated",
+     "cost": {
+      "loyalty": "-3"
+     },
+     "limits": {
+      "loyalty": true
+     },
+     "steps": [
+      {
+       "op": "other",
+       "verb": "phase-out",
+       "abilities": [
+        3
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: phase-out"
+      ]
+     }
+    },
+    {
+     "clause": 4,
+     "kind": "activated",
+     "cost": {
+      "loyalty": "-10"
+     },
+     "limits": {
+      "loyalty": true
+     },
+     "steps": [
+      {
+       "op": "other",
+       "verb": "extra-turn",
+       "abilities": [
+        4
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: extra-turn"
+      ]
+     }
+    }
+   ],
+   "unclaimed": [
+    {
+     "clause": 1,
+     "verb": "other",
+     "object": "you may activate loyalty abilities of ~ on any player's turn any time you could cast an instant"
+    }
+   ],
+   "deriveVersion": 649,
+   "normalizeVersion": 18,
+   "segmentHash": "ba5d5d09f73a89c4dd12610b17459140fdccf50dff9d510b101a430af8bb9a0a",
+   "clauseSource": "grammar"
+  }
+ },
+ "Garruk, Apex Predator": {
+  "card": {
+   "name": "Garruk, Apex Predator",
+   "typeLine": "Legendary Planeswalker — Garruk",
+   "oracleText": "+1: Destroy another target planeswalker.\n+1: Create a 3/3 black Beast creature token with deathtouch.\n−3: Destroy target creature. You gain life equal to its toughness.\n−8: Target opponent gets an emblem with \"Whenever a creature attacks you, it gets +5/+5 and gains trample until end of turn.\"",
+   "keywords": [],
+   "colors": [
+    "B",
+    "G"
+   ],
+   "manaValue": 7,
+   "colorIdentity": [
+    "B",
+    "G"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{5}{B}{G}",
+   "loyalty": "5"
+  },
+  "tags": {
+   "_id": "6a932a4ff6eb344af1936b94",
+   "oracleId": "ef9a8bdc-3361-440d-89f6-0bf5ff7a09e8",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "legendary",
+     "planeswalker"
+    ],
+    "subtypes": [
+     "garruk"
+    ],
+    "layout": "normal",
+    "colors": [
+     "B",
+     "G"
+    ],
+    "identity": [
+     "B",
+     "G"
+    ],
+    "cmc": 7,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "+1",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "dies",
+       "subject": {
+        "control": "opp",
+        "token": null,
+        "other": true,
+        "type": "planeswalker",
+        "scope": "target"
+       }
+      }
+     ],
+     "clause": 1,
+     "targets": [
+      {
+       "type": "planeswalker"
+      }
+     ],
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "loyalty": "+1"
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "you",
+       "token": true,
+       "type": "creature",
+       "subtype": "beast",
+       "colors": [
+        "B"
+       ],
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 3
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 3
+        }
+       ],
+       "keyword": [
+        "deathtouch"
+       ]
+      }
+     },
+     "cost": "+1",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "deathtouch"
+        ],
+        "colors": [
+         "B"
+        ],
+        "type": "creature",
+        "subtype": "beast",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 3
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 3
+         }
+        ]
+       }
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "deathtouch"
+        ],
+        "colors": [
+         "B"
+        ],
+        "type": "creature",
+        "subtype": "beast",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 3
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 3
+         }
+        ]
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "loyalty": "+1"
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "−3",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "dies",
+       "subject": {
+        "control": "opp",
+        "token": null,
+        "type": "creature",
+        "scope": "target"
+       }
+      }
+     ],
+     "clause": 3,
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ],
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "loyalty": "-3"
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "lifegain",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "cost": "−3",
+     "amount": "its toughness",
+     "emits": [
+      {
+       "verb": "gain-life",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 3,
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ],
+     "repeats": "per-cycle",
+     "payment": {
+      "loyalty": "-3"
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "emblem",
+      "subject": {
+       "control": "opp",
+       "token": null,
+       "scope": "target"
+      }
+     },
+     "cost": "−8",
+     "clause": 4,
+     "targets": [
+      {
+       "player": true,
+       "control": "opp"
+      }
+     ],
+     "repeats": "per-cycle",
+     "payment": {
+      "loyalty": "-8"
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "cost": {
+      "loyalty": "+1"
+     },
+     "limits": {
+      "loyalty": true
+     },
+     "steps": [
+      {
+       "op": "destroy",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "filter: target unread"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "cost": {
+      "loyalty": "+1"
+     },
+     "limits": {
+      "loyalty": true
+     },
+     "steps": [
+      {
+       "op": "create",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "activated",
+     "cost": {
+      "loyalty": "-3"
+     },
+     "limits": {
+      "loyalty": true
+     },
+     "steps": [
+      {
+       "op": "destroy",
+       "abilities": [
+        2
+       ]
+      },
+      {
+       "op": "gain-life",
+       "unread": [
+        "counted amount"
+       ],
+       "abilities": [
+        3
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "later: counted amount"
+      ]
+     }
+    },
+    {
+     "clause": 4,
+     "kind": "activated",
+     "cost": {
+      "loyalty": "-8"
+     },
+     "limits": {
+      "loyalty": true
+     },
+     "steps": [
+      {
+       "op": "other",
+       "verb": "emblem",
+       "abilities": [
+        4
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: emblem",
+       "who: another player performs"
+      ]
+     }
+    },
+    {
+     "clause": 5,
+     "kind": "triggered",
+     "steps": [
+      {
+       "op": "other",
+       "verb": "modify-pt"
+      },
+      {
+       "op": "other",
+       "verb": "grant-ability"
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "kind: granted",
+       "cond: trigger",
+       "order: unverified",
+       "op: modify-pt",
+       "op: grant-ability",
+       "later: duration"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 649,
+   "normalizeVersion": 14,
+   "segmentHash": "9bf9e4f8f839effa14a4411b9eb0a54a3ed2bfd389d7e4089ad249c45d198963",
+   "clauseSource": "model"
+  }
+ },
+ "Elvish Visionary": {
+  "card": {
+   "name": "Elvish Visionary",
+   "typeLine": "Creature — Elf Shaman",
+   "oracleText": "When this creature enters, draw a card.",
+   "keywords": [],
+   "colors": [
+    "G"
+   ],
+   "manaValue": 2,
+   "colorIdentity": [
+    "G"
+   ],
+   "power": "1",
+   "toughness": "1",
+   "layout": "normal",
+   "manaCost": "{1}{G}",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a932a57f6eb344af193ffea",
+   "oracleId": "c6a3a882-a127-4590-93d7-679ef4313efe",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "elf",
+     "shaman"
+    ],
+    "layout": "normal",
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "cmc": 2,
+    "power": "1",
+    "toughness": "1",
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "enters"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "self": true
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "enters"
+      ],
+      "self": true,
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 622,
+   "normalizeVersion": 14,
+   "segmentHash": "70ac68ac6e39ee2727cfa1ebf8929808051644cec86a95143ff188b2567db2cf",
+   "clauseSource": "grammar"
+  }
+ },
+ "Sarkhan Vol": {
+  "card": {
+   "name": "Sarkhan Vol",
+   "typeLine": "Legendary Planeswalker — Sarkhan",
+   "oracleText": "+1: Creatures you control get +1/+1 and gain haste until end of turn.\n−2: Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn.\n−6: Create five 4/4 red Dragon creature tokens with flying.",
+   "keywords": [],
+   "colors": [
+    "G",
+    "R"
+   ],
+   "manaValue": 4,
+   "colorIdentity": [
+    "G",
+    "R"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{2}{R}{G}",
+   "loyalty": "4"
+  },
+  "tags": {
+   "_id": "6a932a5bf6eb344af1944296",
+   "oracleId": "d902074a-2a2b-42b7-a1e5-750862c64fbe",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "legendary",
+     "planeswalker"
+    ],
+    "subtypes": [
+     "sarkhan"
+    ],
+    "layout": "normal",
+    "colors": [
+     "G",
+     "R"
+    ],
+    "identity": [
+     "G",
+     "R"
+    ],
+    "cmc": 4,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "pump",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "scope": "all"
+      }
+     },
+     "cost": "+1",
+     "amount": "+1/+1",
+     "clause": 1,
+     "repeats": "per-cycle",
+     "payment": {
+      "loyalty": "+1"
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "speed-increase",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "cost": "+1",
+     "clause": 1,
+     "repeats": "per-cycle",
+     "payment": {
+      "loyalty": "+1"
+     },
+     "grants": [
+      "haste"
+     ]
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "−2",
+     "emits": [
+      {
+       "verb": "gains-control",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "creature",
+        "scope": "target"
+       }
+      }
+     ],
+     "clause": 2,
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ],
+     "repeats": "per-cycle",
+     "payment": {
+      "loyalty": "-2"
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "untap",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "cost": "−2",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "untaps",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "type": "creature",
+        "scope": "target"
+       }
+      }
+     ],
+     "clause": 2,
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ],
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "loyalty": "-2"
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "speed-increase",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "cost": "−2",
+     "clause": 2,
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ],
+     "repeats": "per-cycle",
+     "payment": {
+      "loyalty": "-2"
+     },
+     "grants": [
+      "haste"
+     ]
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "you",
+       "token": true,
+       "type": "creature",
+       "subtype": "dragon",
+       "scope": "all",
+       "colors": [
+        "R"
+       ],
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 4
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 4
+        }
+       ],
+       "keyword": [
+        "flying"
+       ]
+      }
+     },
+     "cost": "−6",
+     "amount": "5",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "flying"
+        ],
+        "colors": [
+         "R"
+        ],
+        "type": "creature",
+        "subtype": "dragon",
+        "scope": "all",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 4
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 4
+         }
+        ]
+       }
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "flying"
+        ],
+        "colors": [
+         "R"
+        ],
+        "type": "creature",
+        "subtype": "dragon",
+        "scope": "all",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 4
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 4
+         }
+        ]
+       }
+      }
+     ],
+     "clause": 3,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 5,
+      "ceiling": 5
+     },
+     "payment": {
+      "loyalty": "-6"
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "cost": {
+      "loyalty": "+1"
+     },
+     "limits": {
+      "loyalty": true
+     },
+     "steps": [
+      {
+       "op": "other",
+       "verb": "modify-pt",
+       "abilities": [
+        0
+       ]
+      },
+      {
+       "op": "other",
+       "verb": "grant-ability",
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: modify-pt",
+       "op: grant-ability",
+       "later: duration"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "cost": {
+      "loyalty": "-2"
+     },
+     "limits": {
+      "loyalty": true
+     },
+     "steps": [
+      {
+       "op": "other",
+       "verb": "gain-control",
+       "abilities": [
+        2
+       ]
+      },
+      {
+       "op": "untap",
+       "abilities": [
+        3
+       ]
+      },
+      {
+       "op": "other",
+       "verb": "grant-ability",
+       "abilities": [
+        4
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: gain-control",
+       "op: grant-ability",
+       "later: duration"
+      ]
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "activated",
+     "cost": {
+      "loyalty": "-6"
+     },
+     "limits": {
+      "loyalty": true
+     },
+     "steps": [
+      {
+       "op": "create",
+       "amount": {
+        "fixed": 5
+       },
+       "abilities": [
+        5
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 649,
+   "normalizeVersion": 14,
+   "segmentHash": "95d8c7e13e2a1ed3c7ff1f9def1b8a689d3c80ab9c827f8d821fe37ec935d59a",
+   "clauseSource": "grammar"
+  }
  }
 }

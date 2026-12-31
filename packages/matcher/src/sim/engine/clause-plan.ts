@@ -20,11 +20,11 @@ import type { Unit } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
 import { ADVENTURE_FACE, compileClausesDetailed, type ClauseDef } from "./clauses.js";
 import { landsPutBy, unrunnable } from "./clause-exec.js";
-import { e4aClause } from "./unit-gaps.js";
+import { counterCostOf, e4aClause } from "./unit-gaps.js";
 import { engineUnits, landCost, type SpellCost } from "./extra-cost.js";
 import { isFetchSource } from "../../mana-lines.js";
 import { countsAsLand } from "../../typeline.js";
-import { harmless } from "./harmless.js";
+import { harmless, LOYALTY_ALONE, loyaltyAlone, type LoyaltyAlone } from "./harmless.js";
 import { SKIPPED_DEATH, plainWords, sacrificesOf, skipReason, type Deaths, TOKENS_ONLY } from "./half-card.js";
 
 export const WHOLE_CARD = "whole-card: ";
@@ -82,6 +82,8 @@ export interface ClausePlan {
   cost?: SpellCost;
   /** THE COUNTERS IT ENTERS WITH, by kind (CR 122.6, CR 306.5b), of the kinds a clause in `run` pays with, and of no other. */
   enters?: Readonly<Record<string, number>>;
+  /** ITS ABILITIES THAT ADD LOYALTY AND ARE USED FOR THAT ALONE (`loyaltyAlone`), where one that runs costs loyalty. Their effect is in `reasons`. */
+  alone?: readonly LoyaltyAlone[];
 }
 
 /** Why an ability paid with counters is never used: too few of the kind are proven to arrive. What another card would put there is not looked for.
@@ -203,9 +205,15 @@ function planOf(dc: DeckCard, commander: boolean, landTemplate: string | undefin
   }
   // COUNTERS ARE SPENT ONLY WHERE THEY ARE PROVEN TO ARRIVE: with the card, or by a clause of it that runs.
   const payers = det.defs.filter((d) => d.activation?.counters !== undefined && !own.has(d.clause)), comes = entersWith(dc.card, segs, new Set(payers.map((d) => d.activation!.counters!.kind)));
+  const alone = payers.some((d) => d.activation!.counters!.loyalty === true) ? segs.flatMap((g): LoyaltyAlone[] => {
+    const u = units.find((x) => x.clause === g.id), c = counterCostOf(u?.cost);
+    if (c?.loyalty !== true || c.change <= 0 || manaSkip.has(g.id) || payers.some((d) => d.clause === g.id)) return [];
+    const yes = loyaltyAlone(dc.card, g, u, inert.has(g.id));
+    return yes === undefined ? [] : [{ clause: g.id, change: c.change, ...yes }];
+  }) : [];
   for (const d of payers) {
     const { kind: k, change } = d.activation!.counters!, has = comes.get(k)?.n ?? 0;
-    const more = det.defs.some((x) => x !== d && !own.has(x.clause) && ((has > 0 && (x.activation?.counters?.change ?? 0) > 0) || x.steps.some((s) => s.op === "add-counter" && s.object === "self" && s.counter === k)));
+    const more = (k === "loyalty" && has > 0 && alone.length > 0) || det.defs.some((x) => x !== d && !own.has(x.clause) && ((has > 0 && (x.activation?.counters?.change ?? 0) > 0) || x.steps.some((s) => s.op === "add-counter" && s.object === "self" && s.counter === k)));
     if (!more && (has < -change || (k === "loyalty" && has === 0))) own.set(d.clause, noCounters(k));
   }
   // The sentence that says it enters with them is then a clause that runs.
@@ -217,7 +225,13 @@ function planOf(dc: DeckCard, commander: boolean, landTemplate: string | undefin
   const refusing = [...own].filter(([c]) => !inert.has(c) && !opponents.has(c)).sort((a, b) => (a[0] < 0 ? Infinity : a[0]) - (b[0] < 0 ? Infinity : b[0]));
   const reasons = new Map<number, string>(manaSkip);
   const flags = { ...costed, ...(explained ? { unknownTriggersExplained: true as const } : {}) };
-  if (refusing.length === 0) { for (const c of inert) reasons.set(c, own.get(c)!); return { run: det.defs, ran: new Set([...det.defs.map((d) => d.clause), ...said]), reasons, opponents, refusal: undefined, ...flags, ...enters }; }
+  /** Those of a card that runs an ability which costs loyalty: with none there is nothing to add it for. */
+  const adds = (run: readonly ClauseDef[]): { alone?: readonly LoyaltyAlone[] } => {
+    if (alone.length === 0 || !run.some((d) => d.activation?.counters?.loyalty === true && d.activation.counters.change < 0)) return {};
+    for (const x of alone) reasons.set(x.clause, LOYALTY_ALONE);
+    return { alone };
+  };
+  if (refusing.length === 0) { for (const c of inert) reasons.set(c, own.get(c)!); return { ...adds(det.defs), run: det.defs, ran: new Set([...det.defs.map((d) => d.clause), ...said]), reasons, opponents, refusal: undefined, ...flags, ...enters }; }
   const halfPlan = halfOf();
   if (halfPlan !== undefined) return halfPlan;
   const first = refusing[0]![1];
@@ -247,6 +261,6 @@ function planOf(dc: DeckCard, commander: boolean, landTemplate: string | undefin
     }
     for (const c of inert) reasons.set(c, own.get(c)!);
     for (const [c, why] of skipped) reasons.set(c, why);
-    return { run, ran: new Set([...run.map((d) => d.clause), ...said]), reasons, opponents, refusal: undefined, ...flags, ...enters, ...(known ? { unknownTriggersExplained: true as const } : {}), skipped, ...(deathSkips.length > 0 ? { deathSkips } : {}) };
+    return { ...adds(run), run, ran: new Set([...run.map((d) => d.clause), ...said]), reasons, opponents, refusal: undefined, ...flags, ...enters, ...(known ? { unknownTriggersExplained: true as const } : {}), skipped, ...(deathSkips.length > 0 ? { deathSkips } : {}) };
   }
 }

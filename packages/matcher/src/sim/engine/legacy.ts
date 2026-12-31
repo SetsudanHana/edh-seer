@@ -392,6 +392,12 @@ interface ActSpec {
   finds: ReadonlySet<DeckSlot> | null;
   /** It costs counters and puts a card of the hand back on the library. */
   back: boolean;
+  /** THE CARDS A LOYALTY ABILITY DISCARDS AFTER ITS DRAW ("+1: Draw a card, then discard a card"), 0 for none; `random`: the game picks. Before the turn's spells it is used only with so many to spare (`mayTrade`), and each goes by `lootPick`.
+   *  CEILING: loyalty abilities alone. The same words on a spell, a trigger or another ability (Faithless Looting, Jalum Tome) still discard as the cleanup does (`discardIndex`), a held answer too; and one that discards first (Nahiri, the Unforgiving) waits for an empty hand (`last`), where a player with a card to spare would use it. */
+  loot: number;
+  random: boolean;
+  /** The lands of ours the effect of one used for its loyalty alone must aim at (`loyaltyAlone`). */
+  aims: number;
   /** It costs counters or loyalty: what `counterReady` asks. */
   counters?: {
     kind: string; change: number; loyalty: boolean;
@@ -440,8 +446,11 @@ const MINOR_RANK = 1e6;
 /** The order in which the end-step spend uses activations (`stubPhase`), the cheapest first in each class: the ramp before any spell cast there, the rest after them. */
 const STUB_RAMP: readonly ActClass[] = ["ramp"], STUB_REST: readonly ActClass[] = ["draw", "tutor", "minor"], STUB_CARDS: readonly ActClass[] = ["draw", "tutor"], STUB_MINOR: readonly ActClass[] = ["minor"];
 /** THE ORDER OF THE LOYALTY ABILITIES OF ONE PERMANENT (owner ruling 2026-12-31): a land, a card or a token every turn it can be paid, of two such the one that adds loyalty; what gives none of the three (life, a scry) only when none of those can be paid, and then only where it costs no loyalty. Nothing is saved for a dearer one.
- *  CEILING: so a planeswalker spends its last loyalty on a token (Elspeth Tirel is gone after two uses), and opponents never attack one, which flatters every planeswalker that adds. */
+ *  One whose effect is not played but costs nothing (`loyaltyAlone`) stands with the lesser ones: used for its loyalty when no land, card or token can be had, the most loyalty first.
+ *  CEILING: opponents never attack a planeswalker, which flatters every one that adds. */
 const loyalOrder = (cls: ActClass, makes: boolean, change: number): number => (cls === "minor" && !makes ? 1000 : 0) - change * 10 + (cls === "ramp" ? 0 : cls === "draw" ? 1 : cls === "tutor" ? 2 : 3);
+/** MAY A LAND, A CARD OR A TOKEN TAKE A PLANESWALKER'S LAST LOYALTY while another ability of it could add some (Elspeth Tirel, Garruk Wildspeaker)? Yes: Garruk makes three Beasts and is gone. With `false` he adds first and is never spent; one with nothing that adds is spent either way. */
+const LAST_LOYALTY_FOR_A_PAYOFF = true as boolean;
 /** Why the pilot never uses an activation the engine can run: the reasons of the not-run list. */
 const DECLINED_SOURCE = "declined: gives up a mana source", DECLINED_MINOR = "declined: gives up the permanent for a minor effect";
 /** Counters, or loyalty, for life or a scry: where they do something else for the card. */
@@ -901,7 +910,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const list: ActSpec[] = [];
     if (actsPlayed && pl!.enters !== undefined && !(noCounter && pl!.enters.loyalty === undefined)) entersOf.set(slot, pl!.enters);
     // The loyalty its mana ability adds, where it has one: the two are one use a turn.
-    const manaLoyalty = source ? Math.max(-Infinity, ...(dc.tags!.units ?? []).flatMap((u) => (u.mana === true && counterCostOf(u.cost)?.loyalty === true ? [counterCostOf(u.cost)!.change] : []))) : -Infinity;
+    const manaLoyalty = source ? Math.max(-Infinity, ...(dc.tags!.units ?? []).flatMap((u) => (u.steps.some((x) => x.op === "add-mana") && counterCostOf(u.cost)?.loyalty === true ? [counterCostOf(u.cost)!.change] : []))) : -Infinity;
     for (const d of runnable) {
       const a = d.activation;
       if (a === undefined) continue;
@@ -941,11 +950,17 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // The {T} of a mana source takes the mana the spells may want, so a source's own abilities wait for window 2. Looting ({T} and a discard for a card) is before the spells when it costs no mana, and only with a card to spare then (`trades`); every other cost beside mana is paid after them.
       // A card of the hand put back (Aminatou: draw, then one on top of the library) is the one the spells of the turn leave.
       const back = k !== undefined && d.steps.some((x) => x.op === "put" && x.from === "hand" && x.to === "library");
-      const window = back || (source && !(k?.loyalty === true && k.change > manaLoyalty)) ? 0 : ramp ? 1 : draws > 0 && cost === null && (a.extra === undefined || (a.tap && !a.sacrificeSelf && a.extra.sacrifice === undefined && a.extra.life === undefined)) ? 2 : 0;
+      const discards = k?.loyalty === true && d.wheel !== true && !thrown ? tell(d.steps).discards : 0, random = d.steps.some((x) => x.random === true);
+      const window = back || (discards > 0 && random) || (source && !(k?.loyalty === true && k.change > manaLoyalty)) ? 0 : ramp ? 1 : draws > 0 && cost === null && (a.extra === undefined || (a.tap && !a.sacrificeSelf && a.extra.sacrifice === undefined && a.extra.life === undefined)) ? 2 : 0;
       const rank = (cls === "minor" ? MINOR_RANK : 0) + (last ? 2 * GIVES_UP_RANK : a.extra?.sacrifice !== undefined ? GIVES_UP_RANK : 0) + (cost?.total ?? 0) * 4 + (ramp ? 0 : cls === "draw" ? 1 : 2);
       // A use whose every step may find nothing to act on is asked of the board each time (`idle`).
       const board = d.steps.every((x) => x.op === "proliferate" || (x.op === "add-counter" && x.object !== "self"));
-      list.push({ def: d, board, cost, creature: permAt(slot)?.types.has("creature") === true, window, cls, waits: ramp && a.timing === undefined, saves: ramp && a.timing === undefined && !source, rank, last, trades: draws > 0 && a.extra?.discard !== undefined && a.extra.discard.land !== true && !last, draws, counted: d.counted === true, finds: search === undefined ? null : searchPools.get(search)!.pool, back, ...(k === undefined ? {} : { counters: { kind: k.kind, change: k.change, loyalty: k.loyalty === true, order: loyalOrder(cls, makes, k.change), loses: tell(d.steps).loses, makes, worth: cls !== "minor" } }) });
+      list.push({ def: d, board, cost, creature: permAt(slot)?.types.has("creature") === true, window, cls, waits: ramp && a.timing === undefined, saves: ramp && a.timing === undefined && !source, rank, last, trades: draws > 0 && a.extra?.discard !== undefined && a.extra.discard.land !== true && !last, draws, counted: d.counted === true, finds: search === undefined ? null : searchPools.get(search)!.pool, back, loot: draws > 0 ? discards : 0, random, aims: 0, ...(k === undefined ? {} : { counters: { kind: k.kind, change: k.change, loyalty: k.loyalty === true, order: loyalOrder(cls, makes, k.change), loses: tell(d.steps).loses, makes, worth: cls !== "minor" } }) });
+    }
+    // An ability that adds loyalty, used for that alone: a cost and no step.
+    if (list.length > 0) for (const x of pl!.alone ?? []) {
+      const def: ClauseDef = { id: `${dc.card.name}#${x.clause}`, card: dc.card.name, clause: x.clause, kind: "activated", listen: [], self: false, actor: "you", may: false, steps: [], activation: { tap: false, sacrificeSelf: false, landsPut: 0, timing: "sorcery", counters: { kind: "loyalty", change: x.change, loyalty: true } } };
+      list.push({ def, board: false, cost: null, creature: false, window: 0, cls: "minor", waits: false, saves: false, rank: MINOR_RANK, last: false, trades: false, draws: 0, counted: false, finds: null, back: false, loot: 0, random: false, aims: x.lands, counters: { kind: "loyalty", change: x.change, loyalty: true, order: loyalOrder("minor", false, x.change), loses: 0, makes: false, worth: false } });
     }
     if (list.length > 0) actDefs.set(slot, list);
   };
@@ -1042,7 +1057,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const payCosts = new Map<ClauseDef, Cost | null>();
   for (const ds of trigDefs.values()) for (const d of ds) if (d.pay !== undefined) payCosts.set(d, "mana" in d.pay ? parseCost(d.pay.mana) : null);
   /** Is the turn's plan followed (`planNow`)? Such a trigger asks for it, and so does an ability that discards to draw (`ActSpec.trades`). */
-  const payOn = payCosts.size > 0 || [...actDefs.values()].some((l) => l.some((s) => s.trades));
+  const payOn = payCosts.size > 0 || [...actDefs.values()].some((l) => l.some((s) => s.trades || s.loot > 0));
   /** The ones that ask for a creature of a small power or toughness, and the cards that may break what it prints: a creature that may enter bigger, a permanent that may make it so. A trigger is not heard where one of them says so.
    *  CEILING: any such permanent of ours out silences the trigger for every creature, the ones it does not reach or leaves small included. Measured 2026-12-24: over the 7 decks with Mentor of the Meek (200 games, both arms) it asks for its payment 393 times, 588 without this. */
   const smallOnly = new Set<ClauseDef>([...trigDefs.values()].flat().filter((d) => d.filter?.stats?.some((p) => p.op === "lte" && p.metric !== "mana-value") === true));
@@ -1106,6 +1121,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const r = slotFx.get(slot)!;
     if (least && r.held === undefined) { anyLeast = true; slotFx.set(slot, { ...r, draw: r.accel === null ? MARK_DRAW : r.draw, plain: false, least: true }); continue; }
     slotFx.set(slot, { ...r, draw: draws ? r.draw ?? MARK_DRAW : r.draw, tutor: finds ? r.tutor ?? MARK_TUTOR : r.tutor, plain: false });
+  }
+  // A PLANESWALKER THAT DRAWS AS IT COMES IS A DRAW CARD (owner's rule: payoffs first): the ability it uses on the turn it is cast, of those its printed loyalty pays for the first of `loyalOrder`, draws more than it discards, before the spells. One that costs loyalty too (Mu Yanling, two cards): it does then what a draw spell of its mana value does.
+  // CEILING: a commander carries no mark, as none of any other kind does: it is cast in its own turn of the order. Nor does one whose first ability makes tokens or finds a land.
+  for (const [slot, l] of actDefs) {
+    const r = slotFx.get(slot)!, has = entersOf.get(slot)?.loyalty;
+    if (isExtra(slot) || has === undefined || r.held !== undefined || r.after !== undefined || r.draw !== undefined) continue;
+    const first = l.filter((x) => x.counters?.loyalty === true && has + x.counters.change >= 0).sort((a, b) => a.counters!.order - b.counters!.order)[0];
+    if (first !== undefined && first.cls === "draw" && first.window === 2 && first.def.wheel !== true && netOf(first.def) > 0) slotFx.set(slot, { ...r, draw: MARK_DRAW, plain: false });
   }
   // EXTRA COSTS: a card that waits for its cost loses every mark, so no step looks at it; one that can be paid keeps the marks that say when it is cast, and is never plain: the plain choice weighs mana alone, and two of its spells could want the same card. A held card keeps its record: it is never cast.
   // CEILING: a held instant's own additional cost is not asked when it is reserved or counted as held with mana up (Bitter Triumph), and a commander or a ritual with a mandatory cost is never cast, a cost the engine can pay included (the plan says so of each). Measured 2026-12-23 over the 277 decks: no commander has one, and one ritual does (Culling the Weak, 4 slots).
@@ -2371,6 +2394,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       }
       // What a full board makes no more of (`TOKEN_BOARD`) is worth no counter, and a trigger that puts it back would pay without end.
       if (k.makes && game.tokens.length !== 0 && game.tokens.reduce((n, r) => n + r.n, 0) >= TOKEN_BOARD) return false;
+      if (k.loyalty && !LAST_LOYALTY_FOR_A_PAYOFF && cs![k.kind]! + k.change === 0 && acts.some((b) => b.bf === p && b.spec.counters?.loyalty === true && b.spec.counters.change > 0 && lands.length >= b.spec.aims)) return false;
+      if (a.spec.aims > lands.length) return false;
       if (k.loyalty) for (const b of acts) if (b.bf === p && b.spec.counters?.loyalty === true && b.spec.counters.order < k.order && ready(b)) return false;
       return true;
     };
@@ -2587,6 +2612,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     };
     /** The cards of the hand the turn can still cast, while an ability that puts one back resolves (`activate`): another goes while there is one. Null otherwise. */
     let putKeeps: ((c: DeckSlot) => boolean) | null = null;
+    /** The card a loyalty ability's own discard takes, while it resolves (`activate`), of those the hand may give (`ActSpec.loot`). Null otherwise. */
+    let lootPick: ((pool: readonly DeckSlot[]) => DeckSlot) | null = null;
     /** E5b T2: THE EXECUTOR'S GAME (`clause-exec.ts`), built once per run. */
     const execEnv: ExecEnv<DeckSlot> = {
       draw: (): void => { const at = drawsNow; drawCards(1); ownDraws += drawsNow - at; },
@@ -2620,8 +2647,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       discard: (): void => {
         const pool = game.hand.filter((c) => !isExtra(c) && (plainProtect === null || !plainProtect.has(c)) && (plainGone === null || !plainGone.has(c)));
         if (pool.length === 0) { if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "discard", event: plainProtect !== null ? 1 : 0, card: "", hand: game.hand.length }); return; }
-        // The cleanup's choice (CR 514.1, `discardIndex`), over the cards the hand can spare.
-        const out = pool[choices.discardIndex(pool)]!;
+        // The cleanup's choice (CR 514.1, `discardIndex`), over the cards the hand can spare; a loyalty ability's own is the trade's.
+        const out = lootPick !== null ? lootPick(pool) : pool[choices.discardIndex(pool)]!;
+        if (countCheck.on && lootPick !== null && heldMode && heldInstants.has(out) && pool.some((c) => !heldInstants.has(c))) throw new Error(`legacy: ${out.name}, an answer held up, is discarded for a card at T${game.turn} with another to give`);
         discardCard(out, plainProtect !== null ? 1 : 0);
       },
       // E5b-F6 T9 (CR 701.9a, 701.9b): a discard at random. Same pool as the chosen discard (a card the plain step casts is never taken), but the card is drawn by the GAME stream, the stream of the shuffles and the mulligans; every other draw from it is made before the first turn, so none is moved.
@@ -4245,10 +4273,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
        *  A PERMANENT THAT IS A SOURCE ON THE BOARD is asked for with its {T} as a step of its own before the mana (`tapStep`), under the reserve as it stands BEFORE the tap: asked after it, the reserve would be only what the tap leaves payable, and the ability could take the last land a held instant needs. One that makes no mana, or none now, is on no board and its {T} is `Permanent.tapped` alone.
        *  CEILING: a payment taps the least flexible source first, so a land that makes only {C} (Bonders' Enclave) is often tapped for an earlier spell and its ability refused, where a player would have paid with another land; and of sources equally flexible the first to enter is tapped, so a first {3}{U} may tap both Islands of eight lands and leave no blue for a second. An under-claim. */
       // SPEED (#1993): `isReady` says the caller has just asked `ready` (the snapshot's list, `liveActivations`), so it is not asked twice.
-      const canUse = (a: Act, isReady = false): boolean => (isReady || ready(a)) && canPayUse(a) && (!a.spec.trades || look(() => mayTrade(a)));
+      const canUse = (a: Act, isReady = false): boolean => (isReady || ready(a)) && canPayUse(a) && (!(a.spec.trades || a.spec.loot > 0) || look(() => mayTrade(a)));
       const canPayUse = (a: Act): boolean => {
         const s = a.spec, key = actKey(a), x = s.def.activation!.extra;
-        // A planeswalker whose mana is none now (Xenagos with no creature) would make some later in the turn, and its one use would be gone.
+        // A planeswalker whose mana is none now (it counts what we do not control yet) would make some later in the turn, and its one use would be gone.
         // CEILING: so its other ability waits until its mana ability makes some.
         if (key === null && s.counters?.loyalty === true && (a.bf.rock !== undefined || a.bf.dork !== undefined)) return false;
         // More pips than there is mana by the count: no board without what it gives up is made. The reserve is read all the same (`heldSeen`, `underTurn`).
@@ -4310,8 +4338,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         resolveTop(stk, p);
         // CEILING: what only the next turn could cast is not kept.
         if (s.back) putKeeps = (c) => mayCast(c) && canAfford(c.manaValue, c.cost);
+        if (s.loot > 0) lootPick = lootOf(p.card!);
         runDef(s.def, p.card);
-        putKeeps = null;
+        putKeeps = null; lootPick = null;
         if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
       };
       let actN = 0;
@@ -5590,7 +5619,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       /** Do `lands` of the hand and the `cards` to spare hold `n` to give up? The last land is never one (`tradeOf`). No rank is asked for. */
       const holdsTrade = (cards: readonly DeckSlot[], lands: number, n: number): boolean => { let l = 0; for (const c of cards) if (c.isLand) l++; return cards.length - l + Math.min(l, Math.max(0, lands - 1)) >= n; };
       /** CAN AN ABILITY THAT DISCARDS TO DRAW BE USED NOW, by the same rule as a trigger's (`payNow`)? Not with too few cards to spare, nor while the turn's mana is not known yet. It is asked again after the spells. Which card goes is another question (`tradeFor`), asked at the use alone: its equals are ranked by the policy's stream, and the snapshot of what is payable (`payableAtOpen`) asks this one only where a run counts it. */
-      const mayTrade = (a: Act): boolean => { const n = a.spec.def.activation!.extra!.discard!.n, k = tradeCards(a.bf.card!, n); return k !== undefined && holdsTrade(k.cards, k.lands, n); };
+      const mayTrade = (a: Act): boolean => {
+        const { loot } = a.spec;
+        // A LOYALTY LOOT AFTER THE SPELLS is never a loss: it draws as many as it discards or more, and what it drew may be what goes (`lootOf`). At random it is one only while no held answer could go.
+        if (loot > 0 && (payAt === PAY_AFTER || a.spec.random)) return payAt === PAY_AFTER && (a.spec.random ? !(heldMode && inHand().some((c) => heldInstants.has(c))) : a.spec.draws >= loot || spareEnough(a.bf.card!, loot));
+        return spareEnough(a.bf.card!, loot > 0 ? loot : a.spec.def.activation!.extra!.discard!.n);
+      };
+      const spareEnough = (by: DeckSlot, n: number): boolean => { const k = tradeCards(by, n); return k !== undefined && holdsTrade(k.cards, k.lands, n); };
       /** THE CARDS IT GIVES UP, or undefined. */
       const tradeFor = (a: Act): readonly DeckSlot[] | undefined => {
         const n = a.spec.def.activation!.extra!.discard!.n, k = tradeCards(a.bf.card!, n);
@@ -5604,6 +5639,21 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (c.isLand) lands--;
         }
         return out;
+      };
+      /** THE CARD A LOYALTY ABILITY'S DISCARD TAKES (owner's ruling: an extra land first, a card to spare, never a held answer), asked as each goes, with what it drew in the hand: the trade's (`tradeOf`) of the cards to spare now; where the turn's plan cannot be told since the draw, of those there were before it.
+       *  THE FALLBACK, with none to spare: what the turn cannot cast, then what it can, then a held answer, each by the cleanup's order; the last land of the hand goes before a card that can still be cast. */
+      const lootOf = (by: DeckSlot): ((pool: readonly DeckSlot[]) => DeckSlot) => {
+        const before = look(() => tradeCards(by, 1));
+        return (pool) => {
+          const now = tradeCards(by, 1);
+          for (const k of [now, now === undefined ? before : undefined]) {
+            const from = k?.cards.filter((c) => pool.includes(c)) ?? [], lands = pool.filter((c) => c.isLand).length;
+            if (holdsTrade(from, lands, 1)) return tradeOf(from, lands)!;
+          }
+          const kept = (c: DeckSlot): boolean => heldMode && heldInstants.has(c), casts = (c: DeckSlot): boolean => (c.isLand ? game.landsPlayed < game.landsAllowed : mayCast(c) && canAfford(c.manaValue, c.cost));
+          const free = pool.filter((c) => !kept(c)), idle = free.filter((c) => !casts(c)), from = idle.length > 0 ? idle : free.length > 0 ? free : pool;
+          return from[choices.discardIndex(from)]!;
+        };
       };
       interface Trade { cards: readonly DeckSlot[]; lands: number }
       /** The cards one of `n` is chosen from, all of the same worth: what two ways to work a trade out must agree on. */

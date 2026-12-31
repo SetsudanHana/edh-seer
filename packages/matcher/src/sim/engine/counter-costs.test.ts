@@ -18,6 +18,8 @@ const basic = (name: string, c: string): DeckCard => ({ card: { name, typeLine: 
 const lands = (n: number, ...of: readonly (readonly [string, string])[]): DeckCard[] => Array.from({ length: n }, (_, i) => basic(...of[i % of.length]!));
 const W = ["Plains", "W"] as const, U = ["Island", "U"] as const, B = ["Swamp", "B"] as const, G = ["Forest", "G"] as const, R = ["Mountain", "R"] as const;
 
+/** A creature with no text. Hand-made. */
+const vanilla = (name: string, manaCost: string, manaValue: number): DeckCard => ({ card: { name, typeLine: "Creature — Giant", oracleText: "", keywords: [], colors: [], colorIdentity: [], manaValue, manaCost, power: "2", toughness: "2", layout: "normal" }, tags: { abilities: [], units: [] } }) as unknown as DeckCard;
 type Trace = Parameters<NonNullable<LegacyOptions["clauseTrace"]>>[0];
 const TRIALS = 12, TURNS = 9;
 const play = (deck: DeckCard[], name: string, extra: Partial<LegacyOptions> = {}): Trace[] => {
@@ -90,18 +92,118 @@ describe("loyalty", () => {
     // Cast on turn 5: one card of his own on each of five turns, and four of the draw steps after it.
     expect(p.counters).toEqual({ loyalty: 4 + 5 + 4 });
   });
-  test("Xenagos: his mana and his Satyr are one use a turn between them", () => {
-    const ev = play([real("Xenagos, the Reveler"), ...lands(39, R, G)], "Xenagos, the Reveler");
-    const made = perTurn(ev, "Xenagos, the Reveler#2", "create");
-    expect(Math.max(...made)).toBe(1);
+  /** What was cast each turn, and whether the clause ran, over many games: a spell of `mv` that only the walker's mana pays for beside `n` lands. */
+  const shared = (walker: string, clause: string, op: string, mv: number, l: DeckCard[], card = real(walker), draws: readonly DeckCard[] = []): { used: number; both: number; mana: number } => {
+    const out: Trace[] = [], hold: [number, number, number][] = [];
+    simulateLegacy([{ ...card, card: { ...card.card, manaCost: "{1}", manaValue: 1 } } as DeckCard, ...draws, ...Array.from({ length: 25 - draws.length }, () => vanilla("Pay Me", `{${mv}}`, mv)), ...l], { answers: new Set<string>(), protection: new Set<string>(), trials: 80, turns: TURNS, seed: 5, mulligan: false, memoCheck: true, scalingLiteral: true, forceTurn: 1, forceName: walker, clauseTrace: (e: Trace) => { out.push(e); }, observe: (g: { trial: number; turn: number; landsOnBoard: number }) => { hold.push([g.trial, g.turn, g.landsOnBoard]); } } as unknown as LegacyOptions);
+    let used = 0, both = 0, mana = 0;
+    for (const [t, n, on] of hold) {
+      const ev = out.filter((e) => e.trial === t && e.turn === n), cast = ev.filter((e) => e.kind === "emit" && e.event === EV_CAST), paid = cast.reduce((a, e) => a + (e.card === "Pay Me" ? mv : (draws.find((c) => c.card.name === e.card)?.card.manaValue ?? 0)), 0), ran = ev.some((e) => e.kind === "step" && e.clause === clause && e.card === op);
+      if (ran) used++;
+      // More was paid than the lands make: the walker's mana went into it.
+      if (paid > on) { mana++; if (ran) both++; }
+    }
+    return { used, both, mana };
+  };
+  test("Xenagos: a Satyr a turn; his mana, X for the creatures we control, is none the engine counts", () => {
+    const x = shared("Xenagos, the Reveler", "Xenagos, the Reveler#2", "create", 3, lands(14, R, G));
+    expect(x.used).toBeGreaterThan(100);
+    expect(x.mana).toBe(0);
   });
-  test("one loyalty ability a turn for the permanent, its mana among them (Ugin): the draw, which adds two", () => {
+  test("Ugin: his draw, which adds more, is the turn's one use, so no spell is cast with his mana", () => {
+    const x = shared("Ugin, Eye of the Storms", "Ugin, Eye of the Storms#3", "draw", 3, lands(14, U));
+    expect(x.used).toBeGreaterThan(100);
+    expect(x.both).toBe(0);
+    // His mana alone, the same card without the draw's clause to run: it does pay for spells.
+    const none = real("Ugin, Eye of the Storms");
+    none.tags!.units = none.tags!.units!.filter((u) => u.clause !== 3);
+    expect(shared("Ugin, Eye of the Storms", "", "", 3, lands(14, U), none).mana).toBeGreaterThan(20);
     expect(perTurn(alone("Ugin, Eye of the Storms", lands(39, U)), "Ugin, Eye of the Storms#3", "draw")).toEqual([0, 0, 0, 0, 0, 0, 1, 1, 1]);
+  });
+  test("a planeswalker whose mana is none yet keeps its one use for it: with an artifact cast later in the turn it is not both (Ugin, his mana one for each artifact: edited)", () => {
+    const edited = real("Ugin, Eye of the Storms");
+    edited.card.oracleText = edited.card.oracleText!.replace("Add {C}{C}{C}.", "Add {R} for each artifact you control.");
+    // As Chandra, Legacy of Fire's row says it of planeswalkers.
+    const t = edited.tags as unknown as { manaLines: Record<string, unknown>[] };
+    t.manaLines = t.manaLines.map((x) => ({ ...x, colours: ["R"], colourless: 0, net: 0, amount: { fixed: null, scales: "number of artifacts you control", floor: 0, ceiling: null } }));
+    const x = shared("Ugin, Eye of the Storms", "Ugin, Eye of the Storms#3", "draw", 1, lands(14, G), edited, Array.from({ length: 13 }, () => { const v = real("Elvish Visionary"); return { ...v, card: { ...v.card, typeLine: "Artifact Creature — Elf Shaman" } } as DeckCard; }));
+    expect(x.used).toBeGreaterThan(20);
+    expect(x.both).toBe(0);
   });
   test("a discard before the draw waits for an empty hand (Nahiri)", () => {
     const spell = { card: { name: "Big Thing", typeLine: "Creature — Giant", oracleText: "", keywords: [], colors: ["R"], colorIdentity: ["R"], manaValue: 15, manaCost: "{15}", power: "9", toughness: "9", layout: "normal" }, tags: { abilities: [], units: [] } } as unknown as DeckCard;
     const ev = play([cheap("Nahiri, the Unforgiving"), ...Array.from({ length: 30 }, () => structuredClone(spell)), ...lands(9, R)], "Nahiri, the Unforgiving", { seed: 3 });
     expect(ev.filter((e) => e.kind === "step" && e.clause === "Nahiri, the Unforgiving#2").length).toBe(0);
+  });
+});
+
+describe("a loyalty ability that draws, then discards", () => {
+  const answer = { card: { name: "No", typeLine: "Instant", oracleText: "Counter target spell.", keywords: [], colors: ["U"], colorIdentity: ["U"], manaValue: 2, manaCost: "{U}{U}", layout: "normal" }, tags: { abilities: [], units: [] } } as unknown as DeckCard;
+  /** Each discard of 60 games, with the hand it was chosen from. */
+  const thrown = (walker: string, deck: DeckCard[], held: boolean): { card: string; hand: number; trial: number; turn: number; on: number; cast: string[] }[] => {
+    const out: Trace[] = [], hold = new Map<string, number>();
+    simulateLegacy([cheap(walker), ...deck], { answers: new Set(["No"]), protection: new Set<string>(), trials: 60, turns: TURNS, seed: 5, mulligan: false, memoCheck: true, forceTurn: 1, forceName: walker, ...(held ? { holdUp: "held" } : {}), clauseTrace: (e: Trace) => { out.push(e); }, observe: (g: { trial: number; turn: number; landsOnBoard: number }) => { hold.set(`${g.trial}/${g.turn}`, g.landsOnBoard); } } as unknown as LegacyOptions);
+    return out.filter((e) => e.kind === "discard" && e.card !== "").map((e) => ({ card: e.card, hand: e.hand, trial: e.trial, turn: e.turn, on: hold.get(`${e.trial}/${e.turn}`)!, cast: out.filter((x) => x.trial === e.trial && x.turn === e.turn && x.kind === "emit" && x.event === EV_CAST).map((x) => x.card) }));
+  };
+  const many = (c: DeckCard, n: number): DeckCard[] => Array.from({ length: n }, () => structuredClone(c));
+  for (const walker of ["Teferi, Master of Time", "Dack Fayden", "Kasmina, Enigmatic Mentor"]) {
+    test(`${walker}: an answer held up is never what goes while another card can`, () => {
+      const got = thrown(walker, [...many(answer, 3), ...many(vanilla("One", "{1}", 1), 11), ...lands(25, U)], true);
+      expect(got.length).toBeGreaterThan(60);
+      // Three answers in the deck: a hand of four or more holds another card.
+      expect(got.filter((x) => x.card === "No" && x.hand >= 4)).toEqual([]);
+    });
+  }
+  test("a spell the turn could still cast does not go: with five lands out a creature of five is cast or kept", () => {
+    for (const held of [false, true]) {
+      const got = thrown("Teferi, Master of Time", [...many(vanilla("Five", "{5}", 5), 12), ...lands(27, U)], held);
+      expect(got.length).toBeGreaterThan(100);
+      expect(got.filter((x) => x.card === "Five" && x.on >= 5 && !x.cast.includes("Five"))).toEqual([]);
+    }
+  });
+  test("an extra land goes first: with a deck of lands and one-drops what goes from a hand of three or more is land", () => {
+    const got = thrown("Teferi, Master of Time", [...many(vanilla("One", "{1}", 1), 9), ...lands(30, U)], false).filter((x) => x.hand >= 3);
+    expect(got.length).toBeGreaterThan(100);
+    expect(got.filter((x) => x.card === "Island").length).toBeGreaterThan(0.9 * got.length);
+  });
+  test("with nothing to spare he is used after the spells all the same: once a turn from the turn he comes", () => {
+    const ev = alone("Teferi, Master of Time", lands(39, U));
+    expect(perTurn(ev, "Teferi, Master of Time#2", "draw")).toEqual([0, 0, 0, 1, 1, 1, 1, 1, 1]);
+  });
+});
+
+describe("an ability that adds loyalty, used for that alone", () => {
+  test("Ob Nixilis of the Black Oath: a Demon, then two loyalty with no life lost or gained, then a Demon again", () => {
+    const ev = alone("Ob Nixilis of the Black Oath", lands(39, B));
+    expect(perTurn(ev, "Ob Nixilis of the Black Oath#2", "create")).toEqual([0, 0, 0, 0, 1, 0, 1, 0, 1]);
+    expect(ev.some((e) => e.kind === "step" && e.clause === "Ob Nixilis of the Black Oath#1")).toBe(false);
+    expect(notRun([real("Ob Nixilis of the Black Oath"), ...lands(39, B)], "Ob Nixilis of the Black Oath")).toContainEqual([1, "skipped, harmless: used for its loyalty alone"]);
+  });
+  test("it can bring a token ability within reach that the printed loyalty never pays: Sarkhan Vol, from four to six, then five Dragons, and he is gone", () => {
+    expect(perTurn(alone("Sarkhan Vol", lands(39, R, G), { trials: 40 }).filter((e) => e.trial === 0), "Sarkhan Vol#3", "create", 1)).toEqual([0, 0, 0, 0, 0, 1, 0, 0, 0]);
+  });
+  test("one that must aim at what may not be there is not used (Garruk, Apex Predator)", () => {
+    expect(notRun([real("Garruk, Apex Predator"), ...lands(39, B, G)], "Garruk, Apex Predator").find(([c]) => c === 1)).not.toEqual([1, "skipped, harmless: used for its loyalty alone"]);
+  });
+  // Which of the two an owner wants is one condition (`LAST_LOYALTY_FOR_A_PAYOFF`).
+  test("a token is made with the last loyalty: three Beasts, three Thopters", () => {
+    expect(perTurn(alone("Garruk Wildspeaker", lands(39, G)), "Garruk Wildspeaker#2", "create")).toEqual([0, 0, 0, 1, 1, 1, 0, 0, 0]);
+    expect(perTurn(alone("Dovin, Grand Arbiter", lands(39, W, U)), "Dovin, Grand Arbiter#2", "create").reduce((a, b) => a + b, 0)).toBe(3);
+  });
+});
+
+describe("the draw cards", () => {
+  /** On the turn the walker is cast with mana for it or for a creature of its mana value alone, which is cast? */
+  const first = (walker: string, mv: number, l: DeckCard[]): number => {
+    const out: Trace[] = [], big = vanilla("Rival", `{${mv}}`, mv);
+    simulateLegacy([real(walker), ...Array.from({ length: 12 }, () => structuredClone(big)), ...l], { answers: new Set<string>(), protection: new Set<string>(), trials: 60, turns: TURNS, seed: 5, mulligan: false, memoCheck: true, forceTurn: 1, forceName: walker, clauseTrace: (e: Trace) => { out.push(e); } } as unknown as LegacyOptions);
+    const casts = out.filter((e) => e.kind === "emit" && e.event === EV_CAST);
+    return Array.from({ length: 60 }, (_, t) => casts.find((e) => e.trial === t)?.card).filter((c) => c === walker).length;
+  };
+  test("a planeswalker that draws as it comes is cast before a creature of its mana value (Ob Nixilis Reignited, Jace Beleren; Mu Yanling, who pays three loyalty for two cards)", () => {
+    expect(first("Ob Nixilis Reignited", 5, lands(27, B))).toBeGreaterThanOrEqual(58);
+    expect(first("Jace Beleren", 3, lands(27, U))).toBeGreaterThanOrEqual(58);
+    expect(first("Mu Yanling", 6, lands(27, U))).toBeGreaterThanOrEqual(58);
   });
 });
 

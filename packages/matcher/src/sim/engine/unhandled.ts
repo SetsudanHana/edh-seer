@@ -10,6 +10,7 @@
  *
  *  THE JOIN is BY CLAUSE ID for every clause the clause engine runs, and for every clause it does not run (a row with its own reason): see `rowsOf`'s `plan`. Only the KEPT non-clause paths (mana, a fetchland, `keptVerbsOf`) still join per card and verb: the CEILING at the kept check below. */
 import type { DeckCard } from "../../types.js";
+import { LOYALTY_ALONE } from "./harmless.js";
 import { segment } from "@edh-seer/tagger/segment";
 import type { Unit } from "@edh-seer/tagger/schema";
 import { classOfUnit, e4aClause, engineReasons, pureEntersTapped, sentenceCount, stepsOf, unitVerbs, unpaidUnit, type Verdict } from "./unit-gaps.js";
@@ -129,7 +130,7 @@ export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate
     // R3 (E5b-F3): an opponent's trigger header is a needs-opponents row whatever else it leaves unread (it never fires in a goldfish), so it is asked before the reading.
     if (plan.opponents.has(seg.id)) { needsOpponents.push(row(`needs opponents: ${[...new Set(u.trigger?.events ?? [])].join(", ")}`, cls)); continue; }
     // HALF CARDS: a clause left out of a card that runs its others says so, whatever it leaves unread.
-    const left = plan.skipped?.get(seg.id);
+    const left = plan.alone?.some((x) => x.clause === seg.id) === true ? LOYALTY_ALONE : plan.skipped?.get(seg.id);
     if (reading !== undefined) { unhandled.push(row(left ?? reading, cls)); continue; }
     // CEILING: the kept paths join per CARD and VERB, not per clause (`keptVerbsOf` is one set per card): a clause of a card with two clauses on the same kept verb (two add-mana lines, a land's two taps) is handled when the card's mana path runs any add-mana, whichever line the engine taps. Measured 2026-12-18 over the 277 decks (7,762 distinct tagged cards): 864 (card, clause) rows are handled by a kept path, 192 of them share a verb with another clause of their card.
     // CEILING: a `reveal` step is no verb the engine must run: it is a bare event with no consumer fired (the CEILING at `CLAUSE_OPS`), so the kept join skips it. Measured 2026-12-17 over the 277 decks: 13 complete units carry one.
