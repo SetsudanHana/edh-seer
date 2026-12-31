@@ -22,7 +22,8 @@ import { stableBoard } from "../pay-pool-fast.js";
 import type { SharedGames } from "./shared-games.js";
 import { replayPlan } from "../pay-replay.js";
 import { orderedPayable } from "../plain-choice.js";
-import { ALL, type Many } from "./plain-choice-many.js";
+import { ALL, roofOver, type Many } from "./plain-choice-many.js";
+import { STOP, apart, budget, orStopped, searchLimits, searchLog, spend, unspent, upTo } from "./search-limits.js";
 import {
   colourMaskOf, frontTypeLine, keepsHand,
   manaOutput, opponentHandSize, parseCost, payable, pickLand, playableLines, produced, rng, seenKind,
@@ -34,7 +35,7 @@ import { fire, kindsOf, matchesKinds, mostOverSet, readCastTriggers, type CastTr
 import { accAdd, accCount, contributes, countKey, factsOf, raises, readScaling, unitsOn, type PermFacts, type ScaleDef } from "./scaling.js";
 import { compileDefs, entersTappedBy, landfallTriggerOf, type AddManaEffect, type DrawFx, type FixerDef, type ManaAbility } from "./compile.js";
 import { activateFetch, playLand, type LandRules } from "./land.js";
-import { committedHeadroom, committedUnits, tapsAfter, type StepTaps, committedPayable, committedPayableCounted, committedProbe, headroomSure, lastStepAfter, lastStepPayable, replayStamped, stampStep, tapStep, type HeldStep, type HoldCosts, type HoldSpec } from "./commit.js";
+import { commitWays, committedHeadroom, committedUnits, tapsAfter, type StepTaps, committedPayable, committedPayableCounted, committedProbe, headroomSure, lastStepAfter, lastStepPayable, replayStamped, stampStep, tapStep, type HeldStep, type HoldCosts, type HoldSpec } from "./commit.js";
 import { bothOf, canPayNow, pipsCheck, unitsMax } from "./pay.js";
 import { landCost, spellCostOf, type ExtraCost, type SpellCost } from "./extra-cost.js";
 import { castAtInstantSpeed, fetchedCards, makeChoicePolicy, makeLandPolicy, markDeck, PLAIN_FX, slotFxOf, type CardMarks, type HeldKind, type LandPolicyEnv, type SlotFx } from "./policy.js";
@@ -43,6 +44,7 @@ import { loseLife, payLife, resetSbaStats, SBA_TOUGHNESS, sbaStats } from "./sba
 import { SBA_BOARD, SBA_LIBRARY, SBA_LIFE, FX_CAST_MANA, FX_CLAUSE, FX_CLAUSE_PAID, FX_LANDFALL, FX_NONE, OBJ_ABILITY, OBJ_SPELL, OBJ_TRIGGER, newStack, priority, putOnStack, queueTrigger, resetStack, resolveTop, type StackHooks, type StackSink } from "./stack.js";
 import { defMakesMana, joinUnhandled } from "./unhandled.js";
 import { CREATURE_IDLE, type ClauseDef } from "./clauses.js";
+import { counterCostOf } from "./unit-gaps.js";
 import { AS_PRINTED, moreUsed, onlyGrows, tokenUses, used, usesOf, type Sizes } from "./token-uses.js";
 import { planCard, WHOLE_CARD, type ClausePlan } from "./clause-plan.js";
 import { deathsOf, type Deaths } from "./half-card.js";
@@ -82,7 +84,7 @@ type Tagged = readonly PaySource[] & { [BOARD_ID]?: number; [BOARD_EPOCH]?: numb
 /** TEST HOOK (#2004 round 2): when `on`, what the fork keeps beside a board is recomputed at every use and a difference throws: the board the one-pass builder makes against the reference builder's (`untappedSources` with its meta, as it was), and a board's floating flag against `isFloating` asked of every source. `checked` counts the comparisons. Off in every product call. */
 /** TESTS (#1993): with `on`, every cast is asked for its additional cost: a card that has one must have been paid for since the last cast, once and in full, and a card that has none must not have been; every activation the same. No card is cast that left the hand earlier in the plain step. `casts`: casts of a card with such a cost, `acts`: activations with one. `rocks`: mana rocks given up for a card, whose cost is themselves. `paid`: payments made. `trig`: payments a resolving trigger asked for and got, each asked for the mana step or the card it took, and for the turn's plan after it. `most`: the most activations of one turn. `seen`: called with each payment once its cast or activation has asked for it (`clause`: the activated clause's id). */
 export interface ExtraPayment { trial: number; turn: number; card: string; clause: string | null; discarded: string[]; sacrificed: string[]; life: number; /** Our life after it, and the nonland cards then in hand. */ left: number; hand: number }
-export const extraCheck = { on: false, casts: 0, acts: 0, rocks: 0, paid: 0, trig: 0, most: 0, seen: null as null | ((p: ExtraPayment) => void) };
+export const extraCheck = { on: false, counters: 0, casts: 0, acts: 0, rocks: 0, paid: 0, trig: 0, most: 0, seen: null as null | ((p: ExtraPayment) => void) };
 /** TESTS: the payments answered by the count alone (`headroomSure`), each asked in full beside it while a check is on. */
 export const settleCheck = { sure: 0 };
 /** TEST HOOK (#1993, `tokens.ts`): with `on`, every spending of Treasures is asked for again with one less by code of its own, `payableExactly`: after the taps the turn has made (`checked`; one less that pays throws; `skipped`: not read), and with the whole turn tapped anew (`whole`, `unread`; `retap`: one less would have done). As each main phase ends: `spent` Treasures sacrificed for mana, `idle` of them whose mana no payment took; of the turns with one left, `looked` were asked by the same code and `unseen` not, `waiting` leave a card the Treasures would cast (`waits` names them), `leaned` count on one for the mana saved for ramp.
@@ -207,6 +209,8 @@ export interface Bf extends Permanent<DeckSlot> {
   dork: Mana | undefined;
   /** L1: the cast-trigger entries this permanent brought (one per line). */
   ctrig?: CastTrig[] | undefined;
+  /** The turn one of its loyalty abilities was last used (CR 606.3: one a turn of each permanent). */
+  loyalTurn?: number;
 }
 /** A cast-trigger line on the battlefield: the definition, the count of matching casts this turn since it entered (`n`, valid when `nTurn` is the turn). */
 export interface CastTrig extends LiveTrig { nTurn: number }
@@ -385,8 +389,26 @@ interface ActSpec {
   draws: number;
   /** It counts something, so `ready` asks what it would do now (`countedReady`). */
   counted: boolean;
+  /** THE NUMBERS OF OUR BOARD A DRAW THAT TAKES NO MANA COUNTS (Freyalise's -6, a card for each green creature), empty for any other: before the turn's spells it waits while one of them could raise a number (`mayGrow`; owner's rule of draws counted by what is in play), and is used after them. One that takes mana is used after them always. */
+  grows: readonly BoardNumber[];
   /** The library cards its search may find, or null when it has none. */
   finds: ReadonlySet<DeckSlot> | null;
+  /** It costs counters and puts a card of the hand back on the library. */
+  back: boolean;
+  /** THE CARDS A LOYALTY ABILITY DISCARDS AFTER ITS DRAW ("+1: Draw a card, then discard a card"), 0 for none; `random`: the game picks. Before the turn's spells it is used only with so many to spare (`mayTrade`), and each goes by `lootPick`.
+   *  CEILING: loyalty abilities alone. The same words on a spell, a trigger or another ability (Faithless Looting, Jalum Tome) still discard as the cleanup does (`discardIndex`), a held answer too; and one that discards first (Nahiri, the Unforgiving) waits for an empty hand (`last`), where a player with a card to spare would use it. */
+  loot: number;
+  random: boolean;
+  /** The lands of ours the effect of one used for its loyalty alone must aim at (`loyaltyAlone`). */
+  aims: number;
+  /** It costs counters or loyalty: what `counterReady` asks. */
+  counters?: {
+    kind: string; change: number; loyalty: boolean;
+    /** The place of a loyalty ability among its permanent's, the lowest first (`loyalOrder`). */
+    order: number;
+    /** The life its steps take, whose floor is `LIFE_FLOOR`; it makes tokens; it is a payoff worth its creature. */
+    loses: number; makes: boolean; worth: boolean;
+  };
 }
 /** One activated clause of one permanent on the battlefield. */
 interface Act { bf: Bf; spec: ActSpec; /** Its uses on turn `usedTurn`, for a limit a turn (CR 602.5b). */ used: number; usedTurn: number }
@@ -426,8 +448,17 @@ export const TOKEN_RUN = 100, TOKEN_BOARD = 200, TOKEN_STACK = 4096, TOKEN_BOUND
 const MINOR_RANK = 1e6;
 /** The order in which the end-step spend uses activations (`stubPhase`), the cheapest first in each class: the ramp before any spell cast there, the rest after them. */
 const STUB_RAMP: readonly ActClass[] = ["ramp"], STUB_REST: readonly ActClass[] = ["draw", "tutor", "minor"], STUB_CARDS: readonly ActClass[] = ["draw", "tutor"], STUB_MINOR: readonly ActClass[] = ["minor"];
+/** THE ORDER OF THE LOYALTY ABILITIES OF ONE PERMANENT (owner ruling 2026-12-31): a land, a card or a token every turn it can be paid, of two such the one that adds loyalty; what gives none of the three (life, a scry) only when none of those can be paid, and then only where it costs no loyalty. Nothing is saved for a dearer one.
+ *  One whose effect is not played but costs nothing (`loyaltyAlone`) stands with the lesser ones: used for its loyalty when no land, card or token can be had, the most loyalty first.
+ *  THE LAST LOYALTY (owner ruling 2026-12-31) is spent on a land, a card or a token only where no lesser ability can add some (`addsLoyalty`): Elspeth Tirel makes Soldiers, adds two, makes Soldiers, and stays.
+ *  CEILING: opponents never attack a planeswalker, which flatters every one that adds. */
+const loyalOrder = (cls: ActClass, makes: boolean, change: number): number => (cls === "minor" && !makes ? 1000 : 0) - change * 10 + (cls === "ramp" ? 0 : cls === "draw" ? 1 : cls === "tutor" ? 2 : 3);
 /** Why the pilot never uses an activation the engine can run: the reasons of the not-run list. */
 const DECLINED_SOURCE = "declined: gives up a mana source", DECLINED_MINOR = "declined: gives up the permanent for a minor effect";
+/** Counters, or loyalty, for life or a scry: where they do something else for the card. */
+const DECLINED_COUNTER = "declined: spends a counter for a minor effect", DECLINED_LOYALTY = "declined: spends loyalty for a minor effect", DECLINED_LOYALTY_MANA = "declined: its mana ability spends the loyalty";
+/** Solemnity. CEILING: such a card of ours is taken to be out from the start. */
+const NO_COUNTERS = "declined: another card of the deck lets no counter be put";
 /** The ability does nothing for us but take life or cards. */
 const DECLINED_HARM = "declined: only costs us";
 /** Why a card or an ability with a sacrifice cost is never used in this deck: no other card of it is one the pilot would give up (`fodder`). */
@@ -846,6 +877,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const keptFromCosts = (dc: DeckCard, slot: DeckSlot): boolean => makesOrFixes(dc, slot)
     || dc.tags?.units?.some((u) => [...u.steps, ...(u.modes?.modes.flat() ?? [])].some((s) => s.op === "add-mana")) === true
     || (/\bspells?\b[^.\n]*\bless to cast\b/i.test(dc.card.oracleText ?? "") && dc.tags?.abilities.some((a) => a.kind === "static" && a.effect?.kind === "cost-reduction" && (a.effect.subject?.control === "you" || a.effect.subject?.control === "any") && a.effect.subject.type !== undefined && a.effect.subject.targets?.self !== true) === true);
+  /** The counters a card enters with that its abilities pay with (`ClausePlan.enters`). */
+  const entersOf = new Map<DeckSlot, Readonly<Record<string, number>>>();
+  const noCounter = [...readIn, ...(pricedIn ?? [])].some((dc) => /^Counters can't be put on artifacts, creatures, enchantments, or lands\.$/m.test(dc.card.oracleText ?? ""));
   const plan = (dc: DeckCard, slot: DeckSlot, i: number, commander: boolean, printed: DeckCard): void => {
     const again = plannedHere.has(dc); plannedHere.add(dc);
     const pl = dc.tags === null ? undefined : (again ? planCard : planKept)(dc, commander, deckDefs.of.get(slot)!.replacements.find((r) => r.kind === "enters-tapped")?.cond.template, deaths);
@@ -876,6 +910,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const cd = deckDefs.of.get(slot)!;
     const source = makesOrFixes(dc, slot);
     const list: ActSpec[] = [];
+    if (actsPlayed && pl!.enters !== undefined && !(noCounter && pl!.enters.loyalty === undefined)) entersOf.set(slot, pl!.enters);
+    // The loyalty its mana ability adds, where it has one: the two are one use a turn.
+    const manaLoyalty = source ? Math.max(-Infinity, ...(dc.tags!.units ?? []).flatMap((u) => (u.steps.some((x) => x.op === "add-mana") && counterCostOf(u.cost)?.loyalty === true ? [counterCostOf(u.cost)!.change] : []))) : -Infinity;
     for (const d of runnable) {
       const a = d.activation;
       if (a === undefined) continue;
@@ -884,7 +921,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // NEVER GIVE UP A MANA SOURCE for less than a land, but for A MANA ROCK THAT DRAWS (Mind Stone, Commander's Sphere), WITH AN EMPTY HAND (owner rulings 2026-12-21, item 2, and 2026-12-22, item 2). The ruling names rocks: a land that would draw (Fiery Islet) is kept, and so is a commander.
       const rock = source && a.sacrificeSelf && draws > 0 && !commander && !countsAsLand(dc.card);
       // TWO CARDS FOR ONE (Insolent Neonate discards a card and gives itself up to draw one) is card disadvantage while a card of the hand could be cast; with an empty hand it turns a spare land and the permanent into a card, as the rock's draw does.
-      const last = rock || (!source && a.sacrificeSelf && a.extra?.discard !== undefined && draws <= a.extra.discard.n);
+      // A card thrown away before the draw is the same trade ("+1: Discard a card, then draw a card"), and the effect asks for no spare one.
+      const thrown = a.counters !== undefined && d.wheel !== true && draws > 0 && d.steps.findIndex((x) => x.op === "discard") >= 0 && d.steps.findIndex((x) => x.op === "discard") < d.steps.findIndex((x) => x.op === "draw");
+      const last = rock || thrown || (!source && a.sacrificeSelf && a.extra?.discard !== undefined && draws <= a.extra.discard.n);
       if (source && a.sacrificeSelf && a.landsPut < 1 && !last) { decline(dc, d, DECLINED_SOURCE); continue; }
       // AN INVESTING SOURCE'S PUT IS THE INVESTMENT STEP'S (`ManaOutput.estimated.invest`), never an activation as well. It is played there, so it is not declined.
       if (cd.manaAbilities[0]!.output.estimated?.invest !== undefined && d.steps.some((x) => x.op === "add-counter")) continue;
@@ -901,13 +940,29 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (a.extra?.life === "commander-colors" && commanderColours === undefined) { decline(dc, d, NO_COMMANDER); continue; }
       // CEILING: only the ability's own steps are read: a trigger that would draw as the victim dies or the card is discarded does not make a minor effect worth it. Measured 2026-12-23 over the 277 decks: no card with such an ability has a trigger of its own that runs and draws or finds a card.
       if (a.extra !== undefined && cls === "minor") { decline(dc, d, declinedMinor(a.extra)); continue; }
-      const ramp = cls === "ramp";
+      const ramp = cls === "ramp", makes = d.steps.some((x) => x.op === "create"), k = a.counters;
+      if (k !== undefined && k.loyalty !== true && noCounter) { decline(dc, d, NO_COUNTERS); continue; }
+      // A planeswalker whose mana takes loyalty: how much is left of it is not kept.
+      if (k?.loyalty === true && manaLoyalty > -Infinity && manaLoyalty < 0) { decline(dc, d, DECLINED_LOYALTY_MANA); continue; }
+      // A COUNTER IS GIVEN FOR A CARD, A LAND OR A TOKEN; for less only where it does nothing else (Glistener Seer's oil), and then with mana or {T}, so that what puts it back ends.
+      if (k !== undefined && k.change < 0 && cls === "minor" && !makes) {
+        if (k.loyalty === true) { decline(dc, d, DECLINED_LOYALTY); continue; }
+        if (k.kind === "+1/+1" || (!a.tap && cost === null) || runnable.some((x) => x !== d && x.activation?.counters?.kind === k.kind && x.steps.some((y) => y.op === "draw" || y.op === "search" || y.op === "create"))) { decline(dc, d, DECLINED_COUNTER); continue; }
+      }
       // The {T} of a mana source takes the mana the spells may want, so a source's own abilities wait for window 2. Looting ({T} and a discard for a card) is before the spells when it costs no mana, and only with a card to spare then (`trades`); every other cost beside mana is paid after them.
-      const window = source ? 0 : ramp ? 1 : draws > 0 && cost === null && (a.extra === undefined || (a.tap && !a.sacrificeSelf && a.extra.sacrifice === undefined && a.extra.life === undefined)) ? 2 : 0;
+      // A card of the hand put back (Aminatou: draw, then one on top of the library) is the one the spells of the turn leave.
+      const back = k !== undefined && d.steps.some((x) => x.op === "put" && x.from === "hand" && x.to === "library");
+      const discards = k?.loyalty === true && d.wheel !== true && !thrown ? tell(d.steps).discards : 0, random = d.steps.some((x) => x.random === true);
+      const window = back || (discards > 0 && random) || (source && !(k?.loyalty === true && k.change > manaLoyalty)) ? 0 : ramp ? 1 : draws > 0 && cost === null && (a.extra === undefined || (a.tap && !a.sacrificeSelf && a.extra.sacrifice === undefined && a.extra.life === undefined)) ? 2 : 0;
       const rank = (cls === "minor" ? MINOR_RANK : 0) + (last ? 2 * GIVES_UP_RANK : a.extra?.sacrifice !== undefined ? GIVES_UP_RANK : 0) + (cost?.total ?? 0) * 4 + (ramp ? 0 : cls === "draw" ? 1 : 2);
       // A use whose every step may find nothing to act on is asked of the board each time (`idle`).
       const board = d.steps.every((x) => x.op === "proliferate" || (x.op === "add-counter" && x.object !== "self"));
-      list.push({ def: d, board, cost, creature: permAt(slot)?.types.has("creature") === true, window, cls, waits: ramp && a.timing === undefined, saves: ramp && a.timing === undefined && !source, rank, last, trades: draws > 0 && a.extra?.discard !== undefined && a.extra.discard.land !== true && !last, draws, counted: d.counted === true, finds: search === undefined ? null : searchPools.get(search)!.pool });
+      list.push({ def: d, board, cost, creature: permAt(slot)?.types.has("creature") === true, window, cls, waits: ramp && a.timing === undefined, saves: ramp && a.timing === undefined && !source, rank, last, trades: draws > 0 && a.extra?.discard !== undefined && a.extra.discard.land !== true && !last, draws, counted: d.counted === true, grows: window === 2 ? d.steps.flatMap((x) => (x.op === "draw" && x.amount !== undefined && "count" in x.amount && ofBoard(x.amount.count) ? [x.amount.count] : [])) : [], finds: search === undefined ? null : searchPools.get(search)!.pool, back, loot: draws > 0 ? discards : 0, random, aims: 0, ...(k === undefined ? {} : { counters: { kind: k.kind, change: k.change, loyalty: k.loyalty === true, order: loyalOrder(cls, makes, k.change), loses: tell(d.steps).loses, makes, worth: cls !== "minor" } }) });
+    }
+    // An ability that adds loyalty, used for that alone: a cost and no step.
+    if (list.length > 0) for (const x of pl!.alone ?? []) {
+      const def: ClauseDef = { id: `${dc.card.name}#${x.clause}`, card: dc.card.name, clause: x.clause, kind: "activated", listen: [], self: false, actor: "you", may: false, steps: [], activation: { tap: false, sacrificeSelf: false, landsPut: 0, timing: "sorcery", counters: { kind: "loyalty", change: x.change, loyalty: true } } };
+      list.push({ def, board: false, cost: null, creature: false, window: 0, cls: "minor", waits: false, saves: false, rank: MINOR_RANK, last: false, trades: false, draws: 0, counted: false, grows: [], finds: null, back: false, loot: 0, random: false, aims: x.lands, counters: { kind: "loyalty", change: x.change, loyalty: true, order: loyalOrder("minor", false, x.change), loses: 0, makes: false, worth: false } });
     }
     if (list.length > 0) actDefs.set(slot, list);
   };
@@ -1004,7 +1059,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const payCosts = new Map<ClauseDef, Cost | null>();
   for (const ds of trigDefs.values()) for (const d of ds) if (d.pay !== undefined) payCosts.set(d, "mana" in d.pay ? parseCost(d.pay.mana) : null);
   /** Is the turn's plan followed (`planNow`)? Such a trigger asks for it, and so does an ability that discards to draw (`ActSpec.trades`). */
-  const payOn = payCosts.size > 0 || [...actDefs.values()].some((l) => l.some((s) => s.trades));
+  const payOn = payCosts.size > 0 || [...actDefs.values()].some((l) => l.some((s) => s.trades || s.loot > 0));
   /** The ones that ask for a creature of a small power or toughness, and the cards that may break what it prints: a creature that may enter bigger, a permanent that may make it so. A trigger is not heard where one of them says so.
    *  CEILING: any such permanent of ours out silences the trigger for every creature, the ones it does not reach or leaves small included. Measured 2026-12-24: over the 7 decks with Mentor of the Meek (200 games, both arms) it asks for its payment 393 times, 588 without this. */
   const smallOnly = new Set<ClauseDef>([...trigDefs.values()].flat().filter((d) => d.filter?.stats?.some((p) => p.op === "lte" && p.metric !== "mana-value") === true));
@@ -1068,6 +1123,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const r = slotFx.get(slot)!;
     if (least && r.held === undefined) { anyLeast = true; slotFx.set(slot, { ...r, draw: r.accel === null ? MARK_DRAW : r.draw, plain: false, least: true }); continue; }
     slotFx.set(slot, { ...r, draw: draws ? r.draw ?? MARK_DRAW : r.draw, tutor: finds ? r.tutor ?? MARK_TUTOR : r.tutor, plain: false });
+  }
+  // A PLANESWALKER THAT DRAWS AS IT COMES IS A DRAW CARD (owner's rule: payoffs first): the ability it uses on the turn it is cast, of those its printed loyalty pays for the first of `loyalOrder`, draws more than it discards, before the spells. One that costs loyalty too (Mu Yanling, two cards): it does then what a draw spell of its mana value does.
+  // CEILING: a commander carries no mark, as none of any other kind does: it is cast in its own turn of the order. Nor does one whose first ability makes tokens or finds a land.
+  for (const [slot, l] of actDefs) {
+    const r = slotFx.get(slot)!, has = entersOf.get(slot)?.loyalty;
+    if (isExtra(slot) || has === undefined || r.held !== undefined || r.after !== undefined || r.draw !== undefined) continue;
+    const first = l.filter((x) => x.counters?.loyalty === true && has + x.counters.change >= 0).sort((a, b) => a.counters!.order - b.counters!.order)[0];
+    if (first !== undefined && first.cls === "draw" && first.window === 2 && first.def.wheel !== true && netOf(first.def) > 0) slotFx.set(slot, { ...r, draw: MARK_DRAW, plain: false });
   }
   // EXTRA COSTS: a card that waits for its cost loses every mark, so no step looks at it; one that can be paid keeps the marks that say when it is cast, and is never plain: the plain choice weighs mana alone, and two of its spells could want the same card. A held card keeps its record: it is never cast.
   // CEILING: a held instant's own additional cost is not asked when it is reserved or counted as held with mana up (Bitter Triumph), and a commander or a ritual with a mandatory cost is never cast, a cost the engine can pay included (the plan says so of each). Measured 2026-12-23 over the 277 decks: no commander has one, and one ritual does (Culling the Weak, 4 slots).
@@ -1862,12 +1925,16 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** A PERMANENT ENTERS (CR 400.1, 403): onto the battlefield and into every view it has an entry for. `priced` runs once the permanent is on the battlefield and in `lands`, `perms` and `statics` and before its mana rows are pushed: a source's amount is read from the board it stands on (`produced`), itself included. */
     const enter = (p: Bf, priced?: () => void): void => {
       game.battlefield.push(p);
+      const with_ = p.card === null || entersOf.size === 0 ? undefined : entersOf.get(p.card);
+      if (with_ !== undefined) p.counters = { ...with_ };
       // E5b T2: the permanent's triggered clauses subscribe as it enters, and the enters event is about it (CR 603.6a: the newcomer is checked for its own enters trigger too).
       if (p.card !== null) {
         const tl = trigDefs.get(p.card);
         if (tl !== undefined) for (const d of tl) { disp.subscribe(d, p.card); if (d.listen.includes("end-step") && d.pay === undefined && d.asks === undefined && d.moves !== true) endDrawN += tell(d.steps).draws; }
         if (slow.has(p.card)) castSince.set(p.card, 0);
         emit(EV_ENTERS, p.card);
+        // CR 122.6: a counter it enters with is one put on it.
+        if (with_ !== undefined) for (const k in with_) { counterPut = k; emit(EV_COUNTER_ADDED, p.card); }
       }
       if (p.land !== undefined) {
         lands.push(p.land);
@@ -2316,13 +2383,33 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       };
       return a.spec.def.steps.every((x) => !game.battlefield.some((q) => q.card !== null && acts(x, q.card, q.counters)) && !game.tokens.some((r) => acts(x, tokenSlots.get(r.kind)!, r.counters, true)));
     };
+    /** Would a creature with these counters live (CR 704.5f)?
+     *  CEILING: its printed toughness and its counters alone; an anthem of ours that would keep it alive is not read. */
+    const livesWith = (c: DeckSlot, plus: number, minus: number): boolean => { const f = slotFacts.get(c)!; return !f.types.includes("creature") || (f.toughness !== undefined && f.toughness + plus - minus > 0); };
+    /** Can a lesser loyalty ability of `p` add loyalty now? `ready` is asked without its counters, whose question asks this one. */
+    const addsLoyalty = (p: Bf): boolean => acts.some((b) => { const k = b.spec.counters; return b.bf === p && k?.loyalty === true && k.change > 0 && b.spec.cls === "minor" && !k.makes && b.spec.aims <= lands.length && (k.loses === 0 || game.life - k.loses >= LIFE_FLOOR) && ready(b, true); });
+    /** CAN THE COUNTERS IT COSTS BE PAID, as they are on the permanent now (CR 118.3, 606.6), and should they be? One loyalty ability a turn of each permanent (CR 606.3), the first of `loyalOrder` that can be used. */
+    const counterReady = (a: Act, k: NonNullable<ActSpec["counters"]>): boolean => {
+      const p = a.bf, cs = p.counters;
+      if ((cs?.[k.kind] ?? 0) + k.change < 0 || (k.loyalty && p.loyalTurn === game.turn) || (k.loses > 0 && game.life - k.loses < LIFE_FLOOR)) return false;
+      if (k.kind === "+1/+1" && k.change < 0) {
+        const f = slotFacts.get(p.card!)!;
+        if (f.types.includes("creature") && (f.toughness === undefined || (!k.worth && !livesWith(p.card!, cs![k.kind]! + k.change, cs!["-1/-1"] ?? 0)))) return false;
+      }
+      // What a full board makes no more of (`TOKEN_BOARD`) is worth no counter, and a trigger that puts it back would pay without end.
+      if (k.makes && game.tokens.length !== 0 && game.tokens.reduce((n, r) => n + r.n, 0) >= TOKEN_BOARD) return false;
+      if (a.spec.aims > lands.length || (k.loyalty && cs![k.kind]! + k.change === 0 && addsLoyalty(p))) return false;
+      if (k.loyalty) for (const b of acts) if (b.bf === p && b.spec.counters?.loyalty === true && b.spec.counters.order < k.order && ready(b)) return false;
+      return true;
+    };
     /** IS THIS ACTIVATION THERE TO BE USED NOW, its mana aside? What it asks of the permanent (untapped, no summoning sickness: CR 107.5, 302.6; its uses this turn; its board gate) and of the library (something to find, enough to draw: a use for nothing, or a draw from an empty library, is declined), and of the board where the effect needs something on it (`idle`). */
-    const ready = (a: Act): boolean => {
+    const ready = (a: Act, asideCounters = false): boolean => {
       const s = a.spec, p = a.bf, d = s.def.activation!, turn = game.turn;
       if (s.last && !handEmpty()) return false;
       // The end-step spend is on another player's turn: a use there does not count against this turn's, but it is still our turn `turn` for summoning sickness (CR 302.6: since OUR most recent turn began).
       if (d.tap && (p.tapped || (s.creature && p.enteredTurn >= turn))) return false;
       if (d.perTurn !== undefined && a.usedTurn === (stubOn ? turn + 0.5 : turn) && a.used >= d.perTurn) return false;
+      if (s.counters !== undefined && !asideCounters && !counterReady(a, s.counters)) return false;
       // What it gives up first, by the count of what is out: the questions below walk the board and the library.
       if (d.extra !== undefined && !extraReady(p.card!, d.extra, p)) return false;
       if (d.gate !== undefined && !holds(d.gate, perms)) return false;
@@ -2526,6 +2613,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (kind === "-1/-1") stk.sbaDirty |= SBA_BOARD;
       if (event) for (let k = r.n; k > 0; k--) emit(EV_COUNTER_ADDED, tokenSlots.get(r.kind)!);
     };
+    /** The cards of the hand the turn can still cast, while an ability that puts one back resolves (`activate`): another goes while there is one. Null otherwise. */
+    let putKeeps: ((c: DeckSlot) => boolean) | null = null;
+    /** The card a loyalty ability's own discard takes, while it resolves (`activate`), of those the hand may give (`ActSpec.loot`). Null otherwise. */
+    let lootPick: ((pool: readonly DeckSlot[]) => DeckSlot) | null = null;
     /** E5b T2: THE EXECUTOR'S GAME (`clause-exec.ts`), built once per run. */
     const execEnv: ExecEnv<DeckSlot> = {
       draw: (): void => { const at = drawsNow; drawCards(1); ownDraws += drawsNow - at; },
@@ -2536,7 +2627,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // CEILING: in the plain step the cards are chosen and claimed as the spell resolves but reach the library when the step ends (`plainLater`), so a draw by a later spell of the same step cannot take one back. With fewer spare cards than asked the step puts the spare ones only. A put that says "either" (Dream Cache) goes to the bottom: the cards the hand can best spare are not wanted again. Measured 2026-12-19 over the 277 decks (554 runs x 100 games, flag on): 707 library puts run (Brainstorm 527, Brainsurge 107, Riverwise Augur 41, Dream Cache 32; 1,414 cards), all in the main phase's draw casts: 0 in the plain step, so `plainLater` is unreached here; 0 found fewer cards than asked.
       putOnLibrary: (n: number, top: boolean): void => {
         for (let k = 0; k < n; k++) {
-          const pool = game.hand.filter((c) => !isExtra(c) && (plainProtect === null || !plainProtect.has(c)) && (plainGone === null || !plainGone.has(c)));
+          let pool = game.hand.filter((c) => !isExtra(c) && (plainProtect === null || !plainProtect.has(c)) && (plainGone === null || !plainGone.has(c)));
+          if (putKeeps !== null) { const keeps = putKeeps, spare = pool.filter((c) => !keeps(c)); if (spare.length > 0) pool = spare; }
           if (pool.length === 0) return;
           const out = pool[choices.discardIndex(pool)]!;
           if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "to-library", event: (top ? 1 : 0) + (plainGone !== null ? 2 : 0), card: out.name, hand: game.hand.length });
@@ -2558,8 +2650,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       discard: (): void => {
         const pool = game.hand.filter((c) => !isExtra(c) && (plainProtect === null || !plainProtect.has(c)) && (plainGone === null || !plainGone.has(c)));
         if (pool.length === 0) { if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "discard", event: plainProtect !== null ? 1 : 0, card: "", hand: game.hand.length }); return; }
-        // The cleanup's choice (CR 514.1, `discardIndex`), over the cards the hand can spare.
-        const out = pool[choices.discardIndex(pool)]!;
+        // The cleanup's choice (CR 514.1, `discardIndex`), over the cards the hand can spare; a loyalty ability's own is the trade's.
+        const out = lootPick !== null ? lootPick(pool) : pool[choices.discardIndex(pool)]!;
+        if (countCheck.on && lootPick !== null && heldMode && heldInstants.has(out) && pool.some((c) => !heldInstants.has(c))) throw new Error(`legacy: ${out.name}, an answer held up, is discarded for a card at T${game.turn} with another to give`);
         discardCard(out, plainProtect !== null ? 1 : 0);
       },
       // E5b-F6 T9 (CR 701.9a, 701.9b): a discard at random. Same pool as the chosen discard (a card the plain step casts is never taken), but the card is drawn by the GAME stream, the stream of the shuffles and the mulligans; every other draw from it is made before the first turn, so none is moved.
@@ -2613,7 +2706,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         }
         together(false);
       },
-      // CEILING: a counter changes nothing else yet: no +1/+1 counter moves a power or a toughness (combat comes with O2, E7c reads toughness for the SBA) and no loyalty or charge counter is spent. Measured 2026-12-18 over the 277 decks (554 runs x 100 games, flag on): 5 cards run an add-counter clause (Archangel of Thune, Victory's Envoy, Ajani's Pridemate, Lorescale Coatl, Bloodthirsty Aerialist), 267 counters put.
+      // CEILING: a counter changes nothing else yet: no +1/+1 counter moves a power or a toughness (combat comes with O2, E7c reads toughness for the SBA) beyond what an ability costs (`payCounters`). Measured 2026-12-18 over the 277 decks (554 runs x 100 games, flag on): 5 cards run an add-counter clause (Archangel of Thune, Victory's Envoy, Ajani's Pridemate, Lorescale Coatl, Bloodthirsty Aerialist), 267 counters put.
       addCounter: (step, n, src): void => {
         const f = step.object as SubjectFilter | "self";
         const to = f === "self" ? game.battlefield.filter((q) => q.card === src && src !== null) : game.battlefield.filter((q) => q.card !== null && fitsNow(f, q.card, src));
@@ -4178,14 +4271,17 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         return () => { temps.length = wasTemps; ledgerSteps.length = wasSteps; boardOk = false; };
       };
       /** The source an activation taps, or null when it taps none. A mana rock given up without {T} (Commander's Sphere) need not be untapped (CR 701.21a asks for a permanent we control, no more): what it made for a payment of this turn is spent or in the pool, and it only leaves the board (`renameGone`); with an empty hand no reserve counts on it. */
-      const actKey = (a: Act): string | null => (a.spec.def.activation!.tap || (a.spec.def.activation!.sacrificeSelf && !a.spec.last) ? sourceKey(a.bf) : null);
+      const actKey = (a: Act): string | null => (a.spec.def.activation!.tap || a.spec.counters?.loyalty === true || (a.spec.def.activation!.sacrificeSelf && !a.spec.last) ? sourceKey(a.bf) : null);
       /** MAY THE PILOT USE THIS ACTIVATION NOW? It is there to be used (`ready`), and the turn can pay its mana, through `canAfford`, so the colours and the hold-up are the ones every payment meets.
        *  A PERMANENT THAT IS A SOURCE ON THE BOARD is asked for with its {T} as a step of its own before the mana (`tapStep`), under the reserve as it stands BEFORE the tap: asked after it, the reserve would be only what the tap leaves payable, and the ability could take the last land a held instant needs. One that makes no mana, or none now, is on no board and its {T} is `Permanent.tapped` alone.
        *  CEILING: a payment taps the least flexible source first, so a land that makes only {C} (Bonders' Enclave) is often tapped for an earlier spell and its ability refused, where a player would have paid with another land; and of sources equally flexible the first to enter is tapped, so a first {3}{U} may tap both Islands of eight lands and leave no blue for a second. An under-claim. */
       // SPEED (#1993): `isReady` says the caller has just asked `ready` (the snapshot's list, `liveActivations`), so it is not asked twice.
-      const canUse = (a: Act, isReady = false): boolean => (isReady || ready(a)) && canPayUse(a) && (!a.spec.trades || look(() => mayTrade(a)));
+      const canUse = (a: Act, isReady = false): boolean => (isReady || ready(a)) && canPayUse(a) && (!(a.spec.trades || a.spec.loot > 0) || look(() => mayTrade(a)));
       const canPayUse = (a: Act): boolean => {
         const s = a.spec, key = actKey(a), x = s.def.activation!.extra;
+        // A planeswalker whose mana is none now (it counts what we do not control yet) would make some later in the turn, and its one use would be gone.
+        // CEILING: so its other ability waits until its mana ability makes some.
+        if (key === null && s.counters?.loyalty === true && (a.bf.rock !== undefined || a.bf.dork !== undefined)) return false;
         // More pips than there is mana by the count: no board without what it gives up is made. The reserve is read all the same (`heldSeen`, `underTurn`).
         if (x !== undefined && s.cost !== null && over(infoOf(s.cost).pips.length)) { reserveNow(); return refuse(opts.memoCheck === true && canAfford(s.cost.total, s.cost)); }
         const less = x === undefined ? null : holdAfter(x, a.bf);
@@ -4194,6 +4290,21 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (key === null) return payCheck(s.cost === null ? ledgerSteps : [...ledgerSteps, { board, pips: infoOf(s.cost).pips }], hold);
         if (!opts.memoCheck && s.cost !== null && over(infoOf(s.cost).pips.length)) return false;
         return payCheck(s.cost === null ? [...ledgerSteps, tapStep(board, key)] : [...ledgerSteps, tapStep(board, key), { board, pips: infoOf(s.cost).pips }], hold);
+      };
+      /** `extraCheck`: the turn each permanent last used a loyalty ability, kept apart from `Bf.loyalTurn`. */
+      const loyalSeen = new WeakMap<Bf, number>();
+      /** THE COUNTERS OF THE COST ARE PAID (CR 606.4): put on it, which is heard as any put there, or taken off; a planeswalker at none (CR 704.5i) and a creature it leaves at toughness 0 (CR 704.5f) go before the ability resolves, which it does all the same (CR 113.7a). */
+      const payCounters = (p: Bf, k: NonNullable<ActSpec["counters"]>): void => {
+        const cs = (p.counters ??= {}), left = (cs[k.kind] ?? 0) + k.change;
+        if (extraCheck.on) {
+          if (left < 0 || (k.loyalty && loyalSeen.get(p) === game.turn)) throw new Error(`legacy: ${p.card!.name} at T${game.turn}: ${left < 0 ? `${cs[k.kind] ?? 0} ${k.kind} counter(s) pay ${-k.change}` : "a second loyalty ability"}`);
+          if (k.loyalty) loyalSeen.set(p, game.turn);
+          extraCheck.counters++;
+        }
+        cs[k.kind] = left;
+        if (k.loyalty) p.loyalTurn = game.turn;
+        if (k.change > 0) { counterPut = k.kind; emit(EV_COUNTER_ADDED, p.card!); }
+        if (k.loyalty ? left === 0 : k.kind === "+1/+1" && !livesWith(p.card!, left, cs["-1/-1"] ?? 0)) { renameGone(p); leave(p, false); }
       };
       /** AN ABILITY IS ACTIVATED AND RESOLVES (CR 602.2b, 601.2h): its costs are paid first, the sacrifice among them, so what the sacrifice sets off waits above the ability and resolves before it (CR 603.3), as a fetchland's does (`dropLand`); then its steps run, a land it finds chosen and made as a fetch spell's is (`execEnv`). */
       const activate = (a: Act): void => {
@@ -4221,19 +4332,30 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (s.cost !== null) { pool -= s.cost.total; paidCost(s.cost.total, s.cost); }
         stampR = null; stampHold = null;
         if (d.extra !== undefined) payExtra(p.card!, d.extra, p, !d.sacrificeSelf, trade);
+        if (s.counters !== undefined) payCounters(p, s.counters);
         if (d.sacrificeSelf) { renameGone(p); leave(p, true); }
         if (extraCheck.on) { checkExtra(p.card!, s.def); if (d.sacrificeSelf) checkRock(p, s.def); if (actN > extraCheck.most) extraCheck.most = actN; }
         extraPaid = null;
         putOnStack(stk, OBJ_ABILITY, FX_NONE, p);
         if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
         resolveTop(stk, p);
+        // CEILING: what only the next turn could cast is not kept.
+        if (s.back) putKeeps = (c) => mayCast(c) && canAfford(c.manaValue, c.cost);
+        if (s.loot > 0) lootPick = lootOf(p.card!);
         runDef(s.def, p.card);
+        putKeeps = null; lootPick = null;
         if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
       };
       let actN = 0;
       /** USE EVERY ACTIVATION OF A WINDOW (0: any of them) that can be used, one at a time, the first on the list first, looking again from the top after each; true when any was. After the spells a land it brought to the hand is played at once if the turn's land play is still to be made.
-       *  IT ENDS. Each use spends at least one of four things (an ability that spends none is refused by the plan, `cost: free`): the tap of a permanent, which nothing untaps before the next untap step (no clause that runs untaps); a permanent, sacrificed; a unit of mana; or a card of the library that it draws or finds (one paid with life or a discard alone buys a card, or it is declined). All four are finite in a turn: a source is tapped once, and a permanent or a source is new only from the hand or the library, whose cards are finite, or it is a token, which a clause may make without end. Tokens feed no use without end: a Treasure pays for a cast or for a draw; a use that gives up another permanent draws or finds a card (`declinedMinor` refuses the rest); and what a token adds to a source that scales ends with `TOKEN_BOARD`
+       *  IT ENDS. Each use spends at least one of five things (an ability that spends none is refused by the plan, `cost: free`): the tap of a permanent, which nothing untaps before the next untap step (no clause that runs untaps); a permanent, sacrificed; a unit of mana; a counter of its own, or its permanent's one loyalty ability of the turn (a counter that comes back buys a card, or a token while the board has room: `counterReady`); or a card of the library that it draws or finds (one paid with life or a discard alone buys a card, or it is declined). All of them are finite in a turn: a source is tapped once, and a permanent or a source is new only from the hand or the library, whose cards are finite, or it is a token, which a clause may make without end. Tokens feed no use without end: a Treasure pays for a cast or for a draw; a use that gives up another permanent draws or finds a card (`declinedMinor` refuses the rest); and what a token adds to a source that scales ends with `TOKEN_BOARD`
        *  (a sacrificed commander is cast again only for mana). `ACT_BOUND` says so in code: past it the turn throws, it never spins. */
+      /** Is there a card in the hand, or a commander, the mana there is now could cast that would raise a number the draw counts? The number is asked of it as it is of a permanent (`boardCounts`): one more of a kind, or a greater power.
+       *  CEILING: each is asked alone, and one the plain step then leaves for a better set was waited for in vain (the draw is used all the same, after the spells). */
+      const mayGrow = (a: Act): boolean => {
+        const adds = (c: DeckSlot): boolean => a.spec.grows.some((n) => { const w = boardCounts.get(n)!.get(c), by = countsBy(n); return w !== undefined && (by !== "one" ? w > boardNow(n) : typeof n === "string" || w >= (n.stats?.[0]?.value ?? -Infinity)); });
+        return [...game.hand.filter((c) => !isExtra(c)), ...liveCommanders()].some((c) => adds(c) && mayCast(c) && canAfford(c.manaValue, c.cost));
+      };
       const useActs = (window: 0 | 1 | 2, played = false): boolean => {
         let any = false;
         for (;;) {
@@ -4243,7 +4365,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           // The mana of a minor effect is a Clue's first: a card before a counter or some life. The Clue is cracked as the turn's spells are done (`spendLeft`), and every step of the turn is made again after it, this one with them.
           let clue: boolean | undefined;
           const waitsForClue = (x: Act): boolean => cracksOn && x.spec.cls === "minor" && x.spec.cost !== null && (clue ??= (crackNow()?.cards ?? 0) > 0);
-          for (const x of acts) if ((window === 0 || x.spec.window === window) && !(wait && x.spec.waits) && canUse(x) && !waitsForClue(x)) { a = x; break; }
+          for (const x of acts) if ((window === 0 || x.spec.window === window) && !(wait && x.spec.waits) && canUse(x) && !waitsForClue(x) && !(window !== 0 && x.spec.grows.length > 0 && mayGrow(x))) { a = x; break; }
           if (a === undefined) return any;
           // A CARD WE CAN CAST GOES BEFORE AN ABILITY (owner's rule: play as a good player would), which could take its mana or discard it. The caller makes the turn's steps again; they cast it and come back here. Not before the abilities of window 1, the ramp and the free draws, which the owner puts before the spells (2026-12-21).
           if (window === 0 && (played || any) && lateCard()) return any;
@@ -4453,6 +4575,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const known = hypo.get(key);
         if (known) return known;
         // Built beside the real board's memo, which is left as it was.
+        spend(20 + (hypoBoards.length >> 2));
         const n = perms.length, gates = direct ? shutGates() : undefined;
         for (const i of idx) perms.push(permAt(slotAt(i))!);
         const asIs = gates !== undefined && opensNone(gates);
@@ -4507,6 +4630,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const key = `${keeperKey()}${order.map((x) => x.i).join(",")}`;
         const known = payMemo.get(key);
         if (known !== undefined && !opts.memoCheck) return known;
+        if (known === undefined) spend(10 * order.length);
         const steps: PayStep[] = ledgerSteps.slice();
         const added = runSteps(jointRuns(order), steps);
         const ok = payCheck(steps, holdArg(heldBoard(boardAfter(added), true), PR));
@@ -4522,6 +4646,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       };
       /** The set paid every step against the biggest board (every permanent of the set out, every ritual's mana born): looser than any order, so a set it cannot pay no order pays. */
       const relaxedPays = (set: readonly { i: number; ritual: boolean }[]): boolean => {
+        spend(10 * set.length);
         const spellsIn = set.filter((x) => !x.ritual).map((x) => x.i);
         const temp: PaySource[] = [];
         for (const x of set) if (x.ritual) addsOf.get(x.i)!.forEach((colors, k) => temp.push({ key: `t${temps.length}.${x.i}.${k}`, mana: 1, colors }));
@@ -4564,8 +4689,22 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       };
       /** The turn's steps with the taps each makes where nothing is kept back: each a function of the steps before it alone. As they are where one is not paid. */
       const replay = (steps: readonly PayStep[]): readonly PayStep[] => { const out: HeldStep[] = []; for (const x of steps) { const st: HeldStep = x.pips.length === 0 || (x as HeldStep).taps !== undefined ? x : stampStep(out, x.board, x.pips, x.board, []); if (st.pips.length > 0 && st.taps === undefined) return steps; out.push(st); } return out; };
-      /** WHAT THE TURN HAS TO PAY A SET WITH (#2120, `chooseMany`): the count by colour, and the walk where a set is its spells paid one by one in hand order on the board as it stands (`payableSet`): no spell changes that board or sets off a cast trigger, no payments are joined and nothing is kept back. */
-      const manySets = (): Many | null => {
+      /** The name of the spells that give the same steps as `i`, where each is a step of its own (`classOf`, with the proof): null where only it does. */
+      const sameSteps = (i: number, helps: boolean): string | null => {
+        const slot = slotAt(i), q = permAt(slot);
+        if (!helps) return `n${infoOf(slot.cost!).id}`;
+        if (q == null || permHelps.get(q) !== false) return null;
+        let sig = `h${infoOf(slot.cost!).id}`;
+        for (const d of scaleStanding) sig += `,${countKey(d.rule, q, factsFor, d.name)}`;
+        return sig;
+      };
+      /** WHAT THE TURN HAS TO PAY A SET WITH (#2120, `chooseMany`): the count by colour, and the walk where a set is its spells paid one by one in hand order on the board as it stands (`payableSet`): no spell changes that board or sets off a cast trigger, no payments are joined and nothing is kept back. Where they are joined or a reserve is kept there is no walk, and the roof alone (`ways`). */
+      /** (Made once a choice: the searches of its sets and the choice by the count share one roof.) */
+      let manyMade: Many | null | undefined;
+      const manySets = (): Many | null => (manyMade === undefined ? (manyMade = manyNow()) : manyMade);
+      /** The state of the walk where these sources are tapped and this is left in the pool (`manySets`). */
+      let walkAt: (tapped: string[], pool: readonly number[]) => number = () => 0;
+      const manyNow = (): Many | null => {
         if (!committedTaps || rec) return null;
         const bitAt = new Map<number, number>();
         for (const i of plain) if (helpsOf(i)) bitAt.set(i, 1 << Math.min(bitAt.size, 30));
@@ -4576,6 +4715,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           let v = byOut.get(out);
           if (v !== undefined) return v;
           const board = boardOf(out), list = committedUnits(steps, board === now ? [now] : [now, board], none ? undefined : heldBoard(board, true));
+          spend(50);
           v = new Int32Array(ALL + 1);
           for (let t = 0; t <= ALL; t++) {
             let n = trig;
@@ -4587,25 +4727,92 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           return v;
         };
         const how: Many = { bit: (i) => bitAt.get(i) ?? 0, units, pips: (i) => infoOf(slotAt(i).cost!).pips };
-        if (jointOn || !none || plain.some(trigHelps) || steps.some((x) => x.pips.length > 0 && (x as HeldStep).taps === undefined)) return how;
-        const states: StepTaps[] = [], ids = new Map<string, number>(), ways = new Map<string, number>();
+        if (atOnce || (typeof PR === "number" && !none) || plain.some(trigHelps) || steps.some((x) => x.pips.length > 0 && (x as HeldStep).taps === undefined)) return how;
+        const states: StepTaps[] = [], ids = new Map<string, number>(), ways = new Map<number, Map<number | string, readonly number[]>>(), lefts = new Map<number, Map<number, number>>();
+        const ofOut = <K, V>(m: Map<number, Map<K, V>>, out: number): Map<K, V> => { let x = m.get(out); if (x === undefined) m.set(out, (x = new Map())); return x; };
         const stateOf = (tapped: string[], pool: readonly number[]): number => { const key = `${tapped.sort().join(",")}|${pool.slice().sort((a, b) => a - b).join(",")}`; let id = ids.get(key); if (id === undefined) { id = states.length; ids.set(key, id); states.push({ tapped, pool, hold: [], costs: [] }); } return id; };
-        const from = tapsAfter(steps);
+        const from = tapsAfter(steps), helpers = plain.filter(helpsOf);
+        const alikeNow = (i: number): string => sameSteps(i, helpsOf(i)) ?? `u${i}`;
+        // OF THE SETS, only where nothing is joined and nothing is kept back: else a set not paid in the order of the hand is asked of `relaxedPays`, which can refuse one an order pays, so of two sets that differ in which of a kind they hold one may be paid and the other not. (The roof is over the orders alone, and takes them as one all the same.)
+        if (!jointOn && none) how.alike = alikeNow;
+        // Past thirty of them two share a bit: no walk and no roof.
+        if (helpers.length > 30) return how;
         stateOf(from.tapped, from.pool);
-        how.walk = (out, state, i) => {
-          const ci = infoOf(slotAt(i).cost!), board = boardOf(out), key = `${out}|${state}|${ci.id}`;
-          let to = ways.get(key);
-          if (to === undefined) { const s = states[state]!, st = stampStep([{ board, pips: ["any"], taps: s } as HeldStep], board, ci.pips, board, []); ways.set(key, (to = st.taps === undefined ? -1 : stateOf([...s.tapped, ...st.taps.tapped], st.taps.pool))); }
+        const holdOut = (out: number): readonly PaySource[] => (none ? [] : heldBoard(boardOf(out), true));
+        how.left = (out, state) => {
+          const of = ofOut(lefts, out);
+          let n = of.get(state);
+          if (n === undefined) {
+            spend(3);
+            const s = states[state]!, b = boardOf(out);
+            n = s.pool.length - Math.max(0, need);
+            for (const x of b) if (!s.tapped.includes(x.key)) n += unitsMax(x);
+            if (!none) for (const x of holdOut(out)) if (!s.tapped.includes(x.key) && !b.some((y) => y.key === x.key)) n += unitsMax(x);
+            of.set(state, n);
+          }
+          return n;
+        };
+        const all = helpers.reduce((b, i) => b | bitAt.get(i)!, 0), costs = typeof PR === "number" ? [] : PR.costs;
+        if (!jointOn && none) how.walk = (out, state, i) => {
+          const ci = infoOf(slotAt(i).cost!), of = ofOut(ways, out), key = ci.id * 16_777_216 + state;
+          let to = of.get(key);
+          if (to === undefined) { spend(10); const board = boardOf(out), s = states[state]!, st = stampStep([{ board, pips: ["any"], taps: s } as HeldStep], board, ci.pips, board, []); of.set(key, (to = [st.taps === undefined ? -1 : stateOf([...s.tapped, ...st.taps.tapped], st.taps.pool)])); }
+          return to[0]!;
+        };
+        /** A helper that brings a source of its own is no other's like: the states name that source. */
+        const own = (i: number): boolean => boardOf(bitAt.get(i)!).some((x) => !now.some((y) => y.key === x.key)), names = new Map<number, string>();
+        const nameOf = (i: number): string => { let v = names.get(i); if (v === undefined) names.set(i, (v = helpsOf(i) && own(i) ? `u${i}` : alikeNow(i))); return v; };
+        if (how.walk !== undefined) { how.roof = roofOver(plain, how, nameOf); walkAt = stateOf; return how; }
+        // UNDER THE JOINT RUNS, or a reserve. `commitWays` reads the hold board of what is out and of all that could be: a source must make the same colours on both.
+        const top = new Map(boardOf(all).map((x) => [x.key, x])), sameColours = (x: PaySource): boolean => { const y = top.get(x.key); return y !== undefined && y.colors === x.colors && JSON.stringify(y.bonus) === JSON.stringify(x.bonus); };
+        const runs = now.every(sameColours) && helpers.every((i) => boardOf(bitAt.get(i)!).every(sameColours)) ? runsOf(plain.filter((i) => !helpsOf(i)), how.left(all, 0), nestedNow(from.pool)) : null;
+        if (runs === null) { delete how.left; return how; }
+        how.ways = (out, state, pips) => {
+          const of = ofOut(ways, out), key = `${state}|${pips.join()}`;
+          let to = of.get(key);
+          if (to === undefined) {
+            const s = states[state]!, free = (b: readonly PaySource[]): readonly PaySource[] => b.filter((x) => !s.tapped.includes(x.key));
+            to = [...new Set(commitWays(pips, free(boardOf(out)), s.pool, free(holdOut(out)), free(holdOut(all)), costs, spend).map((x) => stateOf([...s.tapped, ...x.tapped], x.pool)))];
+            of.set(key, to);
+          }
           return to;
         };
+        how.roof = roofOver(plain, how, nameOf, runs);
+        walkAt = stateOf;
         return how;
+      };
+      /** Of any two sources of the boards of this choice (or units in `pool`), do the colours of one hold the other's or share none, and has none a tap bonus? The order of the pips of a payment changes nothing then (`classOf`, with the proof). */
+      const nestedNow = (pool: readonly number[]): boolean => {
+        const of = new Set<number>(pool);
+        for (const x of boardAfter(plain.filter(helpsOf)).concat(ledgerBoard())) { if (x.bonus !== undefined && x.bonus.length > 0) return false; of.add(x.colors); }
+        for (const a of of) for (const b of of) if ((a & b) !== 0 && (a & b) !== a && (a & b) !== b) return false;
+        return true;
+      };
+      const plainPips = (pips: readonly (number | "any")[]): boolean => pips.every((p) => p === "any" || (p & (p - 1)) === 0);
+      /** What a payment of some of these spells together can ask for (`runPips`: in the order of the hand), each list once and none of more than `most` pips, the longest first. Null where the lists are too many. `nested` (`nestedNow`): of pips of one colour or any the order changes nothing, and lists that differ in it alone are one. */
+      const runsOf = (spells: readonly number[], most: number, nested: boolean): readonly (readonly (number | "any")[])[] | null => {
+        const lists = new Map<string, readonly (number | "any")[]>([["", []]]);
+        for (const i of spells) for (const had of [...lists.values()]) {
+          const pips = [...had, ...infoOf(slotAt(i).cost!).pips];
+          if (nested && plainPips(pips)) pips.sort((a, b) => (a === "any" ? 64 : a) - (b === "any" ? 64 : b));
+          const key = pips.join();
+          if (pips.length > most || lists.has(key)) continue;
+          if (lists.size > 400) return null;
+          spend(1);
+          lists.set(key, pips);
+        }
+        lists.delete("");
+        return [...lists.values()].sort((a, b) => b.length - a.length);
       };
       /** THE PLAIN STEP'S CHOICE under the bound `mostMana`. With `extraCheck` on it is made again under a bound no turn reaches: another answer says the bound was too low. */
       const choosePlainNow = (spells: Parameters<typeof choices.choosePlainSpells>[0], rituals: Parameters<typeof choices.choosePlainSpells>[1], rankOf: Parameters<typeof choices.choosePlainSpells>[4], floor = 0): ReturnType<typeof choices.choosePlainSpells> => {
-        const most = mostMana(), pick = choices.choosePlainSpells(spells, rituals, most, payableSet, rankOf, floor, manySets);
+        manyMade = undefined;
+        const stopped = searchLog.choices, most = mostMana(), pick = choices.choosePlainSpells(spells, rituals, most, payableSet, rankOf, floor, manySets);
         if (extraCheck.on) {
-          const all = choices.choosePlainSpells(spells, rituals, most + 100, payableSet, rankOf, floor, manySets);
-          if (JSON.stringify(all) !== JSON.stringify(pick)) throw new Error(`legacy: the plain step at T${turn} chose ${JSON.stringify(pick)} under a bound of ${most} mana, and ${JSON.stringify(all)} is payable`);
+          const cut = searchLog.choices, all = apart(() => choices.choosePlainSpells(spells, rituals, most + 100, payableSet, rankOf, floor, manySets));
+          // (A choice that spent its budget is held against nothing.)
+          if (searchLog.choices !== cut || cut !== stopped) searchLog.choicesUnchecked++;
+          else if (JSON.stringify(all) !== JSON.stringify(pick)) throw new Error(`legacy: the plain step at T${turn} chose ${JSON.stringify(pick)} under a bound of ${most} mana, and ${JSON.stringify(all)} is payable`);
         }
         return pick;
       };
@@ -4734,6 +4941,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const key = `T${final ? "F" : "P"}${keeperKey()}${order.map((x) => `${x.i}${x.ritual ? "r" : ""}`).join(",")}`;
         const known = payMemo.get(key);
         if (known !== undefined && !opts.memoCheck) return known;
+        if (known === undefined) spend(10 * order.length);
         const steps = ledgerSteps.slice();
         const born: PaySource[] = [];
         const added: number[] = [];
@@ -4805,6 +5013,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const base: readonly HeldStep[] | null = heldMode ? (ledgerSteps.every((x) => x.pips.length === 0 || x.taps !== undefined) ? ledgerSteps : null) : shadowOk && shadowAt === ledgerSteps.length ? shadowSteps : null;
         let basePool = "";
         if (base !== null) for (let k = base.length - 1; k >= 0; k--) { const t0 = base[k]!.taps; if (t0 !== undefined && base[k]!.pips.length > 0) { basePool = t0.pool.join(","); break; } }
+        const turnTaps = tapsAfter(base ?? []);
         const costs: HoldCosts = typeof PR === "number" ? [] : PR.costs;
         /** What the reserve needs at least: the shortest cost of R (0 for none). */
         let needR = 0;
@@ -4824,40 +5033,31 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const bigs = new Map<readonly PaySource[], ScaleBig>();
         const bigOf = (big: readonly PaySource[]): ScaleBig => {
           let b = bigs.get(big);
-          if (b === undefined) { b = { room: committedHeadroom(ledgerSteps, big, needR > 0 ? heldBoard(big, true) : undefined), root: stateOfText(`0.0|0.0|0|0.0|${basePool}${costs.length === 0 ? "" : `@${bigs.size}`}`), free: 0 }; bigs.set(big, b); }
+          if (b === undefined) { spend(20); b = { room: committedHeadroom(ledgerSteps, big, needR > 0 ? heldBoard(big, true) : undefined), root: stateOfText(`0.0|0.0|0|0.0|${basePool}${costs.length === 0 ? "" : `@${bigs.size}`}`), free: 0 }; bigs.set(big, b); }
           return b;
         };
         /** THE SPELLS OF A SET THAT ARE INTERCHANGEABLE, as a class number per candidate index (the hand, the board and the marks stand until a cast). Two spells of one class give the search the same steps whichever is cast: the same pips (one cost, `infoOf`), the same mark, and the same boards after them, whatever else is out.
          *  A spell that is no helper adds no permanent to a hypothetical board (`boardAfter`). A helper that no board gate counts changes a board only through the counts of the read sources on the battlefield (`buildBoard` reads `perms` for a gate and for `scaleNow`, nothing else), and each of those counts is a function of the permanents' `countKey`s alone (scaling.ts): the same keys, the same boards.
          *  A helper a board gate counts is a class of its own.
-         *  UNDER THE JOINT RUNS the pips of a run are listed in hand order (`runPips`), and with them stand the units a payment leaves: so a spell is a class of its own there too, but where that order changes nothing (`orderless`).
+         *  UNDER THE JOINT RUNS the pips of a run are listed in hand order (`runPips`), and with them stand the units a payment leaves: so a spell of a run is a class of its own there, but where that order changes nothing (`orderless`).
          *  It changes nothing where every pip is of one colour or any, no source has a tap bonus, and of any two sources (or units in the pool) the colours of one hold the other's or share none (`nested`). PROOF. The sources tapped are those the counts keep (`commitTaps`), which read the pips as a set. Of the units made, the pips of one colour come first, each taking the narrowest that fits (`rec`). The units that can be a colour are then one inside the other, narrowest first, so no choice shuts a later pip out that another would have let in, and what is taken of the units of one set of colours is the smaller of their number and of the pips the narrower ones inside it did not pay: a number, whatever the order. The generic pips follow, in one order. */
-        const nested = ((): boolean => {
-          if (!jointOn) return false;
-          const of = new Set<number>(basePool === "" ? [] : basePool.split(",").map(Number));
-          for (const x of boardAfter(plain.filter(helpsOf)).concat(ledgerBoard())) { if (x.bonus !== undefined && x.bonus.length > 0) return false; of.add(x.colors); }
-          for (const a of of) for (const b of of) if ((a & b) !== 0 && (a & b) !== a && (a & b) !== b) return false;
-          return true;
-        })();
-        const orderless = (pips: readonly (number | "any")[]): boolean => nested && pips.every((p) => p === "any" || (p & (p - 1)) === 0);
+        const nested = jointOn && nestedNow(basePool === "" ? [] : basePool.split(",").map(Number));
+        const orderless = (pips: readonly (number | "any")[]): boolean => nested && plainPips(pips);
         const classAt: number[] = [];
         const classIds = new Map<string, number>();
         const classOf = (i: number, helps: boolean): number => {
           const known = classAt[i];
           if (known !== undefined) return known;
           const slot = slotAt(i);
-          const q = permAt(slot);
-          let sig: string;
-          if (jointOn && (helps || !orderless(infoOf(slot.cost!).pips))) sig = `u${i}`;
-          else if (!helps) sig = `n${infoOf(slot.cost!).id}`;
-          else if (q == null || permHelps.get(q) !== false) sig = `u${i}`;
-          else { sig = `h${infoOf(slot.cost!).id}`; for (const d of scaleStanding) sig += `,${countKey(d.rule, q, factsFor, d.name)}`; }
+          const sig = (jointOn && !helps && !orderless(infoOf(slot.cost!).pips) ? null : sameSteps(i, helps)) ?? `u${i}`;
           let c = classIds.get(sig);
           if (c === undefined) { c = classIds.size; classIds.set(sig, c); }
           classAt[i] = c;
           return c;
         };
         const roomOfBits = new Map<number, number>();
+        /** Has this choice asked its roof (`manySets`) of an order search? Then every set after it is asked of it first. */
+        let roofed = false;
         /** The dead states of the search under way: a state found to lead to no paid order of the set (`deadAt[state]` is the search's number). */
         const deadAt: number[] = [];
         let serial = 0;
@@ -4874,6 +5074,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             left += np;
           }
           if (needR + left > ofBig.room) return null;
+          spend(10 + n);
           const hold = heldBoard(big, true);
           // EVERYTHING AS ONE PAYMENT on the biggest board (#2120): the taps of a paid order, together, are one (each source makes there at least what it made, and the hold stands on what they leave), and one payment is decided exactly. Not paid so, no order is.
           if (n > 2 && !lastStepAfter(base, big, runPips(canon), hold, costs)) return null;
@@ -4917,12 +5118,29 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           const bigUnits = ofBig.units, room = ofBig.free;
           const bigTag = costs.length === 0 ? "" : `@${ofBig.root}`;
           const me = ++serial;
+          /** THE ROOF OF WHAT IS LEFT (`roofOver`, with its proof), for a choice with a set whose orders are many: the most pips ANY order can still pay from here, less than the count above where a source that counts permanents is tapped before they are out. Asked past `searchLimits.roofAfter` points of a search, so a choice whose sets are soon settled pays nothing for it. */
+          let points = 0;
+          const part = canon.filter((x) => x.helps).map((x) => x.i);
+          /** Not asked while a run is open: its payment is not made yet. */
+          const overRoof = (): boolean => {
+            const how = manySets();
+            if (how?.roof === undefined || run.length > 0) return false;
+            spend(2 + (pick.length >> 1));
+            let out = 0;
+            for (const x of pick) out |= how.bit(x.i);
+            const tapped = turnTaps.tapped.slice();
+            for (let k = base.length; k < chain.length; k++) tapped.push(...chain[k]!.taps!.tapped);
+            return left > how.roof(part, out, walkAt(tapped, pick.length === 0 ? turnTaps.pool : chain[chain.length - 1]!.taps!.pool));
+          };
+          if (roofed && overRoof()) return null;
           /** `left`: the pips of the spells not yet cast. `state`: the number of the state the prefix leaves. */
           const go = (state: number): Ordered[] | null => {
             if (deadAt[state] === me) return null;
+            spend(1 + (n >> 2));
             // UNDER THE JOINT RUNS, WITH EVERY HELPER OUT, the rest is one run and one payment, whatever its order: asked at once (so no run is open here: the last helper closed it, or none is begun).
             if (jointOn && helpersLeft === 0 && n - pick.length > 1) {
               const rest = canon.filter((_, k) => !used[k]);
+              spend(10);
               if (lastStepAfter(chain, boardAfter(added), runPips(rest), hold, costs)) return [...pick, ...rest];
               deadAt[state] = me;
               return null;
@@ -4938,6 +5156,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
                 // THE LAST STEP OF AN ORDER is asked as the check asks it (`lastStepAfter`: is it payable with the reserve kept), not stamped: nothing reads its taps.
                 let ok = lasts.get(tk);
                 if (ok === undefined) {
+                  spend(10);
                   const open = joins ? chain.pop()! : undefined;
                   ok = lastStepAfter(chain, board, joins ? runPips([...run, x.i].map((i) => ({ i }))) : infoOf(slotAt(x.i).cost!).pips, hold, costs);
                   if (open !== undefined) chain.push(open);
@@ -4962,6 +5181,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
               const pLo = at > 0 ? sLo[at - 1]! : 0, pHi = at > 0 ? sHi[at - 1]! : 0, pMore = at > 0 ? sMore[at - 1]! : 0n;
               let ss = steps.get(tk);
               if (ss === undefined) {
+                spend(10);
                 const st = stampStep(chain, board, joins ? runPips([...run, x.i].map((i) => ({ i }))) : infoOf(slotAt(x.i).cost!).pips, hold, costs);
                 if (st.taps === undefined) ss = UNPAID;
                 else {
@@ -4994,7 +5214,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
               castCount[c] = ord + 1; castBits |= low; castMore |= high;
               if (x.helps) { helpersLeft--; if (x.i < 30) helpBits += 1 << x.i; else helpWide++; }
               used[k] = true; pick.push(x); chain.push(ss.st); added.push(x.i);
-              const r = go(ss.next);
+              if (++points > searchLimits.points) throw STOP;
+              if (points > searchLimits.roofAfter) roofed = true;
+              const r = roofed && overRoof() ? null : go(ss.next);
               added.pop(); chain.pop(); pick.pop(); used[k] = false;
               if (x.helps) { helpersLeft++; if (x.i < 30) helpBits -= 1 << x.i; else helpWide--; }
               castCount[c] = ord; castBits &= ~low; castMore ^= high;
@@ -5006,12 +5228,31 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             deadAt[state] = me;
             return null;
           };
-          const found = go(ofBig.root);
+          const found = orStopped(() => go(ofBig.root));
+          if (points > searchLog.most.points) searchLog.most.points = points;
+          if (found === undefined) { searchLog.points++; return leadOrder(canon); }
           if (found === null) return null;
           // `orderedPayable` asks the relaxation once the canonical order is not paid, and answers none when it fails, whatever the orders say: so it is asked here of an order found that is not the canonical one (the first the search follows).
           for (let k = 0; k < n; k++) if (found[k] !== canon[k]) return relaxedPays(canon) ? found : null;
           return found;
         };
+        /** A SET WITH TOO MANY ORDERS TO SEARCH (`searchLimits`): the hand's order, or the one with its helpers first, the cheapest first, or none: the two `chooseMany` walks. */
+        const leadOrder = (canon: readonly Ordered[]): Ordered[] | null => {
+          if (orderPays(canon)) return canon.slice();
+          const order = [...canon.filter((x) => x.helps).sort((a, b) => pipsOfIdx(a.i) - pipsOfIdx(b.i) || a.i - b.i), ...canon.filter((x) => !x.helps)];
+          return orderPays(order) && relaxedPays(canon) ? order : null;
+        };
+        /** Every order asked in turn (`orderedPayable`), up to the limit. */
+        const everyOrder = (items: readonly Ordered[]): Ordered[] | null => {
+          if (budget.closing) return leadOrder(items.slice().sort((a, b) => a.i - b.i));
+          const found = orStopped(() => orderedPayable(items, upTo(searchLimits.orders, orderPays, (n) => { if (n > searchLog.most.orders) searchLog.most.orders = n; }), relaxedPays));
+          if (found !== undefined) return found;
+          searchLog.orders++;
+          return leadOrder(items.slice().sort((a, b) => a.i - b.i));
+        };
+        /** `memoCheck`: the orders left to ask of this plain step's sets, and the sets asked. */
+        let checksLeft = searchLimits.orderCheck;
+        const held = new Set<string>();
         return (r, sp) => {
           const plainSet = r.length === 0 && !noJoint && !(typeof PR === "number" && PR > 0);
           // THE COUNT BEFORE ANYTHING IS BUILT (three sets in four that come here are refused by it, GuidedByNature_C14): the same count `search` opens with, asked of the set as given. Under `memoCheck` the set goes the whole way, so the answer is still held against every order asked in turn.
@@ -5027,15 +5268,21 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             }
           }
           const items = kindOf(r, sp);
-          if (!plainSet || base === null || !items.some((x) => x.helps)) return orderedPayable(items, orderPays, relaxedPays);
+          if (!plainSet || base === null || !items.some((x) => x.helps)) return r.length > 0 ? orderedPayable(items, orderPays, relaxedPays) : everyOrder(items);
           const canon = items.slice().sort((a, b) => a.i - b.i);
           // A search that cannot name its states as small numbers is left to every order asked in turn: the same answer.
-          const searched = search(canon, big ?? boardAfter(sp), base);
-          const found = searched === undefined ? orderedPayable(items, orderPays, relaxedPays) : searched;
-          // CEILING: every order of eight spells is 40,320, each a whole check, so a bigger set is not asked again.
-          if (opts.memoCheck && items.length <= 8) {
-            const ref = orderedPayable(items, orderPays, relaxedPays);
-            if ((ref === null) !== (found === null) || (ref !== null && found !== null && ref.map((x) => x.i).join(",") !== found.map((x) => x.i).join(","))) throw new Error(`legacy: the step-by-step order search finds ${found === null ? "none" : found.map((x) => x.i).join(",")} at T${turn} and every order asked in turn finds ${ref === null ? "none" : ref.map((x) => x.i).join(",")}`);
+          // A spent budget (`budgeted`): the set is one the walk paid, and only the orders it follows are asked.
+          const searched = budget.closing ? leadOrder(canon) : search(canon, big ?? boardAfter(sp), base);
+          const found = searched === undefined ? everyOrder(items) : searched;
+          // Every order of eight spells is 40,320, each a whole check: asked once a set, and as far as `searchLimits.orderCheck` goes for the step. A set not held against all of them is counted (`searchLog.ordersUnchecked`).
+          const name = canon.map((x) => x.i).join();
+          if (opts.memoCheck && !held.has(name)) {
+            held.add(name);
+            const ref = unspent(() => orStopped(() => orderedPayable(items, upTo(checksLeft, orderPays, () => { checksLeft--; }), relaxedPays)));
+            // Once the budget is spent only the lead orders are asked: another order than the first of all is no fault, a set that no order pays is.
+            if (ref === undefined || budget.closing) searchLog.ordersUnchecked++; else searchLog.ordersChecked++;
+            if (budget.closing && ref === null && found !== null) throw new Error(`legacy: the set ${name} is paid at T${turn} once the budget is spent, and no order of it is payable`);
+            if (!budget.closing && ref !== undefined && ((ref === null) !== (found === null) || (ref !== null && found !== null && ref.map((x) => x.i).join(",") !== found.map((x) => x.i).join(",")))) throw new Error(`legacy: the step-by-step order search finds ${found === null ? "none" : found.map((x) => x.i).join(",")} at T${turn} and every order asked in turn finds ${ref === null ? "none" : ref.map((x) => x.i).join(",")}`);
           }
           return found;
         };
@@ -5060,12 +5307,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         return false;
       };
       /** The order a set is paid in, or null: step by step (`scaleMake`) where a source counts permanents, or where the orders are too many to ask each. */
-      const inOrder = (r: readonly number[], sp: readonly number[]): { i: number; ritual: boolean }[] | null => (scaleOn && scaleLive > 0 || (r.length === 0 && sp.length > ORDERS) ? (scaleAsk ??= scaleMake())(r, sp) : orderedPayable(kindOf(r, sp), orderPays, relaxedPays));
+      const inOrder = (r: readonly number[], sp: readonly number[]): { i: number; ritual: boolean }[] | null => (scaleOn && scaleLive > 0 || budget.closing || (r.length === 0 && sp.length > ORDERS) ? (scaleAsk ??= scaleMake())(r, sp) : orderedPayable(kindOf(r, sp), orderPays, relaxedPays));
       const payableSet = (r: readonly number[], sp: readonly number[]): boolean => {
         // Every answer is kept, the refusals too: phase 2 of the choice asks again what phase 1 settled.
         const key = setKey(r, sp);
         const known = choiceMemo.get(key);
-        if (known !== undefined && !opts.memoCheck) return known;
+        return known === undefined ? answerSet(r, sp, key, known) : opts.memoCheck ? unspent(() => answerSet(r, sp, key, known)) : known;
+      };
+      const answerSet = (r: readonly number[], sp: readonly number[], key: number | string, known: boolean | undefined): boolean => {
+        spend(10);
         const fires = mayFire(r, sp);
         if (!fires && direct && r.length === 0 && (noGates || turnsNoGate(sp))) {
           // NO RITUAL AND NO PERMANENT THAT CHANGES A BOARD (none a gate counts, or every part of those that one counts leaves the board the same sources, `turnsNoGate`): every step of every order is paid against the board as it stands. Where no spell is one a gate counts, the order asked is the canonical one (hand index), which `orderedPayable` would find or none.
@@ -5095,12 +5345,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
               if (!noGates && ok === jointOn && canon.some(helpsOf) && (jointOn || asked(true))) { const found = inOrder(r, sp); if (found !== null) witness.set(key, found); ok = found !== null; }
             }
           }
-          if (boardCheck.on && !noGates) { boardCheck.checked++; if ((orderedPayable(kindOf(r, sp), orderPays, relaxedPays) !== null) !== ok) throw new Error(`legacy: a set whose permanents turn no gate is answered ${ok} at T${turn} and the orders say otherwise`); }
+          if (boardCheck.on && !noGates) { boardCheck.checked++; const ref = unspent(() => orStopped(() => orderedPayable(kindOf(r, sp), upTo(searchLimits.orders, orderPays), relaxedPays))); if (ref === undefined) searchLog.ordersUnchecked++; else if ((ref !== null) !== ok) throw new Error(`legacy: a set whose permanents turn no gate is answered ${ok} at T${turn} and the orders say otherwise`); }
           choiceMemo.set(key, ok);
           return ok;
         }
         const over = fires && trigOver(r, sp);
-        if (over && opts.memoCheck && trigOrdered(kindOf(r, sp)) !== null) throw new Error(`legacy: a set the count refuses before the order search is paid by an order at T${turn} (rituals ${r.join(",")}; spells ${sp.join(",")})`);
+        if (over && opts.memoCheck && unspent(() => trigOrdered(kindOf(r, sp))) !== null) throw new Error(`legacy: a set the count refuses before the order search is paid by an order at T${turn} (rituals ${r.join(",")}; spells ${sp.join(",")})`);
         const found = over ? null : fires ? trigOrdered(kindOf(r, sp)) : inOrder(r, sp);
         // The answer a direct call takes for a set of one (above) is `askOne`'s.
         if (opts.memoCheck && !fires && r.length === 0 && sp.length === 1 && (noGates || turnsNoGate(sp)) && askOne(infoOf(slotAt(sp[0]!).cost!), PR) !== (found !== null)) throw new Error(`legacy: the plain step at T${turn} says ${found !== null} of a set of one and the turn's own question says otherwise`);
@@ -5275,7 +5525,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         ({ payMemo, witness, choiceMemo, noGateMemo } = spare);
         // CEILING: a set that is not one payment (a ritual, a cast trigger, a permanent a count reads) is paid spell by spell, and one more Treasure could change a tap so that a later spell fails; only the set with all of them is asked for its total. Measured 2026-12-26: asked with every number too, no game of 120 decks changed (60 random decks of makers and 60 of the 277, 60 games of 10 turns, both arms).
         const all = again(tokenMana, was.total);
-        if (all.total <= was.total) {
+        const without = (): ReturnType<typeof pickPlain> => {
           spare = { payMemo, witness, choiceMemo, noGateMemo };
           ({ payMemo, witness, choiceMemo, noGateMemo, PR, jointOn, trigRoom, scaleAsk } = kept);
           noJoint = false;
@@ -5288,12 +5538,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             if (JSON.stringify(now) !== JSON.stringify(was) || JSON.stringify([orderOf(now), jointOn]) !== order) throw new Error(`legacy: the plain step at T${turn} chose ${JSON.stringify(was)} and, asked again, ${JSON.stringify(now)}`);
           }
           return was;
-        }
+        };
+        if (all.total <= was.total) return without();
         if (none) throw new Error(`legacy: a set worth ${all.total} is payable with Treasures at T${turn}, and the costs say none is worth more than ${was.total}`);
         spare = { payMemo: kept.payMemo, witness: kept.witness, choiceMemo: kept.choiceMemo, noGateMemo: kept.noGateMemo };
         // THE FEWEST THAT DO (owner ruling 2026-12-26: as few as possible), from none on: as one payment the set may need no Treasure at all. With all of them the answer is there. `most` is a bound to start from only where it was counted under the reserve the set is paid under: after a free spell it was not (`free`), and none is asked first.
         let k = ritualsIn.length === 0 && !free ? Math.max(0, all.total - most) : 0, pick = all;
         for (; k < tokenMana || offered !== tokenMana; k++) { pick = again(k, all.total - 1); if (pick.total >= all.total) break; }
+        // A choice that spent its budget may find less than the first with all of them did: then the set without is taken.
+        if (pick.total < all.total) return without();
         // ONE OFFERED THAT THE SET IS NOT PAID WITH is not sacrificed: the hold board lists it, so the held answer may stand on it, and gone it could pay for none. (The set was not found without it because the filter before the orders, `relaxedPays`, can refuse a set an order pays.)
         if (k > 0 && heldMode && countOf(PR) > 0 && pick.rituals.length === 0 && !mayFire(pick.rituals, pick.spells)) {
           const order = orderOf(pick), n = offeredTapped(order);
@@ -5506,7 +5759,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       /** Do `lands` of the hand and the `cards` to spare hold `n` to give up? The last land is never one (`tradeOf`). No rank is asked for. */
       const holdsTrade = (cards: readonly DeckSlot[], lands: number, n: number): boolean => { let l = 0; for (const c of cards) if (c.isLand) l++; return cards.length - l + Math.min(l, Math.max(0, lands - 1)) >= n; };
       /** CAN AN ABILITY THAT DISCARDS TO DRAW BE USED NOW, by the same rule as a trigger's (`payNow`)? Not with too few cards to spare, nor while the turn's mana is not known yet. It is asked again after the spells. Which card goes is another question (`tradeFor`), asked at the use alone: its equals are ranked by the policy's stream, and the snapshot of what is payable (`payableAtOpen`) asks this one only where a run counts it. */
-      const mayTrade = (a: Act): boolean => { const n = a.spec.def.activation!.extra!.discard!.n, k = tradeCards(a.bf.card!, n); return k !== undefined && holdsTrade(k.cards, k.lands, n); };
+      const mayTrade = (a: Act): boolean => {
+        const { loot } = a.spec;
+        // A LOYALTY LOOT AFTER THE SPELLS is never a loss: it draws as many as it discards or more, and what it drew may be what goes (`lootOf`). At random it is one only while no held answer could go.
+        if (loot > 0 && (payAt === PAY_AFTER || a.spec.random)) return payAt === PAY_AFTER && (a.spec.random ? !(heldMode && inHand().some((c) => heldInstants.has(c))) : a.spec.draws >= loot || spareEnough(a.bf.card!, loot));
+        return spareEnough(a.bf.card!, loot > 0 ? loot : a.spec.def.activation!.extra!.discard!.n);
+      };
+      const spareEnough = (by: DeckSlot, n: number): boolean => { const k = tradeCards(by, n); return k !== undefined && holdsTrade(k.cards, k.lands, n); };
       /** THE CARDS IT GIVES UP, or undefined. */
       const tradeFor = (a: Act): readonly DeckSlot[] | undefined => {
         const n = a.spec.def.activation!.extra!.discard!.n, k = tradeCards(a.bf.card!, n);
@@ -5520,6 +5779,21 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (c.isLand) lands--;
         }
         return out;
+      };
+      /** THE CARD A LOYALTY ABILITY'S DISCARD TAKES (owner's ruling: an extra land first, a card to spare, never a held answer), asked as each goes, with what it drew in the hand: the trade's (`tradeOf`) of the cards to spare now; where the turn's plan cannot be told since the draw, of those there were before it.
+       *  THE FALLBACK, with none to spare: what the turn cannot cast, then what it can, then a held answer, each by the cleanup's order; the last land of the hand goes before a card that can still be cast. */
+      const lootOf = (by: DeckSlot): ((pool: readonly DeckSlot[]) => DeckSlot) => {
+        const before = look(() => tradeCards(by, 1));
+        return (pool) => {
+          const now = tradeCards(by, 1);
+          for (const k of [now, now === undefined ? before : undefined]) {
+            const from = k?.cards.filter((c) => pool.includes(c)) ?? [], lands = pool.filter((c) => c.isLand).length;
+            if (holdsTrade(from, lands, 1)) return tradeOf(from, lands)!;
+          }
+          const kept = (c: DeckSlot): boolean => heldMode && heldInstants.has(c), casts = (c: DeckSlot): boolean => (c.isLand ? game.landsPlayed < game.landsAllowed : mayCast(c) && canAfford(c.manaValue, c.cost));
+          const free = pool.filter((c) => !kept(c)), idle = free.filter((c) => !casts(c)), from = idle.length > 0 ? idle : free.length > 0 ? free : pool;
+          return from[choices.discardIndex(from)]!;
+        };
       };
       interface Trade { cards: readonly DeckSlot[]; lands: number }
       /** The cards one of `n` is chosen from, all of the same worth: what two ways to work a trade out must agree on. */
@@ -7099,6 +7373,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // bottom a land from five or more, else the dearest spell, and that six is kept whatever it holds
       // (`mulligan.ts`'s shape, owner 2026-08-23).
       resetGame(game);
+      budget.game = 0;
       resetStack(stk);
       game.library = shuffled();
       game.hand = game.library.splice(0, 7);

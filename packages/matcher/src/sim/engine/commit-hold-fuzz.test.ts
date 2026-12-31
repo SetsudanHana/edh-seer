@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { BIT, rng } from "../pay-fuzz-gen.js";
 import type { PaySource } from "../pay-ledger.js";
 import type { PoolStep } from "../pay-pool.js";
-import { commitStep, committedPayable, committedPayableCounted, committedProbe, lastStepAfter, lastStepPayable, releaseCommitted, replayStamped, stampStep, type HeldStep, type HoldSpec } from "./commit.js";
+import { commitStep, commitWays, committedPayable, committedPayableCounted, committedProbe, lastStepAfter, lastStepPayable, releaseCommitted, replayStamped, stampStep, type HeldStep, type HoldSpec } from "./commit.js";
 import { refCommitStepCosts, refCommittedPayableCosts, refHoldAllows } from "./commit-hold-reference.js";
 import { paysAndKeeps, pipsCheck, type PayPip } from "./pay.js";
 
@@ -543,4 +543,39 @@ describe("#1993: no pre-check where the earlier steps are settled", () => {
     expect(mixed).toBeGreaterThan(5000);
     expect(refused).toBeGreaterThan(2000);
   }, 180_000);
+});
+
+describe("the results a payment may have under a hold that is not known (`commitWays`)", () => {
+  test("6,000 random payments: whatever the hold board between the least and the most, `commitStep`'s result is one of them", () => {
+    const r = rng(0x77a1), g = gen(r), seen = { plain: 0, other: 0, one: 0, many: 0, unpaid: 0 };
+    for (let n = 0; n < 6_000; n++) {
+      const board = Array.from({ length: 3 + Math.floor(r() * 5) }, g.source);
+      if (r() < 0.4) board.push(...board.slice(0, 2).map((x, i) => ({ ...x, key: `dup${i}x${board.length}` })));
+      const pool = Array.from({ length: Math.floor(r() * 3) }, g.mask), pips = g.pips(3), colour = (): PayPip => { const c = g.pick(board).colors; return r() < 0.8 ? c & -c : "any"; };
+      // (Costs of the colours the board has, or most of them hold whatever is tapped or never do.)
+      const costs = r() < 0.05 ? [] : r() < 0.3 ? g.costs() : [Array.from({ length: 1 + Math.floor(r() * 2) }, colour)];
+      // A source that counts permanents makes more on a board with more of them, and some sources are not out yet.
+      const grow = board.map(() => (r() < 0.3 ? 1 + Math.floor(r() * 3) : 0)), off = Array.from({ length: r() < 0.3 ? 1 + Math.floor(r() * 2) : 0 }, g.source), kept = board.map(() => r() < 0.9);
+      const holdAt = (share: number, there: number): PaySource[] => [...board.map((x, k) => ({ ...x, mana: x.mana + Math.round(grow[k]! * share) })).filter((_, k) => kept[k]), ...off.slice(0, there)];
+      const between = holdAt(r(), Math.floor(r() * (off.length + 1)));
+      const ways = commitWays(pips, board, pool, holdAt(0, 0), holdAt(1, off.length), costs, () => {}), is = commitStep(pips, board, pool, between, costs);
+      if (is === null) { seen.unpaid++; continue; }
+      expect(ways, `payment ${n}`).toContainEqual(is);
+      const plain = commitStep(pips, board, pool, between, []);
+      if (JSON.stringify(plain) === JSON.stringify(is)) seen.plain++; else seen.other++;
+      if (ways.length === 1) seen.one++; else seen.many++;
+    }
+    for (const k of Object.values(seen)) expect(k, JSON.stringify(seen)).toBeGreaterThan(60);
+  });
+});
+
+/** A turn of more pips than the fast answers of the pool hold is not asked of the pool's own search (`poolRefuses`): the committed answer stands, and it is the one of every step replayed. */
+test("a turn of forty pips and sources that make more on each board: the committed answer, whatever the pool would take to say", () => {
+  const board = (k: number): PaySource[] => Array.from({ length: 9 }, (_, i) => ({ key: `s${i}`, mana: 2 + ((i * 3 + k) % 4) + k, colors: i % 2 === 0 ? BIT.G : BIT.G | BIT.W }));
+  for (const last of [0, 4, 30]) {
+    const steps: HeldStep[] = [];
+    for (let k = 0; k < 7; k++) steps.push(stampStep(steps, board(k), Array.from({ length: 5 }, () => "any" as const), board(k), []));
+    const turn: PoolStep[] = [...steps, { board: board(7), pips: Array.from({ length: last + 1 }, () => "any" as const) }];
+    expect(committedProbe(turn, { board: [], mana: 0 }), `${last}`).toBe(lastStepAfter(steps, board(7), turn[7]!.pips, [], []));
+  }
 });

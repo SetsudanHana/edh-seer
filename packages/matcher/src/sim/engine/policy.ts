@@ -16,7 +16,8 @@ import type { BoardGate } from "../../gate.js";
 import type { LandBoard } from "../../land-conditions.js";
 import type { DeckCard } from "../../types.js";
 import { classifyAccelerant, frontTypeLine, pickLand, type Accelerant, type Cost } from "../../goldfish.js";
-import { choiceLog, choosePlainFast } from "./plain-choice-fast.js";
+import { choiceLog, choosePlainFast, chooseWithRituals } from "./plain-choice-fast.js";
+import { apart, budgeted, orStopped, searchLimits, searchLog, upTo } from "./search-limits.js";
 import { chooseMany, type Many } from "./plain-choice-many.js";
 import { choosePlain, type Choice, type ChoiceRitual, type ChoiceSpell, type Payable } from "../plain-choice.js";
 import { entersTappedBy, fetchOf, ritualOf, type AddManaEffect, type CardDef, type DrawFx, type FetchActivation, type ManaAbility } from "./compile.js";
@@ -341,14 +342,18 @@ export function makeChoicePolicy<S extends ChoiceSlot>(env: ChoiceEnv<S>): Choic
       return (i: number): number => r[i]!;
     },
     choosePlainSpells(spells, rituals, mana, payable, rankOf, floor = 0, many): Choice {
-      if (rituals.length > 0) return choosePlain(spells, rituals, mana, payable, rankOf);
-      const pick = choosePlainFast(spells, mana, payable, rankOf, floor, many);
+      if (rituals.length > 0) return chooseWithRituals(spells, rituals, mana, payable, rankOf);
+      const stopped = searchLog.choices, pick = choosePlainFast(spells, mana, payable, rankOf, floor, many);
       if (env.check === true) {
-        const long = choiceLog.many, how = !long && many !== undefined && spells.length > 1 && spells.every((s) => s.helps) ? many() : null, counted = how === null ? null : chooseMany(spells, mana, payable, rankOf, floor, how);
+        // A choice that stopped at its limit is held against nothing, and counted so.
+        if (searchLog.choices !== stopped) { searchLog.choicesUnchecked++; return pick; }
+        const long = choiceLog.many, how = !long && many !== undefined && spells.length > 1 && spells.every((s) => s.helps) ? many() : null, counted = how === null ? null : apart(() => budgeted(() => chooseMany(spells, mana, payable, rankOf, floor, how), () => null));
         if (counted !== null && JSON.stringify(counted) !== JSON.stringify(pick)) throw new Error(`policy: the plain choice is ${JSON.stringify(pick)} and the one by the count says ${JSON.stringify(counted)}`);
         // CEILING: the frozen search does not end on a big hand (#2120), so a choice of more than twelve spells made by the count has no reference.
-        if (long && spells.length > 12) return pick;
-        const ref = choosePlain(spells, rituals, mana, payable, rankOf);
+        if (long && spells.length > 12) { searchLog.choicesUnchecked++; return pick; }
+        const ref = orStopped(() => choosePlain(spells, rituals, mana, upTo(searchLimits.choiceCheck, payable), rankOf));
+        if (ref === undefined) { searchLog.choicesUnchecked++; return pick; }
+        searchLog.choicesChecked++;
         if (ref.total <= floor && floor > 0 ? pick.total !== floor || pick.spells.length > 0 : JSON.stringify(ref) !== JSON.stringify(pick)) throw new Error(`policy: the plain choice is ${JSON.stringify(ref)} and the fast one says ${JSON.stringify(pick)}`);
       }
       return pick;

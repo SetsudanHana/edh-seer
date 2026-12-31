@@ -13,6 +13,16 @@ import type { DeckCard, Hierarchy } from "./types.js";
 
 const ASSERTED = new Set(["111.7", "114.1", "903.3", "712.8d"]);
 const TESTED: Record<string, string> = {
+  "306.5b": "sim/engine/counter-costs.test.ts — a planeswalker enters with its printed loyalty (Elspeth Tirel pays twice from four; #1993); also edges: loyalty is a counter (canCarryCounters, AL4), and goldfish/mana-lines: the first activation spends from the printed number (goldfish.test.ts)",
+  "606.3": "sim/engine/counter-costs.test.ts — one loyalty ability a turn of each permanent, in our main phase (Elspeth, Sun's Champion; Ugin, whose mana ability shares it; #1993); also partners-core effectOrder: once a round, so it ranks with the taps (AN3)",
+  "606.4": "sim/engine/counter-costs.test.ts — the cost is counters put on or taken off, as the symbol says (Teferi, Temporal Pilgrim; Mu Yanling; #1993)",
+  "606.6": "sim/engine/counter-costs.test.ts — a negative cost needs that many counters (Mu Yanling at two never pays three again; #1993); also goldfish/mana-lines: a \"-N\" mana ability is played iff the starting loyalty covers it, for floor(loyalty / N) turns (goldfish.test.ts)",
+  "704.5i": "sim/engine/counter-costs.test.ts — a planeswalker at no loyalty is gone (Elspeth Tirel; #1993)",
+  "122.6": "sim/engine/counter-costs.test.ts — a counter a permanent enters with is heard as one put on it (Fertilid; #1993)",
+  "118.3": "sim/engine/counter-costs.test.ts — a cost of counters is paid only where they are there (Dragon's Hoard with no Dragon never draws; #1993)",
+  "113.7a": "sim/engine/counter-costs.test.ts — an ability whose cost took its permanent off the battlefield resolves all the same (Mindless Automaton's last card, Fertilid's last land; #1993)",
+  "602.1": "sim/engine/counter-costs.test.ts — each activated ability is a whole of its own, so what one says \"instead\" of is in it (Tezzeret, Artifice Master's 0 does not refuse his +1; #1993)",
+  "903.3a": "sim/engine/counter-costs.test.ts — that a card can be your commander is asked before the game, so the line refuses nothing (Aminatou; #1993)",
   "602.5b": "sim/engine/clause-limits.test.ts (CF3a) — a restriction on an activated ability's use ('Activate only if ...') is `Unit.limits`: a board count is the activation's gate (Bonders' Enclave), any other condition refuses the unit by name (`limits: if <kind> (engine)`)",
   "603.2b": "sim/engine/trigger-asks.test.ts — a trigger at the beginning of a step of our turn is queued as the step begins, once each",
   "505.1a": "sim/engine/trigger-asks.test.ts — the first main phase is one step and the second another; a trigger of one is not one of the other",
@@ -273,21 +283,17 @@ const PROSE: Record<string, string> = {
   "113.3": "edges: the copy-ability pass reads the other card's ability kinds (AC12; edges.test asserts Strionic, Gogo, Tawnos)",
   "605.3b": "edges: 'activated' excludes mana abilities in the copy-ability pass (AC12)",
   "605.1a": "tagger derive.test.ts — Llanowar Wastes' damage rider is stamped mana-rider, which abilityIsKind counts as no ability to copy (#1426)",
-  "306.5b": "edges: a planeswalker's loyalty is a counter (canCarryCounters, AL4); goldfish/mana-lines: it enters with its printed loyalty, which the first activation spends from (goldfish.test.ts)",
   "310.6": "edges: a battle's defence is a counter (canCarryCounters, AL4)",
   "702.29a": "sim/engine/cycling.test.ts — a card is cycled from the hand: its cost paid, the card discarded, one card drawn",
   "702.29e": "sim/engine/cycling.test.ts — a typecycling ability finds a land of its kind for the hand and draws nothing (Ash Barrens, Valley Rannet's Mountain or Forest)",
   "702.63": "edges: vanishing puts time counters on (canCarryCounters, AL4)",
   "702.32": "edges: fading puts fade counters on (canCarryCounters, AL4)",
   "702.167a": "craft-cost.test.ts — a craft exile feeds an ordinary exile consumer, and Market Gnome hears only it (#1500)",
-  "606.3": "partners-core effectOrder: a loyalty ability is once a round, so it ranks with the taps (AN3)",
-  "606.6": "goldfish/mana-lines: a negative loyalty cost needs that many counters, so a \"-N\" mana ability is played iff the starting loyalty covers it, for floor(loyalty / N) turns (asserted in goldfish.test.ts)",
   "405.1": "a spell cast is a card on the stack, an ability goes on it with no card (the stack holds a reference to the card, not a copy)",
   "601.2a": "a spell is put on the stack as it is cast (sim/engine/stack.ts putOnStack)",
   "608.2c": "a spell follows its instructions in the order written: a spell that draws and fetches or tutors keeps the sim's order (the draw first) until the card form splits its draws and searches (compile.ts CEILING)",
   "504.2": "the active player gets priority in the draw step (legacy.ts's draw handler asks priority after the draw, where an empty-library draw is checked)",
   "704.5": "the list of state-based actions (sba.ts names each kind and what stands today)",
-  "704.5i": "a planeswalker at loyalty 0: loyalty is not tracked until E7c (sba.ts names it)",
   "301.7a": "partners-core: a Vehicle prints power and toughness without being a creature, so it carries `pow`/`tou` in the index and answers a Power range -- printed, not \"is a creature\"",
 };
 

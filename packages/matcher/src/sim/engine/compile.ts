@@ -26,7 +26,7 @@ export interface SearchPutEffect { kind: "search-put"; names: ReadonlySet<string
 export interface FetchActivation { cost: { sacrificeSelf: true }; effect: SearchPutEffect }
 export type ActivatedDef = FetchActivation
 
-/** `limits` marks a LOYALTY ability (CR 606.3: main phase, once a turn per planeswalker; a loyalty ability is no mana ability under CR 605.1a, but the fork has always priced a walker's mana as a source). Loyalty COUNTERS are not modelled (E7c): the fork prices the amount once a turn and no state says it was used, so none is kept.
+/** `limits` marks a LOYALTY ability (CR 606.3: main phase, once a turn per planeswalker; a loyalty ability is no mana ability under CR 605.1a, but the fork has always priced a walker's mana as a source). CEILING: the loyalty a MANA ability adds or spends is not kept: the fork prices the amount once a turn. A planeswalker whose other abilities run shares the one use a turn with it (`actKey` in legacy.ts), and has the loyalty those left.
  *  A MANA ABILITY (CR 605.1a): what a permanent taps for. Every card carries one (a card that makes no mana carries the zero-amount output the fork has always read), compiled once per deck; the fields were the fork's `DeckSlot.output`, `colors`, `baseColors`, `colourGate`, `everyLandType` and `floats`.
  *  `colors` is what the source can make, as a mask (a fetchland carries what it can FIND); `baseColors` and `colourGate` are present only on a source whose colours wait on a board-count gate (the colours before the gate holds); `floats` is set under the options on a source whose mana floats (`manaFloats`). */
 export interface ActivationLimits { loyalty: true; timing: "sorcery"; oncePerTurn: true }
