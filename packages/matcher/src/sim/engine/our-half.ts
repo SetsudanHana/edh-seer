@@ -27,6 +27,8 @@ const FORMS: readonly (readonly [RegExp, Place, (readonly string[])?])[] = ([
   ["(?<ours>you draw [^.]+)\\. each opponent (?:gets|loses|discards|mills) [^.,]+", "first"],
   [`(?:exile target player's graveyard|target player mills ${N} cards?)\\. (?<ours>draw ${N} cards?)`, "last"],
   [`(?<ours>(?:draw|create) ${N} [^.,]+)\\. (?:then )?if [^.,]*, ~ deals ${N} damage to each opponent(?:, where x is [^.]*)?`, "first"],
+  // The player chosen is us, where all of it helps the one who does it.
+  ["target player (?<ours>searches their library for a basic land card, puts it onto the battlefield tapped), then shuffles", "first"],
   // An offer that only helps us when it is taken, and is not taken.
   ["(?<ours>[^.]+)\\. (?:then )?each opponent may [^.]*\\. for each opponent who [^.]*(?:\\. then each player who searched a library this way shuffles)?", "first", ["an opponent's offer"]],
   // A land from the hand is ours to put or not, and here we do not.
@@ -43,12 +45,12 @@ const FORMS: readonly (readonly [RegExp, Place, (readonly string[])?])[] = ([
 interface Atom { op: Step["op"]; n?: number | "x" }
 const ATOMS: readonly (readonly [RegExp, Step["op"]])[] = [
   [new RegExp(`^draws? (?<n>${N}) cards?$`), "draw"], [/^loses? (?<n>x|\d+) life$/, "lose-life"], [/^gains? (?<n>x|\d+) life$/, "gain-life"], [new RegExp(`^creates? (?<n>${N}) .*\\btokens?\\b.*$`), "create"],
-  [/^search your library for (?<n>a) [a-z ]*\bland card$/, "search"], [/^put it onto the battlefield$/, "put"],
+  [/^search(?:es)? (?:your|their) library for (?<n>a) [a-z ]*\bland card$/, "search"], [/^puts? it onto the battlefield(?: tapped)?$/, "put"],
 ];
 /** Our words as what each does, or undefined when one of them is something else. */
 function atomsOf(ours: string): Atom[] | undefined {
   const out: Atom[] = [];
-  for (const part of ours.replace(/^you /, "").split(/,? and (?:you )?(?=draws?\b|creates?\b|loses?\b|gains?\b|put\b)/)) {
+  for (const part of ours.replace(/^you /, "").split(/,? and (?:you )?(?=draws?\b|creates?\b|loses?\b|gains?\b|put\b)|, (?=puts it\b)/)) {
     const hit = ATOMS.flatMap(([re, op]) => { const m = re.exec(part); return m === null ? [] : [{ op, w: m.groups?.n }]; })[0];
     if (hit === undefined) return undefined;
     out.push(hit.w === undefined ? { op: hit.op } : { op: hit.op, n: NUMBERS[hit.w] ?? Number(hit.w) });

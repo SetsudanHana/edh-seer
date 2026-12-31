@@ -27,6 +27,10 @@ const FORMS: readonly (readonly [RegExp, string, true?])[] = ([
   ["(?:~|this creature)'s power is equal to [^.]*", "a creature's power, which is asked of no attack"],
   ["creatures with (?:flying|power [^.]*) can't (?:attack you or planeswalkers you control|block creatures you control)", "nobody attacks"],
   ["~ can't (?:attack|block|attack or block|be blocked)(?: unless [^.]*)?", "nobody attacks"],
+  ["no more than one creature can attack ~ each combat", "nobody attacks"],
+  ["spells your opponents cast that target [^.]* you control cost \\{\\d+\\} more to cast", "it only hits opponents"],
+  // CR 903.3a: it functions before the game begins.
+  ["~ can be your commander", "it says who may be a commander"],
   ["prevent all combat damage that would be dealt to [^.]*\\bcreatures you control", "nobody attacks"],
   ["\\d+\\+ \\| (?:flying|trample|haste|vigilance|lifelink|menace|reach)(?:, (?:flying|trample|haste|vigilance|lifelink|menace|reach))*", "keywords of a station, and nobody attacks"],
   ["as long as your devotion to [^.,]* is less than \\w+, ~ isn't a creature", "it only says when it is a creature"],
@@ -37,12 +41,14 @@ const FORMS: readonly (readonly [RegExp, string, true?])[] = ([
   ["you may cast spells this turn as though they had flash", "an option we do not take", true],
   ["each player may play an additional land on each of their turns", "an option we do not take"],
   ["players have no maximum hand size", "it only helps us"],
+  ["if you would draw a card while your library has no cards in it, you win the game instead", "it only helps us"],
   // None chosen (CR 115.6).
   [`exile (?:up to ${MORE}|any number of) target creatures? you control, then return (?:that card|those cards) to the battlefield under (?:its owner|their owners?)'s? control`, "it may choose nothing", true],
   ["put (?:up to \\w+|any number of) target creature cards? from your graveyard on top of your library", "it may choose nothing", true],
   [`put ${N} [^ ]+ counters? on up to one (?:other )?target [a-z ]+?(?: and ${N} [^ ]+ counters? on up to one target [a-z]+)?`, "it may choose nothing"],
   ["attach up to one target equipment you control to target [a-z]+ you control", "it may choose nothing"],
   ["~ fights up to one target creature you don't control", "it may choose nothing"],
+  ["exile up to one target permanent that's one or more colors", "it may choose nothing"],
   ["up to one other target permanent you control becomes a copy of that spell until end of turn", "it may choose nothing"],
   ["return up to one target [a-z ]+ card from your graveyard to the battlefield attached to that token", "it may choose nothing"],
   // Gains.
@@ -63,7 +69,7 @@ const FORMS: readonly (readonly [RegExp, string, true?])[] = ([
 /** The spells of R1 that change the creature's colour besides. */
 const RECOLOURS = /^target creature becomes (?:white|blue|black|red|green) and (?:gains [a-z ]+|gets \+\d\/\+\d) until end of turn\.$/;
 /** The header of a trigger only a combat sets off, whether or not derive knows it. */
-const COMBAT = /^when(?:ever)? (?:you attack(?: with \w+ or more creatures)?|~ attacks(?: a player who has more life than you)?|one or more creatures you control deal combat damage to one or more players this turn|~ deals combat damage to a player)$/;
+const COMBAT = /^when(?:ever)? (?:you attack(?: with \w+ or more creatures)?|~ attacks(?: a player who has more life than you)?|one or more creatures you control deal combat damage to one or more players this turn|(?:~|a creature you control) deals combat damage to a player|a creature attacks you or a planeswalker you control)$/;
 /** Grants an ability to what is ours, the quoted one a clause of its own. */
 const GRANTS = /^(?:(?:enchanted|equipped) (?:land|creature|permanent) has|(?:each )?[^.,]* you control (?:has|have)) that ability\.?$/;
 const CHOOSES_TYPE = /^as ~ enters, choose a creature type\.$/, ADDS_TYPE = /^[^.]* you control are the chosen type in addition to their other (?:creature )?types\.(?: the same is true for [^.]*\.)?$/;
@@ -80,7 +86,12 @@ const said = (why: string): string => `skipped, harmless: ${why}`;
 export function harmless(ask: HarmlessAsk, seg: Clause, u: Unit | undefined): string | undefined {
   const { card, segs, run } = ask;
   // THE QUOTED ABILITY of a grant ("Enchanted land has '{T}: Add one mana of any color.'"): what is ours has one ability more, which nobody has to activate.
-  if (seg.kind === "granted") { const by = segs.find((g) => g.id === seg.parentId); return seg.abilityType === "activated" && seg.cost !== undefined && by !== undefined && GRANTS.test(effectWords(card.name, by.text, by.abilityType === "triggered")) ? said("an ability we do not use") : undefined; }
+  if (seg.kind === "granted") {
+    const by = segs.find((g) => g.id === seg.parentId);
+    // What an ability brings that is never used ("−8: You get an emblem with that ability") is never there.
+    if (by?.abilityType === "activated" && by.cost !== undefined && ask.out(by.id)) return said("it comes with an ability that is not used");
+    return seg.abilityType === "activated" && seg.cost !== undefined && by !== undefined && GRANTS.test(effectWords(card.name, by.text, by.abilityType === "triggered")) ? said("an ability we do not use") : undefined;
+  }
   const back = turned(ask, seg);
   if (back) return said("a face it is never turned to");
   if (seg.kind !== "ability" || seg.abilityType === "activated" || u === undefined) return undefined;
@@ -107,9 +118,9 @@ export function harmless(ask: HarmlessAsk, seg: Clause, u: Unit | undefined): st
   const done = run.length > 0 && run.every((d) => d.kind === "triggered" && d.self && d.filter === undefined && d.listen.join() === "enters");
   if (HOME.test(effect) && (done || /^when(?:ever)? ~ dies$/.test(header))) return said("the card comes back to our hand");
   if (TURNS.test(effect) && done) return said("it has done all it does");
-  // Counters only its own activated abilities pay with.
+  // Counters only its own activated abilities pay with or put. One that runs pays with those that are proven to arrive (`ClausePlan.enters`), and these are not counted.
   const kind = OWN_COUNTERS.exec(effect), k = kind?.[1] ?? kind?.[2];
-  if (k !== undefined && others.every((g) => !new RegExp(`\\b${k} counter`, "i").test(`${g.cost ?? ""} ${g.text}`) || (g.abilityType === "activated" && !run.some((d) => d.clause === g.id)))) return said("counters nothing that runs uses");
+  if (k !== undefined && others.every((g) => !new RegExp(`\\b${k} counter`, "i").test(`${g.cost ?? ""} ${g.text}`) || g.abilityType === "activated" || !run.some((d) => d.clause === g.id))) return said(run.some((d) => d.activation?.counters?.kind === k) ? "counters that are not counted" : "counters nothing that runs uses");
   return undefined;
 }
 /** Is the clause on a back face, and does nothing turn the card over but an ability we need not use? */

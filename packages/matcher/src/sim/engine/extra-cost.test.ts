@@ -124,7 +124,7 @@ describe("an activation that costs life", () => {
   });
   test("a cost with a part nobody pays is refused whole, by that part", () => {
     const greed = structuredClone(activation["Greed"]) as DeckCard, u = greed.tags!.units![0]! as unknown as { cost: object }, tags = greed.tags as unknown as object;
-    greed.tags = { ...tags, units: [{ ...u, cost: { ...u.cost, removeCounter: [{ amount: "1", subject: { self: true }, counter: "charge" }] } }] } as never;
+    greed.tags = { ...tags, units: [{ ...u, cost: { ...u.cost, removeCounter: [{ amount: "1", subject: { self: true } }] } }] } as never;
     expect(rows(greed)).toEqual([[1, "action: pay remove-counter, life", "benefit"]]);
     greed.tags = { ...tags, units: [{ ...u, cost: { mana: "{B}", life: "X" } }] } as never;
     expect(rows(greed)).toEqual([[1, "action: pay life", "benefit"]]);

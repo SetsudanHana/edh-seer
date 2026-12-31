@@ -7,7 +7,7 @@ import type { Payment, Unit } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
 import { landOnly } from "./clause-exec.js";
 import { filterGaps } from "./object.js";
-import { unpaidUnit } from "./unit-gaps.js";
+import { counterCostOf, unpaidUnit } from "./unit-gaps.js";
 
 export interface ExtraCost {
   /** `land`: only a land card pays it (Magmatic Insight). */
@@ -48,10 +48,10 @@ const unpaidSacrifice = (c: ExtraCost): string | undefined => (c.sacrifice === u
 /** The first part of a spell's read cost the engine has no payment for, as the not-run list says it. A LAND is paid by a spell that brings at least as many back (owner ruling 2026-12-23, item 1), which the plan asks of its clauses (`withCost`). CEILING: a discard and a sacrifice are paid; a spell's life payment (no deck card asks for one) keeps the card in the hand. */
 export const unpayable = (c: ExtraCost): string | undefined => (landCost(c) ? undefined : unpaidSacrifice(c)) ?? (c.life !== undefined ? "action: pay life" : undefined);
 
-/** WHAT AN ACTIVATED ABILITY COSTS BESIDE MANA, {T} AND ITS OWN PERMANENT (CR 602.1a), when the engine pays all of it: undefined when there is no such part, or when one of them has no payment, and then `activationReasons` names the parts and the ability is refused whole. A string is the reason of a sacrifice the pilot cannot make (`unpaidSacrifice`). */
+/** WHAT AN ACTIVATED ABILITY COSTS BESIDE MANA, {T}, ITS OWN PERMANENT AND THE COUNTERS ON THAT (`counterCostOf`; CR 602.1a), when the engine pays all of it: undefined when there is no such part, or when one of them has no payment, and then `activationReasons` names the parts and the ability is refused whole. A string is the reason of a sacrifice the pilot cannot make (`unpaidSacrifice`). */
 export function activationExtra(u: Unit): ExtraCost | string | undefined {
   if (u.kind !== "activated" || u.mana === true || u.cost === undefined) return undefined;
-  const { mana: _m, tap: _t, sacrifice, lifeCount, ...rest } = u.cost, others = (sacrifice ?? []).filter((o) => o.subject.self !== true);
+  const { mana: _m, tap: _t, sacrifice, lifeCount, ...more } = u.cost, { removeCounter: _r, loyalty: _l, ...bare } = more, rest = counterCostOf(u.cost) === undefined ? more : bare, others = (sacrifice ?? []).filter((o) => o.subject.self !== true);
   const asked: Payment = { ...rest, ...(others.length > 0 ? { sacrifice: others } : {}) };
   if (lifeCount !== undefined) return Object.keys(asked).length === 0 ? { life: lifeCount } : undefined;
   const x = extraCostOf(asked);

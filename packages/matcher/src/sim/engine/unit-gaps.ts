@@ -136,19 +136,31 @@ export function engineReasons(u: Unit, text: string, clauses = false, paid?: Ext
 
 /** The mana symbols an activation may cost: a number, a colour or {C}, a hybrid or a Phyrexian one, each read as `parseCost` (goldfish.ts) reads it in a spell's cost (a Phyrexian symbol is its colour, never life). {X}, {S} and energy are not. */
 export const PAYABLE_SYMBOL = /^\{(?:\d+|[WUBRGC](?:\/[WUBRG])?(?:\/P)?|2\/[WUBRG])\}$/;
+/** THE COUNTERS AN ACTIVATION COSTS, as the engine pays them: those of the permanent itself, a printed number of one named kind ("Remove a gold counter from this artifact"), or a loyalty cost (CR 606.4: put on or removed, as the symbol says). `change` is what the payment does to the number. */
+export interface CounterCost { kind: string; change: number; loyalty?: true }
+const WHOLE = /^[+-]?\d+$/;
+/** That cost, or undefined where there is none or the engine cannot pay it: an X or "any number", a counter of no named kind, one taken from another permanent, two of them, a loyalty cost beside a counter. */
+export function counterCostOf(c: Unit["cost"]): CounterCost | undefined {
+  const gone = c?.removeCounter;
+  if (c?.loyalty !== undefined) return gone === undefined && WHOLE.test(c.loyalty) ? { kind: "loyalty", change: Number(c.loyalty), loyalty: true } : undefined;
+  const one = gone?.length === 1 ? gone[0]! : undefined;
+  return one === undefined || one.counter === undefined || one.subject.self !== true || !/^\d+$/.test(one.amount) || Number(one.amount) < 1 ? undefined : { kind: one.counter, change: -Number(one.amount) };
+}
 /** WHY A NON-MANA ACTIVATED UNIT CANNOT BE USED, or `[]` (the "activations run" unit, #1993; CR 602.1a the cost is what stands before the colon, CR 602.5 a limit on the activation). The engine pays mana, {T} and the sacrifice of the permanent itself, whole or not at all: any other part is `action: pay <part>`, never dropped.
  *  A cost with none of the three (or only {0}) is refused: nothing would stop the pilot using it for ever. The limits it honours are `sorcery` and `your-turn` (both hold in our own main phase with an empty stack), a count a turn, and a condition that is a board count (`boardGateOf`); any other is refused by name.
- *  CEILING: beside the three the engine pays life, a discard and the sacrifice of another permanent (`paid`, `activationExtra`); a cost that holds any other part (a counter, {Q}, loyalty, an exile, a permanent tapped or returned) keeps the whole ability off. Measured 2026-12-24 over the 277 decks: it is the reason given for 142 card slots (83 abilities), loyalty for 58 of them, a counter for 43. */
+ *  CEILING: beside the three the engine pays life, a discard and the sacrifice of another permanent (`paid`, `activationExtra`), and counters of the permanent's own (`counterCostOf`); a cost that holds any other part ({Q}, an exile, a permanent tapped or returned, an X of counters or of loyalty) keeps the whole ability off. */
 export function activationReasons(u: Unit, paid?: ExtraCost | string): string[] {
   const out: string[] = [], c = u.cost;
   if (typeof paid === "string") out.push(paid);
-  const pays = paid === undefined ? costResources(c, true, true) : [];
+  const own = counterCostOf(c), pays = paid === undefined ? costResources(c, true, true).filter((x) => x !== "remove-counter" || own === undefined) : [];
   if (c?.untap === true) pays.push("untap");
-  if (c?.loyalty !== undefined || u.limits?.loyalty === true) pays.push("loyalty");
+  if ((c?.loyalty !== undefined || u.limits?.loyalty === true) && own?.loyalty !== true) pays.push("loyalty");
+  // The engine plays a card as its front, and the counters it follows are that face's.
+  if (own !== undefined && (u.face ?? 0) > 0) out.push("face: counters of a face that is not in play");
   const symbols = c?.mana?.match(/\{[^{}]*\}/g) ?? [], odd = [...new Set(symbols.filter((x) => !PAYABLE_SYMBOL.test(x)))];
   if (odd.length > 0) pays.push(`mana ${odd.join("")}`);
   if (pays.length > 0) out.push(`action: pay ${pays.join(", ")}`);
-  else if (!symbols.some((x) => x !== "{0}") && c?.tap !== true && (c?.sacrifice?.length ?? 0) === 0 && paid === undefined) out.push("cost: free (no mana, no tap, no self-sacrifice)");
+  else if (!symbols.some((x) => x !== "{0}") && c?.tap !== true && (c?.sacrifice?.length ?? 0) === 0 && paid === undefined && own === undefined) out.push("cost: free (no mana, no tap, no self-sacrifice)");
   if (u.trigger?.oncePerTurn === true || u.trigger?.firstEachTurn === true || u.limits?.doOnce === true) out.push(ONCE_PER_TURN);
   const { timing, if: gate } = u.limits ?? {};
   if (timing !== undefined && timing !== "sorcery" && timing !== "your-turn") out.push(`limits: timing ${timing} (engine)`);

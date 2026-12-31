@@ -28,6 +28,9 @@ export function sacrificesOf(defs: readonly ClauseDef[]): { self: boolean; other
   const see = (o: unknown): void => { if (o === "self" || (o as { self?: true } | undefined)?.self === true) self = true; else other = true; };
   for (const d of defs) {
     if (d.activation?.sacrificeSelf === true) self = true;
+    // The last loyalty counter spent, or the last +1/+1 counter of a creature that lives by it (CR 704.5i, 704.5f).
+    const k = d.activation?.counters;
+    if (k !== undefined && k.change < 0 && (k.loyalty === true || k.kind === "+1/+1")) self = true;
     for (const o of d.cost?.sacrifice ?? []) see(o.subject);
     for (const s of [...d.steps, ...(d.modes?.modes.flat() ?? [])]) if (s.op === "sacrifice") see(s.object);
   }

@@ -15,7 +15,7 @@
  *
  *  A COMMANDER (#1985, CR 903.6: it starts in the command zone and is cast from there, or from the hand when it is an accelerant) is a PERMANENT card: its triggered clauses subscribe as it enters and go as it leaves. A spell clause of a commander never applies (a permanent has none): a commander
  *  that holds a compiled `spell` clause is refused whole (reason `kind: spell (a commander is a permanent)`), so nothing is half run. */
-import { segment } from "@edh-seer/tagger/segment";
+import { segment, type Clause } from "@edh-seer/tagger/segment";
 import type { Unit } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
 import { ADVENTURE_FACE, compileClausesDetailed, type ClauseDef } from "./clauses.js";
@@ -25,7 +25,7 @@ import { engineUnits, landCost, type SpellCost } from "./extra-cost.js";
 import { isFetchSource } from "../../mana-lines.js";
 import { countsAsLand } from "../../typeline.js";
 import { harmless } from "./harmless.js";
-import { SKIPPED_DEATH, sacrificesOf, skipReason, type Deaths, TOKENS_ONLY } from "./half-card.js";
+import { SKIPPED_DEATH, plainWords, sacrificesOf, skipReason, type Deaths, TOKENS_ONLY } from "./half-card.js";
 
 export const WHOLE_CARD = "whole-card: ";
 export const OPPONENT_ACTOR = "trigger: actor each-opponent";
@@ -80,6 +80,29 @@ export interface ClausePlan {
   deathSkips?: readonly { clause: number; own: boolean }[];
   /** EXTRA COSTS (`extra-cost.ts`): the card's mandatory additional cost; with `waits` the card is never cast, and that is why. */
   cost?: SpellCost;
+  /** THE COUNTERS IT ENTERS WITH, by kind (CR 122.6, CR 306.5b), of the kinds a clause in `run` pays with, and of no other. */
+  enters?: Readonly<Record<string, number>>;
+}
+
+/** Why an ability paid with counters is never used: too few of the kind are proven to arrive. What another card would put there is not looked for.
+ *  CEILING: so a card whose counters come from another card alone (a proliferate needs one to begin with) keeps its other clauses and never pays. */
+export const noCounters = (kind: string): string => (kind === "loyalty" ? "loyalty: it never has that much" : `counters: nothing of the card that runs puts enough ${kind} counters on it`);
+const NUMBERS = ["a", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+const ENTERS_WITH = /^(?:~|this [a-z]+) enters with (an?|[a-z]+|\d+) (\S+) counters? on (?:it|him|her|them)\.?$/;
+/** The counters of `kinds` the card enters with, each with the clause that says so (0: the printed loyalty): only by a sentence that says nothing else, a number and a kind.
+ *  CEILING: a number that is counted or paid ("a number of", "X"), and one more on each planeswalker from another card, are not read: such a card has fewer counters here than it would. */
+function entersWith(card: DeckCard["card"], segs: readonly Clause[], kinds: ReadonlySet<string>): Map<string, { n: number; clause: number }> {
+  const out = new Map<string, { n: number; clause: number }>();
+  if (kinds.size === 0) return out;
+  const printed = card.loyalty ?? card.faces?.[0]?.loyalty;
+  if (kinds.has("loyalty") && /\bPlaneswalker\b/.test((card.typeLine ?? "").split("//")[0]!) && printed !== undefined && /^[1-9]\d*$/.test(printed)) out.set("loyalty", { n: Number(printed), clause: 0 });
+  for (const g of segs) {
+    const m = g.kind !== "ability" || (g.face ?? 0) !== 0 ? null : ENTERS_WITH.exec(plainWords(card.name, g.text));
+    if (m === null || !kinds.has(m[2]!) || m[2] === "loyalty") continue;
+    const word = m[1] === "an" ? 1 : NUMBERS.indexOf(m[1]!), n = /^\d+$/.test(m[1]!) ? Number(m[1]) : word < 1 ? (word === 0 ? 1 : 0) : word;
+    if (n > 0 && !out.has(m[2]!)) out.set(m[2]!, { n, clause: g.id });
+  }
+  return out;
 }
 
 /** A clause printed below a station symbol ("7+ | Flying" and every line under it) is part of that symbol's static ability (CR 722.2): the permanent has it only with that many charge counters (CR 722.2a), and we never station.
@@ -178,18 +201,28 @@ function planOf(dc: DeckCard, commander: boolean, landTemplate: string | undefin
     const u = below.has(d.clause) ? STATION_SYMBOL : commander && d.kind === "spell" ? COMMANDER_SPELL : commander && d.wheel === true && d.kind === "triggered" ? COMMANDER_WHEEL : unrunnable(d) ?? (fetchland && d.kind === "activated" ? FETCHLAND_KEPT : undefined);
     if (u !== undefined) { unrunnableOf.set(d.clause, u); own.set(d.clause, u); }
   }
+  // COUNTERS ARE SPENT ONLY WHERE THEY ARE PROVEN TO ARRIVE: with the card, or by a clause of it that runs.
+  const payers = det.defs.filter((d) => d.activation?.counters !== undefined && !own.has(d.clause)), comes = entersWith(dc.card, segs, new Set(payers.map((d) => d.activation!.counters!.kind)));
+  for (const d of payers) {
+    const { kind: k, change } = d.activation!.counters!, has = comes.get(k)?.n ?? 0;
+    const more = det.defs.some((x) => x !== d && !own.has(x.clause) && ((has > 0 && (x.activation?.counters?.change ?? 0) > 0) || x.steps.some((s) => s.op === "add-counter" && s.object === "self" && s.counter === k)));
+    if (!more && (has < -change || (k === "loyalty" && has === 0))) own.set(d.clause, noCounters(k));
+  }
+  // The sentence that says it enters with them is then a clause that runs.
+  for (const { clause } of comes.values()) own.delete(clause);
+  const enters = comes.size === 0 ? {} : { enters: Object.fromEntries([...comes].map(([k, x]) => [k, x.n])) }, said = [...comes.values()].map((x) => x.clause).filter((c) => c > 0);
   if (det.defs.length === 0) return { ...NO_PLAN, reasons: new Map([...manaSkip, ...[...own].filter(([c]) => !opponents.has(c))]), opponents, ...(det.cost === undefined ? {} : { cost: det.cost, refusal: [...own].find(([c]) => !opponents.has(c) && c !== det.cost!.clause)?.[1] ?? det.cost.waits }) };
   // The card-level row (-1) is the LAST refusal named: a clause's own reason says more than the card's.
   // R1, R3: an inert modification and an opponent's trigger are skipped, they do not refuse the card (an inert one keeps its reason in `reasons` for the report).
   const refusing = [...own].filter(([c]) => !inert.has(c) && !opponents.has(c)).sort((a, b) => (a[0] < 0 ? Infinity : a[0]) - (b[0] < 0 ? Infinity : b[0]));
   const reasons = new Map<number, string>(manaSkip);
   const flags = { ...costed, ...(explained ? { unknownTriggersExplained: true as const } : {}) };
-  if (refusing.length === 0) { for (const c of inert) reasons.set(c, own.get(c)!); return { run: det.defs, ran: new Set(det.defs.map((d) => d.clause)), reasons, opponents, refusal: undefined, ...flags }; }
+  if (refusing.length === 0) { for (const c of inert) reasons.set(c, own.get(c)!); return { run: det.defs, ran: new Set([...det.defs.map((d) => d.clause), ...said]), reasons, opponents, refusal: undefined, ...flags, ...enters }; }
   const halfPlan = halfOf();
   if (halfPlan !== undefined) return halfPlan;
   const first = refusing[0]![1];
   for (const [c, r] of own) if (!opponents.has(c)) reasons.set(c, r);
-  for (const d of det.defs) if (!own.has(d.clause)) reasons.set(d.clause, `${WHOLE_CARD}${first}`);
+  for (const c of [...det.defs.map((d) => d.clause), ...said]) if (!own.has(c)) reasons.set(c, `${WHOLE_CARD}${first}`);
   return { run: [], ran: new Set(), reasons, opponents, refusal: first, ...flags };
 
   /** The half card's plan, or undefined when some refusing clause has no proof (of the card-level rows only the unknown triggers may have one) or nothing is left to run. */
@@ -214,6 +247,6 @@ function planOf(dc: DeckCard, commander: boolean, landTemplate: string | undefin
     }
     for (const c of inert) reasons.set(c, own.get(c)!);
     for (const [c, why] of skipped) reasons.set(c, why);
-    return { run, ran: new Set(run.map((d) => d.clause)), reasons, opponents, refusal: undefined, ...flags, ...(known ? { unknownTriggersExplained: true as const } : {}), skipped, ...(deathSkips.length > 0 ? { deathSkips } : {}) };
+    return { run, ran: new Set([...run.map((d) => d.clause), ...said]), reasons, opponents, refusal: undefined, ...flags, ...enters, ...(known ? { unknownTriggersExplained: true as const } : {}), skipped, ...(deathSkips.length > 0 ? { deathSkips } : {}) };
   }
 }

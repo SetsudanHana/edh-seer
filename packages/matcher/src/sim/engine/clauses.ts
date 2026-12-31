@@ -21,7 +21,7 @@ import type { Ability, Amount, CountName, Op, Payment, Step, Unit, Who, Zone } f
 import type { DeckCard } from "../../types.js";
 import { activationExtra, engineUnits, spellCostOf, type ExtraCost, type SpellCost } from "./extra-cost.js";
 import { TURN_STEPS } from "./events.js";
-import { E5B_TRIGGER_VERBS, asksOf, type SharedUnit, type TriggerAsks, engineReasons, runsModes, stepVerb, stepsOf } from "./unit-gaps.js";
+import { E5B_TRIGGER_VERBS, asksOf, counterCostOf, type CounterCost, type SharedUnit, type TriggerAsks, engineReasons, runsModes, stepVerb, stepsOf } from "./unit-gaps.js";
 import { MODE_OPS, chooseMode, landsPutBy, unrunnable } from "./clause-exec.js";
 import { boardGateOf, type BoardGate } from "../../gate.js";
 import { filterGaps } from "./object.js";
@@ -79,7 +79,9 @@ export interface ActivationFacts {
   sacrificeSelf: boolean;
   /** The most lands its own steps put onto the battlefield. The pilot's fact: a mana source is given up (`sacrificeSelf`) only for at least as many lands (owner ruling 2026-12-21: never sacrifice a mana source to draw). The plan refuses nothing for it. */
   landsPut: number;
-  /** The rest of its cost, all of it paid (`activationExtra`): absent when it is mana, {T} and the permanent itself alone. */
+  /** The counters of its own it costs, or its loyalty: `ClausePlan.enters` says how many it comes with. */
+  counters?: CounterCost;
+  /** The rest of its cost, all of it paid (`activationExtra`): absent when it is mana, {T}, the permanent itself and its counters alone. */
   extra?: ExtraCost;
   /** At most this many uses a turn. */
   perTurn?: number;
@@ -282,6 +284,10 @@ function activationOf(u: Unit, extra: ExtraCost | undefined): ActivationFacts {
   if (u.cost?.mana !== undefined) out.mana = u.cost.mana;
   if (u.limits?.perTurn !== undefined) out.perTurn = u.limits.perTurn;
   if (u.limits?.timing === "sorcery" || u.limits?.timing === "your-turn") out.timing = u.limits.timing;
+  const counters = counterCostOf(u.cost);
+  if (counters !== undefined) out.counters = counters;
+  // CR 606.3: a main phase of our own turn, with the stack empty. Once a turn for the permanent and not for the ability, so it is no `perTurn`.
+  if (counters?.loyalty === true) out.timing = "sorcery";
   const gate = u.limits?.if === undefined ? null : boardGateOf(u.limits.if);
   if (gate !== null) out.gate = gate;
   if (u.limits?.tokenMade === true) out.tokenMade = true;
@@ -439,7 +445,8 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
   if (paid !== undefined) for (const d of defs) if (d.kind === "spell") d.cost = paid;
   // AN "INSTEAD" SIBLING REPLACES THE BASE CLAUSE ("Draw two cards. If you control a Mountain, draw three cards instead."): the sibling unit reads `link: instead` and does not compile, and the base clause alone would play the non-instead branch every time. The whole card is refused, as for a cost.
   // CEILING: refuse the whole card rather than carry the replacement (the form has no `otherwise` link on a clause yet, CF2). Measured 2026-12-17: 4 cards of the 277 decks change class (Far Wanderings kept -> lost; The Eighth Doctor, Aang's Journey, Cleric Class gained -> neither); 32 corpus cards hold a compiled def next to an instead sibling.
-  const instead = units.some((u) => u.read.unread.includes("link: instead"));
+  // Each activated ability is a whole of its own (CR 602.1), so what one says "instead" of is in it; and a win on an empty library replaces no clause here.
+  const instead = units.some((u) => u.kind !== "activated" && u.read.unread.includes("link: instead") && !WINS_INSTEAD.test(segs.find((g) => g.id === u.clause)?.text ?? ""));
   if (instead && defs.length > 0) {
     for (const d of defs) skipped.push({ card: name, clause: d.clause, reason: "link: instead (sibling clause)", all: ["link: instead (sibling clause)"], class: "unhandled", verbs: d.steps.map((x) => x.op) });
     skipped.sort((a, b) => a.clause - b.clause);
@@ -448,5 +455,6 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
   return { defs, skipped, ...(spellCost === undefined ? {} : { cost: spellCost }) };
 }
 
+const WINS_INSTEAD = /^if you would draw a card while your library has no cards in it, you win the game instead\.$/i;
 /** The card's ClauseDefs, in clause order. */
 export const compileClauses = (dc: DeckCard): ClauseDef[] => compileClausesDetailed(dc).defs;
