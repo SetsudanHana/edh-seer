@@ -401,8 +401,8 @@ interface ActSpec {
   finds: ReadonlySet<DeckSlot> | null;
   /** It costs counters and puts a card of the hand back on the library. */
   back: boolean;
-  /** THE CARDS A LOYALTY ABILITY DISCARDS AFTER ITS DRAW ("+1: Draw a card, then discard a card"), 0 for none; `random`: the game picks. Before the turn's spells it is used only with so many to spare (`mayTrade`), and each goes by `lootPick`.
-   *  CEILING: loyalty abilities alone. The same words on a spell, a trigger or another ability (Faithless Looting, Jalum Tome) still discard as the cleanup does (`discardIndex`), a held answer too; and one that discards first (Nahiri, the Unforgiving) waits for an empty hand (`last`), where a player with a card to spare would use it. */
+  /** THE CARDS AN ABILITY DISCARDS AFTER ITS DRAW ("{T}: Draw a card, then discard a card"), 0 for none; `random`: the game picks. Before the turn's spells it is used only with so many to spare (`mayTrade`), and each goes by `lootPick`.
+   *  CEILING: one that discards first (Nahiri, the Unforgiving) waits for an empty hand (`last`), where a player with a card to spare would use it. */
   loot: number;
   random: boolean;
   /** The lands of ours the effect of one used for its loyalty alone must aim at (`loyaltyAlone`). */
@@ -980,7 +980,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // The {T} of a mana source takes the mana the spells may want, so a source's own abilities wait for window 2. Looting ({T} and a discard for a card) is before the spells when it costs no mana, and only with a card to spare then (`trades`); every other cost beside mana is paid after them.
       // A card of the hand put back (Aminatou: draw, then one on top of the library) is the one the spells of the turn leave.
       const back = k !== undefined && d.steps.some((x) => x.op === "put" && x.from === "hand" && x.to === "library");
-      const discards = k?.loyalty === true && d.wheel !== true && !thrown ? tell(d.steps).discards : 0, random = d.steps.some((x) => x.random === true);
+      const discards = d.wheel !== true && !thrown && d.steps.findIndex((x) => x.op === "draw") < d.steps.findIndex((x) => x.op === "discard") ? tell(d.steps).discards : 0, random = d.steps.some((x) => x.random === true);
       const window = back || (discards > 0 && random) || (source && !(k?.loyalty === true && k.change > manaLoyalty)) ? 0 : ramp ? 1 : gives > 0 && cost === null && (a.extra === undefined || (a.tap && !a.sacrificeSelf && a.extra.sacrifice === undefined && a.extra.life === undefined)) ? 2 : 0;
       const rank = (cls === "minor" ? MINOR_RANK : 0) + (last ? 2 * GIVES_UP_RANK : a.extra?.sacrifice !== undefined ? GIVES_UP_RANK : 0) + (cost?.total ?? 0) * 4 + (ramp ? 0 : cls === "draw" ? 1 : 2);
       // A use whose every step may find nothing to act on is asked of the board each time (`idle`).
@@ -2704,7 +2704,19 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     };
     /** The cards of the hand the turn can still cast, while an ability that puts one back resolves (`activate`): another goes while there is one. Null otherwise. */
     let putKeeps: ((c: DeckSlot) => boolean) | null = null;
-    /** The card a loyalty ability's own discard takes, while it resolves (`activate`), of those the hand may give (`ActSpec.loot`). Null otherwise. */
+    /** What the turn could cast now of these, while our main phase runs; null at any other time. */
+    let castable: ((c: DeckSlot) => boolean) | null = null;
+    /** THE CARD AN EFFECT MAKES US DISCARD (owner ruling 2026-12-24; where one must go, #2147): an extra land, one more than the land drops still open and the last one of the hand; then the dearest card that cannot be cast now, which is the one castable last; then what could be cast; a held answer only when nothing else is left.
+     *  CEILING: the soonest cast is told by the mana value alone: a cheap card of a colour our lands do not make is kept before a dear one of a colour they do. */
+    const leastUseful = (pool: readonly DeckSlot[]): DeckSlot => {
+      const free = heldMode ? pool.filter((c) => !heldInstants.has(c)) : pool;
+      if (free.length === 0) return pool[choices.discardIndex(pool)]!;
+      const lands = free.filter((c) => c.isLand), open = Math.max(0, game.landsAllowed - game.landsPlayed);
+      if (lands.length > 1 + open) return lands[choices.tradeIndex(lands, lands.length)]!;
+      const idle = free.filter((c) => (c.isLand ? open === 0 : castable === null || !castable(c))), from = idle.length > 0 ? idle : free;
+      return from[choices.discardIndex(from)]!;
+    };
+    /** The card an ability's own discard takes, while it resolves (`activate`), of those the hand may give (`ActSpec.loot`). Null otherwise. */
     let lootPick: ((pool: readonly DeckSlot[]) => DeckSlot) | null = null;
     /** The land of these that covers the most colours wanted: the fetch's choice, of cards that need not be in the library. */
     const landOf = (from: readonly DeckSlot[]): DeckSlot | undefined => policy.chooseFetched(new Set(from.map((c) => c.name)), 0, undefined, from).bf;
@@ -2836,9 +2848,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       discard: (): void => {
         const pool = game.hand.filter((c) => !isExtra(c) && (plainProtect === null || !plainProtect.has(c)) && (plainGone === null || !plainGone.has(c)));
         if (pool.length === 0) { if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "discard", event: plainProtect !== null ? 1 : 0, card: "", hand: game.hand.length }); return; }
-        // The cleanup's choice (CR 514.1, `discardIndex`), over the cards the hand can spare; a loyalty ability's own is the trade's.
-        const out = lootPick !== null ? lootPick(pool) : pool[choices.discardIndex(pool)]!;
-        if (countCheck.on && lootPick !== null && heldMode && heldInstants.has(out) && pool.some((c) => !heldInstants.has(c))) throw new Error(`legacy: ${out.name}, an answer held up, is discarded for a card at T${game.turn} with another to give`);
+        // Over the cards the hand can spare; an ability's own is the trade's.
+        const out = (lootPick ?? leastUseful)(pool);
+        if (countCheck.on && heldMode && heldInstants.has(out) && pool.some((c) => !heldInstants.has(c))) throw new Error(`legacy: ${out.name}, an answer held up, is discarded for a card at T${game.turn} with another to give`);
         discardCard(out, plainProtect !== null ? 1 : 0);
       },
       // E5b-F6 T9 (CR 701.9a, 701.9b): a discard at random. Same pool as the chosen discard (a card the plain step casts is never taken), but the card is drawn by the GAME stream, the stream of the shuffles and the mulligans; every other draw from it is made before the first turn, so none is moved.
@@ -6052,7 +6064,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       /** CAN AN ABILITY THAT DISCARDS TO DRAW BE USED NOW, by the same rule as a trigger's (`payNow`)? Not with too few cards to spare, nor while the turn's mana is not known yet. It is asked again after the spells. Which card goes is another question (`tradeFor`), asked at the use alone: its equals are ranked by the policy's stream, and the snapshot of what is payable (`payableAtOpen`) asks this one only where a run counts it. */
       const mayTrade = (a: Act): boolean => {
         const { loot } = a.spec;
-        // A LOYALTY LOOT AFTER THE SPELLS is never a loss: it draws as many as it discards or more, and what it drew may be what goes (`lootOf`). At random it is one only while no held answer could go.
+        // A LOOT AFTER THE SPELLS is never a loss: it draws as many as it discards or more, and what it drew may be what goes (`lootOf`). At random it is one only while no held answer could go.
         if (loot > 0 && (payAt === PAY_AFTER || a.spec.random)) return payAt === PAY_AFTER && (a.spec.random ? !(heldMode && inHand().some((c) => heldInstants.has(c))) : a.spec.draws >= loot || spareEnough(a.bf.card!, loot));
         return spareEnough(a.bf.card!, loot > 0 ? loot : a.spec.def.activation!.extra!.discard!.n);
       };
@@ -6071,8 +6083,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         }
         return out;
       };
-      /** THE CARD A LOYALTY ABILITY'S DISCARD TAKES (owner's ruling: an extra land first, a card to spare, never a held answer), asked as each goes, with what it drew in the hand: the trade's (`tradeOf`) of the cards to spare now; where the turn's plan cannot be told since the draw, of those there were before it.
-       *  THE FALLBACK, with none to spare: what the turn cannot cast, then what it can, then a held answer, each by the cleanup's order; the last land of the hand goes before a card that can still be cast. */
+      /** THE CARD AN ABILITY'S DISCARD TAKES (owner's ruling: an extra land first, a card to spare, never a held answer), asked as each goes, with what it drew in the hand: the trade's (`tradeOf`) of the cards to spare now; where the turn's plan cannot be told since the draw, of those there were before it.
+       *  THE FALLBACK, with none to spare, is `leastUseful`: the last land of the hand goes before a card that can still be cast. */
       const lootOf = (by: DeckSlot): ((pool: readonly DeckSlot[]) => DeckSlot) => {
         const before = look(() => tradeCards(by, 1));
         return (pool) => {
@@ -6081,9 +6093,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             const from = k?.cards.filter((c) => pool.includes(c)) ?? [], lands = pool.filter((c) => c.isLand).length;
             if (holdsTrade(from, lands, 1)) return tradeOf(from, lands)!;
           }
-          const kept = (c: DeckSlot): boolean => heldMode && heldInstants.has(c), casts = (c: DeckSlot): boolean => (c.isLand ? game.landsPlayed < game.landsAllowed : mayCast(c) && canAfford(c.manaValue, c.cost));
-          const free = pool.filter((c) => !kept(c)), idle = free.filter((c) => !casts(c)), from = idle.length > 0 ? idle : free.length > 0 ? free : pool;
-          return from[choices.discardIndex(from)]!;
+          return leastUseful(pool);
         };
       };
       interface Trade { cards: readonly DeckSlot[]; lands: number }
@@ -7333,6 +7343,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         pool = payOn ? pool + production() : production();
         addPool = poolAdder; productionNow = production; dropExtra = dropEvery; putLand = putLandOnBoard; boardChanged = boardStale;
         if (!payOn) openLedger();
+        castable = (c) => look(() => mayCast(c) && canAfford(c.manaValue, c.cost));
         // THE DROP WOULD BE MISSED: a card that finds a land goes for one before anything else is paid for, while few lands are out.
         if (cyclesOn && !firstDrop && lands.length < LANDS_FIRST && !game.hand.some((c) => c.isLand)) { const c = look(() => cycleNow(true)); if (c !== undefined) { useCycling(c, true); lateDrop(); } }
         const paidOpen = plays > 0;
@@ -7436,6 +7447,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (cycleCheck.on && cyclesOn) look(noneToCycle);
         if (countCheck.on) look(noneLate);
         if (tokenCheck.on) look(() => { checkTreasure(); if (cracksOn || anyMade) checkLeft(); });
+        castable = null;
         if (payOn) {
           payAt = PAY_NEVER;
         }

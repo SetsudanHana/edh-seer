@@ -1,0 +1,59 @@
+/** THE CARD AN EFFECT MAKES US DISCARD (#2147; owner ruling 2026-12-24): an extra land first, then what cannot be cast soonest, a held answer only when nothing else is left; and an ability that loots waits for a card to spare before the spells. Faithless Looting and Merfolk Looter are real rows; every other card is hand-made. */
+import { readFileSync } from "node:fs";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import type { DeckCard } from "../../types.js";
+import { countCheck } from "./counts.js";
+import { EV_CAST } from "./events.js";
+import { simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
+
+const load = (f: string): Record<string, DeckCard> => JSON.parse(readFileSync(new URL(`./__fixtures__/${f}.json`, import.meta.url), "utf8")) as Record<string, DeckCard>;
+const runs = load("clause-run-cards"), acts = load("activation-cards");
+const of = (c: DeckCard, over: Record<string, unknown> = {}): DeckCard => { const d = structuredClone({ card: c.card, tags: c.tags }) as DeckCard; d.card = { ...d.card, ...over } as never; return d; };
+const plain = (name: string, mv: number, typeLine = "Creature — Giant"): DeckCard => ({ card: { name, typeLine, oracleText: "", keywords: [], colors: [], colorIdentity: [], manaValue: mv, manaCost: `{${mv}}`, power: "2", toughness: "2", layout: "normal" }, tags: { abilities: [], units: [] } }) as unknown as DeckCard;
+const land = (name: string, c: string): DeckCard => ({ card: { name, typeLine: `Basic Land — ${name}`, oracleText: `({T}: Add {${c}}.)`, keywords: [], colors: [], colorIdentity: [c], producedMana: [c], manaValue: 0, manaCost: "", layout: "normal" }, tags: null }) as unknown as DeckCard;
+const times = (n: number, c: () => DeckCard): DeckCard[] => Array.from({ length: n }, c);
+const looting = (): DeckCard => of(runs["Faithless Looting"]!), mountain = (): DeckCard => land("Mountain", "R"), island = (): DeckCard => land("Island", "U");
+
+type Trace = Parameters<NonNullable<LegacyOptions["clauseTrace"]>>[0];
+const play = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): Trace[] => {
+  const out: Trace[] = [];
+  simulateLegacy(deck, { answers: new Set(["Answer"]), protection: new Set<string>(), trials: 60, turns: 5, seed: 5, mulligan: false, clauseTrace: (e: Trace) => { out.push(e); }, ...extra } as LegacyOptions);
+  return out;
+};
+/** How many of each card the effects took. */
+const taken = (ev: readonly Trace[]): Record<string, number> => { const n = new Map<string, number>(); for (const e of ev) if (e.kind === "discard" && e.card !== "") n.set(e.card, (n.get(e.card) ?? 0) + 1); return Object.fromEntries(n); };
+
+beforeAll(() => { zoneCheck.on = true; countCheck.on = true; });
+afterAll(() => { zoneCheck.on = false; countCheck.on = false; });
+
+describe("a spell that draws and then discards (Faithless Looting)", () => {
+  test("never a held answer while another card is there, and an extra land before it", () => {
+    const n = taken(play([...times(10, looting), ...times(14, () => plain("Answer", 2, "Instant")), ...times(4, () => plain("Nine", 9)), ...times(22, mountain)], { holdUp: "held" }));
+    expect(n.Mountain!).toBeGreaterThan(40);
+    // Hands of answers alone; `countCheck` throws on any other.
+    expect(n.Answer ?? 0).toBeLessThan(n.Mountain! / 2);
+  });
+  test("with few lands out too, the third land of the hand goes and not a spell", () => {
+    const n = taken(play([...times(10, looting), ...times(8, () => plain("Three", 3)), ...times(32, mountain)], { turns: 3 }));
+    expect(n.Mountain!).toBeGreaterThan(40);
+    expect(n.Three ?? 0).toBeLessThan(n.Mountain! / 10);
+  });
+  test("with no land to spare, what cannot be cast goes before the dearer card that can", () => {
+    // {B} is never made; the three-drop is free, so it can always be cast. The spell discards one card here (edited), not two.
+    const dead = (): DeckCard => of(plain("Dead", 2), { manaCost: "{1}{B}" });
+    const one = (): DeckCard => { const d = looting(); d.tags!.units![0]!.steps.find((x) => x.op === "discard")!.amount = { fixed: 1 } as never; return d; };
+    const n = taken(play([...times(10, one), ...times(12, () => of(plain("Three", 3), { manaCost: "{0}" })), ...times(12, dead), ...times(16, mountain)], { turns: 7 }));
+    expect(n.Dead!).toBeGreaterThan(5 * (n.Three ?? 0));
+  });
+});
+
+test("an ability that loots (Merfolk Looter) takes no card the turn still casts: before the spells it waits for one to spare", () => {
+  const ev = play([of(acts["Merfolk Looter"]!, { manaCost: "{0}", manaValue: 0 }), ...times(22, () => plain("Free", 0)), ...times(17, island)], { forceTurn: 1, forceName: "Merfolk Looter", turns: 7 });
+  let uses = 0;
+  ev.forEach((e, i) => {
+    if (e.kind !== "discard") return;
+    uses++;
+    if (e.card === "Free") expect(ev.slice(i).some((x) => x.trial === e.trial && x.turn === e.turn && x.kind === "emit" && x.event === EV_CAST), `game ${e.trial} turn ${e.turn}`).toBe(false);
+  });
+  expect(uses).toBeGreaterThan(200);
+});
