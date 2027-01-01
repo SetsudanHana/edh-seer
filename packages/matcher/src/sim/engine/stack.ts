@@ -54,6 +54,8 @@ export interface Stack {
   pendN: number;
   /** One of the waiting triggers is `FX_CLAUSE_PAID`. */
   paying: boolean;
+  /** One of the waiting triggers has a target (CR 603.3d): whoever queues one sets it, and `StackHooks.aim` is asked as they go on the stack. */
+  aiming: boolean;
   /** `SBA_*` bits: what has happened since the last check that a check must read. Zero when nothing has. */
   sbaDirty: number;
   sink: StackSink;
@@ -73,10 +75,12 @@ export interface StackHooks {
   trigger(fx: number, src: unknown): void;
   /** The state-based actions for the `SBA_*` bits asked since the last check (CR 704.3). Called once per check, before any trigger goes on the stack (CR 117.5); it may ask another check by setting `sbaDirty` again. */
   sba(bits: number): void;
+  /** The waiting triggers went on the stack, from the place `floor` up, and one of them has a target: each is given its own, the one that resolves first choosing first. */
+  aim?(floor: number): void;
 }
 
 export function newStack(capacity = CAPACITY, bound = TRIGGER_BOUND): Stack {
-  return { kind: new Int32Array(capacity), fx: new Int32Array(capacity), src: new Array<unknown>(capacity).fill(null), depth: 0, pendFx: new Int32Array(capacity), pendSrc: new Array<unknown>(capacity).fill(null), pendN: 0, paying: false, sbaDirty: 0, sink: null, capacity, bound, resolved: 0, run: 0 };
+  return { kind: new Int32Array(capacity), fx: new Int32Array(capacity), src: new Array<unknown>(capacity).fill(null), depth: 0, pendFx: new Int32Array(capacity), pendSrc: new Array<unknown>(capacity).fill(null), pendN: 0, paying: false, aiming: false, sbaDirty: 0, sink: null, capacity, bound, resolved: 0, run: 0 };
 }
 
 /** Back to an empty stack with nothing waiting, in place (per trial). The sink stays. */
@@ -84,6 +88,7 @@ export function resetStack(s: Stack): void {
   s.depth = 0;
   s.pendN = 0;
   s.paying = false;
+  s.aiming = false;
   s.sbaDirty = 0;
   s.resolved = 0;
 }
@@ -138,6 +143,7 @@ function runPriority(s: Stack, h: StackHooks): void {
     }
     const n = s.pendN;
     if (n > 0) {
+      const from = s.depth;
       // CR 603.3b: the controller orders them; the first queued is put on last, so it resolves first.
       if (s.paying) {
         s.paying = false;
@@ -145,6 +151,7 @@ function runPriority(s: Stack, h: StackHooks): void {
         for (let i = n - 1; i >= 0; i--) if (s.pendFx[i] !== FX_CLAUSE_PAID) putOnStack(s, OBJ_TRIGGER, s.pendFx[i]!, s.pendSrc[i]);
       } else for (let i = n - 1; i >= 0; i--) putOnStack(s, OBJ_TRIGGER, s.pendFx[i]!, s.pendSrc[i]);
       s.pendN = 0;
+      if (s.aiming) { s.aiming = false; h.aim!(from); }
     }
     const d = s.depth - 1;
     if (d < floor) { s.resolved = 0; return; }

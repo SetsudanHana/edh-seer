@@ -7,7 +7,7 @@ import type { LibraryLook, LibraryTake, Step, SubjectFilter } from "../schema.js
 import { singulars } from "./subject.js";
 import { SUBTYPES } from "./subtypes.js";
 
-const NUMBER: Readonly<Record<string, number>> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+export const NUMBER: Readonly<Record<string, number>> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 const TYPES: ReadonlySet<string> = new Set(["artifact", "battle", "creature", "enchantment", "instant", "land", "planeswalker", "sorcery", "permanent"]);
 const COLOUR: Readonly<Record<string, string>> = { white: "W", blue: "U", black: "B", red: "R", green: "G" };
 const SUPERTYPE: ReadonlySet<string> = new Set(["legendary", "basic", "snow"]);
@@ -31,6 +31,7 @@ function oneKind(words: readonly string[]): SubjectFilter | undefined {
   if (not.length > 0) f.notType = not;
   return f;
 }
+const HUE = (w: string): boolean => COLOUR[w.toLowerCase()] !== undefined || w.toLowerCase() === "colorless";
 const VALUE = / with (mana value|power|toughness) (\d{1,2})( or less| or greater)?$/;
 /** CR 700.6: historic is legendary, an artifact or a Saga. */
 const HISTORIC: readonly SubjectFilter[] = [{ control: "you", token: null, legendary: true }, { control: "you", token: null, type: "artifact" }, { control: "you", token: null, subtype: "saga" }];
@@ -53,6 +54,12 @@ export function cardClass(said: string): SubjectFilter[] | undefined {
   else if (parts.length > 1 && told) parts = parts.map((p, i) => (i === 0 ? p : p.replace(/^an? /, "")).replace(/ card$/, ""));
   else if (parts.length > 1 && parts[0]!.startsWith("basic ")) parts = parts.map((p, i) => (i === 0 ? p : `basic ${p}`));
   if (parts.length > 1 && !told && !parts.slice(0, -1).every((p) => /^(?:basic )?[^ ]+$/.test(p))) return undefined;
+  // "A blue or red creature card" is a creature card of either colour: a colour shares what stands after the last one. Beside a longer kind with no colour first, a lone colour or supertype is not read.
+  const last = parts.at(-1)!.split(" ");
+  if (!told && last.length > 1 && parts.slice(0, -1).some((p) => HUE(p) || SUPERTYPE.has(p.toLowerCase()))) {
+    if (!HUE(last[0]!) || !parts.slice(0, -1).every(HUE)) return undefined;
+    parts = parts.map((p, i) => (i === parts.length - 1 ? p : [p, ...last.slice(1)].join(" ")));
+  }
   const kinds = parts.map((p) => oneKind(p.split(" ")));
   if (!kinds.every((f) => f !== undefined) || kinds.some((f) => parts.length > 1 && f.notType !== undefined)) return undefined;
   // A list of types, or of subtypes, is one filter.
@@ -61,12 +68,12 @@ export function cardClass(said: string): SubjectFilter[] | undefined {
   return stats === undefined ? out : out.map((f) => ({ ...f, ...stats }));
 }
 
-const N = "(an?|one|two|three|four|five|six|seven|eight|nine|ten)", IT = "(?:it|them|that card|those cards|the revealed cards)";
+export const N = "(an?|one|two|three|four|five|six|seven|eight|nine|ten)", IT = "(?:it|them|that card|those cards|the revealed cards)";
 const AMONG = "(?:from among (?:them|those cards|the milled cards|the revealed cards|(?:the )?cards (?:milled|revealed) this way)|(?:milled|revealed) this way)";
-const WITH = "(?: with (?:mana value|power|toughness) \\d+(?: or less| or greater)?)?";
+export const WITH = "(?: with (?:mana value|power|toughness) \\d+(?: or less| or greater)?)?";
 const PLACE = "(on the bottom of your library(?: in any order| in a random order)?|into your graveyard|on top of your library in any order)";
 const REST = `(?:,? and (?:put )?(?:the (?:rest|others?)(?: of the revealed cards)?|all other cards revealed this way) ${PLACE})?`;
-const re = (s: string): RegExp => new RegExp(`^${s}$`, "i");
+export const re = (s: string): RegExp => new RegExp(`^${s}$`, "i");
 const LOOK = re(`(look at|reveal) the top (?:${N} cards|(card)) of your library(?:(?:,| and) (?:then )?(put .+))?`), MILL = re(`mill ${N} cards?(?:, then (.+))?`), UNTIL = re("reveal cards from the top of your library until you reveal an? (.+? cards?)(?:, then (put .+))?");
 const TAKE = re(`(?:then )?(?:you may )?(?:put ((?:up to )?${N}|any number of|all) (.*?cards?${WITH}) ${AMONG}|reveal ((?:up to )?${N}|any number of) (.*?cards?${WITH}) ${AMONG} and put ${IT}) into your hand${REST}`);
 const SOME = re(`put ${N} of (?:them|those cards) into your hand${REST}`), ALL = re("put all cards revealed this way into your hand"), THAT = re(`put (?:it|that card) into your hand${REST}`);
@@ -84,7 +91,7 @@ const land = (f: readonly SubjectFilter[]): boolean => f.length > 0 && f.every((
 const BESIDE: readonly (readonly [RegExp, (n: number) => Step])[] = [
   [/^proliferate$/i, () => ({ op: "proliferate" })], [/^you lose (\d+) life$/i, (n) => ({ op: "lose-life", amount: { fixed: n } })], [/^you gain (\d+) life$/i, (n) => ({ op: "gain-life", amount: { fixed: n } })], [/^scry (\d+)$/i, (n) => ({ op: "scry", amount: { fixed: n } })],
 ];
-const beside = (s: string): Step | undefined => { for (const [r, of] of BESIDE) { const m = r.exec(s); if (m !== null) return of(Number(m[1] ?? 0)); } return undefined; };
+export const beside = (s: string): Step | undefined => { for (const [r, of] of BESIDE) { const m = r.exec(s); if (m !== null) return of(Number(m[1] ?? 0)); } return undefined; };
 
 /** The look the sentences from `at` on say, and the place after it. */
 function lookAt(said: readonly string[], at: number): { look: LibraryLook; end: number } | undefined {

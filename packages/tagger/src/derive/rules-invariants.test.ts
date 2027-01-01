@@ -192,6 +192,7 @@ const TESTED: Record<string, string> = {
   "401.4": "hand-top-1993.test.ts — \"put two cards from your hand on top of your library in any order\" is a put into the library with a position (top, bottom, or the player's choice of the two) and a count, read whole (the engine side is matcher clause-library-put.test.ts)",
   "701.24b": "library-top-1993.test.ts — \"search your library for a card, reveal it, then shuffle and put that card on top\" is a put into the library on top, read whole (Mystical Tutor, Worldly Tutor; the engine side is matcher clause-library-top.test.ts)",
   "701.24g": "library-top-1993.test.ts — the shuffle and the put on top are read as one result: the put carries `position: top` and the unit no longer says `zone: library`",
+  "601.2c": "graveyard-take.test.ts — \"return two target Zombie cards\" asks for two; \"up to two\" may have none (#1993)",
   "701.20a": "library-take.test.ts — \"reveal the top four cards of your library. You may put a land card from among them into your hand\" shows the cards and moves them by the words that follow: one step with the look, the takes and the rest (Satyr Wayfinder; #1993)",
   "701.20e": "library-top-1993.test.ts — \"look at the top three cards of your library, then put them back in any order\" is a put from the library to the library on top with a count, read whole (Ponder)",
   "305.2": "land-play-1993.test.ts — \"play an additional land this turn\" is a land-play step (one more land play for the turn), read whole; a play of an exiled card and a static \"on each of your turns\" are not",

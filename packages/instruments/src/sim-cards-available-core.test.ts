@@ -111,6 +111,14 @@ describe("the swap", () => {
     avail(vanillaDeck(d)).forEach((g, t2) => g.forEach((n) => expect(n).toBe(7 + t2 + 1)));
     expect(avail(d)[7]!.some((n) => n > 15)).toBe(true);
   });
+  test("a card of the graveyard does not come back to the hand", () => {
+    const d = draw(0);
+    d.tags!.units![0] = { clause: d.tags!.units![0]!.clause, kind: "spell", steps: [{ op: "return", from: "graveyard", to: "hand", back: { n: 2 } }], read: { complete: true, unread: [] } } as never;
+    expect(isMover(d)).toBe(true);
+    const v = vanillaOf(d);
+    expect(v.tags!.units![0]!.steps).toEqual([{ op: "draw", amount: { fixed: 0 } }]);
+    expect(isMover(v)).toBe(false);
+  });
   test("a look at the library takes no card into the hand, and a land of it still goes onto the battlefield", () => {
     const d = draw(0), look = { n: 4, how: "look", takes: [{ of: [{ type: "land" }], n: 1, to: "battlefield", tapped: true }, { n: 1, orElse: true }], rest: "bottom" };
     d.tags!.units![0] = { clause: d.tags!.units![0]!.clause, kind: "spell", steps: [{ op: "put", from: "library", to: "hand", look }], read: { complete: true, unread: [] } } as never;
@@ -288,6 +296,8 @@ describe("the card as the engine reads it", () => {
     "counter-cost-cards.json Dragon's Hoard",
     // She draws for each green creature: the fence has none, and the Elf she makes, a source of mana, is no token the engine makes.
     "counter-cost-cards.json Freyalise, Llanowar's Fury",
+    // They take a card of our graveyard of a kind there is none of here, or as they die, or beside creatures there are none of, or for a land the pilot does not give up.
+    "graveyard-take-cards.json Buried Ruin", "graveyard-take-cards.json Crystal Chimes", "graveyard-take-cards.json Dundoolin Weaver", "graveyard-take-cards.json Hanna, Ship's Navigator", "graveyard-take-cards.json Life from the Loam", "graveyard-take-cards.json Myr Retriever", "graveyard-take-cards.json Phyrexian Reclamation", "graveyard-take-cards.json Ravos, Soultender", "graveyard-take-cards.json Wrenn and Six",
   ];
   test("the tool sees the movers that never draw in the fence", () => {
     const of = new Map<string, DeckCard>(rows);

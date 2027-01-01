@@ -63,7 +63,7 @@ const index = indexList(rows);
 const clausesOfCard = new Map<string, JobClause[]>([...byName].map(([n, dc]) => [n, jobClauses(readCard(dc), index)]));
 
 /** The step that does the job, by the op of the run step. */
-const DOES: Readonly<Record<string, readonly Job[]>> = { draw: ["draw"], put: ["ramp", "toHand"], return: ["ramp"], create: ["treasure", "tokens", "clueFood", "copies"] };
+const DOES: Readonly<Record<string, readonly Job[]>> = { draw: ["draw"], put: ["ramp", "toHand"], return: ["ramp", "toHand"], create: ["treasure", "tokens", "clueFood", "copies"] };
 const decks: Record<string, DeckCounts> = {};
 /** The working makers of creature tokens, by slot, and those with a use of one in their deck. */
 const makers = { slots: 0, used: 0, idle: new Map<string, number>() };
