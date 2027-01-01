@@ -2140,11 +2140,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const mourn = (c: DeckSlot): void => { for (const [w, own] of deathWatch!) if (w === c || (!own && /\bCreature\b/.test(c.typeLine) && game.battlefield.some((b) => b.card === w))) throw new Error(`legacy: ${c.name} left the battlefield, and ${w.name}'s trigger on that was skipped as one that cannot fire`); };
     /** How many permanents of ours, tokens too, have left this game: a plan of payments made before one did is asked again (`plainStep`). */
     let leftN = 0;
-    /** Told of a permanent a clause gives up, before it leaves (null for a token); set while the plain step casts its set (`seeLeave`). */
+    /** Told of a permanent a clause gives up, before it leaves (null for a token): the turn's payments are written again with the keys the sources will have (`movesKeys`; `seeLeave` while the plain step casts its set). */
     let leaving: (p: Bf | null) => void = NO_LEAVE;
     /** A PERMANENT LEAVES the battlefield for its owner's graveyard (CR 700.4; a sacrifice, CR 701.21a, first). It leaves its views, then the events are emitted -- sacrifice, leaves, dies -- while its subscriptions still stand, so its own clause and every other that listens meets them
      *  (CR 603.10a: leaves-the-battlefield abilities look back in time); then its subscriptions go and a draw engine it was stops drawing.
-     *  CEILING: a leave in the middle of a turn shifts the keys of the sources after it (`l<i>`, `r<i>`, `d<i>`: positions in the views), which the turn's earlier payments name: the ledger re-reads them against the new positions, so a payment already made can be re-read against a different source of the same turn; and the phase's `pool` is not lowered by the mana of a source that left after it was counted; and the mana a landfall permanent added for a land that entered this turn and then left is no longer priced (`enteredSince` counts lands on the board). The last needs a landfall permanent, a land played after it and a sacrifice of that land in one turn. Measured 2026-12-18 over the 277 decks (554 runs x 100 games, flag on): 0 cards run a sacrifice clause, so the 15,426 sacrifices are all fetchland activations, which have no view entry to shift (a fetchland is sacrificed the turn it is played and brings no land entry); only a synthetic deck reaches this (clause-zones.test.ts runs it with the board checks on). */
+     *  CEILING: a source that leaves in the middle of a turn is still counted in the phase's `pool`, and the mana a landfall permanent added for a land that entered this turn and then left is no longer priced (`enteredSince` counts lands on the board). The first is checked against the ledger before anything is paid; the last needs a landfall permanent, a land played after it and a sacrifice of that land in one turn. Measured 2027-01-01: 3 cards in 5 of the 277 decks run a sacrifice clause (Perilous Research, Roiling Regrowth, Smothering Abomination). */
     const leave = (p: Bf, sacrificed: boolean): void => {
       const at = game.battlefield.indexOf(p);
       if (at < 0) return;
@@ -4525,7 +4525,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         return key !== null && ledgerBoard().some((x) => x.key === key) ? key : null;
       };
       /** THE TURN'S PAYMENTS, BEFORE A SOURCE LEAVES: a source's key is its place in its view (`l3`), so when `p` goes the ones after it move down and the next to enter takes a place the turn may have tapped. Every step is written again with the keys the sources will have, and `p`'s own under a name nothing takes (it stays on the boards it stood on). The same sources tapped, the same pools.
-       *  CEILING: only an activation's own sacrifice, a land given up for a spell and what a spell of the plain step gives up (`seeLeave`) do it (`leave` says what any other leave of a source mid-turn does), and a numeric hold-up above 0, which no product arm asks, sorts sources by key, so its replay may choose other taps than before. */
+       *  CEILING: a numeric hold-up above 0, which no product arm asks, sorts sources by key, so its replay may choose other taps than before. And outside the plain step a source that is given up is not tapped first for its mana (`inTime`). */
       const renameGone = (p: Bf, as = `x${actN}`): ((b: readonly PaySource[]) => PaySource[]) | null => {
         const at: Record<string, number> = { l: p.land === undefined ? -1 : lands.indexOf(p.land), r: p.rock === undefined ? -1 : rocks.indexOf(p.rock), d: p.dork === undefined ? -1 : dorks.indexOf(p.dork), f: p.landfall === undefined ? -1 : landfalls.indexOf(p.landfall) };
         if (at.l! < 0 && at.r! < 0 && at.d! < 0 && at.f! < 0) return null;
@@ -4542,6 +4542,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (heldMode && scaleOn) for (const st of ledgerSteps) if (st.taps !== undefined) for (const k of st.taps.tapped) scaleTapped.add(k);
         return boardOf;
       };
+      const movesKeys = (p: Bf | null): void => { if (p !== null) renameGone(p, `s${leftN}`); };
+      leaving = movesKeys;
       /** The board as it stood before the first permanent that left since the set was last asked, under the keys its sources have now; null for none. */
       let boardBefore: readonly PaySource[] | null = null;
       const seeLeave = (p: Bf | null): void => { boardBefore ??= ledgerBoard(); const to = p === null ? null : renameGone(p, `s${leftN}`); if (to !== null) boardBefore = to(boardBefore); };
@@ -4771,7 +4773,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
        *  Abilities are asked through `canUse` and made by `activate`, a ramp spell is `castAccelerants`' own, and every spell is paid and put on the stack as the main phase does it, so every guard of the main phase holds. IT IS ANOTHER PLAYER'S TURN: what counts spells or uses "each turn" starts from none.
        *  THE LEDGER OPENS on a fresh list of steps: one tap step that names every source this turn tapped and every floating source still on the board (a landfall trigger's mana, a loyalty ability's), and nothing in the pool, for the main phase's mana is gone (CR 106.4, 500.5). A keeper of mana (`keeperState`) keeps what `keptUnits` says of it, as new one-shot sources. The reserve is empty.
        *  NO KEY OF MANA MADE HERE IS ONE MARKED TAPPED. A key is a source's place in its view, and the marked ones are places of the board as the stub opens. A permanent that enters is pushed at the END of its view, so its key is a place no source of that board has. One that is sacrificed as a cost moves the ones after it down, and `renameGone` moves the marked keys (`f<n>:<land>` by both its places) with them before it leaves, its own to a name nothing takes; so after any number of uses the marked keys are the marked sources, and the next to enter is past them all.
-       *  Landfall mana made here is `f<n>:<land>` of a land that entered here, so past them too. The kept sources are `k<n>`, which no board builder makes. (A permanent a CLAUSE sacrifices moves keys without `renameGone`: the CEILING of `leave`.)
+       *  Landfall mana made here is `f<n>:<land>` of a land that entered here, so past them too. The kept sources are `k<n>`, which no board builder makes.
        *  NOT HERE: a land play and an "at the beginning of your end step" trigger (no event is emitted: the step is another player's). Lands put onto the battlefield, their landfall and what enters triggers do work. It does nothing after the last turn (no turn of ours follows), nor before the first main phase that had a held instant in hand (`heldSeen`: the arms must be equal until then). */
       const stubPhase = (): void => {
         if (heldSeen === 0 || game.turn >= turns) return;
@@ -6889,7 +6891,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             }
           }
         }
-        leaving = NO_LEAVE; boardBefore = null; putOff = 0;
+        leaving = movesKeys; boardBefore = null; putOff = 0;
         stampR = null;
         stampHold = null;
         if (payOn) payAt = PAY_COSTED;
