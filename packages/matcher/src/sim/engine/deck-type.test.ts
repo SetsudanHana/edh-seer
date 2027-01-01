@@ -6,13 +6,14 @@ import type { DeckCard } from "../../types.js";
 import { planCard } from "./clause-plan.js";
 import { countCheck } from "./counts.js";
 import { deckType, readDeck, withDeckType } from "./deck-type.js";
-import { EV_CAST, EV_DRAW, EV_ENTERS } from "./events.js";
+import { EV_CAST, EV_DISCARD, EV_DRAW, EV_ENTERS } from "./events.js";
 import { NOTHING_DIES } from "./half-card.js";
 import { boardCheck, extraCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { readCard } from "./more-triggers.js";
 
 vi.setConfig({ testTimeout: 30_000 });
-const fx = JSON.parse(readFileSync(new URL("./__fixtures__/chosen-type-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
+const load = (f: string): Record<string, unknown> => JSON.parse(readFileSync(new URL(`./__fixtures__/${f}.json`, import.meta.url), "utf8")) as Record<string, unknown>;
+const fx = { ...load("graveyard-take-cards"), ...load("chosen-type-cards") };
 const real = (n: string, over: Record<string, unknown> = {}): DeckCard => { const d = structuredClone(fx[n]) as DeckCard; d.card = { ...d.card, ...over } as never; return d; };
 const of = (n: number, name: string, over: Record<string, unknown> = {}): DeckCard[] => Array.from({ length: n }, () => real(name, over));
 /** So many of the card for one mana of any kind. */
@@ -93,8 +94,8 @@ describe("which clauses run", () => {
   const WITH = of(5, "Grizzly Bears");
   test.each<[string, number]>([["Herald's Horn", 3], ["Kindred Discovery", 2], ["Vanquisher's Banner", 3], ["Chronicle of Victory", 3], ["Door of Destinies", 2], ["Bloodline Pretender", 3], ["Icon of Ancestry", 3], ["For the Ancestors", 1], ["Grave Sifter", 1], ["Pact of the Serpent", 1], ["Distant Melody", 1]])("%s #%i", (n, clause) => {
     expect(plan([real(n), ...WITH]).run.map((d) => d.clause)).toEqual([clause]);
-    // With no deck around it nothing says which type is chosen.
-    expect(planCard(readCard(real(n)), false, undefined, NOTHING_DIES).run).toEqual([]);
+    // With no deck around it nothing says which type is chosen, but where the game does.
+    expect(planCard(readCard(real(n)), false, undefined, NOTHING_DIES).run.map((d) => d.clause)).toEqual(["Grave Sifter", "Pact of the Serpent", "Distant Melody"].includes(n) ? [clause] : []);
   });
   test("Herald's Horn: its cost line is not run and is named so, and the choice needs no clause", () => {
     const r = plan([real("Herald's Horn"), ...WITH]).reasons;
@@ -148,9 +149,9 @@ describe("what it does", () => {
     expect(l.length).toBeGreaterThan(30);
     for (const x of l) expect(x.took === "" ? 0 : x.took.split(" | ").length).toBe(x.seen.filter((c) => c === "Grizzly Bears" || c === "Woodland Changeling").length);
   });
-  test("Distant Melody counts the deck's type, though more of another are out; Pact of the Serpent takes as much life as it draws", () => {
+  test("a choice for one effect: Distant Melody and Pact of the Serpent take the type most of what is out has, whatever the deck's is, and the Pact as much life as it draws", () => {
     const draws = (name: string, land: string): { n: number; bears: number; elves: number; life: number }[] => {
-      const ev = play([...cheap(6, name, 2), ...TEAM(), ...lands(18, land)], { trials: 60 }), out: { n: number; bears: number; elves: number; life: number }[] = [];
+      const ev = play([...cheap(6, name, 2), ...TEAM(), ...lands(18, land)], { trials: 40 }), out: { n: number; bears: number; elves: number; life: number }[] = [];
       let board: string[] = [], t = -1;
       ev.forEach((e, i) => {
         if (e.trial !== t) { t = e.trial; board = []; }
@@ -163,9 +164,41 @@ describe("what it does", () => {
       return out;
     };
     const melody = draws("Distant Melody", "Forest"), pact = draws("Pact of the Serpent", "Swamp");
-    expect([melody.length > 30, pact.length > 30, melody.some((x) => x.elves > x.bears)]).toEqual([true, true, true]);
-    for (const x of melody) expect(x).toMatchObject({ n: x.bears, life: 0 });
-    for (const x of pact) expect(x).toMatchObject({ n: x.bears, life: x.bears });
+    expect([melody.length > 30, pact.length > 30, melody.some((x) => x.elves > x.bears), pact.some((x) => x.elves > x.bears)]).toEqual([true, true, true, true]);
+    for (const x of melody) expect(x).toMatchObject({ n: Math.max(x.bears, x.elves), life: 0 });
+    for (const x of pact) expect(x).toMatchObject({ n: Math.max(x.bears, x.elves), life: Math.max(x.bears, x.elves) });
+  });
+  /** Each time the clause takes cards: the graveyard it finds, and what it takes. Creatures get there by the discard of a full hand, which Divination fills. */
+  const KIN: Record<string, readonly string[]> = { "Grizzly Bears": ["bear"], "Elvish Warrior": ["elf", "warrior"], "Goblin Piker": ["goblin", "warrior"], "Woodland Changeling": ["bear", "elf", "warrior", "goblin"] };
+  const taken = (deck: DeckCard[], name: string): { from: string[]; took: string[] }[] => {
+    const out: { from: string[]; took: string[] }[] = [];
+    const ev = play(deck, { trials: 30, turns: 8 });
+    let t = -1, yard: string[] = [];
+    for (const e of ev) {
+      if (e.trial !== t) { t = e.trial; yard = []; }
+      if (e.kind === "emit" && e.event === EV_DISCARD) yard.push(e.card);
+      if (e.kind !== "back") continue;
+      const took = e.card === "" ? [] : e.card.split(" | ");
+      if (e.clause?.startsWith(name) === true) out.push({ from: [...yard], took });
+      for (const c of took) yard.splice(yard.indexOf(c), 1);
+    }
+    return out;
+  };
+  test("Grave Sifter returns the type with most cards there, which need not be the deck's, a changeling with it", () => {
+    const deck = [...of(5, "Grave Sifter", { manaCost: "{2}", manaValue: 2 }), ...cheap(9, "Grizzly Bears", 6), ...cheap(6, "Elvish Warrior", 6), ...cheap(6, "Goblin Piker", 6), ...cheap(3, "Woodland Changeling", 6), ...cheap(12, "Divination"), ...lands(14)];
+    const all = taken(deck, "Grave Sifter").filter((x) => x.from.length > 1), best = (x: string[]): number => Math.max(...["bear", "elf", "warrior", "goblin"].map((k) => x.filter((c) => KIN[c]?.includes(k)).length));
+    expect([deckType(deck, []), all.length > 20]).toEqual(["warrior", true]);
+    for (const x of all) { expect(x.took.length, JSON.stringify(x)).toBe(best(x.from)); expect(["bear", "elf", "warrior", "goblin"].some((k) => x.took.every((c) => KIN[c]!.includes(k)))).toBe(true); }
+    expect(all.some((x) => x.took.length > 1 && x.took.every((c) => KIN[c]!.includes("bear")))).toBe(true);
+    expect(all.some((x) => x.took.length < x.from.filter((c) => KIN[c] !== undefined).length)).toBe(true);
+  });
+  test("a type with a card we can cast soon goes before one with more cards, and no more than it takes are counted (Aphetto Dredging)", () => {
+    // Bears of nine mana, which no turn here casts, and Goblins of two.
+    const deck = [...of(5, "Aphetto Dredging", { manaCost: "{1}", manaValue: 1 }), ...cheap(14, "Grizzly Bears", 9), ...cheap(5, "Goblin Piker", 2), ...cheap(12, "Divination"), ...lands(14)];
+    const all = taken(deck, "Aphetto Dredging").filter((x) => x.from.includes("Goblin Piker") && x.from.filter((c) => c === "Grizzly Bears").length > 1);
+    expect(all.length).toBeGreaterThan(5);
+    for (const x of all) expect(new Set(x.took)).toEqual(new Set(["Goblin Piker"]));
+    for (const x of taken(deck, "Aphetto Dredging")) expect(x.took.length).toBeLessThanOrEqual(3);
   });
   test("a type the deck has none of: the Banner waits for a creature that never comes", () => {
     const ev = play([...cheap(6, "Vanquisher's Banner"), ...cheap(12, "Goblin War Strike"), ...lands(18)]);

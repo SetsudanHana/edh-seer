@@ -51,7 +51,7 @@ import { deathsOf, type Deaths } from "./half-card.js";
 import { cyclerOf, type Cycler } from "./cycling.js";
 import { MANA_KINDS, TOKEN_ABILITY, TOKEN_IDLE, TOKEN_KEPT, TOKEN_TEXT, diesAsMade, isArtifactKind, kindsMade, payableExactly, tokenCardOf, tokenFacts, type ExactSource, type TokenKind, type TokenRow } from "./tokens.js";
 import { ownText, type Lowered } from "./own-text.js";
-import { askedOf, cardFacts, countsBy, creatureWhile, growsItself, hearing, printedMost, raisesOthers, standing, worthOf, xInCost, type Asked } from "./more-triggers.js";
+import { askedOf, cardFacts, countsBy, creatureTypesIn, creatureTypesOf, creatureWhile, growsItself, hearing, printedMost, raisesOthers, standing, worthOf, xInCost, type Asked } from "./more-triggers.js";
 import { readDeck } from "./deck-type.js";
 import { hears, createDispatcher, factsOfCard, type Dispatcher, type Sub } from "./dispatch.js";
 import { LEAST, countCheck, ofBoard, tell, type BoardNumber, type Facts, type Told, type TypeCount } from "./counts.js";
@@ -842,14 +842,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   /** IS THE CARD ONE OF THESE WHILE IT IS A CARD IN THE LIBRARY OR THE HAND, for a search, a look or a land put from the hand? There it is its front face alone (CR 712.6a: one with a land on its back is no land card, though it is played as that land) and a changeling is every creature type (CR 702.73a): `cardFacts`, read when first asked. Nothing of it changes in a run, so the answer is kept. */
   const LAND_CARD = { type: "land" } as SubjectFilter;
   const libraryFacts = new Map<DeckSlot, ObjectFacts>(), libraryFits = new Map<SubjectFilter, Map<DeckSlot, boolean>>();
+  const factsInLibrary = (c: DeckSlot): ObjectFacts => { let f = libraryFacts.get(c); if (f === undefined) libraryFacts.set(c, (f = cardFacts(dcOf.get(c)!))); return f; };
   const fitsAsCard = (f: SubjectFilter, c: DeckSlot): boolean => {
     let m = libraryFits.get(f);
     if (m === undefined) libraryFits.set(f, (m = new Map()));
     let yes = m.get(c);
     if (yes === undefined) {
-      let facts = libraryFacts.get(c);
-      if (facts === undefined) libraryFacts.set(c, (facts = cardFacts(dcOf.get(c)!)));
-      m.set(c, (yes = objectSatisfies(f, facts)));
+      m.set(c, (yes = objectSatisfies(f, factsInLibrary(c))));
     }
     return yes;
   };
@@ -1096,6 +1095,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const leavers = new Set<DeckSlot>(), lowerers = new Map<DeckSlot, Lowered>();
   /** THE NUMBERS OF OUR BOARD some clause of the deck counts (`BoardNumber`), and what each card is worth to each; empty for every other deck. */
   const boardCounts = new Map<BoardNumber, Map<DeckSlot, number>>();
+  /** The creature types of each card and token, where a clause counts the type it chooses. */
+  const kindred = new Map<DeckSlot, readonly string[] | "all">();
   for (const ds of [...spellDefs.values(), ...trigDefs.values(), ...[...actDefs.values()].map((l) => l.map((s) => s.def))]) for (const d of ds) if (d.counted === true) for (const x of d.steps) if (x.amount !== undefined && "count" in x.amount && ofBoard(x.amount.count)) boardCounts.set(x.amount.count, new Map());
   if (bigOnly.size > 0 || boardCounts.size > 0 || triggers.some((d) => d.asks?.if !== undefined && d.asks.if.kind !== "cast")) for (const [cards, of] of [[readIn, slots], [pricedIn ?? [], extras]] as const) cards.forEach((dc, i) => {
     const slot = of[i]!, { leaves, low } = ownText(dc, ranOf.get(slot) ?? new Set<number>());
@@ -1104,7 +1105,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   });
   // A permanent that may be gone by its own text counts for nothing, but an Island (a land is played as it is).
   // A token is asked as a card is.
-  const worthIn = (n: BoardNumber, worth: Map<DeckSlot, number>, slot: DeckSlot, dc: DeckCard): void => { const w = worthOf(n, dc); if (w !== undefined) worth.set(slot, w); };
+  const worthIn = (n: BoardNumber, worth: Map<DeckSlot, number>, slot: DeckSlot, dc: DeckCard): void => { const w = worthOf(n, dc); if (w === undefined) return; worth.set(slot, w); if (typeof n !== "string" && n.chosenType === true) kindred.set(slot, creatureTypesOf(dc)); };
   for (const [n, worth] of boardCounts) {
     for (const [cards, of] of [[readIn, slots], [pricedIn ?? [], extras]] as const) cards.forEach((dc, i) => { if (n === "islands" || !leavers.has(of[i]!)) worthIn(n, worth, of[i]!, dc); });
     for (const [slot, dc] of tokenPairs) worthIn(n, worth, slot, dc);
@@ -1793,27 +1794,28 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** A NUMBER OF OUR BOARD, now. A power is asked with the -1/-1 counters our own clauses put on it, and beside a permanent of ours that makes our creatures smaller it is no more than what that one leaves (`lowerers`). */
     /** Whose ability asks now, for a count of "other" permanents. */
     let asker: DeckSlot | null = null;
-    /** HOW MANY PERMANENTS OF A KIND ARE OURS, cards and tokens (`TypeCount`). With "power 4 or greater" a power is the printed one with the counters on the permanent, and what makes our creatures smaller is asked as it is of a greatest power. What a permanent is, is asked in one place, `worthOf`, of a card and of a token alike. */
+    /** HOW MANY PERMANENTS OF A KIND ARE OURS, cards and tokens (`TypeCount`). With "power 4 or greater" a power is the printed one with the counters on the permanent, and what makes our creatures smaller is asked as it is of a greatest power; "of the type chosen": of the creature type most of them have. What a permanent is, is asked in one place, `worthOf`, of a card and of a token alike. */
     const kindNow = (f: TypeCount): number => {
-      const worth = boardCounts.get(f)!, least = f.stats?.[0]?.value;
+      const worth = boardCounts.get(f)!, least = f.stats?.[0]?.value, by = f.chosenType === true ? new Map<string, number>() : undefined;
       if (least !== undefined && lowerers.size > 0 && game.battlefield.some((p) => p.card !== null && (lowerers.get(p.card)?.power ?? Infinity) < least)) return 0;
       let n = 0;
       const one = (c: DeckSlot, k: number, has: Record<string, number> | undefined): void => {
-        const w = worth.get(c);
+        const w = worth.get(c), of = by === undefined ? undefined : kindred.get(c)!;
         if (w === undefined || (f.other === true && c === asker) || (least !== undefined && w + (has?.["+1/+1"] ?? 0) - (has?.["-1/-1"] ?? 0) < least)) return;
-        n += k;
+        if (of === undefined || of === "all") n += k; else for (const t of of) by!.set(t, (by!.get(t) ?? 0) + k);
       };
       // CR 704.5q: a +1/+1 and a -1/-1 counter take each other away, which the engine does not do, so the ones left are asked, of a card and of a token.
       const kind = f.counter, holds = (x: { counters?: Record<string, number> }): boolean => (x.counters?.[kind!] ?? 0) > (kind === "+1/+1" ? x.counters?.["-1/-1"] ?? 0 : 0);
       const on = kind === undefined ? game.battlefield : game.battlefield.filter(holds), made = kind === undefined ? game.tokens : game.tokens.filter(holds);
       for (const p of on) if (p.card !== null) one(p.card, 1, p.counters);
       for (const r of made) one(tokenSlots.get(r.kind)!, r.n, r.counters);
+      const all = by === undefined ? n : n + Math.max(0, ...by.values());
       if (countCheck.on) {
         const out = [...on.flatMap((p) => (p.card === null ? [] : [printedOf.get(p.card)!])), ...made.flatMap((r) => Array.from({ length: r.n }, () => printedOf.get(tokenSlots.get(r.kind)!)!))], most = printedMost(f, out);
-        if (n > most) throw new Error(`legacy: ${n} permanents are counted at T${game.turn} for ${JSON.stringify(f)}, and by their type lines there are ${most}`);
+        if (all > most) throw new Error(`legacy: ${all} permanents are counted at T${game.turn} for ${JSON.stringify(f)}, and by their type lines there are ${most}`);
         countCheck.kinds++;
       }
-      return n;
+      return all;
     };
     const boardNow = (n: BoardNumber): number => {
       if (typeof n !== "string") return kindNow(n);
@@ -2681,12 +2683,27 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     let aimNow: readonly DeckSlot[] | null = null;
     /** THE CARDS OF OUR GRAVEYARD THE STEP MAY TAKE, for the card `src`: not the spell itself, which is on the stack until it has resolved (CR 608.2n) and stands in our graveyard here, nor one that another spell or ability still to resolve is aimed at (two that trigger together are aimed at two cards), but where it takes all there are. */
     const yardFor = (step: ClauseStep, src: DeckSlot | null): DeckSlot[] => {
-      const { of, other } = step.back!, not = src !== null && (other === true || permAt(src) === null) ? src : null;
-      return game.graveyard.filter((c) => c !== not && backAt.get(c) !== game.turn && (of === undefined || of.some((f) => fitsAsCard(f, c))) && ((step.target !== true && step.back!.n === "all") || !aimed.some((a) => a.cards.includes(c))));
+      const { of, other, ofKind } = step.back!, not = src !== null && (other === true || permAt(src) === null) ? src : null;
+      const may = game.graveyard.filter((c) => c !== not && backAt.get(c) !== game.turn && (of === undefined || of.some((f) => fitsAsCard(f, c))) && ((step.target !== true && step.back!.n === "all") || !aimed.some((a) => a.cards.includes(c))));
+      return ofKind === true ? bestOfKind(step, may) : may;
     };
     /** A spell that takes a card of the graveyard: of two such, each could bring back the other, one card for one. */
     const onlyBrings = (c: DeckSlot): boolean => yardCast.get(c)?.spell === true;
     const brings = (from: DeckSlot[]): DeckSlot[] => { const but = from.filter((c) => !onlyBrings(c)); return but.length > 0 ? but : from; };
+    /** THE CREATURE TYPE CHOSEN AS THE CARDS ARE TAKEN (Grave Sifter, Aphetto Dredging; owner's rule: as a good player would): everything there is face up, so it is the type that gives most, and these are its cards, a changeling among those of every type.
+     *  First a type with a card worth taking by the rule every such card is held by (`backWorth`), so that the card is not held for a type it would not choose; then the one with more cards, for each is a card, up to the number taken; then the one with more of them worth taking; then the greater mana values together; then the alphabet. */
+    const bestOfKind = (step: ClauseStep, from: readonly DeckSlot[]): DeckSlot[] => {
+      const by = new Map<string, DeckSlot[]>(), every: DeckSlot[] = [], most = step.back!.n === "all" ? Infinity : step.back!.n;
+      for (const c of from) { const types = creatureTypesIn(factsInLibrary(c)); if (types === "all") every.push(c); else for (const t of types) by.set(t, [...(by.get(t) ?? []), c]); }
+      let best = every, mark: readonly number[] = [-1];
+      const good = new Set(from.filter((c) => backWorth([c])));
+      for (const t of [...by.keys()].sort()) {
+        const has = by.get(t)!, cards = from.filter((c) => has.includes(c) || every.includes(c)), fine = cards.filter((c) => good.has(c)).length;
+        const now = [Math.min(1, fine), Math.min(most, cards.length), Math.min(most, fine), cards.reduce((n, c) => n + c.manaValue, 0)], at = now.findIndex((n, i) => n !== mark[i]);
+        if (at >= 0 && now[at]! > (mark[at] ?? -1)) { best = cards; mark = now; }
+      }
+      return best;
+    };
     /** Is one of them worth taking (`ChoicePolicy.worth`)? */
     const backWorth = (from: readonly DeckSlot[]): boolean => { const may = from.filter((c) => !onlyBrings(c)); return may.length > 0 && choices.worth(may, takeAsk()); };
     /** What it is for: a card put on top of the library is DRAWN INSTEAD OF ANOTHER, so of those only one that costs more than the average card there, a land as nothing. */

@@ -1,6 +1,7 @@
-/** THE CREATURE TYPE WE CHOOSE (#1993; owner's rule 2026-12-24): where a permanent of ours enters and we choose a creature type, or a spell says "choose a creature type", the type is the most common one among the creature cards of the deck. One type for the run, known before a card is drawn, so it says nothing of the order of the library; and every "of the chosen type" of every card means it (the words speak of the card's own choice, CR 607.2d, which is made before the permanent is there, CR 614.12a).
+/** THE CREATURE TYPE WE CHOOSE (#1993; owner ruling 2026-12-24, item 3, of Vanquisher's Banner and Kindred Discovery: "deck's most common", the type most creatures of the deck share). A permanent that has us choose one as it enters keeps it while it is out, and every "of the chosen type" of the card means it (CR 607.2d; chosen before it is there, CR 614.12a). One type for the run, known before a card is drawn, so it says nothing of the order of the library.
+ *  A CHOICE FOR ONE EFFECT is made where its player sees what it is for, and is the best for that effect, as a good player would: a count of what is out the type most of it has (Distant Melody, `kindNow`), cards out of the graveyard the type that gives most (Grave Sifter, `bestOfKind`), both asked in the game (`legacy.ts`). Over cards nobody has seen yet it is the deck's again (For the Ancestors: the type is chosen, then the library is looked at).
  *  MOST COMMON: each creature card once, every copy, the commanders with them, by each creature type it has. A changeling has every type (CR 702.73a), so it decides nothing and none is counted. A tie goes to the type more cards of the deck name in their text (a player who counts Elves and Warriors alike and holds two cards that say "Elf" chooses Elf), then to a commander's own, then to the alphabet, which only makes the answer one answer. A deck with no creature type at all gets one the same way, and what asks for it finds changelings.
- *  CEILING: the tokens a deck makes are not counted as creatures of a type, so a deck of Goblin makers whose cards are of other types chooses another type than its player would; its cards that say "Goblins you control" count in a tie alone. And one type for all: a player with two such cards out, or with another type on the board when the spell is cast, may choose better for that one.
+ *  CEILING: the tokens a deck makes are not counted as creatures of a type, so a deck of Goblin makers whose cards are of other types chooses another type than its player would; its cards that say "Goblins you control" count in a tie alone. And one type for all the permanents: a player with two such cards out, or with another type on the board, may choose better for one of them.
  *  THE CARD IS MADE ANEW with the type in the place of the words (`subtype`), and is then read as a card that names the type itself. What is asked for a land type, a colour, a parity, the type NOT chosen or the choice of an opponent keeps its words, and whoever reads it refuses it (`filterGaps`).
  *  Pure and browser-safe. */
 import { CREATURE_SUBTYPES } from "@edh-seer/tagger/subtypes";
@@ -8,26 +9,32 @@ import type { SubjectFilter } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
 import { printedCreatureTypes } from "../../chosen-type.js";
 import { cardFacts, creatureTypesOf, readCard } from "./more-triggers.js";
+import { isOfChosenType } from "./object.js";
 import { perCard } from "./per-card.js";
 import { withTokens } from "./tokens.js";
 
 const KNOWN: readonly string[] = [...new Set(CREATURE_SUBTYPES)].sort();
-const isChosen = (f: SubjectFilter): boolean => f.chosenType === true && f.chosenKind === "creature-type" && f.chosenNegated === undefined && f.chosenBy === undefined && f.subtype === undefined;
-/** The value with every filter of the chosen type naming `type`; itself where there is none. */
-function named<T>(v: T, type: string): T {
+/** What a choice for one effect leaves to the game: the count of what is out, and the cards of the graveyard. */
+const SEEN: ReadonlySet<string> = new Set(["count", "back"]);
+/** The value with every filter of the chosen type naming `type`; itself where there is none. `once`: of a choice for one effect. */
+function named<T>(v: T, type: string, once: boolean): T {
   if (v === null || typeof v !== "object") return v;
   let out = v as unknown as Record<string, unknown>;
-  for (const [k, x] of Object.entries(v)) { const y = named(x, type); if (y !== x) { if (out === (v as unknown)) out = (Array.isArray(v) ? [...(v as unknown[])] : { ...v }) as Record<string, unknown>; out[k] = y; } }
-  if (Array.isArray(v) || !isChosen(v as unknown as SubjectFilter)) return out as T;
+  for (const [k, x] of Object.entries(v)) { const y = once && SEEN.has(k) ? x : named(x, type, once); if (y !== x) { if (out === (v as unknown)) out = (Array.isArray(v) ? [...(v as unknown[])] : { ...v }) as Record<string, unknown>; out[k] = y; } }
+  if (Array.isArray(v) || !isOfChosenType(v as unknown as SubjectFilter)) return out as T;
   const { chosenType: _t, chosenKind: _k, ...rest } = out;
   return { ...rest, subtype: type } as T;
 }
-/** What a clause of the card is run by: its units, and the subject of its trigger. What an ability does to the chosen type (a cost, a size, mana) is no part of it. */
+/** Does the card keep the type it chooses: "As this artifact enters, choose a creature type"? */
+const keeps = perCard((dc): boolean => /\bas [^.\n]{1,80} enters(?: the battlefield)?, choose a creature type\b/i.test(dc.card.oracleText ?? ""));
+/** What a clause of the card is run by: its units, and the subject of its trigger. What an ability does to the chosen type (a cost, a size, mana) is no part of it. The card itself where nothing of it asks. */
 function withType(dc: DeckCard, type: string): DeckCard {
-  const tags = dc.tags!, abilities = tags.abilities.map((a) => { const trigger = named(a.trigger, type); return trigger === a.trigger ? a : { ...a, trigger }; });
-  return { ...dc, tags: { ...tags, units: named(tags.units, type), abilities } as DeckCard["tags"] };
+  const tags = dc.tags;
+  if (tags?.units === undefined) return dc;
+  const once = !keeps(dc), units = named(tags.units, type, once), triggers = tags.abilities.map((a) => a.trigger), now = named(triggers, type, once);
+  return units === tags.units && now === triggers ? dc : { ...dc, tags: { ...tags, units, abilities: tags.abilities.map((a, i) => (now[i] === a.trigger ? a : { ...a, trigger: now[i] })) } as DeckCard["tags"] };
 }
-const asks = perCard((dc): boolean => { const list = dc.tags?.units === undefined ? [] : [dc.tags.units, dc.tags.abilities.map((a) => a.trigger)]; return named(list, "") !== list; });
+const asks = perCard((dc): boolean => withType(dc, "") !== dc);
 /** The card with each type, kept: a plan is kept by the card it is made of. */
 const made = perCard((): Map<string, DeckCard> => new Map());
 
