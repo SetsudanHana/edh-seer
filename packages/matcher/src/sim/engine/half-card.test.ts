@@ -105,7 +105,7 @@ describe("a cost or a drawback is never skipped, whatever the unit says", () => 
     expect(half(none).run, "no unit").toEqual([]);
   });
   test("the parts `harmless.ts` proves by their words: a type chosen that nothing asks for, a gift that is ours too, a combat header derive did not know", () => {
-    expect(skips(half(beside("As this artifact enters, choose a creature type.")))).toEqual(["harmless: a type more, which nothing that runs asks for"]);
+    expect(skips(half(beside("As this artifact enters, choose a creature type.")))).toEqual(["harmless: a type more, which nothing else on the card asks for"]);
     for (const l of ["draw a card", "create a Treasure token"]) expect(half(beside(`When this artifact enters, you and target opponent each ${l}.`, { steps: [{ op: l.startsWith("draw") ? "draw" : "create", amount: { fixed: 1 } }, { op: l.startsWith("draw") ? "draw" : "create", amount: { fixed: 1 } }], read: { complete: false, unread: ["who: another player performs"] } })).run, l).toHaveLength(1);
     expect(half(beside("When this artifact enters, you and target opponent each lose 1 life.", { steps: [{ op: "lose-life", amount: { fixed: 1 } }, { op: "lose-life", amount: { fixed: 1 } }], read: { complete: false, unread: ["who: another player performs"] } })).run).toEqual([]);
     expect(skips(half(beside("Whenever this artifact attacks, you lose 2 life.", { trigger: { events: [], actor: "you" }, read: { complete: false, unread: ["cond: trigger"] } })))).toEqual([COMBAT]);

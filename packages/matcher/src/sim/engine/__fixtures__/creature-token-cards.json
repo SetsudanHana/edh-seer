@@ -12936,5 +12936,760 @@
    "segmentHash": "ee9d2726782c3c7d38846e7cf1b7b15c1c2bb9b563938f39ad21ba2d99f3962a",
    "clauseSource": "grammar"
   }
+ },
+ "Alandra, Sky Dreamer": {
+  "card": {
+   "name": "Alandra, Sky Dreamer",
+   "typeLine": "Legendary Creature — Merfolk Wizard",
+   "oracleText": "Whenever you draw your second card each turn, create a 2/2 blue Drake creature token with flying.\nWhenever you draw your fifth card each turn, Alandra and Drakes you control each get +X/+X until end of turn, where X is the number of cards in your hand.",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "manaValue": 4,
+   "colorIdentity": [
+    "U"
+   ],
+   "power": "2",
+   "toughness": "4",
+   "layout": "normal",
+   "manaCost": "{2}{U}{U}",
+   "allParts": [
+    {
+     "component": "token",
+     "name": "Drake",
+     "typeLine": "Token Creature — Drake",
+     "printingId": "7401d009-722e-4ca8-919e-d212c6172a23"
+    }
+   ],
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a736ac9f6eb344af1222bbf",
+   "oracleId": "97bb1589-2941-4a75-a5f6-916871e51e9e",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "legendary",
+     "creature"
+    ],
+    "subtypes": [
+     "merfolk",
+     "wizard"
+    ],
+    "layout": "normal",
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "cmc": 4,
+    "power": "2",
+    "toughness": "4",
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "you",
+       "token": true,
+       "type": "creature",
+       "subtype": "drake",
+       "colors": [
+        "U"
+       ],
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 2
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 2
+        }
+       ],
+       "keyword": [
+        "flying"
+       ]
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "flying"
+        ],
+        "colors": [
+         "U"
+        ],
+        "type": "creature",
+        "subtype": "drake",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 2
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 2
+         }
+        ]
+       }
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "flying"
+        ],
+        "colors": [
+         "U"
+        ],
+        "type": "creature",
+        "subtype": "drake",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 2
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 2
+         }
+        ]
+       }
+      }
+     ],
+     "clause": 1,
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "pump",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "self": true
+      }
+     },
+     "amount": "+X/+X, where X is the number of cards in your hand",
+     "clause": 2,
+     "count": {
+      "floor": 0,
+      "ceiling": null,
+      "scalesWith": {
+       "control": "you",
+       "token": null
+      }
+     }
+    },
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "pump",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "subtype": "drake",
+       "scope": "all"
+      }
+     },
+     "amount": "+X/+X, where X is the number of cards in your hand",
+     "clause": 2,
+     "count": {
+      "floor": 0,
+      "ceiling": null,
+      "scalesWith": {
+       "control": "you",
+       "token": null
+      }
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "header": {
+      "events": [
+       "draw"
+      ],
+      "nth": 2
+     },
+     "steps": [
+      {
+       "op": "create",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "steps": [
+      {
+       "op": "other",
+       "verb": "modify-pt",
+       "object": "self",
+       "abilities": [
+        1
+       ]
+      },
+      {
+       "op": "other",
+       "verb": "modify-pt",
+       "abilities": [
+        2
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger",
+       "op: modify-pt",
+       "later: duration",
+       "later: counted amount"
+      ]
+     }
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     }
+    }
+   ],
+   "unknownTriggers": [
+    "narrowing:draw",
+    "narrowing:draw"
+   ],
+   "deriveVersion": 649,
+   "normalizeVersion": 12,
+   "segmentHash": "4cd2d2a2dc40b3886f1366bc25b737a7944afb5e05c27e9059817b4b0ed24a60",
+   "clauseSource": "grammar"
+  }
+ },
+ "Sam, Loyal Attendant": {
+  "card": {
+   "name": "Sam, Loyal Attendant",
+   "typeLine": "Legendary Creature — Halfling Peasant",
+   "oracleText": "Partner with Frodo, Adventurous Hobbit (When this creature enters, target player may put Frodo into their hand from their library, then shuffle.)\nAt the beginning of combat on your turn, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nActivated abilities of Foods you control cost {1} less to activate.",
+   "keywords": [
+    "Partner with",
+    "Food",
+    "Partner"
+   ],
+   "colors": [
+    "G",
+    "W"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "G",
+    "W"
+   ],
+   "power": "2",
+   "toughness": "4",
+   "layout": "normal",
+   "manaCost": "{1}{G}{W}",
+   "allParts": [
+    {
+     "component": "combo_piece",
+     "name": "Sam, Loyal Attendant",
+     "typeLine": "Legendary Creature — Halfling Peasant",
+     "printingId": "cfdfa303-2578-455b-929c-a217a0261bb3"
+    },
+    {
+     "component": "combo_piece",
+     "name": "Frodo, Adventurous Hobbit",
+     "typeLine": "Legendary Creature — Halfling Scout",
+     "printingId": "a223c85f-3952-40d0-88d4-d5c3e8cd864d"
+    },
+    {
+     "component": "token",
+     "name": "Food",
+     "typeLine": "Token Artifact — Food",
+     "printingId": "4a029bdc-92e3-4d85-8af5-e33429a5f017"
+    }
+   ],
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a932a54f6eb344af193cbd0",
+   "oracleId": "2837be10-23ad-49d2-943e-b1e00edbbbd9",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "legendary",
+     "creature"
+    ],
+    "subtypes": [
+     "halfling",
+     "peasant"
+    ],
+    "layout": "normal",
+    "colors": [
+     "G",
+     "W"
+    ],
+    "identity": [
+     "G",
+     "W"
+    ],
+    "cmc": 3,
+    "power": "2",
+    "toughness": "4",
+    "token": false,
+    "keywords": [
+     "partner with",
+     "food",
+     "partner"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "you",
+       "token": true,
+       "subtype": "food"
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "begin-combat"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "subtype": "food",
+        "type": "artifact"
+       }
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "subtype": "food",
+        "type": "artifact"
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "static",
+     "effect": {
+      "kind": "cost-reduction",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "abilityKind": [
+        "activated"
+       ],
+       "subtype": "food",
+       "scope": "all"
+      }
+     },
+     "amount": "-{1}",
+     "clause": 3,
+     "repeats": "continuous",
+     "reduces": {
+      "mana": "{1}"
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "steps": [
+      {
+       "op": "other"
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: other",
+       "derive: unclaimed"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "begin-combat"
+      ],
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "create",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "static",
+     "steps": [
+      {
+       "op": "other",
+       "verb": "cost-modify",
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: cost-modify",
+       "filter: abilityKind"
+      ]
+     }
+    }
+   ],
+   "unclaimed": [
+    {
+     "clause": 1,
+     "verb": "other",
+     "object": "partner with Frodo, Adventurous Hobbit"
+    }
+   ],
+   "deriveVersion": 649,
+   "normalizeVersion": 14,
+   "segmentHash": "16bec5bcc7e3e950f4587b4afe130d4d51edeef535a873e0c5491b5f0d98a2fe",
+   "clauseSource": "model"
+  }
+ },
+ "Merry, Warden of Isengard": {
+  "card": {
+   "name": "Merry, Warden of Isengard",
+   "typeLine": "Legendary Creature — Halfling Advisor",
+   "oracleText": "Partner with Pippin, Warden of Isengard (When this creature enters, target player may put Pippin into their hand from their library, then shuffle.)\nWhenever one or more artifacts you control enter, create a 1/1 white Soldier creature token with lifelink. This ability triggers only once each turn.",
+   "keywords": [
+    "Partner with",
+    "Partner"
+   ],
+   "colors": [
+    "G",
+    "W"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "G",
+    "W"
+   ],
+   "power": "1",
+   "toughness": "4",
+   "layout": "normal",
+   "manaCost": "{1}{G}{W}",
+   "allParts": [
+    {
+     "component": "combo_piece",
+     "name": "Merry, Warden of Isengard",
+     "typeLine": "Legendary Creature — Halfling Advisor",
+     "printingId": "42a317e2-e190-4442-aa1b-6f7eca8a3dc8"
+    },
+    {
+     "component": "combo_piece",
+     "name": "Pippin, Warden of Isengard",
+     "typeLine": "Legendary Creature — Halfling Advisor",
+     "printingId": "4ef54258-6b01-4758-aed0-695fe5c10dfb"
+    },
+    {
+     "component": "token",
+     "name": "Soldier",
+     "typeLine": "Token Creature — Soldier",
+     "printingId": "89e87c22-c966-40bb-9465-311cc1655fe2"
+    }
+   ],
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a932a4ff6eb344af19374ac",
+   "oracleId": "1b600345-2b89-45bc-98c8-609fdd08a5fd",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "legendary",
+     "creature"
+    ],
+    "subtypes": [
+     "halfling",
+     "advisor"
+    ],
+    "layout": "normal",
+    "colors": [
+     "G",
+     "W"
+    ],
+    "identity": [
+     "G",
+     "W"
+    ],
+    "cmc": 3,
+    "power": "1",
+    "toughness": "4",
+    "token": false,
+    "keywords": [
+     "partner with",
+     "partner"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "you",
+       "token": true,
+       "type": "creature",
+       "subtype": "soldier",
+       "colors": [
+        "W"
+       ],
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 1
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 1
+        }
+       ],
+       "keyword": [
+        "lifelink"
+       ]
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "enters"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "artifact",
+       "scope": "all"
+      },
+      "batched": true
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "lifelink"
+        ],
+        "colors": [
+         "W"
+        ],
+        "type": "creature",
+        "subtype": "soldier",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 1
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ]
+       }
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "lifelink"
+        ],
+        "colors": [
+         "W"
+        ],
+        "type": "creature",
+        "subtype": "soldier",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 1
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ]
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "per-turn",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "steps": [
+      {
+       "op": "other"
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: other",
+       "derive: unclaimed"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "enters"
+      ],
+      "actor": "you",
+      "oncePerTurn": true
+     },
+     "header": {
+      "events": [
+       "enters"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "artifact"
+      },
+      "batch": true
+     },
+     "steps": [
+      {
+       "op": "create",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger",
+       "later: counted amount"
+      ]
+     }
+    }
+   ],
+   "unclaimed": [
+    {
+     "clause": 1,
+     "verb": "other",
+     "object": "Partner with Pippin, Warden of Isengard"
+    }
+   ],
+   "deriveVersion": 649,
+   "normalizeVersion": 14,
+   "segmentHash": "b3adf379ccd97459c1571e73b841755b06f6430f9f61a08f4b3ce49793921d5a",
+   "clauseSource": "model"
+  }
  }
 }
