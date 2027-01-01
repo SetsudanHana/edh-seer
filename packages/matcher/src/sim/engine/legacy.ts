@@ -78,6 +78,7 @@ const NEVER = 1 << 29;
 /** No sources, never written to. */
 const NO_SOURCES: PaySource[] = [];
 /** Lists of nothing, never written to. */
+const NO_CARDS: ReadonlySet<DeckSlot> = new Set();
 const NO_SLOTS: DeckSlot[] = [], NO_PLACES: number[] = [];
 const readOf = (s: DeckSlot): SlotRead => (s as DeckSlot & { [SLOT_READ]: SlotRead })[SLOT_READ];
 /** What the run keeps ON a board array (#2004), under symbols: its content's number and the epoch of the table that gave it, and its hold boards. A board is never changed once built. */
@@ -1144,10 +1145,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   /** `also`: the spell draws a card or makes something beside. */
   const yardCast = new Map<DeckSlot, YardAsk & { spell: boolean; also: boolean }>();
   const netOf = (d: ClauseDef): number => { const n = tell(d.steps); return n.draws + n.takes - n.discards; };
+  /** THE COMMANDERS THAT ARE CAST WITH THE DRAW CARDS (owner's rule: payoffs first), by the same reading as a card of the library; they keep their record, which no step of the hand reads. */
+  const drawCmds = new Set<DeckSlot>();
+  const drawsSoon = (ds: readonly ClauseDef[]): boolean => ds.some((d) => (d.pay === undefined || ("discard" in d.pay && d.self)) && (d.kind === "spell" || (d.self && d.listen.length === 1 && d.listen[0] === "enters") || d.listen.includes("upkeep") || d.listen.includes("end-step") || d.listen.some((v) => TURN_STEPS.has(v))) && netOf(d) > (d.pay === undefined ? 0 : 1));
+  const findsCard = (ds: readonly ClauseDef[]): boolean => ds.some((d) => d.steps.some((x) => x.op === "search" && x.to === "hand"));
   for (const [slot, ds] of [...spellDefs, ...trigDefs]) {
     if (isExtra(slot)) {
       // A commander waits for its X as a card of the hand does (Gadwick, the Wizened): cast from the command zone after the turn's other plays (`castAfter`), no candidate of the plain step.
       if (ds.some((d) => d.x !== undefined)) { const after = xKind(ds); slotFx.set(slot, { ...PLAIN_FX, plain: false, after }); marksOf.get(slot)!.accel = null; anyXCommander = true; if (after === "x") anyAfter = true; else anyMade = true; }
+      else if ((drawsSoon(ds) || findsCard(ds)) && !ds.some((d) => d.least === true)) drawCmds.add(slot);
       continue;
     }
     // A DRAW CARD IS ONE THAT DRAWS MORE THAN IT DISCARDS, as `drawOf` nets it (a loot is 0), and only for the events `drawOf` reads (a cast, the card's own enters, an upkeep or end step; a draw on dies or leaves does not make a draw card): the same classification, so a net-zero loot is a plain spell.
@@ -1162,7 +1168,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (after === "made") anyMade = true; else anyAfter = true;
       continue;
     }
-    const draws = ds.some((d) => (d.pay === undefined || ("discard" in d.pay && d.self)) && (d.kind === "spell" || (d.self && d.listen.length === 1 && d.listen[0] === "enters") || d.listen.includes("upkeep") || d.listen.includes("end-step") || d.listen.some((v) => TURN_STEPS.has(v))) && netOf(d) > (d.pay === undefined ? 0 : 1)), finds = ds.some((d) => d.steps.some((x) => x.op === "search" && x.to === "hand"));
+    const draws = drawsSoon(ds), finds = findsCard(ds);
     const taking = ds.find((d) => d.steps.some((x) => x.back !== undefined) && (d.kind === "spell" || (!slot.isLand && d.self && d.listen.includes("enters"))));
     if (taking !== undefined) yardCast.set(slot, { ...yardOf(taking)!, spell: taking.kind === "spell", also: ds.some((d) => d.kind === "spell" && d.steps.some((x) => x.op === "draw" || x.op === "create")) });
     const least = taking !== undefined || ds.some((d) => d.least === true && d.kind === "spell");
@@ -1172,12 +1178,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     slotFx.set(slot, { ...r, draw: draws ? r.draw ?? MARK_DRAW : r.draw, tutor: finds ? r.tutor ?? MARK_TUTOR : r.tutor, plain: false });
   }
   // A PLANESWALKER THAT DRAWS AS IT COMES IS A DRAW CARD (owner's rule: payoffs first): the ability it uses on the turn it is cast, of those its printed loyalty pays for the first of `loyalOrder`, draws more than it discards, before the spells. One that costs loyalty too (Mu Yanling, two cards): it does then what a draw spell of its mana value does.
-  // CEILING: a commander carries no mark, as none of any other kind does: it is cast in its own turn of the order. Nor does one whose first ability makes tokens or finds a land.
+  // A commander that draws and puts a card back (Aminatou, the Fateshifter) uses it after the spells of its turn, and is a payoff like any: the sooner it is there, the more turns it draws on.
+  // CEILING: one whose first ability makes tokens or finds a land carries no mark, nor does one of the library that puts a card back.
   for (const [slot, l] of actDefs) {
     const r = slotFx.get(slot)!, has = entersOf.get(slot)?.loyalty;
-    if (isExtra(slot) || has === undefined || r.held !== undefined || r.after !== undefined || r.draw !== undefined) continue;
+    if (has === undefined || r.held !== undefined || r.after !== undefined || r.draw !== undefined) continue;
     const first = l.filter((x) => x.counters?.loyalty === true && has + x.counters.change >= 0).sort((a, b) => a.counters!.order - b.counters!.order)[0];
-    if (first !== undefined && first.cls === "draw" && first.window === 2 && first.def.wheel !== true && netOf(first.def) > 0) slotFx.set(slot, { ...r, draw: MARK_DRAW, plain: false });
+    if (first !== undefined && first.cls === "draw" && (first.window === 2 || (isExtra(slot) && first.back)) && first.def.wheel !== true && netOf(first.def) > 0) { if (isExtra(slot)) drawCmds.add(slot); else slotFx.set(slot, { ...r, draw: MARK_DRAW, plain: false }); }
   }
   // EXTRA COSTS: a card that waits for its cost loses every mark, so no step looks at it; one that can be paid keeps the marks that say when it is cast, and is never plain: the plain choice weighs mana alone, and two of its spells could want the same card. A held card keeps its record: it is never cast.
   // CEILING: a held instant's own additional cost is not asked when it is reserved or counted as held with mana up (Bitter Triumph), and a commander or a ritual with a mandatory cost is never cast, a cost the engine can pay included (the plan says so of each). Measured 2026-12-23 over the 277 decks: no commander has one, and one ritual does (Culling the Weak, 4 slots).
@@ -5934,6 +5941,23 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       };
       /** The cheapest card of the hand that passes `ok`, not in `but`. The first of equals: no question asks the policy's stream. */
       const cheapestOf = (ok: (c: DeckSlot) => boolean, but: ReadonlySet<DeckSlot>): DeckSlot | undefined => { let best: DeckSlot | undefined; for (const c of game.hand) if (!but.has(c) && (best === undefined || c.manaValue - offNow(c) < best.manaValue - offNow(best)) && ok(c)) best = c; return best; };
+      /** The next card the draw step casts after those of `but`: the cheapest of the hand, or a commander that draws and costs no more (`drawCommander`). */
+      const nextDraw = (ok: (c: DeckSlot, f: SlotFx<DeckSlot>) => boolean, but: ReadonlySet<DeckSlot>): DeckSlot | undefined => {
+        const c = cheapestOf((x) => { const f = fxOf(x); return f.accel === null && (f.draw !== undefined || (!x.isLand && f.tutor !== undefined)) && ok(x, f); }, but);
+        return drawCmds.size === 0 ? c : drawCommander(c, but) ?? c;
+      };
+      /** THE COMMANDER THAT IS CAST WITH THE DRAW CARDS NOW (`drawCmds`): the cheapest the turn can pay for that costs no more than `than`, the draw card that would go next (the commander where they cost the same: owner ruling 2026-12-05).
+       *  CEILING: one that only a Treasure pays for is chosen with the plain spells. */
+      const drawCommander = (than: DeckSlot | undefined, but: ReadonlySet<DeckSlot>): DeckSlot | undefined => {
+        let best: DeckSlot | undefined, most = than === undefined ? Infinity : than.manaValue - offNow(than);
+        for (const e of liveCommanders()) {
+          if (!drawCmds.has(e) || but.has(e) || e.cost === null || game.hand.includes(e)) continue;
+          const f = fxRaw(e), price = e.manaValue - offNow(e);
+          if (f.extra !== undefined || f.accel !== null || (best === undefined ? price > most : price >= most) || !canAfford(e.manaValue, e.cost)) continue;
+          best = e; most = price;
+        }
+        return best;
+      };
       /** THE TURN'S PLAN AS IT STANDS, by the turn's own choices, in their order, or null when the engine cannot tell.
        *  Before the plain step: the accelerants, the draw spells and tutors that can be paid, each after the ones before it (`castAccelerants`, `chooseDrawOrTutor`), then the set the plain step would choose from what they leave (`pickPlain`). In the plain step: what is left of the chosen order. Then, in both, the spells that cost more than mana. After them nothing is planned: an ability is no spell (owner ruling 2026-12-24).
        *  Last, the instants and cards with flash the end step before our next turn casts from the mana the turn leaves (`planLate`): planned spells too.
@@ -5970,7 +5994,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             }
             if (known && anyFixer && game.hand.some((x) => { const f = fxOf(x); return f.fixer && !x.isLand && can(x, f); })) known = false;
             while (known) {
-              const c = cheapestOf((x) => { const f = fxOf(x); return f.accel === null && (f.draw !== undefined || (!x.isLand && f.tutor !== undefined)) && can(x, f); }, plan.cards);
+              const c = nextDraw(can, plan.cards);
               if (c === undefined) break;
               asIf(c);
             }
@@ -5979,8 +6003,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             if (payAt === PAY_EARLY) openPlain();
             freshPlain();
             freshChoice();
-            for (const i of plain) if (slotAt(i).cost!.total <= 0) { note(slotAt(i), !cast.has(i)); if (helpsOf(i) && payAt === PAY_EARLY) known = false; }
-            const pick = pickPlain(plain.filter((i) => slotAt(i).cost!.total > 0), scaleOn && scaleLive > 0 && scaleMixNow(), undefined);
+            for (const i of plain) if (slotAt(i).cost!.total <= 0 && !plan.cards.has(slotAt(i))) { note(slotAt(i), !cast.has(i)); if (helpsOf(i) && payAt === PAY_EARLY) known = false; }
+            const pick = pickPlain(plain.filter((i) => slotAt(i).cost!.total > 0 && !plan.cards.has(slotAt(i))), scaleOn && scaleLive > 0 && scaleMixNow(), undefined);
             noJoint = mayFire(pick.rituals, pick.spells);
             const order = orderOf(pick);
             for (const x of order) note(slotAt(x.i));
@@ -6638,7 +6662,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             best = c; most = now.total;
           }
           if (best === undefined) return;
-          castReducer(best);
+          castAlone(best);
           // What it makes cheaper may be ramp.
           castAccelerants();
           if (acts.length !== 0) windowOne();
@@ -6658,12 +6682,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         };
         if (first !== null) { pay(first); if (isExtra(first)) cmds++; cutBy(first, 1); }
         for (;;) {
-          const c = cheapestOf((x) => { const f = fxOf(x); return x !== first && f.accel === null && f.held === undefined && (f.draw !== undefined || (!x.isLand && f.tutor !== undefined)) && x.cost !== null && (f.least === undefined || enough(x)) && (f.extra === undefined || extraReady(x, f.extra)) && canAfford(x.manaValue, x.cost); }, draws);
+          const c = nextDraw((x, f) => x !== first && f.held === undefined && x.cost !== null && (f.least === undefined || enough(x)) && (f.extra === undefined || extraReady(x, f.extra)) && canAfford(x.manaValue, x.cost), first !== null && isExtra(first) ? new Set([...draws, first]) : draws);
           if (c === undefined) break;
           pay(c); draws.add(c);
+          if (isExtra(c)) cmds++;
         }
         openPlain(); freshPlain(); freshChoice();
-        const rest = plain.filter((i) => slotAt(i) !== first), pick = pickPlain(rest.filter((i) => slotAt(i).cost!.total > 0), scaleOn && scaleLive > 0 && scaleMixNow(), undefined);
+        const rest = plain.filter((i) => slotAt(i) !== first && !draws.has(slotAt(i))), pick = pickPlain(rest.filter((i) => slotAt(i).cost!.total > 0), scaleOn && scaleLive > 0 && scaleMixNow(), undefined);
         for (const i of rest) if (slotAt(i).cost!.total <= 0 || pick.spells.includes(i)) { total += worthNow(slotAt(i)); if (i >= handN) cmds++; if (isPayoff(slotAt(i))) pays++; }
         // Back to the turn as it is.
         if (first !== null) cutBy(first, -1);
@@ -6673,8 +6698,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         noJoint = wasJoint;
         return { total, cmds, pays, draws };
       };
-      /** One plain permanent of the hand or the command zone cast by itself. */
-      const castReducer = (c: DeckSlot): void => {
+      /** One permanent of the hand or the command zone cast by itself, before the plain step. */
+      const castAlone = (c: DeckSlot): void => {
         plays++;
         if (isExtra(c)) { cmdCast.add(c); leaveCommand(c); cmdEarly.push(c.name); } else { game.hand.splice(game.hand.indexOf(c), 1); plainCount++; }
         pool -= spent(c);
@@ -6730,6 +6755,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         for (;;) {
           let best = choices.chooseDrawOrTutor(canAfford);
           if (best < 0 && treasureOn) best = withTreasure(() => choices.chooseDrawOrTutor(canAfford), IS_DRAW);
+          const boss = drawCmds.size === 0 ? undefined : drawCommander(best < 0 ? undefined : game.hand[best]!, NO_CARDS);
+          if (boss !== undefined) { castAlone(boss); castAccelerants(); if (acts.length !== 0) windowOne(); continue; }
           if (best < 0) break;
           const cast = game.hand.splice(best, 1)[0]!;
           plays++;
