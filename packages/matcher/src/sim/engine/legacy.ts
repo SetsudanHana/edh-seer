@@ -2797,6 +2797,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const isPayoff = (c: DeckSlot): boolean => (trigDefs.get(c) ?? []).some((d) => (!d.self || d.filter !== undefined || d.listen.some((v) => TURN_STEPS.has(v) || v === "upkeep" || v === "end-step")) && payoffOf(d) > 0) || (actDefs.get(c) ?? []).some((a) => a.cls !== "minor" && !a.def.activation!.sacrificeSelf);
     /** PAYOFFS FIRST IN WHAT WE THROW AWAY (the owner's rule: play as a good player would, payoffs first): a card that goes on giving (`isPayoff`) and that a few turns will cast, for it costs at most `SOON` mana more than we have sources of mana. It is never to spare for a discard we may make or not (`spareCards`). */
     const keptPayoff = (c: DeckSlot): boolean => !c.isLand && c.cost !== null && costOf(c.manaValue, c.cost).total <= lands.length + rocks.length + dorks.length + SOON && isPayoff(c);
+    /** THE CARD CUT AS THE TURN ENDS with more than seven (CR 514.1): the mulligan's order (`discardIndex`) over the cards that are no payoff soon cast (`keptPayoff`), and over all of them only where there is no other. */
+    const cutIndex = (hand: readonly DeckSlot[]): number => {
+      const late = hand.filter((c) => !keptPayoff(c));
+      return late.length === 0 || late.length === hand.length ? choices.discardIndex(hand) : hand.indexOf(late[choices.discardIndex(late)]!);
+    };
     /** Does it give cards or mana: an accelerant, or a spell or a permanent with a clause that puts a card into our hand or finds one? */
     const givesMore = (c: DeckSlot): boolean => fxOf(c).accel !== null || [...(spellDefs.get(c) ?? []), ...(trigDefs.get(c) ?? []), ...(actDefs.get(c) ?? []).map((a) => a.def)].some((d) => { const t = tell(d.steps); return t.draws + t.takes + t.finds > 0; });
     /** The mana the next turn makes, and whether a card could be cast this turn or next: the main phase's to say (`soonOf`). */
@@ -3223,10 +3228,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
       if (turn === turns) e2.offPhase = off;
     };
-    // CLEANUP (CR 514.1; owner 2026-11-29, CR 402.2): cut to seven in the mulligan's bottoming order. A commander in `hand` for its mana is in the command zone, not the hand.
+    // CLEANUP (CR 514.1; owner 2026-11-29, CR 402.2): cut to seven in the mulligan's bottoming order, but for a payoff soon cast (`cutIndex`). A commander in `hand` for its mana is in the command zone, not the hand.
     const cutToSeven = (real: DeckSlot[]): void => {
       together(true);
-      while (real.length > 7) { const out = real.splice(choices.discardIndex(real), 1)[0]!; game.hand.splice(game.hand.indexOf(out), 1); game.graveyard.push(out); if (out.isLand) landsDiscarded++; emit(EV_DISCARD, out); }
+      while (real.length > 7) { const out = real.splice(cutIndex(real), 1)[0]!; game.hand.splice(game.hand.indexOf(out), 1); game.graveyard.push(out); if (out.isLand) landsDiscarded++; emit(EV_DISCARD, out); }
       together(false);
     };
     hooks.handlers[Step.Cleanup] = (): void => {
@@ -3234,7 +3239,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (lateTold >= 0) { if (lateDrew !== lateTold) throw new Error(`legacy: the later steps of T${game.turn} were told to draw ${lateTold} as the main phase ended and drew ${lateDrew}`); lateTold = -1; countCheck.turns++; }
       let real = game.hand.filter((c) => !outside(c));
       cutToSeven(real);
-      // CEILING: the 514.3a loop discards in the cleanup's own order (`discardIndex`) and ends when the hand is at seven with nothing waiting, which a discard-then-draw trigger reaches only when the library is empty. Measured 2026-12-18: 0 cards of the 277 decks hold a discard-listening clause that draws.
+      // CEILING: the 514.3a loop discards in the cleanup's own order (`cutIndex`) and ends when the hand is at seven with nothing waiting, which a discard-then-draw trigger reaches only when the library is empty. Measured 2026-12-18: 0 cards of the 277 decks hold a discard-listening clause that draws.
       // CEILING: `heldManaUp`'s `hmPredicted` hook (below) throws if a cleanup trigger changes the hand it counted; a test hook only, and no card of the 277 decks has such a trigger (0 measured 2026-12-18).
       // CR 514.3a: a trigger the discard set off (and any state-based action) puts the active player in priority, and when the stack is empty another cleanup step follows.
       while ((stk.pendN | stk.sbaDirty) !== 0) {
@@ -7704,14 +7709,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           const reserve = HELD_PAYS_FROM_RESERVE ? 0 : holdUp;
           hmEra++;
           let aIn = 0, pIn = 0, aPay = 0, pPay = 0;
-          // THE HAND THE TURN ENDS WITH is the one AFTER THE CLEANUP DISCARD (CR 514.1): what you hold up through the opponents' turns. The end-step draw comes first, then the cut to seven in `bottomingIndex`'s order, exactly as the top of the next turn will make them; no card is moved here. THE PEEK DRAWS RANKS (`discardIndex`'s ranks, `policy.ts`, the policy stream) for the cards it considers, and the game stays untouched only because nothing else draws from the policy stream between the peek and the next cleanup, which reads the same ranks; a draw in between would shift every later pick of a game with `heldManaUp` on (pinned in streams.test.ts: heldManaUp on and off give one result).
+          // THE HAND THE TURN ENDS WITH is the one AFTER THE CLEANUP DISCARD (CR 514.1): what you hold up through the opponents' turns. The end-step draw comes first, then the cut to seven in the cleanup's order (`cutIndex`), exactly as the top of the next turn will make them; no card is moved here. THE PEEK DRAWS RANKS (`discardIndex`'s ranks, `policy.ts`, the policy stream) for the cards it considers, and the game stays untouched only because nothing else draws from the policy stream between the peek and the next cleanup, which reads the same ranks; a draw in between would shift every later pick of a game with `heldManaUp` on (pinned in streams.test.ts: heldManaUp on and off give one result).
           // SPEED (#1993): the hand itself where nothing is drawn, and no second list where nothing is cut: `post` is changed only by a cut.
           let post: DeckSlot[] = pending === 0 ? game.hand : [...game.hand, ...game.library.slice(0, pending)];
           let nReal = pending;
           for (const c of game.hand) if (!outside(c)) nReal++;
           const real = nReal > 7 ? post.filter((c) => !outside(c)) : [];
           if (nReal > 7 && pending === 0) post = post.slice();
-          while (real.length > 7) { const out = real.splice(choices.discardIndex(real), 1)[0]!; post.splice(post.indexOf(out), 1); }
+          while (real.length > 7) { const out = real.splice(cutIndex(real), 1)[0]!; post.splice(post.indexOf(out), 1); }
           // A HELD CARD THAT WAS PAYABLE AT THE OPEN ON STANDING MANA and is still in the hand after the cleanup (per card: the cut may have taken another)
           const kept = dnSnap ? dnSnap.standingHeld.reduce((b, c) => (post.includes(c) ? b | (heldOf(c) === "answer" ? 1 : 2) : b), 0) : 0;
           if (heldUpCheck.on) { hmPredicted = post.filter((c) => !outside(c)); heldUpCheck.peeked += pending; heldUpCheck.discarded += game.hand.length + pending - post.length; }

@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { countCheck } from "./counts.js";
-import { EV_CAST, EV_LAND_PLAY } from "./events.js";
+import { EV_CAST, EV_DISCARD, EV_LAND_PLAY } from "./events.js";
+import { heldUpCheck } from "./legacy-support.js";
 import { extraCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 
 const load = (f: string): Record<string, DeckCard> => JSON.parse(readFileSync(new URL(`./__fixtures__/${f}.json`, import.meta.url), "utf8")) as Record<string, DeckCard>;
@@ -98,6 +99,20 @@ describe("a payoff that a few turns will cast is no card to spare (#2147)", () =
     const l = gone(ev);
     expect(Math.max(...sieges(l))).toBe(4);
     expect(l.filter((x) => x.card === "Six" && x.lands >= 5).length).toBeGreaterThan(5);
+  });
+  test("the cut to seven as the turn ends: such a payoff stays while another card can go, and the hand counted for the opponents' turns is cut the same way", () => {
+    const deck = (mv: number): DeckCard[] => [...times(14, mountain), ...times(20, siege(mv)), ...times(26, () => plain("Six", 6))], cut = (mv: number): { card: string; lands: number }[] => {
+      const lands = new Map<number, number>(), out: { card: string; lands: number }[] = [];
+      for (const e of play(deck(mv), { turns: 7, trials: 40, holdUp: "held" })) if (e.kind === "emit") { if (e.event === EV_LAND_PLAY) lands.set(e.trial, (lands.get(e.trial) ?? 0) + 1); if (e.event === EV_DISCARD) out.push({ card: e.card, lands: lands.get(e.trial) ?? 0 }); }
+      return out;
+    };
+    // At 7 it is the dearest card of the hand, and is cut until five lands are out.
+    const l = cut(7);
+    expect(Math.max(...sieges(l))).toBe(4);
+    expect(l.filter((x) => x.card === "Six" && x.lands >= 5).length).toBeGreaterThan(5);
+    heldUpCheck.on = true; heldUpCheck.discarded = 0;
+    try { simulateLegacy([...deck(7), ...times(10, () => plain("Answer", 2, "Instant"))], { answers: new Set(["Answer"]), protection: new Set<string>(), trials: 60, turns: 7, seed: 5, mulligan: false, holdUp: "held", heldManaUp: "histogram" } as LegacyOptions); } finally { heldUpCheck.on = false; }
+    expect(heldUpCheck.discarded).toBeGreaterThan(50);
   });
   test("a discard that must be made: after every other card, and before a held answer", () => {
     // {B} is never made, so the two-drop is never cast: it is cheaper than the Siege and goes before it all the same, and at a cost of 12 the Siege goes first.
