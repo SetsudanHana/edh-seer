@@ -598,7 +598,7 @@ export function grammarClauseRecords(card: CardText): GrammarRecords {
     readings[c.id] = { ...readings[c.id], actions: readingsHere };
     // A KEYWORD LINE the segmenter left as an ability ("Suspend 4—{U}", its reminder stripped): the
     // card's own keywords, which the store records as no action, as it does a keyword clause.
-    // A STATION ROW'S KEYWORDS ("8+ | Flying") are not the card's own keywords but a grant gated on charge counters (CR 721.2a): a static
+    // A STATION ROW'S KEYWORDS ("8+ | Flying") are not the card's own keywords but a grant gated on charge counters (CR 722.2a): a static
     // grant, as the store records it, and derive stamps the row's threshold on it.
     if (type !== "triggered" && !cost && readingsHere.length > 0 && !/\b(?:has|have|gains?|gets?|is|are|becomes?)\b/i.test(effect) && !/^equip\b/i.test(c.text) && !STATION_BAR.test(c.text)
       && readingsHere.every((r) => r.verb === "grant-ability" && r.object?.self === true)) {

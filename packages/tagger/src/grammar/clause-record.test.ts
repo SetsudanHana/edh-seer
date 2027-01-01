@@ -951,7 +951,7 @@ test("a Station threshold row reads past its 'N+ |' bar: D-7 Battle Cruiser's tr
   expect(g.records[0]).toMatchObject({ id: 1, abilityType: "none" });
   expect(g.records[1]).toMatchObject({ id: 2, abilityType: "triggered", trigger: { event: "begin-combat", control: "you" } });
   expect(g.records[1]!.actions!.map((a) => a.verb)).toEqual(["create", "sacrifice"]);
-  // "8+ | Flying" is a static grant gated at 8 charge counters (CR 721.2a), as the store records it; derive stamps the threshold.
+  // "8+ | Flying" is a static grant gated at 8 charge counters (CR 722.2a), as the store records it; derive stamps the threshold.
   expect(g.records[2]).toMatchObject({ id: 3, abilityType: "static" });
 });
 
@@ -998,7 +998,7 @@ test("Saga and Station parity: the grammar's records derive what the stored (bou
   expect(b.abilities.map((x) => x.repeats)).toEqual(["once", "once", "once"]);
 });
 
-test("a Station row carries its charge-counter threshold, CR 721.2a: D-7 Battle Cruiser's token is gated at 3, its flying at 8", () => {
+test("a Station row carries its charge-counter threshold, CR 722.2a: D-7 Battle Cruiser's token is gated at 3, its flying at 8", () => {
   const g = grammarClauseRecords(D7);
   const tags = deriveCardTags(deriveInputOf(D7 as never, "x", D7.name, g.records, undefined, g.readings));
   const token = tags.abilities.filter((a) => a.clause === 2);
@@ -1055,7 +1055,7 @@ test("a d20 table's '15+ |' row is a roll result, not a Station charge count; a 
 
 const ENTROPIC = { name: "Entropic Battlecruiser", typeLine: "Artifact \u2014 Spacecraft", keywords: ["Station"], oracleText: "Station (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 8+.)\n1+ | Whenever an opponent discards a card, they lose 3 life.\n8+ | Flying, deathtouch\nWhenever this Spacecraft attacks, each opponent discards a card. Each opponent who can't loses 3 life." };
 
-test("every line under a Station bar takes its N until the next bar: Entropic Battlecruiser's attack trigger is gated at 8, its first row at 1 (CR 721.2)", () => {
+test("every line under a Station bar takes its N until the next bar: Entropic Battlecruiser's attack trigger is gated at 8, its first row at 1 (CR 722.2)", () => {
   const act = (verb: string, object: string, amount: string | null = null) => [{ verb, object, fromZone: null, toZone: null, amount, optional: false }];
   // Stored clauses as bought (Mongo cardClauses, 2026-10-26).
   const stored = [

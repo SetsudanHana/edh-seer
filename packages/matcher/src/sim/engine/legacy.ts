@@ -385,8 +385,7 @@ interface ActSpec {
   rank: number;
   /** A mana rock given up for a card, or a card discarded and the permanent given up for no more than was discarded: used only with an empty hand (`handEmpty`). */
   last: boolean;
-  /** It discards to draw ({T}, Discard a card: Draw a card), so it is used only with a card to spare, and that card is the one given up (`tradeFor`). What waits for an empty hand (`last`) is no such trade.
-   *  CEILING: nor is one that takes only a land (Trade Routes, Soul of Windgrace): it is paid after the spells and the land drop, so it costs no card we could cast, but it may take the last land of the hand, which the ruling keeps. Measured 2026-12-31 over the two of the 277 decks with one (400 games of 10 turns, both arms): 114 uses, where the ruling would make 34. */
+  /** It discards to draw ({T}, Discard a card: Draw a card), so it is used only with a card to spare, and that card is the one given up (`tradeFor`). What waits for an empty hand (`last`) is no such trade. One that takes only a land (Trade Routes, Soul of Windgrace) is one like any other: the last land of the hand is kept. */
   trades: boolean;
   /** The cards its steps draw (`TYPICAL`, for a number that depends on the hand). */
   draws: number;
@@ -992,7 +991,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const rank = (cls === "minor" ? MINOR_RANK : 0) + (last ? 2 * GIVES_UP_RANK : a.extra?.sacrifice !== undefined ? GIVES_UP_RANK : 0) + (cost?.total ?? 0) * 4 + (ramp ? 0 : cls === "draw" ? 1 : 2);
       // A use whose every step may find nothing to act on is asked of the board each time (`idle`).
       const board = d.steps.every((x) => x.op === "proliferate" || (x.op === "add-counter" && x.object !== "self"));
-      list.push({ def: d, board, cost, creature: permAt(slot)?.types.has("creature") === true, window, cls, waits: ramp && a.timing === undefined, saves: ramp && a.timing === undefined && !source, rank, last, trades: gives > 0 && a.extra?.discard !== undefined && a.extra.discard.land !== true && !last, draws, looks: d.steps.some((x) => x.look !== undefined), yard: yardOf(d), counted: d.counted === true, grows: window === 2 ? d.steps.flatMap((x) => (x.op === "draw" && x.amount !== undefined && "count" in x.amount && ofBoard(x.amount.count) ? [x.amount.count] : [])) : [], finds: search === undefined ? null : searchPools.get(search)!.pool, back, loot: draws > 0 ? discards : 0, random, aims: 0, ...(k === undefined ? {} : { counters: { kind: k.kind, change: k.change, loyalty: k.loyalty === true, order: loyalOrder(cls, makes, k.change), loses: tell(d.steps).loses, makes, worth: cls !== "minor" } }) });
+      list.push({ def: d, board, cost, creature: permAt(slot)?.types.has("creature") === true, window, cls, waits: ramp && a.timing === undefined, saves: ramp && a.timing === undefined && !source, rank, last, trades: gives > 0 && a.extra?.discard !== undefined && !last, draws, looks: d.steps.some((x) => x.look !== undefined), yard: yardOf(d), counted: d.counted === true, grows: window === 2 ? d.steps.flatMap((x) => (x.op === "draw" && x.amount !== undefined && "count" in x.amount && ofBoard(x.amount.count) ? [x.amount.count] : [])) : [], finds: search === undefined ? null : searchPools.get(search)!.pool, back, loot: draws > 0 ? discards : 0, random, aims: 0, ...(k === undefined ? {} : { counters: { kind: k.kind, change: k.change, loyalty: k.loyalty === true, order: loyalOrder(cls, makes, k.change), loses: tell(d.steps).loses, makes, worth: cls !== "minor" } }) });
     }
     // An ability that adds loyalty, used for that alone: a cost and no step.
     if (list.length > 0) for (const x of pl!.alone ?? []) {
@@ -6109,12 +6108,19 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const { loot } = a.spec;
         // A LOOT AFTER THE SPELLS is never a loss: it draws as many as it discards or more, and what it drew may be what goes (`lootOf`). At random it is one only while no held answer could go.
         if (loot > 0 && (payAt === PAY_AFTER || a.spec.random)) return payAt === PAY_AFTER && (a.spec.random ? !(heldMode && inHand().some((c) => heldInstants.has(c))) : a.spec.draws >= loot || spareEnough(a.bf.card!, loot));
-        return spareEnough(a.bf.card!, loot > 0 ? loot : a.spec.def.activation!.extra!.discard!.n);
+        if (loot > 0) return spareEnough(a.bf.card!, loot);
+        const n = a.spec.def.activation!.extra!.discard!.n, k = tradeOfUse(a, n);
+        return k !== undefined && holdsTrade(k.cards, k.lands, n);
+      };
+      /** What this use may give up, of the cards to spare: only lands where it asks for a land. */
+      const tradeOfUse = (a: Act, n: number): Trade | undefined => {
+        const k = tradeCards(a.bf.card!, n);
+        return k === undefined || a.spec.def.activation!.extra!.discard!.land !== true ? k : { cards: k.cards.filter((c) => c.isLand), lands: k.lands };
       };
       const spareEnough = (by: DeckSlot, n: number): boolean => { const k = tradeCards(by, n); return k !== undefined && holdsTrade(k.cards, k.lands, n); };
       /** THE CARDS IT GIVES UP, or undefined. */
       const tradeFor = (a: Act): readonly DeckSlot[] | undefined => {
-        const n = a.spec.def.activation!.extra!.discard!.n, k = tradeCards(a.bf.card!, n);
+        const n = a.spec.def.activation!.extra!.discard!.n, k = tradeOfUse(a, n);
         if (k === undefined || !holdsTrade(k.cards, k.lands, n)) return undefined;
         const out: DeckSlot[] = [];
         let from = k.cards, lands = k.lands;

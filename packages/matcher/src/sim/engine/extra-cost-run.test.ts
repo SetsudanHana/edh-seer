@@ -620,6 +620,12 @@ describe("an ability that discards", () => {
       for (const u of uses) { if (casts(ev, "Elvish Visionary").some((c) => `${c.trial}|${c.turn}` === u.q && ev.indexOf(c) < u.at)) after++; }
       expect(after).toBeGreaterThan(20);
     });
+    test("where only a land pays, the last one of the hand is kept too (Trade Routes, #2146)", () => {
+      // Every other card is cast for nothing, so after the spells the hand is lands alone.
+      const routes = loot([real("Trade Routes", { manaCost: "{0}", manaValue: 0 }), ...times(20, () => cheap(0, "Free")), ...swamps(19)], { forceName: "Trade Routes" });
+      expect(routes.uses.length).toBeGreaterThan(50);
+      for (const u of routes.uses) expect(routes.ev[u.at]!.hand, u.q).toBeGreaterThan(1);
+    });
     test("never an instant whose mana is kept for the opponents' turns, at the end step before ours neither", () => {
       const answer = vanilla(2, "Instant", "Answer"); answer.card = { ...answer.card, manaCost: "{1}{B}" } as never;
       const deck = (): DeckCard[] => [looter(), ...times(12, () => structuredClone(answer)), ...times(6, () => cheap(9, "Nine")), ...swamps(21)], over = { forceName: "Anje Falkenrath", answers: new Set(["Answer"]) };
