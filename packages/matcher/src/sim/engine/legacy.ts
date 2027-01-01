@@ -56,7 +56,8 @@ import { askedOf, cardFacts, countsBy, creatureTypesIn, creatureTypesOf, creatur
 import { cutCheck, describes, lessBy, type CostCut } from "./cost-reducer.js";
 import { readDeck } from "./deck-type.js";
 import { hears, createDispatcher, factsOfCard, type Dispatcher, type Sub } from "./dispatch.js";
-import { LEAST, countCheck, ofBoard, tell, type BoardNumber, type Facts, type Told, type TypeCount } from "./counts.js";
+import { SPELL_EXILED } from "./harmless.js";
+import { LEAST, countCheck, givesCards, leastOf, ofBoard, tell, type BoardNumber, type Facts, type Told, type TypeCount } from "./counts.js";
 import { asItIsCast, profitsFromDraws, type Punisher } from "./wheels.js";
 import { landOnly, PROLIFERATE_KINDS, landsPutBy, runClause, type ExecEnv } from "./clause-exec.js";
 import { type ActionEventKind, EVENT_OF_VERB, EV_BEGIN_COMBAT, EV_CAST, EV_CREATE_TOKEN, EV_COUNTER_ADDED, EV_DIES, EV_DISCARD, EV_DRAW, EV_DRAW_STEP, EV_END_STEP, EV_FIRST_MAIN, EV_SECOND_MAIN, TURN_STEPS, EV_ENTERS, EV_GAIN_LIFE, EV_LEAVES, EV_LOSE_LIFE, EV_SACRIFICE, EV_SCRY, EV_SHUFFLE, EV_SURVEIL, EV_UPKEEP } from "./events.js";
@@ -74,6 +75,8 @@ type TaggedCost = Cost & { [COST_INFO]?: CostInfo };
 /** What the turn's loops ask of a card, kept ON its slot (SPEED, #1993: a read of the slot where a Map was asked millions of times a run): its permanent and its mana ability, as compiled; its record (`slotFx`); is it an instant the arm holds up (`heldInstants`)? The slots are the run's own, made with it, so what is kept is never another run's. */
 const SLOT_READ = Symbol("slot.read");
 interface SlotRead { perm: Perm | null; mana: ManaAbility; fx: SlotFx<DeckSlot>; inst: boolean; /** What its clauses draw after the first main phase (`laterDraws`); undefined for almost every card. */ later: { def: ClauseDef; n: number }[] | undefined; /** The counting slot of its name among the priced cards (`countIdx`); -1: none. */ cell: number; /** The mana the look at what the turn left (`lateCard`) asks for it; `NEVER` for a card it never asks: a land, one with no cost, a commander, one a step of its own casts. */ late: number; /** How the pilot cycles it (`cyclers`); undefined for almost every card. */ cycler: Cycler | undefined; /** The last game in which it reached the hand (`isNew`); -1: none. */ seen: number }
+/** A card's own words for a lower price (`costsLess`). */
+const OWN_DISCOUNT = /\bthis spell costs [^.\n]*\bless\b|\b(?:affinity for|convoke|delve|improvise|undaunted|evoke|suspend|foretell|miracle)\b|\brather than pay this spell's mana cost\b|\bcast this spell without paying\b/i;
 /** More mana than any card costs (`SlotRead.late`). */
 const NEVER = 1 << 29;
 /** No sources, never written to. */
@@ -491,6 +494,8 @@ const NO_COMMANDER = "cost: no commander to count the colours of";
 const LIFE_FLOOR = 10;
 /** So many sources of mana short of its cost, a payoff is one a few turns will cast (`keptPayoff`). */
 const SOON = 2;
+/** THE SOURCES OF MANA AFTER WHICH A LAND IS WORTH LESS THAN AN UNKNOWN CARD, where they pay for all we hold (the session's reading of "extra lands"): a six-drop, or two spells of three. */
+const MANA_ENOUGH = 6;
 /** The mana left to play a card we may play this turn alone: a card of the decks costs about three. Measured 2027-01-01 over the 46 decks that exile cards, 400 games: with three in place of two 0.18 more casts and 0.8 more mana value cast in a game that moves, and 0.12 fewer cards seen; with four 0.18, 0.95 and 0.33. */
 const LEND_LEFT = 3;
 /** The cost of an activation that costs no mana. */
@@ -899,6 +904,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const ranOf = new Map<DeckSlot, ReadonlySet<number>>();
   /** The colours of the commanders' colour identity, together (CR 903.4), or undefined with no commander. */
   const commanderColours = alsoPrice === undefined || alsoPrice.length === 0 ? undefined : new Set(alsoPrice.flatMap((dc) => dc.card.colorIdentity ?? [])).size;
+  /** The colours a deck like this one can spend on a spell. */
+  const coloursOfDeck = commanderColours === undefined ? LEAST : Math.max(1, commanderColours);
   /** The life a cost asks for. */
   const lifeOf = (x: ExtraCost): number => (x.life === "commander-colors" ? commanderColours! : x.life ?? 0);
   const deaths = deathsOf([...readIn, ...(pricedIn ?? [])]);
@@ -921,6 +928,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const noCounter = [...readIn, ...(pricedIn ?? [])].some((dc) => /^Counters can't be put on artifacts, creatures, enchantments, or lands\.$/m.test(dc.card.oracleText ?? ""));
   /** The cards of the deck that make our spells cost less while they are out (`cost-reducer.ts`). */
   const cutsOf = new Map<DeckSlot, CostCut[]>();
+  /** The cards that may be cast for less than they print, by their own words: the cost says nothing of how far they are from being cast. Asked only where a card of the hand is given up by it. */
+  let forLess: ReadonlySet<DeckSlot> | undefined;
+  const costsLess = (c: DeckSlot): boolean => (forLess ??= new Set(deck.flatMap((dc, i) => (OWN_DISCOUNT.test(dc.card.oracleText ?? "") ? [slots[i]!] : [])))).has(c);
+  /** The spells that exile themselves as they resolve (`SPELL_EXILED`). */
+  const exilesItself = new Set<DeckSlot>();
   const plan = (dc: DeckCard, slot: DeckSlot, i: number, commander: boolean, printed: DeckCard): void => {
     const again = plannedHere.has(dc); plannedHere.add(dc);
     const pl = dc.tags === null ? undefined : (again ? planCard : planKept)(dc, commander, deckDefs.of.get(slot)!.replacements.find((r) => r.kind === "enters-tapped")?.cond.template, deaths);
@@ -928,6 +940,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     if (pl !== undefined) ranOf.set(slot, pl.ran);
     const cost = pl?.cost ?? (dc.tags?.units === undefined ? spellCostOf(printed) : undefined);
     if (cost !== undefined) spellCosts.set(slot, { cost, dc, run: pl?.run ?? [] });
+    if ([...(pl?.skipped?.values() ?? [])].includes(SPELL_EXILED)) exilesItself.add(slot);
     for (const x of pl?.deathSkips ?? []) (deathWatch ??= new Map()).set(slot, (deathWatch.get(slot) ?? true) && x.own);
     const cuts = pl === undefined ? [] : pl.run.flatMap((d) => (d.cuts === undefined ? [] : [d.cuts]));
     if (cuts.length > 0) cutsOf.set(slot, cuts);
@@ -965,7 +978,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const rock = source && a.sacrificeSelf && gives > 0 && !commander && !countsAsLand(dc.card);
       // TWO CARDS FOR ONE (Insolent Neonate discards a card and gives itself up to draw one) is card disadvantage while a card of the hand could be cast; with an empty hand it turns a spare land and the permanent into a card, as the rock's draw does.
       // A card thrown away before the draw is the same trade ("+1: Discard a card, then draw a card"), and the effect asks for no spare one.
-      const thrown = a.counters !== undefined && d.wheel !== true && draws > 0 && d.steps.findIndex((x) => x.op === "discard") >= 0 && d.steps.findIndex((x) => x.op === "discard") < d.steps.findIndex((x) => x.op === "draw");
+      const thrown = a.counters !== undefined && d.wheel !== true && !d.steps.some(givesCards) && draws > 0 && d.steps.findIndex((x) => x.op === "discard") >= 0 && d.steps.findIndex((x) => x.op === "discard") < d.steps.findIndex((x) => x.op === "draw");
       const last = rock || thrown || (!source && a.sacrificeSelf && a.extra?.discard !== undefined && gives <= a.extra.discard.n);
       if (source && a.sacrificeSelf && a.landsPut < 1 && !last) { decline(dc, d, DECLINED_SOURCE); continue; }
       // AN INVESTING SOURCE'S PUT IS THE INVESTMENT STEP'S (`ManaOutput.estimated.invest`), never an activation as well. It is played there, so it is not declined.
@@ -1167,6 +1180,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   /** `also`: the spell draws a card or makes something beside. */
   const yardCast = new Map<DeckSlot, YardAsk & { spell: boolean; also: boolean }>();
   const netOf = (d: ClauseDef): number => { const n = tell(d.steps); return n.draws + n.takes - n.discards; };
+  /** The spells whose number is the colours of mana spent on them (converge: Painful Truths). */
+  const byColours = new Set<DeckSlot>();
   /** THE COMMANDERS THAT ARE CAST WITH THE DRAW CARDS (owner's rule: payoffs first), by the same reading as a card of the library; they keep their record, which no step of the hand reads. */
   const drawCmds = new Set<DeckSlot>();
   const drawsSoon = (ds: readonly ClauseDef[]): boolean => ds.some((d) => (d.pay === undefined || ("discard" in d.pay && d.self)) && (d.kind === "spell" || (d.self && d.listen.length === 1 && d.listen[0] === "enters") || d.listen.includes("upkeep") || d.listen.includes("end-step") || d.listen.some((v) => TURN_STEPS.has(v))) && netOf(d) > (d.pay === undefined ? 0 : 1));
@@ -1190,7 +1205,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (after === "made") anyMade = true; else anyAfter = true;
       continue;
     }
-    const draws = drawsSoon(ds), finds = findsCard(ds);
+    // One that untaps the lands that paid for it (Frantic Search) is cast with the draws, for the mana is there again.
+    const draws = drawsSoon(ds) || ds.some((d) => d.kind === "spell" && d.steps.some((x) => x.op === "untap")), finds = findsCard(ds);
+    if (ds.some((d) => d.steps.some((x) => x.amount !== undefined && "count" in x.amount && x.amount.count === "colors-spent"))) byColours.add(slot);
     // A SPELL THAT EXILES CARDS WE MAY PLAY is a draw card that waits until they can be played (`lendsNow`).
     const lends = lendOn && ds.some((d) => d.kind === "spell" && lendsOf(d) !== undefined);
     const taking = ds.find((d) => d.steps.some((x) => x.back !== undefined) && (d.kind === "spell" || (!slot.isLand && d.self && d.listen.includes("enters"))));
@@ -1946,14 +1963,37 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** The rough mana count (`observe`) of a spell cast: its mana value, and the mana paid for its X. */
     const spent = (c: DeckSlot, x = 1): number => cutOn && c.cost !== null ? (xCount.has(c) ? xCost(c, x) : c.cost).total : c.manaValue + (xCount.size === 0 ? 0 : (xCount.get(c) ?? 0) * x);
     /** What a count is asked of now, with `hand` cards in ours. */
-    const factsNow = (hand: number, oppHand = opponentHandSize(game.turn)): Facts => ({ hand, oppHand, discarded: 0, drawn: 0, board: boardNow, x: xNow });
+    const factsNow = (hand: number, oppHand = opponentHandSize(game.turn)): Facts => ({ hand, oppHand, discarded: 0, drawn: 0, board: boardNow, x: xNow, spent: spentNow, yard: yardCreatures, gives: (most, each) => cardsGiven(most, each).length });
+    /** The colours of mana the spell that is resolving was paid with, or that one not cast yet could be (`mostColours`). */
+    let spentNow = 0;
+    const CREATURE: SubjectFilter = { control: "you", token: null, type: "creature" };
+    const yardCreatures = (): number => game.graveyard.reduce((n, c) => n + (fitsAsCard(CREATURE, c) ? 1 : 0), 0);
+    /** Does it cost more than `SOON` above the mana we have, by its printed cost and its own words? */
+    const isFar = (c: DeckSlot): boolean => !c.isLand && c.cost !== null && costOf(c.manaValue, c.cost).total > lands.length + rocks.length + dorks.length + SOON && !costsLess(c);
+    /** THE CARDS OF THE HAND GIVEN FOR NEW ONES, up to `most` (the owner's rule: play as a good player would): those worth less than an unknown card. That is an extra land, one more than the land drops still open and the last of the hand (or than those alone, with `MANA_ENOUGH`), and a card that costs more than `SOON` above the mana we have; never a held answer or a payoff soon cast (`keptPayoff`). Where each brings more than one card (`each`) and none is so, the card of least use all the same. */
+    const cardsGiven = (most: number, each: number): DeckSlot[] => {
+      let pool = game.hand.filter((c) => c !== asker && !outside(c) && plainProtect?.has(c) !== true && plainGone?.has(c) !== true && !(heldMode && heldInstants.has(c)) && !keptPayoff(c));
+      const out: DeckSlot[] = [], open = Math.max(0, game.landsAllowed - game.landsPlayed), mana = lands.length + rocks.length + dorks.length;
+      // With mana for a whole turn, and for everything we hold, the next land is one more than we need too.
+      const keep = open + (mana >= MANA_ENOUGH && [...pool, ...liveCommanders()].every((c) => c.isLand || c.cost === null || costOf(c.manaValue, c.cost).total <= mana) ? 0 : 1);
+      while (out.length < most) {
+        const land = pool.filter((c) => c.isLand), far = pool.filter(isFar);
+        const c = land.length > keep ? land[land.length > 1 ? choices.tradeIndex(land, land.length) : 0]! : far.length > 0 ? far[choices.discardIndex(far)]! : undefined;
+        if (c === undefined) break;
+        out.push(c); pool = pool.filter((x) => x !== c);
+      }
+      if (out.length === 0 && each > 1 && most > 0 && pool.length > 0) out.push(leastUseful(pool));
+      return out;
+    };
     /** What the clause would do now, with `more` cards in the hand by then. */
     const tellNow = (d: ClauseDef, more = 0, by = asker): Told => { if (d.counted !== true) return tell(d.steps); const was = asker; asker = by; const t = tell(d.steps, factsNow(handNow() + more)); asker = was; return t; };
     /** The lands the library still holds of those the clause's search may find. */
     const landsLeft = (d: ClauseDef): number => { const s = d.steps.find((x) => x.op === "search"); if (s === undefined) return 0; const names = searchPools.get(s)!.names; let n = 0; for (const c of game.library) if (c.isLand && names.has(c.name)) n++; return n; };
     /** DOES IT DRAW, OR FIND, ENOUGH NOW (`LEAST`)? What a search asks for is found only while the library holds it. And no more than the library holds, for life we can spare (`LIFE_FLOOR`). */
-    const enoughOf = (d: ClauseDef, by: DeckSlot | null = null): boolean => { const t = tellNow(d, 0, by); return t.draws + (t.finds === 0 ? 0 : Math.min(t.finds, landsLeft(d))) >= LEAST && t.draws <= game.library.length && (t.loses === 0 || game.life - t.loses >= LIFE_FLOOR); };
-    enough = (c) => (spellDefs.get(c) ?? []).every((d) => d.least !== true || enoughOf(d)) && (!lendOn || lendsNow(c)) && (!yardOn || backWorthCast(c));
+    const enoughOf = (d: ClauseDef, by: DeckSlot | null = null): boolean => { const t = tellNow(d, 0, by); return t.draws + (t.finds === 0 ? 0 : Math.min(t.finds, landsLeft(d))) >= leastOf(d, coloursOfDeck) && t.draws <= game.library.length && (t.loses === 0 || game.life - t.loses >= LIFE_FLOOR); };
+    enough = (c) => (!byColours.has(c) || (spentNow = mostColours(c)?.n ?? 0) > 0) && (spellDefs.get(c) ?? []).every((d) => d.least !== true || enoughOf(d, d.steps.some(givesCards) ? c : null)) && (!lendOn || lendsNow(c)) && (!yardOn || backWorthCast(c));
+    /** THE MOST COLOURS OF MANA THE SPELL CAN BE PAID WITH NOW, and the cost that says so: the main phase's to say. */
+    let mostColours: (c: DeckSlot) => { n: number; cost: Cost } | undefined = () => undefined;
     /** Do we control a commander? */
     const bossOut = (): boolean => game.battlefield.some((p) => p.card !== null && isExtra(p.card));
     /** IS A SPELL THAT EXILES CARDS WE MAY PLAY CAST NOW: where the mana it leaves can play them (`lendRoom`), and, of one that exiles them only beside a commander of ours (Jeska's Will), with one out. */
@@ -2791,6 +2831,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const late = free.filter((c) => !keptPayoff(c)), from = late.length > 0 ? late : free, idle = from.filter((c) => (c.isLand ? open === 0 : castable === null || !castable(c))), of = idle.length > 0 ? idle : from;
       return of[choices.discardIndex(of)]!;
     };
+    /** WHAT A CARD OF THE HAND IS WORTH beside the others, where one goes or two do: nothing for an extra land, little for a card far from being cast, and then more the more it costs; a held answer or a payoff soon cast more than any two others. */
+    const worthInHand = (c: DeckSlot, hand: readonly DeckSlot[]): number => {
+      if ((heldMode && heldInstants.has(c)) || keptPayoff(c)) return 40;
+      if (c.isLand) return hand.filter((x) => x.isLand).length > 1 + Math.max(0, game.landsAllowed - game.landsPlayed) ? 0 : 6;
+      return isFar(c) ? 2 : 6 + c.manaValue;
+    };
+    /** UNTAP UP TO `n` LANDS: the main phase's to do, which knows what was tapped. */
+    let untapLands: (n: number) => void = () => {};
     /** The card an ability's own discard takes, while it resolves (`activate`), of those the hand may give (`ActSpec.loot`). Null otherwise. */
     let lootPick: ((pool: readonly DeckSlot[]) => DeckSlot) | null = null;
     /** The land of these that covers the most colours wanted: the fetch's choice, of cards that need not be in the library. */
@@ -2919,6 +2967,25 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (plainGone !== null) { plainGone.add(out); if (countCheck.on) { castSeen.add(out); plainLater.push(() => { castSeen.delete(out); }); } plainLater.push(move); } else { game.hand.splice(game.hand.indexOf(out), 1); move(); }
         }
       },
+      // The cards are chosen together, before any moves (CR 608.2c). No spell that puts them in the library is cast in the plain step (`slotFx`: a draw card).
+      give: (most, each, to): void => {
+        for (const c of cardsGiven(most, each)) {
+          if (to === "graveyard") { discardCard(c, plainProtect !== null ? 1 : 0); continue; }
+          if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "to-library", event: 0, card: c.name, hand: game.hand.length });
+          game.hand.splice(game.hand.indexOf(c), 1); game.library.push(c); stacked = true;
+        }
+      },
+      // ONE CARD OF THE KIND IN PLACE OF SEVERAL (Thirst for Knowledge; the owner's rule: play as a good player would): the one of least worth, unless it is worth more than the others together.
+      discardUnless: (n, of): void => {
+        const pool = game.hand.filter((c) => !outside(c) && plainProtect?.has(c) !== true && plainGone?.has(c) !== true), pick = lootPick ?? leastUseful, event = plainProtect !== null ? 1 : 0;
+        const one = pool.filter((c) => of.some((f) => fitsAsCard(f, c))).sort((a, b) => worthInHand(a, pool) - worthInHand(b, pool))[0], out: DeckSlot[] = [];
+        while (out.length < Math.min(n, pool.length)) out.push(pick(pool.filter((c) => !out.includes(c))));
+        if (one !== undefined && worthInHand(one, pool) <= out.reduce((s, c) => s + worthInHand(c, pool), 0)) { discardCard(one, event); return; }
+        for (const c of out) discardCard(c, event);
+      },
+      untap: (n): void => untapLands(n),
+      spent: () => spentNow,
+      yard: yardCreatures,
       hand: handNow,
       oppHand: () => opponentHandSize(game.turn),
       board: boardNow,
@@ -3142,7 +3209,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (d.x !== undefined) { xFound = found; xMade = made; xMoves = d.steps.some((x) => x.op === "create" && x.amount !== undefined && "x" in x.amount) ? (tokenCheck.declined > refused ? made : xNow) : Math.min(xNow, most); }
       if (d.x !== undefined) xDrew = drew - tell(d.steps, { ...factsNow(0), x: 0 }).draws;
       if (told.draws <= had && drew !== told.draws) throw new Error(`legacy: ${d.id} was told to draw ${told.draws} at T${game.turn} and drew ${drew}`);
-      if (d.least === true && d.kind === "spell" && drew + found < Math.min(LEAST, most)) throw new Error(`legacy: ${d.id} is cast at T${game.turn} for ${drew + found} card(s)`);
+      if (d.least === true && d.kind === "spell" && drew + found < Math.min(leastOf(d, coloursOfDeck), most)) throw new Error(`legacy: ${d.id} is cast at T${game.turn} for ${drew + found} card(s)`);
       countCheck.clauses++;
       if (d.counted === true) { countCheck.counted++; if (told.draws <= had && handNow() !== told.hand) throw new Error(`legacy: ${d.id} was told to leave ${told.hand} cards in the hand at T${game.turn} and left ${handNow()}`); }
       if (toldLater(d)) lateDrew += drew;
@@ -3151,6 +3218,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const runSpell = (c: DeckSlot): void => {
       const l = spellDefs.get(c);
       if (l === undefined) return;
+      // "Exile Finale of Revelation": it is in the graveyard by now, where nothing may find it.
+      if (exilesItself.has(c)) { const at = game.graveyard.lastIndexOf(c); if (at >= 0) game.exile.push(...game.graveyard.splice(at, 1)); }
       for (let i = 0; i < l.length; i++) if (l[i]!.both !== true || bossOut()) runDef(l[i]!, c, l[i]!.aims === true ? aimKept(-1, c) : null);
       // The extra land is played once the spell's own clauses have run (a land it draws can be the one), by the same chooser as the opening drop (CR 305.1: a land may be played in a main phase when the stack is empty, which the resolved spell has left).
       // CEILING: in the plain step the extra land is played when the step ends, not as the spell resolves, so a later spell of the same step cannot tap it. Measured 2026-12-19 over the 277 decks (554 runs x 100 games, flag on): 0 extra land plays are asked in the plain step (all 805 are in the main phase's draw and accelerant casts: Explore 641, Urban Evolution 164).
@@ -4303,6 +4372,33 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         }
         return out;
       };
+      /** UP TO `n` OF THE LANDS TAPPED FOR MANA THIS TURN ARE UNTAPPED (Frantic Search), those that make the most first: each can make its mana once more this turn.
+       *  CEILING: that mana floats from then on, as a ritual's does, so it pays for the rest of the turn and for no answer held up after it, and the spell itself is cast only for mana the answer can spare. Nothing at the end step before our turn, when they untap all the same. */
+      untapLands = (n): void => {
+        if (stubOn) return;
+        const tapped = new Set((stamped() ?? []).flatMap((s) => (s.pips.length > 0 ? s.taps?.tapped ?? [] : []))), ours = new Set(lands.map((_, i) => landKey(i)));
+        const from = ledgerBoard().filter((x) => tapped.has(x.key) && ours.has(x.key)).sort((a, b) => unitsMax(b) - unitsMax(a) || bits(b.colors) - bits(a.colors)).slice(0, n);
+        for (const x of from) { temps.push({ ...x, key: `u${temps.length}` }); pool += unitsMax(x); }
+        if (from.length > 0) boardStale();
+      };
+      const colourCosts = new Map<string, Cost>();
+      mostColours = (c) => {
+        const cost = c.cost;
+        if (cost === null) return undefined;
+        for (let n = 5; n > 0; n--) for (let set = 1; set < 32; set++) {
+          // The printed pips are of colours of the set, and each colour of it beside theirs takes one of the rest.
+          if (bits(set) !== n || cost.pips.some((p) => (p & set) === 0)) continue;
+          let own = 0;
+          for (const p of cost.pips) own |= p & set;
+          const more = [1, 2, 4, 8, 16].filter((b) => (set & b) !== 0 && (own & b) === 0);
+          if (more.length > cost.total - cost.pips.length) continue;
+          const key = `${c.name}:${set}:${cost.total}`;
+          let paidAs = colourCosts.get(key);
+          if (paidAs === undefined) colourCosts.set(key, (paidAs = { total: cost.total, pips: [...cost.pips, ...more] }));
+          if (canAfford(c.manaValue, paidAs)) return { n, cost: paidAs };
+        }
+        return undefined;
+      };
       let landN = 0;
       giveLand = (f, keep) => {
         const p = landsPaid(f, 1, stamped() ?? [], keep)[0];
@@ -4744,7 +4840,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       };
       let actN = 0;
       /** USE EVERY ACTIVATION OF A WINDOW (0: any of them) that can be used, one at a time, the first on the list first, looking again from the top after each; true when any was. After the spells a land it brought to the hand is played at once if the turn's land play is still to be made.
-       *  IT ENDS. Each use spends at least one of five things (an ability that spends none is refused by the plan, `cost: free`): the tap of a permanent, which nothing untaps before the next untap step (no clause that runs untaps); a permanent, sacrificed; a unit of mana; a counter of its own, or its permanent's one loyalty ability of the turn (a counter that comes back buys a card, or a token while the board has room: `counterReady`); or a card of the library that it draws or finds (one paid with life or a discard alone buys a card, or it is declined). All of them are finite in a turn: a source is tapped once, and a permanent or a source is new only from the hand or the library, whose cards are finite, and from the graveyard each card once a turn (`backAt`), or it is a token, which a clause may make without end. Tokens feed no use without end: a Treasure pays for a cast or for a draw; a use that gives up another permanent draws or finds a card (`declinedMinor` refuses the rest); and what a token adds to a source that scales ends with `TOKEN_BOARD`
+       *  IT ENDS. Each use spends at least one of five things (an ability that spends none is refused by the plan, `cost: free`): the tap of a permanent, which nothing untaps before the next untap step (the one clause that untaps is a spell's, a card of the hand, and it gives the mana of the lands alone: `untapLands`); a permanent, sacrificed; a unit of mana; a counter of its own, or its permanent's one loyalty ability of the turn (a counter that comes back buys a card, or a token while the board has room: `counterReady`); or a card of the library that it draws or finds (one paid with life or a discard alone buys a card, or it is declined). All of them are finite in a turn: a source is tapped once, and a permanent or a source is new only from the hand or the library, whose cards are finite, and from the graveyard each card once a turn (`backAt`), or it is a token, which a clause may make without end. Tokens feed no use without end: a Treasure pays for a cast or for a draw; a use that gives up another permanent draws or finds a card (`declinedMinor` refuses the rest); and what a token adds to a source that scales ends with `TOKEN_BOARD`
        *  (a sacrificed commander is cast again only for mana). `ACT_BOUND` says so in code: past it the turn throws, it never spins. */
       /** Is there a card in the hand, or a commander, the mana there is now could cast that would raise a number the draw counts? The number is asked of it as it is of a permanent (`boardCounts`): one more of a kind, or a greater power.
        *  CEILING: each is asked alone, and one the plain step then leaves for a better set was waited for in vain (the draw is used all the same, after the spells). */
@@ -6272,7 +6368,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           return !(f.accel !== null || f.fixer || f.ritual !== undefined || f.extra !== undefined || (c.cost !== null && c.cost.total <= 0) || late.has(c) || putsLand(c));
         };
         const hand = inHand(), cards = hand.filter((c) => !c.isLand), lands = hand.length - cards.length;
-        if (!cards.every(quiet) || !liveCommanders().every(quiet)) return null;
+        // A land whose front is a spell we play (Valakut Awakening) may be cast this turn, and is then no land to spare.
+        if (!cards.every(quiet) || !liveCommanders().every(quiet) || hand.some((c) => c.isLand && spellDefs.has(c))) return null;
         if (lands > 1) return { cards: hand.filter((c) => c.isLand), lands };
         const from = cards.filter((c) => !(heldMode && heldInstants.has(c)) && !keptPayoff(c));
         if (from.length === 0) return { cards: NO_SLOTS, lands };
@@ -6859,10 +6956,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       };
       /** The draw spell or tutor at `at` of the hand is cast. */
       const castDraw = (at: number): void => {
-        const cast = game.hand.splice(at, 1)[0]!;
+        const by = byColours.has(game.hand[at]!) ? mostColours(game.hand[at]!)! : undefined, cast = game.hand.splice(at, 1)[0]!;
         plays++;
         pool -= spent(cast);
-        paid(cast);
+        if (by === undefined) paid(cast); else paidCost(cast.manaValue, by.cost);
+        if (countCheck.on && by !== undefined) { const pips = ledgerSteps.at(-1)!.pips, colours = new Set(pips.filter((p) => p !== "any")); if (colours.size < by.n || pips.length !== by.cost.total) throw new Error(`legacy: ${cast.name} is cast at T${turn} for ${by.n} colours and paid with ${pips.join()}`); }
         if (anyExtra && fxOf(cast).extra !== undefined) payExtra(cast);
         putOnStack(stk, OBJ_SPELL, FX_NONE, cast);
         onCast(cast);
@@ -6870,6 +6968,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         resolveTop(stk, cast);
         const q = castPerm(cast);
         if (q) { const bf = permanent(cast, turn, false); bf.perm = q; enter(bf); } else game.graveyard.push(cast);
+        spentNow = by?.n ?? 0;
         // The mana of a spell that is a ritual too (Jeska's Will with a commander of ours) is in the pool before its cards are played.
         if (lendOn && ritualAt(cast) !== undefined) { const adds = addsOfRitual(ritualAt(cast)!, turn); for (const colors of adds) temps.push({ key: `t${temps.length}.w`, mana: 1, colors }); pool += adds.length; boardStale(); }
         runSpell(cast);

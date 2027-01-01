@@ -26,7 +26,7 @@
  *  CEILING: any other `return` runs only as the put of a search it follows (the found card goes to the hand or the battlefield); a return from the graveyard to the battlefield, and one from the battlefield, choose among cards by a rule the engine has no policy for, so such a clause is not run. */
 import { BENEFIT_VERBS } from "./unit-gaps.js";
 import { EMITTED_KINDS, EVENT_OF_VERB, EV_SCRY, EV_SHUFFLE, EV_SURVEIL } from "./events.js";
-import { countable, numberOf, type BoardNumber, type Facts } from "./counts.js";
+import { countable, eachGives, givesCards, numberOf, type BoardNumber, type Facts } from "./counts.js";
 import { asItIsCast, throwsHand } from "./wheels.js";
 import type { ClauseDef, ClauseStep } from "./clauses.js";
 import type { TokenKind } from "./token-kinds.js";
@@ -101,6 +101,8 @@ export function unrunnable(def: ClauseDef): string | undefined {
       if (s.exile.until !== "next-turn" && s.exile.until !== "exiled" && def.listen.some((v) => LATER_STEPS.has(v))) return "exile: no second main phase to play it in";
       if (s.look === undefined) continue;
     }
+    // "Untap up to three lands", of a spell alone: the mana they made this turn is made once more (`ExecEnv.untap`), and no permanent is untapped for an ability to tap again.
+    if (s.op === "untap" && def.kind === "spell" && s.upTo === true && s.amount !== undefined && "fixed" in s.amount && s.object !== undefined && s.object !== "self" && landOnly(s.object)) continue;
     if (!RUN_OPS.has(s.op) && s.token === undefined) return HELD_BACK[s.op] ?? `action: ${s.op}`;
     if (s.may === true && s.op !== "reveal" && !BENEFIT_VERBS.has(s.op) && !(def.wheel === true && def.kind !== "triggered" && throwsHand(s))) return "step: may";
     if (s.op === "land-play") {
@@ -165,7 +167,7 @@ export function unrunnable(def: ClauseDef): string | undefined {
     if (s.op === "put" && s.from === "hand" && s.to === "library") {
       // CR 401.4: N cards from your hand onto your library, the owner choosing their order. A count of cards ("two cards"), a place the words state (top, bottom, either), no search before it, no class and no target.
       if (searched) return "step: put from hand after a search";
-      if (s.amount === undefined || !("fixed" in s.amount) || s.amount.fixed < 1) return "amount: put to library";
+      if (!givesCards(s) && (s.amount === undefined || !("fixed" in s.amount) || s.amount.fixed < 1)) return "amount: put to library";
       if (s.position === undefined) return "zone: library position";
       if (s.object !== undefined || s.target === true || s.state !== undefined) return "step: put to library object";
       continue;
@@ -227,6 +229,15 @@ export interface ExecEnv<S> {
   /** The spell that is resolving goes into our library; the shuffle is asked for beside it. */
   shuffleIn?(card: S): void;
   discardHand(): void;
+  /** GIVE CARDS OF THE HAND FOR NEW ONES: up to `most`, those worth less than the cards they bring (`each` for each), discarded or put on the bottom of the library. Asked only by a clause that gives (`givesCards`). */
+  give?(most: number, each: number, to: "graveyard" | "library"): void;
+  /** Discard `n` cards, or one that satisfies one of `of` in their place. Asked only by a clause that may (`ClauseStep.instead`). */
+  discardUnless?(n: number, of: readonly SubjectFilter[]): void;
+  /** Up to `n` of our lands that were tapped for mana this turn are untapped. Asked only by a spell that untaps. */
+  untap?(n: number): void;
+  /** The colours of mana the spell that is resolving was paid with, and the creature cards of our graveyard. */
+  spent?(): number;
+  yard?(): number;
   /** DISCARD AT RANDOM (CR 701.9b): the game's RNG picks the card, not the discarder: one of the cards of the hand the plain step does not need, drawn from the game stream; emits `discard`. Nothing when the hand has no card to give. */
   discardRandom(): void;
   /** Choose the card a search finds, or undefined (CR 701.23b: it may find nothing). Moves nothing. */
@@ -272,7 +283,7 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
   let splitAt = -1;
   let skipping = false;
   /** What the counted numbers are asked of (CR 608.2h: each once, as its step is applied, by `ask`), and what the steps so far did to the hand. Only a counted clause looks. */
-  const f: Facts | undefined = def.counted === true ? { hand: 0, oppHand: env.oppHand(), discarded: 0, drawn: 0, ...(env.board === undefined ? {} : { board: env.board }), ...(env.x === undefined ? {} : { x: env.x() }) } : undefined;
+  const f: Facts | undefined = def.counted === true ? { hand: 0, oppHand: env.oppHand(), discarded: 0, drawn: 0, ...(env.board === undefined ? {} : { board: env.board }), ...(env.x === undefined ? {} : { x: env.x() }), ...(env.spent === undefined ? {} : { spent: env.spent() }), ...(env.yard === undefined ? {} : { yard: env.yard }) } : undefined;
   for (let i = 0; i < def.steps.length; i++) {
     const s = def.steps[i]!;
     if (s.may === true && (i === 0 || def.steps[i - 1]!.may !== true)) {
@@ -285,7 +296,7 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
     env.step(def, s);
     switch (s.op) {
       case "draw": for (let k = ask(s, f, env); k > 0; k--) env.draw(); if (f !== undefined) f.drawn += env.hand() - f.hand; break;
-      case "discard": env.together?.(true); if (throwsHand(s)) { ask(s, f, env); env.discardHand(); } else for (let k = ask(s, f, env); k > 0; k--) { if (s.random === true) env.discardRandom(); else env.discard(); } env.together?.(false); if (f !== undefined) f.discarded += f.hand - env.hand(); break;
+      case "discard": env.together?.(true); if (throwsHand(s)) { ask(s, f, env); env.discardHand(); } else if (givesCards(s)) env.give!(ask(s, f, env), eachGives(def.steps), "graveyard"); else if (s.instead !== undefined) env.discardUnless!(ask(s, f, env), s.instead); else for (let k = ask(s, f, env); k > 0; k--) { if (s.random === true) env.discardRandom(); else env.discard(); } env.together?.(false); if (f !== undefined) f.discarded += f.hand - env.hand(); break;
       case "search": {
         splitAt = isSplitPut(s, def.steps.slice(i + 1).filter((x) => x.op === "put" || x.op === "return")) ? i : -1;
         const n = s.amount === undefined ? 1 : ask(s, f, env);
@@ -301,6 +312,7 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
         if (s.back !== undefined) { env.back!(s, src); break; }
         // The top cards put back where they were (CR 701.20e): the library as it was.
         if (s.from === "library") break;
+        if (givesCards(s)) { env.give!(ask(s, f, env), eachGives(def.steps), "library"); if (f !== undefined) f.discarded += f.hand - env.hand(); break; }
         if (s.from === "hand") { if (s.to === "library") env.putOnLibrary((s.amount as { fixed: number }).fixed, s.position === "top"); else env.putFromHand(s); break; }
         if (splitAt >= 0) {
           // A SPLIT PUT (CR 608.2c, in the order written): "one onto the battlefield and the other into your hand". The land policy chose them as a split fetch does (`searchN`: the card for the hand first, the battlefield card last), so each put takes the card its destination asks for.
@@ -323,6 +335,7 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
       case "mill": env.mill((s.amount as { fixed: number }).fixed); break;
       case "proliferate": env.proliferate(); break;
       case "create": env.create!(s.token!, ask(s, f, env)); break;
+      case "untap": env.untap!((s.amount as { fixed: number }).fixed); break;
       case "land-play": env.extraLand((s.amount as { fixed: number }).fixed); break;
       case "shuffle": if (s.to === "library" && src !== null) env.shuffleIn?.(src); if (s.may !== true || def.steps.some((x) => x.op === "search")) env.shuffle?.(); env.emit(EV_SHUFFLE); break;
       case "scry": env.emit(EV_SCRY); break;

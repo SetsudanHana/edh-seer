@@ -195,8 +195,8 @@ export function countedCard(dc: DeckCard): DeckCard {
   const free = !units.some((u) => u.read.unread.includes(ALTERNATIVE)) ? undefined : new Set(segment(dc.card.oracleText ?? "", [...(dc.card.keywords ?? [])], dc.card.typeLine ?? "").filter((g) => FREE_SPELL.test(g.text.trim())).map((g) => g.id));
   const readOne = (u: Unit): Unit => {
     if (!ours(u)) return free?.has(u.clause) !== true ? u : { ...u, read: { ...u.read, unread: u.read.unread.filter((r) => r !== ALTERNATIVE) } };
-    const { counted, header: _was, ...kept } = u, { steps, header, cost, each, mode, both } = counted!, unread = u.read.unread.filter((r) => r === HEADER_READ);
-    const { modes: _modes, ...one } = kept, rest = mode === undefined ? kept : one, beside = countsKind(u) ? u.steps.flatMap((s) => (s.op === "other" && s.verb !== undefined ? [s.verb] : [])) : [];
+    const { counted, header: _was, ...kept } = u, { steps, header, cost, each, mode, both, beside: more } = counted!, unread = u.read.unread.filter((r) => r === HEADER_READ);
+    const { modes: _modes, ...one } = kept, rest = mode === undefined ? kept : one, beside = more !== undefined ? more : countsKind(u) ? u.steps.flatMap((s) => (s.op === "other" && s.verb !== undefined ? [s.verb] : [])) : [];
     return { ...rest, ...(beside.length === 0 ? {} : { beside }), ...(header === undefined ? {} : { header }), ...(cost === undefined ? {} : { cost }), ...(each === undefined ? {} : { each }), ...(mode === undefined ? {} : { mode }), ...(both === undefined ? {} : { both: true }), steps: withOwnPower(dc, both === undefined ? steps : steps.slice(both)), read: { complete: unread.length === 0, unread } } as Unit;
   };
   const k = xInCost(dc), next = units.map((was): Unit => { const u = readOne(was); return k > 0 && u.read.complete && paidX(u) ? { ...u, x: k } as Unit : u; });

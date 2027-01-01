@@ -50,6 +50,7 @@ const FORMS: readonly (readonly [RegExp, string, true?])[] = ([
   ["attach up to one target equipment you control to target [a-z]+ you control", "it may choose nothing"],
   ["~ fights up to one target creature you don't control", "it may choose nothing"],
   ["exile up to one target permanent that's one or more colors", "it may choose nothing"],
+  ["create an? [a-z]+ role token attached to up to one target creature you control", "it may choose nothing", true],
   ["up to one other target permanent you control becomes a copy of that spell until end of turn", "it may choose nothing"],
   ["return up to one target [a-z ]+ card from your graveyard to the battlefield attached to that token", "it may choose nothing"],
   // Gains.
@@ -71,6 +72,11 @@ const FORMS: readonly (readonly [RegExp, string, true?])[] = ([
   // CR 701.31a: a player may planeswalk only during a Planechase game.
   ["starting with you, each player votes for planeswalk or chaos\\. if planeswalk gets more votes, planeswalk\\. if chaos gets more votes or the vote is tied, chaos ensues", "it asks for a planar deck", true],
 ] as readonly Form[]).map(([re, why, spell]) => [new RegExp(`^${re}\\.?$`), why, spell] as const);
+/** The last line of a spell that is exiled as it resolves, which the engine does (`legacy.ts`, `runSpell`). */
+const GOES = /^exile ~\.$/;
+export const SPELL_EXILED = "skipped, harmless: the spell itself is exiled, and it is";
+/** A turn to the back face after so many turns (Brass's Tunnel-Grinder). */
+const LATER_FACE = /^put an? [a-z]+ counter on ~\. then if there are \w+ or more [a-z]+ counters on it, remove those counters and transform it\.$/;
 /** The spells of R1 that change the creature's colour besides. */
 const RECOLOURS = /^target creature becomes (?:white|blue|black|red|green) and (?:gains [a-z ]+|gets \+\d\/\+\d) until end of turn\.$/;
 /** The header of a trigger only a combat sets off, whether or not derive knows it. */
@@ -102,6 +108,8 @@ export function harmless(ask: HarmlessAsk, seg: Clause, u: Unit | undefined): st
     if (by?.abilityType === "activated" && by.cost !== undefined && ask.out(by.id)) return said("it comes with an ability that is not used");
     return seg.abilityType === "activated" && seg.cost !== undefined && by !== undefined && GRANTS.test(effectWords(card.name, by.text, by.abilityType === "triggered")) ? said("an ability we do not use") : undefined;
   }
+  // "Choose one": the header runs the other mode (CR 700.2a).
+  if (seg.kind === "mode" && run.some((d) => d.clause === seg.parentId)) return said("the other mode is chosen");
   const back = turned(ask, seg);
   if (back) return said("a face it is never turned to");
   if (seg.kind !== "ability" || seg.abilityType === "activated" || u === undefined) return undefined;
@@ -117,6 +125,8 @@ export function harmless(ask: HarmlessAsk, seg: Clause, u: Unit | undefined): st
   // CR 702.62a: suspend is one more way to begin; a card with no mana cost has no other, and is not cast from the hand (CR 202.1b).
   if (/^suspend \w+—[^ ]+$/.test(effect)) return (card.manaCost ?? "") === "" ? undefined : said("an option we do not take");
   if (spell && RECOLOURS.test(effect)) return said("a creature's colour and keyword for a turn");
+  if (spell && GOES.test(effect)) return SPELL_EXILED;
+  if (triggered && LATER_FACE.test(effect.replace(/^if [^,]*, /, ""))) return said("it turns to a face we never use");
   if (UNPLAYED.test(whole)) return said("what we did not play goes to the graveyard, and makes tokens");
   for (const [re, why, ok] of FORMS) if ((ok === true || !spell) && re.test(effect)) return said(why);
   if (ourHalf(card, u, seg.text)?.steps.every((s) => GIVES.has(s.op)) === true) return said("a gift that helps us too");
@@ -139,7 +149,7 @@ export function harmless(ask: HarmlessAsk, seg: Clause, u: Unit | undefined): st
 function turned({ card, segs, out }: HarmlessAsk, seg: Clause): boolean {
   if ((seg.face ?? 0) === 0 || card.layout !== "transform") return false;
   const turns = segs.filter((g) => (g.face ?? 0) === 0 && /\btransform/i.test(g.text));
-  return turns.length > 0 && turns.every((g) => g.abilityType === "activated" && g.cost !== undefined && out(g.id));
+  return turns.length > 0 && turns.every((g) => ((g.abilityType === "activated" && g.cost !== undefined) || LATER_FACE.test(effectWords(card.name, g.text, true).replace(/^if [^,]*, /, ""))) && out(g.id));
 }
 
 /** An ability that may be used for its loyalty alone, by its clause: what it adds, and the `lands` of ours it needs to aim at. */

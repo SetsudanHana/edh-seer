@@ -25,7 +25,7 @@ import { E5B_TRIGGER_VERBS, asksOf, counterCostOf, type CounterCost, type Shared
 import { MODE_OPS, chooseMode, landsPutBy, unrunnable } from "./clause-exec.js";
 import { boardGateOf, type BoardGate } from "../../gate.js";
 import { filterGaps, isOfChosenType } from "./object.js";
-import { ASSUMES_HANDS, COUNTS, countable, kindOnly, ofBoard, tell } from "./counts.js";
+import { ASSUMES_HANDS, COUNTS, countable, givesCards, kindOnly, ofBoard, tell } from "./counts.js";
 import { throwsHand } from "./wheels.js";
 import { isArtifactKind, type TokenKind } from "./token-kinds.js";
 import type { TokenStep } from "./tokens.js";
@@ -63,6 +63,8 @@ export interface ClauseStep {
   /** THE CARDS OF OUR GRAVEYARD that come back to the hand, or to the top of the library (`Step.back`). `target`: chosen as the spell is cast, or the ability goes on the stack (`ClauseDef.aims`). */
   back?: GraveyardTake & { /** They share a creature type we choose as we take them (Grave Sifter, Aphetto Dredging): the one that gives most (`bestOfKind`, legacy.ts). */ ofKind?: true };
   may?: true;
+  /** One card that satisfies one of these may be discarded in place of the cards of the discard (`Step.instead`). */
+  instead?: SubjectFilter[];
   /** A discard whose card the game picks at random (CR 701.9b). */
   random?: true;
   /** How long the step's effect lasts: only a `land-play` carries one (its extra land play ends with the turn, CR 611.2a). */
@@ -220,6 +222,7 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
     out.look = s.look;
   }
   if (s.exile !== undefined) out.exile = s.exile;
+  if (s.instead !== undefined) { const gap = s.instead.flatMap(filterGaps)[0]; if (gap !== undefined) return gap; out.instead = s.instead; }
   if (s.back !== undefined) {
     const of = s.back.of ?? [], ofKind = of.length > 0 && of.every(isOfChosenType), asked = ofKind ? of.map(({ chosenType: _t, chosenKind: _k, ...f }): SubjectFilter => f) : of;
     const gap = asked.flatMap(filterGaps)[0];
@@ -247,7 +250,7 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
     const gaps = filterGaps(s.object);
     if (gaps.length > 0) return gaps[0]!;
     out.object = s.object;
-  } else if ((s.op === "sacrifice" || s.op === "search") && typeof s.object === "object" && s.object !== null && !("index" in s.object) && s.object.ref === undefined) {
+  } else if ((s.op === "sacrifice" || s.op === "search" || s.op === "untap") && typeof s.object === "object" && s.object !== null && !("index" in s.object) && s.object.ref === undefined) {
     // E5b-F6 T10 (CR 701.21a): the class of our permanents the step names itself ("sacrifice a land"), off the sacrifice emit; and the class of a search derive read from the words (`Unit.counted`).
     const gaps = filterGaps(s.object);
     if (gaps.length > 0) return gaps[0]!;
@@ -334,7 +337,9 @@ const wordOf = (segs: readonly Seg[], units: readonly Unit[]): Seg | undefined =
 /** WHAT IS READ WITH ANOTHER CLAUSE, and is no clause of its own: the two modes of "choose both", in their header (`SharedUnit.both`); the choice of a word (`wordOf`), and the ability of the other word, which the permanent never has (`OTHER_WORD`). */
 export function elsewhere(segs: readonly Seg[], units: readonly Unit[]): (g: Seg) => boolean {
   const word = wordOf(segs, units);
-  return (g) => (g.kind === "mode" && (units.find((x) => x.clause === g.parentId) as SharedUnit | undefined)?.both === true) || (word !== undefined && g !== word && (g.id === word.parentId || (g.kind === "mode" && g.parentId === word.parentId)));
+  /** The mode its header is read for alone ("choose one. If you control a commander ...": the mode that draws); the other stays a clause nobody plays. */
+  const takenMode = (g: Seg): boolean => { const u = units.find((x) => x.clause === g.parentId) as SharedUnit | undefined; return u?.mode !== undefined && u.modes === undefined && segs.filter((x) => x.kind === "mode" && x.parentId === g.parentId)[u.mode] === g; };
+  return (g) => (g.kind === "mode" && (units.find((x) => x.clause === g.parentId) as SharedUnit | undefined)?.both === true) || (g.kind === "mode" && takenMode(g)) || (word !== undefined && g !== word && (g.id === word.parentId || (g.kind === "mode" && g.parentId === word.parentId)));
 }
 
 /** Compile one card's units (an activated clause the engine can pay and limit carries its `ActivationFacts`): the ClauseDefs, and why each other unit did not become one. Rules clauses only; a keyword or reminder clause and the card-level unit (clause 0) are neither. */
@@ -467,7 +472,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
       if (x.amount === undefined || !("count" in x.amount)) continue;
       def.counted = true;
       if (x.op === "draw" && x.amount.count !== "opponents") def.moves = true;
-      if ((x.op === "draw" || x.op === "search") && ofBoard(x.amount.count) && !def.steps.some(throwsHand)) def.least = true;
+      if ((x.op === "draw" || x.op === "search") && (ofBoard(x.amount.count) || WAITS.has(x.amount.count) || def.steps.some(givesCards)) && !def.steps.some(throwsHand)) def.least = true;
       if (typeof x.amount.count === "string" && COUNTS[x.amount.count] === "assumed") def.assumes = ASSUMES_HANDS;
       if (throwsHand(x)) { def.wheel = true; if ((u as SharedUnit).each === true) def.each = true; }
     }
@@ -500,6 +505,8 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
   return { defs, skipped, ...(spellCost === undefined ? {} : { cost: spellCost }) };
 }
 
+/** The counts of no board a spell that draws by them waits for too. */
+const WAITS: ReadonlySet<unknown> = new Set(["colors-spent", "graveyard-creatures"]);
 const WINS_INSTEAD = /^if you would draw a card while your library has no cards in it, you win the game instead\.$/i;
 /** The card's ClauseDefs, in clause order. */
 export const compileClauses = (dc: DeckCard): ClauseDef[] => compileClausesDetailed(dc).defs;
