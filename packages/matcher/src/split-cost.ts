@@ -83,3 +83,13 @@ export function castableManaCost(card: SplitCostCard): string | undefined {
   if (has(card.keywords, "aftermath") || card.layout === "prepare") return halves[0];
   return halves.reduce((a, b) => (convertedTotal(b) < convertedTotal(a) ? b : a));
 }
+
+/** The cost to keep mana for when the card is held to be cast at instant speed: of its halves that are instants and are cast from the hand the cheapest (a tie to the front), or undefined when none is. The card's own cost where it is no split card. A fuse card keeps both halves together, as above; an aftermath card's second half and a prepare card's spell are never cast from the hand. */
+export function instantManaCost(card: SplitCostCard & { typeLine?: string }): string | undefined {
+  const types = (card.typeLine ?? "").split(SPLIT), instant = (i: number): boolean => /\binstant\b/i.test(types[i] ?? "");
+  const cost = card.manaCost;
+  if (!cost || !cost.includes(SPLIT) || castableManaCost(card) === cost) return types.some((_, i) => instant(i)) ? cost : undefined;
+  const halves = cost.split(SPLIT).map((h) => h.trim()), front = has(card.keywords, "aftermath") || card.layout === "prepare";
+  const from = halves.filter((h, i) => h.length > 0 && instant(i) && (i === 0 || !front));
+  return from.length === 0 ? undefined : from.reduce((a, b) => (convertedTotal(b) < convertedTotal(a) ? b : a));
+}

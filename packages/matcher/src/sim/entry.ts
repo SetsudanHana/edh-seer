@@ -64,6 +64,8 @@ export interface SimEntryOptions {
   trials: number; turns: number; holdUp?: number | "held"; answers: ReadonlySet<string>; protection: ReadonlySet<string>;
   /** `"perGame"` also returns `cardsAvailableGames` (spec D1 3.1 F2's paired SE). Default: the histogram only. */
   cardsAvailable?: "histogram" | "perGame";
+  /** Also returns `cardsAvailableAgain`, how often a card came to the hand again (the exact check of the cards available, F1). */
+  cardsAgain?: boolean;
   /** `"perGame"` also returns the per-game do-nothing codes (spec D1 3.4 F3). Default: the counts only. */
   doNothing?: "histogram" | "perGame";
   /** `"perGame"` also returns the per-game held-with-mana-up values (spec D1 3.5 identity). Default: the counts only. */
@@ -91,12 +93,13 @@ export interface SimEntryOptions {
 }
 
 /** THE NO-OPPONENTS PRESET (unit 4.2) plus the cards-available counter (unit 4.3) the do-nothing counter (unit 4.4) the held-with-mana-up counter (unit 4.5) and the lands-in-hand and never-castable counters (unit 4.5c), the one place they are named: the instruments that must run the entry's own options call this rather than copy it. */
-export function noOpponentsOptions(o: Pick<SimEntryOptions, "answers" | "protection" | "cardsAvailable" | "doNothing" | "heldManaUp" | "landsInHand" | "neverCastable" | "payableShareBins" | "unreadAsPrinted" | "reportUnhandled" | "castTriggerMana" | "castTriggerTrace" | "scalingLiteral" | "scalingTrace">): LegacyOptions {
+export function noOpponentsOptions(o: Pick<SimEntryOptions, "answers" | "protection" | "cardsAvailable" | "cardsAgain" | "doNothing" | "heldManaUp" | "landsInHand" | "neverCastable" | "payableShareBins" | "unreadAsPrinted" | "reportUnhandled" | "castTriggerMana" | "castTriggerTrace" | "scalingLiteral" | "scalingTrace">): LegacyOptions {
   return {
     // plain spells cast, {X} at 1 and the hand cut to seven at cleanup are the fork's own (`engine/legacy.ts`); answers are held.
     answers: o.answers, protection: o.protection,
     // CARDS AVAILABLE PER TURN (unit 4.3): counting only, no effect on any other output.
     cardsAvailable: o.cardsAvailable ?? "histogram",
+    ...(o.cardsAgain ? { cardsAgain: true } : {}),
     // DO-NOTHING TURNS (unit 4.4): counting only, no effect on any other output.
     doNothing: o.doNothing ?? "histogram",
     // INTERACTION HELD WITH MANA UP (unit 4.5): counting only, no effect on any other output.
@@ -161,6 +164,7 @@ export function pairArmOptions(opts: SimPairOptions, holdUp: 0 | "held"): SimEnt
 /** The games the arms may share (`SharedGames`), or none: a caller that wants per-game rows or a hook sees every game of both arms played. With a check of the engine on, both arms play every game and the notes are compared. */
 function sharedOf(o: SimPairOptions): SharedGames | undefined {
   if (o.observe !== undefined || o.castTriggerTrace !== undefined || o.scalingTrace !== undefined) return undefined;
+  if (o.cardsAgain) return undefined;
   for (const x of [o.cardsAvailable, o.doNothing, o.heldManaUp, o.landsInHand, o.neverCastable]) if (x === "perGame") return undefined;
   return newSharedGames(o.trials, sharedCheck.on || [boardCheck, zoneCheck, extraCheck, boardMemoCheck, heldUpCheck, stableCheck, hallCheck, pipsCheck].some((c) => c.on));
 }

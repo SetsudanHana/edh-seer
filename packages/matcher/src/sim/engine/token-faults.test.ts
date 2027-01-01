@@ -11,7 +11,7 @@ import { searchLimits, searchLog } from "./search-limits.js";
 vi.setConfig({ testTimeout: 60_000 });
 const rows = (f: string): Record<string, unknown> => JSON.parse(readFileSync(new URL(`./__fixtures__/${f}.json`, import.meta.url), "utf8")) as Record<string, unknown>;
 const spire = (JSON.parse(readFileSync(new URL("../../fixtures/goldfish-cards.json", import.meta.url), "utf8")) as DeckCard[]).find((c) => c.card.name === "Spire of Industry")!;
-const fx: Record<string, unknown> = { "Spire of Industry": spire, ...rows("token-cards"), ...rows("creature-token-cards"), ...rows("clause-sacrifice-class-cards"), ...rows("token-fault-cards") };
+const fx: Record<string, unknown> = { "Spire of Industry": spire, ...rows("token-cards"), ...rows("creature-token-cards"), ...rows("clause-sacrifice-class-cards"), ...rows("token-fault-cards"), "Spined Fluke": rows("payment-fault-cards")["Spined Fluke"], "Vampiric Rites": rows("extra-cost-cards")["Vampiric Rites"] };
 const real = (n: string, over: Record<string, unknown> = {}): DeckCard => { const d = structuredClone(fx[n]) as DeckCard; if (d === undefined) throw new Error(n); d.card = { ...d.card, ...over } as never; return d; };
 const times = (n: number, f: (i: number) => DeckCard): DeckCard[] => Array.from({ length: n }, (_, i) => f(i));
 const land = (name: string, color: string): DeckCard => ({ card: { name, typeLine: `Basic Land — ${name}`, oracleText: `({T}: Add {${color}}.)`, keywords: [], colors: [], colorIdentity: [color], producedMana: [color], manaValue: 0, manaCost: "", layout: "normal" }, tags: null }) as unknown as DeckCard;
@@ -125,6 +125,18 @@ describe("a counter on each creature we control goes on what is a creature now",
     });
     expect(awake).toBeGreaterThan(20);
     expect(asleep).toBeGreaterThan(20);
+  });
+  // #2134: a god whose devotion is not met is no creature to give up, by an effect or as a cost.
+  test("Spined Fluke takes itself as it enters and never a Karametra that is no creature", () => {
+    const ev = play([...times(8, () => real("Karametra, God of Harvests", { manaCost: "{1}", manaValue: 1 })), ...times(12, () => real("Spined Fluke", { manaCost: "{1}", manaValue: 1 })), ...dear(10), ...forests(30)]);
+    const given = ev.filter((e) => e.kind === "emit" && e.event === EV_SACRIFICE).map((e) => e.card);
+    expect(given.length).toBeGreaterThan(50);
+    expect(new Set(given)).toEqual(new Set(["Spined Fluke"]));
+  });
+  test("Vampiric Rites is not paid for with a Karametra that is no creature", () => {
+    const ev = play([...times(10, () => real("Karametra, God of Harvests", { manaCost: "{1}", manaValue: 1 })), ...times(10, () => real("Vampiric Rites", { manaCost: "{1}", manaValue: 1 })), ...dear(10), ...times(30, () => land("Swamp", "B"))]);
+    expect(ev.some((e) => e.kind === "emit" && e.event === EV_ENTERS && e.card === "Karametra, God of Harvests")).toBe(true);
+    expect(ev.filter((e) => e.kind === "emit" && e.event === EV_SACRIFICE)).toEqual([]);
   });
   test("Gavony Township is not used for a Karametra that is no creature, alone on the board", () => {
     const ev = play([...times(8, () => real("Karametra, God of Harvests", { manaCost: "{1}", manaValue: 1 })), ...times(10, () => real("Gavony Township")), ...dear(12), ...forests(15), ...times(15, () => land("Plains", "W"))]);

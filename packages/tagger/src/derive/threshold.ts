@@ -122,10 +122,10 @@ export function thresholdFor(text: string): { atLeast: number } | undefined {
   return m ? { atLeast: m.atLeast } : undefined;
 }
 
-/** A STATION ROW AND EVERYTHING PRINTED UNDER ITS BAR (CR 721.2: "Any abilities printed within the same text box striation as a station symbol are
- *  part of its static ability"; 721.2a: "{N+}[abilities]" means "as long as this permanent has N or more charge counters on it, it has [abilities]").
+/** A STATION ROW AND EVERYTHING PRINTED UNDER ITS BAR (CR 722.2: "Any abilities printed within the same text box striation as a station symbol are
+ *  part of its static ability"; 722.2a: "{N+}[abilities]" means "as long as this permanent has N or more charge counters on it, it has [abilities]").
  *  Oracle text marks a striation only by its bar, so every line from a bar to the next bar or the end of the card takes that bar's N. Lines BEFORE the
- *  first bar are treated normally (721.4). MEASURED over all 42 Station cards: lines after the last bar exist on 12 (Entropic Battlecruiser's attack
+ *  first bar are treated normally (722.4). MEASURED over all 42 Station cards: lines after the last bar exist on 12 (Entropic Battlecruiser's attack
  *  trigger, Uthros Research Craft's +1/+0, Hearthhull, Sledge-Class Seedship, Specimen Freighter, Starship Enterprise, Seriema, Inspirit, Exploration
  *  Broodship, Infinite Guideline Station, Debris Field Crusher, Land Station) and every one is that last striation's ability; none sits between bars.
  *  The clause is found in the card's lines by its first 50 characters, reminder text removed (segment() strips it). An N of 1 is kept: unlike "one or

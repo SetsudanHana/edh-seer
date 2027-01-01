@@ -192,9 +192,10 @@ describe("a turn that waits to crack ramp, in the do-nothing series", () => {
     expect(r.violations).toBe(0);
     expect(r.wholeRecordGames).toBeGreaterThan(5);
   });
-  test("an answer in hand at a decision and gone before the phase ends counts: Faithless Looting discards the only answer, and no turn before the first that had one differs from greedy's or is under-reserved", () => {
-    // "Draw two cards, then discard two cards." The answer costs {4}: in hand on turn 1 it is never payable, so the turn is under-reserved, and it is what the hand spares first.
-    const d = [...times(8, () => structuredClone(runFx["Faithless Looting"]) as DeckCard), answer("{4}", 4), ...times(6, () => vanilla(1)), ...times(25, () => basic("Mountain", "R"))];
+  test("an answer in hand at a decision and gone before the phase ends counts: a discard at random takes the only answer, and no turn before the first that had one differs from greedy's or is under-reserved", () => {
+    // "Draw two cards, then discard two cards", at random here (edited: a chosen discard never takes the answer while another card is there). The answer costs {4}: in hand on turn 1 it is never payable, so the turn is under-reserved.
+    const atRandom = (): DeckCard => { const c = structuredClone(runFx["Faithless Looting"]) as DeckCard; (c.tags!.units![0]!.steps.find((x) => x.op === "discard") as { random?: boolean }).random = true; return c; };
+    const d = [...times(8, atRandom), answer("{4}", 4), ...times(6, () => vanilla(1)), ...times(25, () => basic("Mountain", "R"))];
     const o: Partial<LegacyOptions> = { trials: 400, turns: 6, forceName: "Answer", forceTurn: 1, landsInHand: "perGame", heldManaUp: "perGame", cardsAvailable: "perGame" };
     const greedy = arm(d, { ...o, holdUp: 0 }).res;
     const s = arm(d, o);

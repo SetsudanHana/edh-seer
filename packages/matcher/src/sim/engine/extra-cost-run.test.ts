@@ -88,7 +88,7 @@ describe("a discard", () => {
 });
 
 describe("which card pays, and when it may", () => {
-  test("the discard is the cleanup's choice: the dearest nonland of the hand, wherever it stands", () => {
+  test("the discard, with no land in the hand and no mana, is the dearest card of it, wherever it stands", () => {
     // No land and nothing else to cast, so the hand is the opening one, the draws in library order, less what was cast and discarded.
     const open = new Map<number, { hand: string[]; library: string[] }>();
     const { ev } = play([...times(14, () => free("Thrill of Possibility")), ...times(13, () => vanilla(9)), ...times(13, () => vanilla(2))], { observeOpen: (g) => open.set(g.trial, { hand: [...g.hand], library: [...g.library] }) });
@@ -619,6 +619,12 @@ describe("an ability that discards", () => {
       let after = 0;
       for (const u of uses) { if (casts(ev, "Elvish Visionary").some((c) => `${c.trial}|${c.turn}` === u.q && ev.indexOf(c) < u.at)) after++; }
       expect(after).toBeGreaterThan(20);
+    });
+    test("where only a land pays, the last one of the hand is kept too (Trade Routes, #2146)", () => {
+      // Every other card is cast for nothing, so after the spells the hand is lands alone.
+      const routes = loot([real("Trade Routes", { manaCost: "{0}", manaValue: 0 }), ...times(20, () => cheap(0, "Free")), ...swamps(19)], { forceName: "Trade Routes" });
+      expect(routes.uses.length).toBeGreaterThan(50);
+      for (const u of routes.uses) expect(routes.ev[u.at]!.hand, u.q).toBeGreaterThan(1);
     });
     test("never an instant whose mana is kept for the opponents' turns, at the end step before ours neither", () => {
       const answer = vanilla(2, "Instant", "Answer"); answer.card = { ...answer.card, manaCost: "{1}{B}" } as never;

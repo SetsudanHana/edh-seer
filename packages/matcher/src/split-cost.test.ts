@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { castableManaCost } from "./split-cost.js";
+import { castableManaCost, instantManaCost } from "./split-cost.js";
 
 const split = (manaCost: string, keywords: string[] = []) =>
   ({ manaCost, layout: "split", keywords });
@@ -79,4 +79,17 @@ test("an adventure is castable from hand at its cheaper half (CR 715.3)", () => 
 test("a prepare card is cast from hand as its front face only", () => {
   expect(castableManaCost({ manaCost: "{2}{B} // {B}", layout: "prepare" })).toBe("{2}{B}");
   expect(castableManaCost({ manaCost: "{2}{W} // {3}{W}", layout: "prepare" })).toBe("{2}{W}");
+});
+
+// #2141: what a card is held up for is the half that can be cast at instant speed, not the cheaper one.
+test("the instant half's cost: whichever half it is, never one that is not cast from the hand", () => {
+  const of = (typeLine: string, manaCost: string, layout: string, keywords: string[] = []) => instantManaCost({ typeLine, manaCost, layout, keywords });
+  expect(of("Creature — Faerie // Instant — Adventure", "{U}{U} // {2}{U}", "adventure")).toBe("{2}{U}");
+  expect(of("Sorcery // Instant", "{G/U} // {1}{G}{U}", "split")).toBe("{1}{G}{U}");
+  expect(of("Instant // Instant", "{4}{R} // {1}{U}", "split")).toBe("{1}{U}");
+  expect(of("Creature — Bird // Instant", "{2}{U} // {U}", "prepare")).toBeUndefined();
+  expect(of("Sorcery // Instant", "{2}{B} // {B}", "split", ["Aftermath"])).toBeUndefined();
+  expect(of("Instant // Instant", "{1}{R} // {W}", "split", ["Fuse"])).toBe("{1}{R} // {W}");
+  expect(of("Instant", "{1}{U}", "normal")).toBe("{1}{U}");
+  expect(of("Sorcery", "{1}{U}", "normal")).toBeUndefined();
 });
