@@ -49,9 +49,10 @@ import { AS_PRINTED, moreUsed, onlyGrows, tokenUses, used, usesOf, type Sizes } 
 import { planCard, WHOLE_CARD, type ClausePlan } from "./clause-plan.js";
 import { deathsOf, type Deaths } from "./half-card.js";
 import { cyclerOf, type Cycler } from "./cycling.js";
-import { MANA_KINDS, TOKEN_ABILITY, TOKEN_IDLE, TOKEN_KEPT, TOKEN_TEXT, diesAsMade, isArtifactKind, kindsMade, payableExactly, tokenCardOf, tokenFacts, withTokens, type ExactSource, type TokenKind, type TokenRow } from "./tokens.js";
+import { MANA_KINDS, TOKEN_ABILITY, TOKEN_IDLE, TOKEN_KEPT, TOKEN_TEXT, diesAsMade, isArtifactKind, kindsMade, payableExactly, tokenCardOf, tokenFacts, type ExactSource, type TokenKind, type TokenRow } from "./tokens.js";
 import { ownText, type Lowered } from "./own-text.js";
-import { askedOf, cardFacts, countsBy, creatureTypesOf, creatureWhile, growsItself, hearing, printedMost, raisesOthers, readCard, standing, worthOf, xInCost, type Asked } from "./more-triggers.js";
+import { askedOf, cardFacts, countsBy, creatureTypesIn, creatureTypesOf, creatureWhile, growsItself, hearing, printedMost, raisesOthers, standing, worthOf, xInCost, type Asked } from "./more-triggers.js";
+import { readDeck } from "./deck-type.js";
 import { hears, createDispatcher, factsOfCard, type Dispatcher, type Sub } from "./dispatch.js";
 import { LEAST, countCheck, ofBoard, tell, type BoardNumber, type Facts, type Told, type TypeCount } from "./counts.js";
 import { asItIsCast, profitsFromDraws, type Punisher } from "./wheels.js";
@@ -550,8 +551,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // UNDER `castPlainSpells` AN UNREAD CARD IS VANILLA (`unreadVanilla`; unit 4.5d): the deck and the commanders this call reads are the vanilla readings. The frozen path reads the cards as they came.
   const vanillaUnread = opts.unreadAsPrinted !== true;
   // THE CARDS AS THE RUN READS THEM (`readCard`, `more-triggers.ts`), once per card: a clause that counts, or that names several players, as derive read it for our seat ("each player draws a card": only our share is played), and the trusted trigger headers.
-  // The deck is read for tokens as a whole: a trigger that hears only tokens can fire where some card of it makes one.
-  const allIn = withTokens([...deckIn, ...(opts.alsoPrice ?? [])].map(readCard)), readIn = allIn.slice(0, deckIn.length), pricedIn = opts.alsoPrice && allIn.slice(deckIn.length);
+  // The deck is read as a whole for the creature type it chooses (`deck-type.ts`) and for tokens: a trigger that hears only tokens can fire where some card of it makes one.
+  const allIn = readDeck(deckIn, opts.alsoPrice), readIn = allIn.slice(0, deckIn.length), pricedIn = opts.alsoPrice && allIn.slice(deckIn.length);
   const read0: readonly DeckCard[] = vanillaUnread ? readIn.map(unreadVanilla) : readIn;
   const alsoPrice0: readonly DeckCard[] | undefined = vanillaUnread ? pricedIn?.map(unreadVanilla) : pricedIn;
   // UPKEEP AND END-STEP MANA IS LOST AT THE STEP'S END (E2, spec 2.7 A3a; CR 106.4: the pool empties at the end of each step and phase, 500.5). Under the pool a line "at the beginning of your upkeep / end step, add ..." is read as NO mana line: nothing in an upkeep or an end step is paid
@@ -841,14 +842,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   /** IS THE CARD ONE OF THESE WHILE IT IS A CARD IN THE LIBRARY OR THE HAND, for a search, a look or a land put from the hand? There it is its front face alone (CR 712.6a: one with a land on its back is no land card, though it is played as that land) and a changeling is every creature type (CR 702.73a): `cardFacts`, read when first asked. Nothing of it changes in a run, so the answer is kept. */
   const LAND_CARD = { type: "land" } as SubjectFilter;
   const libraryFacts = new Map<DeckSlot, ObjectFacts>(), libraryFits = new Map<SubjectFilter, Map<DeckSlot, boolean>>();
+  const factsInLibrary = (c: DeckSlot): ObjectFacts => { let f = libraryFacts.get(c); if (f === undefined) libraryFacts.set(c, (f = cardFacts(dcOf.get(c)!))); return f; };
   const fitsAsCard = (f: SubjectFilter, c: DeckSlot): boolean => {
     let m = libraryFits.get(f);
     if (m === undefined) libraryFits.set(f, (m = new Map()));
     let yes = m.get(c);
     if (yes === undefined) {
-      let facts = libraryFacts.get(c);
-      if (facts === undefined) libraryFacts.set(c, (facts = cardFacts(dcOf.get(c)!)));
-      m.set(c, (yes = objectSatisfies(f, facts)));
+      m.set(c, (yes = objectSatisfies(f, factsInLibrary(c))));
     }
     return yes;
   };
@@ -1010,15 +1010,19 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     tokenPerms.set(kind, perm);
     if (scaleDefs.size > 0) permFacts.set(perm, factsOf(dc));
   }
-  /** A TOKEN MADE AFTER THE FIRST MAIN PHASE THAT SETS OFF A DRAW: Kinbinding's Kithkin at combat beside Mister Fantastic. The cards of a turn are counted as that phase ends (`laterDraws`), and what a token brings about later is not foreseen, so the clause that makes it is not run and is named in the not-run list.
-   *  CEILING: it is not run at all, though a clause such a step only reaches (a counter was put) may make its token in the main phase too.
+  /** A TOKEN MADE AFTER THE FIRST MAIN PHASE THAT SETS OFF A DRAW: Kinbinding's Kithkin at combat beside Mister Fantastic. The cards of a turn are counted as that phase ends (`laterDraws`), and what a token brings about later is not foreseen, so the clause of such a step that makes it is not run and is named in the not-run list. ONE A LATER STEP ONLY REACHES runs (`mainOnly`): Alandra's second draw of the turn, Merry's artifact that enters.
+   *  CEILING: that one makes its token up to the end of the first main phase and none after it, until our next turn begins, though the card would: the draw the token brings is then not counted as one of the turn. The clause is not named in the not-run list. Of the 277 decks two hold such a clause; in two more a clause of combat itself stays out.
    *  Asked of the clauses alone, before the first game: is it reached from a step after the main phase (`reach`), and does its token reach a draw, or a condition or a number of a draw of those steps? */
+  const mainOnly = new Set<ClauseDef>();
   if (tokenSlots.size > 0) {
     const all = [...new Set([...trigDefs.values()].flat())], drawn = (d: ClauseDef): boolean => d.steps.some((x) => x.op === "draw"), late = (d: ClauseDef): boolean => ["begin-combat", "second-main", "end-step"].some((v) => d.listen.includes(v));
     const pairs = new Map(tokenPairs), heard = hearing(all, tokenPairs), hears = (d: ClauseDef, k: TokenKind): boolean => (!d.self || d.filter !== undefined) && ["enters", ...(diesAsMade(k) ? ["dies", "leaves"] : [])].some((v) => d.listen.includes(v) && (heard.get(d)?.[EVENT_OF_VERB[v]!]?.has(tokenSlots.get(k)!) ?? true));
-    const reach = (from: readonly ClauseDef[]): ReadonlySet<ClauseDef> => { const to = new Set(from); for (const d of to) for (const x of d.steps) for (const e of all) if ((SENDS[x.op] ?? []).some((v) => e.listen.includes(v)) || (x.token !== undefined && hears(e, x.token))) to.add(e); return to; };
+    const reach = (from: readonly ClauseDef[]): ReadonlySet<ClauseDef> => { const to = new Set(from); for (const d of to) for (const x of d.steps) for (const e of all) if ((SENDS[x.op] ?? []).some((v) => e.listen.includes(v)) || (x.token !== undefined && !mainOnly.has(d) && hears(e, x.token))) to.add(e); return to; };
     const asksOf = (d: ClauseDef, k: TokenKind): boolean => { const s = tokenSlots.get(k)!; return late(d) && drawn(d) && ((d.asks?.if?.kind === "control" && askedOf(d, [[s, pairs.get(s)!]], new Set<DeckSlot>()).cond!.size > 0) || d.steps.some((x) => x.amount !== undefined && "count" in x.amount && ofBoard(x.amount.count) && worthOf(x.amount.count, pairs.get(s)!) !== undefined)); };
-    const no = new Set([...reach(all.filter(late))].filter((d) => d.steps.some((x) => x.token !== undefined && (all.some((e) => asksOf(e, x.token!)) || [...reach(all.filter((e) => hears(e, x.token!)))].some(drawn)))));
+    const draws = (d: ClauseDef): boolean => d.steps.some((x) => x.token !== undefined && (all.some((e) => asksOf(e, x.token!)) || [...reach(all.filter((e) => hears(e, x.token!)))].some(drawn)));
+    for (const d of [...reach(all.filter(late))].filter((e) => !late(e) && draws(e))) mainOnly.add(d);
+    // Asked with those silent: a token only they hear sets off no draw.
+    const no = new Set(all.filter((d) => late(d) && draws(d)));
     if (no.size > 0) for (const [slot, ds] of trigDefs) {
       for (const d of ds) if (no.has(d)) declined.set(d.card, (declined.get(d.card) ?? new Map<number, string>()).set(d.clause, LATE_TOKEN));
       const left = ds.filter((d) => !no.has(d));
@@ -2143,11 +2147,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const tokenSourceAt: PaySource[] = [];
     /** The tokens the priority `tokensIn` has made. */
     let tokensRun = 0, tokensIn = -1;
+    /** Is the first main phase of the turn over, and does the clause that resolves make no token then (`mainOnly`)? */
+    let mainOver = false, noToken = false;
     /** The turn the last token was made on (a half more at the end step after it, which is another player's), for "only if you created a token this turn". */
     let tokenTurn = -1;
     /** `n` TOKENS ENTER (CR 111.1, 701.7a), all at the same time (one batch, CR 603.2c): one row, and for each its two events. */
     const makeTokens = (kind: TokenKind, n: number): void => {
-      if (n <= 0) return;
+      if (n <= 0 || noToken) return;
       if (stk.resolved === 0 || tokensIn !== stk.run) { tokensIn = stk.run; tokensRun = 0; }
       const out = game.tokens.reduce((k, r) => k + r.n, 0);
       if (tokensRun >= TOKEN_RUN || out >= TOKEN_BOARD) { tokenCheck.declined++; return; }
@@ -2683,12 +2689,27 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     let aimNow: readonly DeckSlot[] | null = null;
     /** THE CARDS OF OUR GRAVEYARD THE STEP MAY TAKE, for the card `src`: not the spell itself, which is on the stack until it has resolved (CR 608.2n) and stands in our graveyard here, nor one that another spell or ability still to resolve is aimed at (two that trigger together are aimed at two cards), but where it takes all there are. */
     const yardFor = (step: ClauseStep, src: DeckSlot | null): DeckSlot[] => {
-      const { of, other } = step.back!, not = src !== null && (other === true || permAt(src) === null) ? src : null;
-      return game.graveyard.filter((c) => c !== not && backAt.get(c) !== game.turn && (of === undefined || of.some((f) => fitsAsCard(f, c))) && ((step.target !== true && step.back!.n === "all") || !aimed.some((a) => a.cards.includes(c))));
+      const { of, other, ofKind } = step.back!, not = src !== null && (other === true || permAt(src) === null) ? src : null;
+      const may = game.graveyard.filter((c) => c !== not && backAt.get(c) !== game.turn && (of === undefined || of.some((f) => fitsAsCard(f, c))) && ((step.target !== true && step.back!.n === "all") || !aimed.some((a) => a.cards.includes(c))));
+      return ofKind === true ? bestOfKind(step, may) : may;
     };
     /** A spell that takes a card of the graveyard: of two such, each could bring back the other, one card for one. */
     const onlyBrings = (c: DeckSlot): boolean => yardCast.get(c)?.spell === true;
     const brings = (from: DeckSlot[]): DeckSlot[] => { const but = from.filter((c) => !onlyBrings(c)); return but.length > 0 ? but : from; };
+    /** THE CREATURE TYPE CHOSEN AS THE CARDS ARE TAKEN (Grave Sifter, Aphetto Dredging; owner's rule: as a good player would): everything there is face up, so it is the type that gives most, and these are its cards, a changeling among those of every type.
+     *  First a type with a card worth taking by the rule every such card is held by (`backWorth`), so that the card is not held for a type it would not choose; then the one with more cards, for each is a card, up to the number taken; then the one with more of them worth taking; then the greater mana values together; then the alphabet. */
+    const bestOfKind = (step: ClauseStep, from: readonly DeckSlot[]): DeckSlot[] => {
+      const by = new Map<string, DeckSlot[]>(), every: DeckSlot[] = [], most = step.back!.n === "all" ? Infinity : step.back!.n;
+      for (const c of from) { const types = creatureTypesIn(factsInLibrary(c)); if (types === "all") every.push(c); else for (const t of types) by.set(t, [...(by.get(t) ?? []), c]); }
+      let best = every, mark: readonly number[] = [-1];
+      const good = new Set(from.filter((c) => backWorth([c])));
+      for (const t of [...by.keys()].sort()) {
+        const has = by.get(t)!, cards = from.filter((c) => has.includes(c) || every.includes(c)), fine = cards.filter((c) => good.has(c)).length;
+        const now = [Math.min(1, fine), Math.min(most, cards.length), Math.min(most, fine), cards.reduce((n, c) => n + c.manaValue, 0)], at = now.findIndex((n, i) => n !== mark[i]);
+        if (at >= 0 && now[at]! > (mark[at] ?? -1)) { best = cards; mark = now; }
+      }
+      return best;
+    };
     /** Is one of them worth taking (`ChoicePolicy.worth`)? */
     const backWorth = (from: readonly DeckSlot[]): boolean => { const may = from.filter((c) => !onlyBrings(c)); return may.length > 0 && choices.worth(may, takeAsk()); };
     /** What it is for: a card put on top of the library is DRAWN INSTEAD OF ANOTHER, so of those only one that costs more than the average card there, a land as nothing. */
@@ -2952,10 +2973,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // CR 608.2b: with no target left that is still there it does nothing, and with none chosen where one was asked for it was never on the stack (CR 603.3d). One that may have none does the rest of what it says (CR 115.6).
         if (aim.length === 0 ? yardOf(d)!.step.upTo !== true : !aim.some((c) => game.graveyard.includes(c))) return;
       }
-      const was = asker, wasAim = aimNow;
-      asker = src; aimNow = aim;
+      const was = asker, wasAim = aimNow, wasNo = noToken;
+      asker = src; aimNow = aim; noToken = mainOver && mainOnly.has(d);
       runAsked(d, src);
-      asker = was; aimNow = wasAim;
+      asker = was; aimNow = wasAim; noToken = wasNo;
     };
     const runAsked = (d: ClauseDef, src: DeckSlot | null): void => {
       if (!countCheck.on) { runClause(d, execEnv, src); return; }
@@ -3024,7 +3045,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     let drewLand = false;
     // UPKEEP (CR 503): it runs BEFORE the draw step, as the rules have it.
     // UNTAP (CR 502.3): the active player untaps all their permanents at once. Nothing reads `tapped` yet (legacy prices its mana from the ledger), so this moves no result.
-    hooks.handlers[Step.Untap] = (): void => { if (asksOn) newTurn(); for (const p of game.battlefield) p.tapped = false; };
+    hooks.handlers[Step.Untap] = (): void => { mainOver = false; if (asksOn) newTurn(); for (const p of game.battlefield) p.tapped = false; };
     // A trigger of the upkeep is queued as the step begins (CR 503.1a, 603.2) and goes on the stack before the active player gets priority (CR 603.3).
     hooks.handlers[Step.Upkeep] = (): void => {
       emit(EV_UPKEEP, null);
@@ -7312,6 +7333,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (endDrawN !== game.battlefield.reduce((k, p) => k + ((p.card === null ? undefined : trigDefs.get(p.card)) ?? []).reduce((m, d) => m + (d.listen.includes("end-step") && d.pay === undefined && d.asks === undefined && d.moves !== true ? tell(d.steps).draws : 0), 0), 0)) throw new Error(`legacy: ${endDrawN} cards are told for the end step of T${turn} and the board says otherwise`);
         }
         // Asked once for both counters below: neither changes the game.
+        mainOver = true;
         const laterN = laterDrawOn && (hmOn || opts.cardsAvailable !== undefined) ? laterDraws() : 0;
         if (hmOn) {
           // THE END OF YOUR OWN TURN: after every cast of the turn, with the END-STEP DRAW in the hand (CR 513) and then the CLEANUP DISCARD (CR 514.1, below): peeked, never drawn or discarded, so the game is untouched.
@@ -7651,7 +7673,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       cmdCast = new Set<DeckSlot>();
       if (taxed.size !== 0) untax();
       if (yardOn) { backAt.clear(); aimed.length = 0; aimNow = null; }
-      disp.reset(); endDrawN = 0; tokenN = 0; tokenMana = 0; tokenSources = null; offered = 0; tokensRun = 0; tokensIn = -1; tokenTurn = -1;
+      disp.reset(); endDrawN = 0; tokenN = 0; tokenMana = 0; tokenSources = null; offered = 0; tokensRun = 0; tokensIn = -1; tokenTurn = -1; mainOver = false;
       if (tokenCheck.on) { tokenCheck.made = 0; tokenCheck.left = 0; }
       drawCarry = (t + 0.5) / trials;
       hmPredicted = null; lateTold = -1; castSeen.clear();

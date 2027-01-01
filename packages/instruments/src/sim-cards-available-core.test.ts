@@ -279,6 +279,8 @@ describe("the card as the engine reads it", () => {
 
   /** THE MOVERS THAT NEVER DRAW IN THE FENCE'S GAMES, in either seat. A row that joins or leaves the list fails. */
   const SILENT = [
+    // They take creature cards of one type out of the graveyard, where the fence's games have none.
+    "chosen-type-cards.json Aphetto Dredging", "chosen-type-cards.json Grave Sifter",
     // They wait for a creature of ours, or for themselves, to die, to leave or to be sacrificed, which nothing in these games brings about.
     "clause-may-cards.json Solemn Simulacrum", "clause-zones-cards.json Silverback Shaman", "clause-zones-cards.json Thalakos Seer",
     "creature-token-cards.json Grim Haruspex", "creature-token-cards.json Kels, Fight Fixer", "creature-token-cards.json Thopter Shop", "more-triggers-cards.json Eloise, Nephalia Sleuth", "more-triggers-cards.json Moldervine Reclamation", "token-ability-cards.json Ulvenwald Mysteries", "token-cards.json Undead Augur", "trigger-asks-cards.json Dina, Essence Brewer", "trigger-pay-cards.json Nihil Spellbomb",

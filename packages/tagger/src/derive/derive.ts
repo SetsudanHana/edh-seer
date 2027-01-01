@@ -840,7 +840,8 @@ import { castClassFromPrint, castIsOnlyACondition, castsYourOwnCard } from "./ca
 // 649: #1993 -- cycling and landcycling lines are read: what each costs and which land it finds, as a keyword of the face. 398 rows change by that record alone; no pair reason, role or grammar reading moves. role-ratchet gained 0 lost 0, dropped-clauses 4,614 new 0 fixed 0
 // 650: #1993 -- a card of our library put into the hand (the top cards looked at, revealed or milled; a search we may make) is read beside the clause's old reasons (Unit.counted, Step.look); 280 rows gain that alone; no pair reason, role or grammar reading moves
 // 651: #1993 -- A card of our graveyard that comes back to the hand is read: return target / up to N / two / all card(s) of a kind from your graveyard to your hand, also after a mill, and the same put on top of the library, on spells, triggers, activated and loyalty abilities. The reading goes into Unit.counted beside the old one; a condition after the trigger is kept in its header, and a colour before or shares the type after it. 249 of 33,133 rows gain it, nothing else of any row moves; pair reasons +0/-0. At random, a chosen type, X, an opponent's choice and any player's graveyard stay refused.
-export const DERIVE_VERSION = 651;
+// 652: #1993 -- the creature type we choose: 'of the chosen type' is read in a trigger's header (cast, enters, another, enters or attacks), in a card taken from the library or the graveyard, and in Pact of the Serpent's count; 14 rows gain Unit.counted and nothing else moves; pair reasons +0/-0
+export const DERIVE_VERSION = 652;
 
 /** "a nonland card from target opponent's graveyard or hand" (#1592): the object of a stored hand-or-graveyard pick. */
 const GRAVEYARD_OR_HAND_PICK = /\bfrom (?:target opponent|target player|that player|that opponent|an opponent)'s (?:graveyard or hand|hand or graveyard)$/i;

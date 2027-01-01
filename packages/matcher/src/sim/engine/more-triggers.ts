@@ -24,7 +24,7 @@ import { EVENT_OF_VERB, EV_CAST, EV_DIES, EV_DISCARD, TURN_STEPS } from "./event
 import { kindOnly, type BoardNumber, type TypeCount } from "./counts.js";
 import { filterGaps, objectSatisfies, type EngineFilter, type ObjectFacts } from "./object.js";
 import { parseReferent } from "./scaling.js";
-import { PAYABLE_SYMBOL, dropParens, type AskingUnit, type TriggerAsks } from "./unit-gaps.js";
+import { PAYABLE_SYMBOL, dropParens, type AskingUnit, type SharedUnit, type TriggerAsks } from "./unit-gaps.js";
 import { segment } from "@edh-seer/tagger/segment";
 
 /** CAN THE PRINTED CARD PASS A TEST THE OBJECT FAILS, and the engine not tell? "Power 2 or less" of a creature that dies (its counters are not read; of one that ENTERS the run asks `growsItself` and `raisesOthers`), and a permanent that is no creature (a printed creature may be none, `permanentFacts`). */
@@ -85,7 +85,7 @@ function paidUnit(u: Unit, text: string): Unit | undefined {
 const COUNTED_EVENTS: ReadonlySet<string> = new Set(["cast", "draw", "gain-life"]);
 /** THE UNIT AS THE HEADER DERIVE READ WHOLE (`Unit.header`, T4 and T5), or as it stands when only a limit or the step of combat kept it out: its trigger, the subject its abilities are to hold (`undefined`: the stored one), and what it asks beside them. Undefined: nothing of the kind, or something the engine cannot answer.
  *  "For the first time each turn" is the first such event of the turn, so it is `nth: 1`; it is run only for an event that can be counted, never for one about a permanent ("dies for the first time each turn"). */
-function askingUnit(u: Unit): { unit: AskingUnit; subject?: SubjectFilter } | undefined {
+function askingUnit(u: Unit): { unit: AskingUnit & SharedUnit; subject?: SubjectFilter } | undefined {
   const h = u.header, first = u.trigger?.firstEachTurn === true;
   const events = h?.events ?? u.trigger?.events ?? [];
   const complete = u.read.unread.every((r) => r === HEADER_READ);
@@ -109,7 +109,9 @@ function askingUnit(u: Unit): { unit: AskingUnit; subject?: SubjectFilter } | un
   // CEILING: any other header of a modal trigger stays unread. Measured 2026-12-27 over the corpus: 1 card (Cosmogrand Zenith, "your second spell each turn, choose one").
   if (u.modes !== undefined && !events.every((e) => TURN_STEPS.has(e))) return undefined;
   const subject: SubjectFilter = h.self === true ? { control: "you", token: null, self: true } : h.subject ?? { control: "you", token: null };
-  return { unit: { ...u, trigger: { events, ...(h.self === true ? { self: true as const } : {}), actor: "you" }, asks, read: { complete: true, unread: [] } }, subject };
+  // "Enters or attacks" (CR 603.2): either sets it off, and nobody attacks here, so the other is heard alone and the attack is a row of the not-run list.
+  const heard = events.length > 1 ? events.filter((e) => e !== "attacks") : events;
+  return { unit: { ...u, ...(heard.length === events.length ? {} : { beside: ["attacks, and nobody attacks"] }), trigger: { events: heard, ...(h.self === true ? { self: true as const } : {}), actor: "you" }, asks, read: { complete: true, unread: [] } }, subject };
 }
 /** The names derive lists a refused trigger of these events under (`CardTags.unknownTriggers`). */
 const refusedAs = (events: readonly string[]): string[] => events.flatMap((e) => (e === "first-main" || e === "second-main" ? ["main-phase"] : [e])).flatMap((e) => [e, `if:${e}`, `narrowing:${e}`]);
@@ -141,14 +143,16 @@ export function worthOf(n: BoardNumber, dc: DeckCard): number | undefined {
   return at.by === "one" ? 1 : at.by === "power" ? f.power ?? 0 : f.manaValue;
 }
 
-/** The creature types of the card as a permanent of ours ("all": every one, CR 702.73a), for a count of the type chosen. */
+/** The creature types among the subtypes of an object ("all": every one, CR 702.73a). */
+export function creatureTypesIn(f: ObjectFacts): readonly string[] | "all" { const l = f.subtypes.filter((t) => CREATURE_TYPES.has(t)); return l.length === CREATURE_TYPES.size ? "all" : l; }
+/** The creature types of the card as a permanent of ours ("all": every one, CR 702.73a), for a count of the type chosen and for the type a deck chooses (`deck-type.ts`). */
 export function creatureTypesOf(dc: DeckCard): readonly string[] | "all" {
-  const types = asPermanent(dc).map((f) => f.subtypes.filter((t) => CREATURE_TYPES.has(t)));
-  return types.every((l) => l.length === CREATURE_TYPES.size) ? "all" : types[0]!.filter((t) => types.every((l) => l.includes(t)));
+  const types = asPermanent(dc).map(creatureTypesIn), lists = types.filter((l) => l !== "all");
+  return lists.length === 0 ? "all" : lists[0]!.filter((t) => lists.every((l) => l.includes(t)));
 }
 
 /** The types a card says it has beside those of its line: "Burakos is also a Cleric, Rogue, Warrior, and Wizard." Only of itself by name, so an Army that "is also an Orc" is another object's.
- *  Read over the corpus 2026-12-27: 4 cards say it (Burakos, Stonework Packbeast, Tajuru Paragon, Veteran Adventurer), and with "is every creature type" they are all whose stored row has a type the line does not. The other wordings give a type the engine does not count, so the check never asks for them: "is the chosen type in addition to its other types" (Adaptive Automaton, Metallic Mimic, Roaming Throne, Titan of Littjara, Thran Portal), and one that holds "as long as" something does (Weatherlight Compleated, Ezio). */
+ *  Read over the corpus 2026-12-27: 4 cards say it (Burakos, Stonework Packbeast, Tajuru Paragon, Veteran Adventurer), and with "is every creature type" they are all whose stored row has a type the line does not. One that "is the chosen type in addition to its other types" (Adaptive Automaton, Metallic Mimic, Roaming Throne, Titan of Littjara) has the type its deck chooses, which the card does not say: `printedMost` lets it be any one. Not read: a land's chosen type (Thran Portal), and one that holds "as long as" something does (Weatherlight Compleated, Ezio). */
 function alsoIs(card: DeckCard["card"]): string {
   const text = card.oracleText ?? "";
   for (const name of [card.name, card.name.split(",")[0]!]) {
@@ -157,9 +161,9 @@ function alsoIs(card: DeckCard["card"]): string {
   }
   return "";
 }
-/** TESTS (`countCheck`): the most permanents of the kind there can be among `cards`, counted again from the printed cards alone and from none of the lists above: the words of the type line, both faces of it, the types its text adds (`alsoIs`), and every creature type for a card that says it has them. What else the count asks (a colour, a power) can only take away. */
+/** TESTS (`countCheck`): the most permanents of the kind there can be among `cards`, counted again from the printed cards alone and from none of the lists above: the words of the type line, both faces of it, the types its text adds (`alsoIs`), and every creature type for a card that says it has them or that has one it chose. What else the count asks (a colour, a power) can only take away. */
 export function printedMost(f: TypeCount, cards: readonly DeckCard["card"][]): number {
-  const said = cards.map((c) => { const line = ` ${(c.typeLine ?? "").toLowerCase()} ${alsoIs(c)} `; return (t: string): boolean => line.includes(` ${t} `); }), any = cards.map((c) => /\bchangeling\b|\bevery creature type\b/i.test(`${(c.keywords ?? []).join()} ${c.oracleText ?? ""}`));
+  const said = cards.map((c) => { const line = ` ${(c.typeLine ?? "").toLowerCase()} ${alsoIs(c)} `; return (t: string): boolean => line.includes(` ${t} `); }), any = cards.map((c) => /\bchangeling\b|\bevery creature type\b|\bchoose a creature type\.\n[^\n.]* is the chosen type in addition to its other types\./i.test(`${(c.keywords ?? []).join()} ${c.oracleText ?? ""}`));
   const list = (x: string | string[] | undefined): string[] => (x === undefined ? [] : [x].flat()), types = [...list(f.type), ...list(f.allTypes)].filter((t) => t !== "permanent"), sub = list(f.subtype);
   const kind = cards.map((_, i) => i).filter((i) => types.every((t) => said[i]!(t)) && (sub.length === 0 || sub.some((t) => said[i]!(t) || (any[i]! && CREATURE_TYPES.has(t)))));
   if (f.chosenType !== true) return kind.length;
@@ -200,7 +204,7 @@ export function countedCard(dc: DeckCard): DeckCard {
   countedMemo.set(dc, { tags: dc.tags, card: dc.card, out });
   return out;
 }
-/** The card as a run reads it: first its clauses read for one seat, by derive (`Unit.counted`) or by our half of their words (`our-half.ts`), then its trusted headers. The deck's cards then go through `withTokens` together. */
+/** The card as a run reads it: first its clauses read for one seat, by derive (`Unit.counted`) or by our half of their words (`our-half.ts`), then its trusted headers. The cards of a deck are read together: `readDeck` (`deck-type.ts`). */
 export const readCard = (dc: DeckCard): DeckCard => trustedCard(countedCard(oursOf(dc)));
 
 /** The reasons `trustedCard` may take away. */
@@ -341,6 +345,12 @@ export function hearing<S>(defs: Iterable<ClauseDef>, cards: readonly (readonly 
 /** THE CARD AS A PERMANENT, where that is not the card as it is elsewhere (`cardFacts`); undefined when it is. A card with a land on its back is played as that land (`countsAsLand`; CR 712.9), that face up, so it is no creature. A creature that is one only while something holds (a devotion) is asked as none. One that its own text makes smaller than it prints (`shrinksItself`) has no power or toughness to test; its mana value stays the printed one (CR 202.3).
  *  CEILING: power and toughness are the printed ones, so "with power 4 or greater" misses a 3 that a counter, an anthem or a pump raises (a missing card). ANOTHER permanent of ours that makes creatures smaller ("Creatures you control get -1/-1", Heartless Summoning) is no matter of the card's: the engine keeps every such trigger silent while one is out (`lowersOurs`, `bigOnly` in `legacy.ts`). Measured 2026-12-24 over the corpus: 43 trusted clauses test a number, 17 of them on cards of the 277 decks; 51 creatures shrink themselves and are refused (34 enter with -1/-1 counters, 3 of those in the decks; 17 by a static, none in them); 46 permanents make others smaller, 12 of them in the decks (Heartless Summoning and Bello, Bard of the Brambles in three each). */
 export function permanentFacts(dc: DeckCard): ObjectFacts | undefined {
+  const own = ownPermanentFacts(dc), type = (dc as TypedCard).chosen, f = type === undefined ? undefined : own ?? cardFacts(dc);
+  return f === undefined || !f.types.includes("creature") || f.subtypes.includes(type!) ? own : { ...f, subtypes: [...f.subtypes, type!] };
+}
+/** A card that is, while it is out, of the creature type its deck chooses beside its own types (`deck-type.ts`; CR 614.12a: chosen before it enters, so as it enters too). */
+export type TypedCard = DeckCard & { chosen?: string };
+function ownPermanentFacts(dc: DeckCard): ObjectFacts | undefined {
   const text = dc.card.oracleText ?? "", line = dc.card.typeLine ?? "";
   const face = faceInPlay(dc.card);
   if (face > 0) {

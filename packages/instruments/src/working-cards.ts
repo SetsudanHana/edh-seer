@@ -20,8 +20,9 @@ import { resolveDeck } from "@edh-seer/matcher/orchestrate";
 import { planCard } from "@edh-seer/matcher/sim-clause-plan";
 import { CREATURE_MODE } from "@edh-seer/matcher/sim-clauses";
 import { deathsOf } from "@edh-seer/matcher/sim-half-card";
+import { readDeck, withDeckType } from "@edh-seer/matcher/sim-deck-type";
 import { readCard } from "@edh-seer/matcher/sim-more-triggers";
-import { kindsMade, tokenCardOf, withTokens } from "@edh-seer/matcher/sim-tokens";
+import { kindsMade, tokenCardOf } from "@edh-seer/matcher/sim-tokens";
 import { tokenUses } from "@edh-seer/matcher/sim-token-uses";
 import { simulateLegacy } from "@edh-seer/matcher/sim-engine-legacy";
 import { legacyCallOf, pairArmOptions } from "@edh-seer/matcher/sim-entry";
@@ -60,7 +61,8 @@ if (wrong.length > 0) { console.error(`working-cards: ${wrong.length} problem(s)
 const silent = unlisted(byName, rows);
 if (values.unlisted) for (const x of silent) console.log(`${x.card}#${x.clause} | ${x.text.replace(/\n/g, " / ")}`);
 const index = indexList(rows);
-const clausesOfCard = new Map<string, JobClause[]>([...byName].map(([n, dc]) => [n, jobClauses(readCard(dc), index)]));
+/** The type is chosen as in a deck of the card alone: which one it is says nothing of what a clause is for. */
+const clausesOfCard = new Map<string, JobClause[]>([...byName].map(([n, dc]) => [n, jobClauses(readCard(withDeckType([dc], [])[0]!), index)]));
 
 /** The step that does the job, by the op of the run step. */
 const DOES: Readonly<Record<string, readonly Job[]>> = { draw: ["draw"], put: ["ramp", "toHand"], return: ["ramp", "toHand"], create: ["treasure", "tokens", "clueFood", "copies"] };
@@ -74,7 +76,7 @@ for (const d of loaded) {
   const all = [...d.commanders, ...d.library], held = answerNames(all);
   const call = legacyCallOf(d.commanders, d.library, pairArmOptions({ trials, turns: TURNS, answers: held.answers, protection: held.protection, reportUnhandled: true }, 0));
   // The cards as the run reads them, in the order of `all`.
-  const read = withTokens(all.map(readCard)), deaths = deathsOf(read);
+  const inOrder = readDeck(d.library, d.commanders), read = [...inOrder.slice(d.library.length), ...inOrder.slice(0, d.library.length)], deaths = deathsOf(read);
   const did = new Set<string>(), seen: ReadonlySet<string>[] = [];
   const result = simulateLegacy(call.library, { ...call.options,
     clauseTrace: (e) => {

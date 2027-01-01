@@ -48,8 +48,17 @@ function singular(w: string): string {
   return [w.slice(0, -1), w.replace(/ies$/, "y"), w.replace(/ves$/, "f")].find((x) => x !== w && KNOWN(x)) ?? w;
 }
 
+const OF_TYPE = " of the chosen type", ATTACKS = / or attacks$/i;
+/** "Whenever you cast a creature spell OF THE CHOSEN TYPE", "Whenever a creature you control of the chosen type enters or attacks": the header without those words, read as any other, and the type on its subject. The stored triggers must each say the type chosen is a creature type, of our choice. An attack beside the event is a second event of the one trigger. */
+function chosenOf(header: string, trigger: Unit["trigger"], stored: readonly Stored[], verbOf: VerbOf): Base | undefined {
+  const at = header.indexOf(OF_TYPE), attacks = ATTACKS.test(header);
+  if (at < 0 || trigger === undefined || trigger.self === true || stored.length !== trigger.events.length || stored.some((t) => t.subject.chosenType !== true || t.subject.chosenKind !== "creature-type" || t.subject.chosenBy !== undefined)) return undefined;
+  const plain = `${header.slice(0, at)}${header.slice(at + OF_TYPE.length)}`.replace(ATTACKS, ""), p = plainRead(plain, verbOf);
+  return p === undefined ? undefined : { events: [p.event, ...(attacks ? ["attacks"] : [])], subject: { ...p.subject, chosenType: true, chosenKind: "creature-type" }, plain };
+}
 /** The header without its condition. */
-function baseOf(header: string, trigger: Unit["trigger"], stored: readonly Stored[], verbOf: VerbOf): Base | undefined {
+function baseOf(header: string, trigger: Unit["trigger"], stored: readonly Stored[], verbOf: VerbOf, chosen: boolean): Base | undefined {
+  if (header.includes(OF_TYPE)) return chosen ? chosenOf(header, trigger, stored, verbOf) : undefined;
   const main = MAIN.exec(header);
   if (main !== null) {
     const which = main[1]?.toLowerCase(), r = readOf(header, which === "first" ? "first" : undefined);
@@ -115,9 +124,9 @@ function ifOf(text: string, verbOf: VerbOf): HeaderIf | undefined {
 
 const HEADER = /^(?:when|whenever|at)\b[^,]*/i;
 const NEXT_IF = /^, if ([^,.]+), /i;
-/** The form of a triggered clause's header, and the clause with a header the residue check reads as plain (`plain`), or undefined. `text`: the clause without its consumed riders (`readLimits`). `trigger`, `stored`: what the unit and its abilities hold, if anything. */
-export function triggerFormOf(text: string, cardName: string, trigger: Unit["trigger"], stored: readonly Stored[], verbOf: VerbOf): { form: TriggerHeader; plain: string } | undefined {
-  if (trigger !== undefined && (trigger.events.length !== 1 || trigger.actor !== "you" || trigger.union === true)) return undefined;
+/** The form of a triggered clause's header, and the clause with a header the residue check reads as plain (`plain`), or undefined. `text`: the clause without its consumed riders (`readLimits`). `trigger`, `stored`: what the unit and its abilities hold, if anything. `chosen`: the card has us choose a creature type, any one. */
+export function triggerFormOf(text: string, cardName: string, trigger: Unit["trigger"], stored: readonly Stored[], verbOf: VerbOf, chosen = false): { form: TriggerHeader; plain: string } | undefined {
+  if (trigger !== undefined && ((trigger.events.length !== 1 && !text.includes(OF_TYPE)) || trigger.actor !== "you" || trigger.union === true)) return undefined;
   const bare = withoutAbilityWord(text), raw = HEADER.exec(bare)?.[0];
   if (raw === undefined) return undefined;
   const rest = bare.slice(raw.length), cond = NEXT_IF.exec(rest);
@@ -127,14 +136,14 @@ export function triggerFormOf(text: string, cardName: string, trigger: Unit["tri
   if (cond === null ? /^, if /i.test(rest) : interveningIfOf(bare) !== cond[1]!.trim()) return undefined;
   // A condition that is a list ("if you control an artifact, a creature, or a land, ...") is cut at its first comma: what comes next is more of it and no effect.
   if (cond !== null) { const next = rest.slice(cond[0].length).split(/[ ,]/)[0]!.toLowerCase(); if (/^(?:or|and|an?|another)$/.test(next) || KNOWN(singular(next)) || COUNT[next] !== undefined) return undefined; }
-  const base = baseOf(trigger?.firstEachTurn === true ? withoutFirstEachTurn(header) : header, trigger, stored, verbOf);
+  const base = baseOf(trigger?.firstEachTurn === true ? withoutFirstEachTurn(header) : header, trigger, stored, verbOf, chosen);
   if (base === undefined) return undefined;
   const { plain, ...form } = base;
   // WHAT THE UNIT STORES ALREADY is the same trigger: its event, and its subject but for the "all" of a batch.
-  if (trigger !== undefined && (trigger.events[0] !== form.events[0] || form.events.length !== 1 || (trigger.self === true) !== (form.self === true))) return undefined;
+  if (trigger !== undefined && (trigger.events.join() !== form.events.join() || (form.events.length !== 1 && form.subject?.chosenType !== true) || (trigger.self === true) !== (form.self === true))) return undefined;
   if (form.self !== true) for (const t of stored) {
     const { scope: _s, ...subject } = t.subject;
-    if (t.verbs.length !== 1 || t.verbs[0] !== form.events[0] || !same((form.batch === true ? subject : t.subject) as SubjectFilter, form.subject ?? BARE) || Object.entries(t).some(([k, v]) => k !== "verbs" && k !== "subject" && v !== undefined && !(k === "batched" && form.batch === true))) return undefined;
+    if (t.verbs.length !== 1 || !form.events.includes(t.verbs[0]!) || !same((form.batch === true ? subject : t.subject) as SubjectFilter, form.subject ?? BARE) || Object.entries(t).some(([k, v]) => k !== "verbs" && k !== "subject" && v !== undefined && !(k === "batched" && form.batch === true))) return undefined;
   }
   const on = cond === null ? undefined : ifOf(cond[1]!, verbOf);
   if (cond !== null && on === undefined) return undefined;

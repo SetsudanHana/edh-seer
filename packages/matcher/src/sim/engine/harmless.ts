@@ -74,6 +74,8 @@ const COMBAT = /^when(?:ever)? (?:you attack(?: with \w+ or more creatures)?|~ a
 /** Grants an ability to what is ours, the quoted one a clause of its own. */
 const GRANTS = /^(?:(?:enchanted|equipped) (?:land|creature|permanent) has|(?:each )?[^.,]* you control (?:has|have)) that ability\.?$/;
 const CHOOSES_TYPE = /^as ~ enters, choose a creature type\.$/, ADDS_TYPE = /^[^.]* you control are the chosen type in addition to their other (?:creature )?types\.(?: the same is true for [^.]*\.)?$/;
+/** Every "of the chosen type" in a clause that runs is a creature type: of any other choice the clause is refused. */
+const OF_CHOSEN = " of the chosen type";
 const HOME = /^return (?:~|it) to its owner's hand(?: at the beginning of the next end step)?\.$/, TURNS = /^(?:if [^.,]*, )?transform ~\.$/;
 const OWN_COUNTERS = /^put an? ([a-z]+) counter on ~\.$|^~ enters with a number of ([a-z]+) counters on it equal to [^.]*\.$/;
 
@@ -113,8 +115,9 @@ export function harmless(ask: HarmlessAsk, seg: Clause, u: Unit | undefined): st
   if (spell) return undefined;
   const others = segs.filter((g) => g.id !== seg.id);
   if (GRANTS.test(effect)) return segs.some((g) => g.parentId === seg.id) && segs.every((g) => g.parentId !== seg.id || (g.abilityType === "activated" && g.cost !== undefined)) ? said("an ability we do not use") : undefined;
-  // The type chosen: nothing that runs asks for it.
-  if (CHOOSES_TYPE.test(whole) || ADDS_TYPE.test(effect)) return others.every((g) => !run.some((d) => d.clause === g.id) || !/\btypes?\b/i.test(g.text)) ? said("a type more, which nothing that runs asks for") : undefined;
+  // The type chosen: nothing of the card that runs asks for it (what it does for the other cards is `deck-type.ts`'s: one that is of the type itself is read so, one that gives it to others is a CEILING there), or what runs asks for the one the deck chooses (`deck-type.ts`), which needs no clause of its own.
+  if (CHOOSES_TYPE.test(whole) && others.some((g) => run.some((d) => d.clause === g.id) && g.text.includes(OF_CHOSEN)) && others.every((g) => !run.some((d) => d.clause === g.id) || !/\btypes?\b/i.test(g.text.replaceAll(OF_CHOSEN, "")))) return said("the type is the deck's most common creature type");
+  if (CHOOSES_TYPE.test(whole) || ADDS_TYPE.test(effect)) return others.every((g) => !run.some((d) => d.clause === g.id) || !/\btypes?\b/i.test(g.text)) ? said("a type more, which nothing else on the card asks for") : undefined;
   // CEILING: a permanent that has done all it does as it entered may go home or turn over; the engine leaves it where it is, so whatever counts our permanents still has it. `leavesByItself` (own-text.ts) takes the one that returns out of the conditions.
   const done = run.length > 0 && run.every((d) => d.kind === "triggered" && d.self && d.filter === undefined && d.listen.join() === "enters");
   if (HOME.test(effect) && (done || /^when(?:ever)? ~ dies$/.test(header))) return said("the card comes back to our hand");
