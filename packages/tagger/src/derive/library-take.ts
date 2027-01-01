@@ -7,7 +7,7 @@ import type { LibraryLook, LibraryTake, Step, SubjectFilter } from "../schema.js
 import { singulars } from "./subject.js";
 import { SUBTYPES } from "./subtypes.js";
 
-const NUMBER: Readonly<Record<string, number>> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+export const NUMBER: Readonly<Record<string, number>> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 const TYPES: ReadonlySet<string> = new Set(["artifact", "battle", "creature", "enchantment", "instant", "land", "planeswalker", "sorcery", "permanent"]);
 const COLOUR: Readonly<Record<string, string>> = { white: "W", blue: "U", black: "B", red: "R", green: "G" };
 const SUPERTYPE: ReadonlySet<string> = new Set(["legendary", "basic", "snow"]);
@@ -61,12 +61,12 @@ export function cardClass(said: string): SubjectFilter[] | undefined {
   return stats === undefined ? out : out.map((f) => ({ ...f, ...stats }));
 }
 
-const N = "(an?|one|two|three|four|five|six|seven|eight|nine|ten)", IT = "(?:it|them|that card|those cards|the revealed cards)";
+export const N = "(an?|one|two|three|four|five|six|seven|eight|nine|ten)", IT = "(?:it|them|that card|those cards|the revealed cards)";
 const AMONG = "(?:from among (?:them|those cards|the milled cards|the revealed cards|(?:the )?cards (?:milled|revealed) this way)|(?:milled|revealed) this way)";
-const WITH = "(?: with (?:mana value|power|toughness) \\d+(?: or less| or greater)?)?";
+export const WITH = "(?: with (?:mana value|power|toughness) \\d+(?: or less| or greater)?)?";
 const PLACE = "(on the bottom of your library(?: in any order| in a random order)?|into your graveyard|on top of your library in any order)";
 const REST = `(?:,? and (?:put )?(?:the (?:rest|others?)(?: of the revealed cards)?|all other cards revealed this way) ${PLACE})?`;
-const re = (s: string): RegExp => new RegExp(`^${s}$`, "i");
+export const re = (s: string): RegExp => new RegExp(`^${s}$`, "i");
 const LOOK = re(`(look at|reveal) the top (?:${N} cards|(card)) of your library(?:(?:,| and) (?:then )?(put .+))?`), MILL = re(`mill ${N} cards?(?:, then (.+))?`), UNTIL = re("reveal cards from the top of your library until you reveal an? (.+? cards?)(?:, then (put .+))?");
 const TAKE = re(`(?:then )?(?:you may )?(?:put ((?:up to )?${N}|any number of|all) (.*?cards?${WITH}) ${AMONG}|reveal ((?:up to )?${N}|any number of) (.*?cards?${WITH}) ${AMONG} and put ${IT}) into your hand${REST}`);
 const SOME = re(`put ${N} of (?:them|those cards) into your hand${REST}`), ALL = re("put all cards revealed this way into your hand"), THAT = re(`put (?:it|that card) into your hand${REST}`);
@@ -84,7 +84,7 @@ const land = (f: readonly SubjectFilter[]): boolean => f.length > 0 && f.every((
 const BESIDE: readonly (readonly [RegExp, (n: number) => Step])[] = [
   [/^proliferate$/i, () => ({ op: "proliferate" })], [/^you lose (\d+) life$/i, (n) => ({ op: "lose-life", amount: { fixed: n } })], [/^you gain (\d+) life$/i, (n) => ({ op: "gain-life", amount: { fixed: n } })], [/^scry (\d+)$/i, (n) => ({ op: "scry", amount: { fixed: n } })],
 ];
-const beside = (s: string): Step | undefined => { for (const [r, of] of BESIDE) { const m = r.exec(s); if (m !== null) return of(Number(m[1] ?? 0)); } return undefined; };
+export const beside = (s: string): Step | undefined => { for (const [r, of] of BESIDE) { const m = r.exec(s); if (m !== null) return of(Number(m[1] ?? 0)); } return undefined; };
 
 /** The look the sentences from `at` on say, and the place after it. */
 function lookAt(said: readonly string[], at: number): { look: LibraryLook; end: number } | undefined {
