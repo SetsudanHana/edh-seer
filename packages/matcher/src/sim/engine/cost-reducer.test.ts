@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { planCard } from "./clause-plan.js";
+import { compileClausesDetailed } from "./clauses.js";
 import { cutCheck, describes, lessBy } from "./cost-reducer.js";
 import { countCheck } from "./counts.js";
 import { readDeck } from "./deck-type.js";
@@ -58,6 +59,15 @@ describe("what is read", () => {
   test("a card whose other half could cost us does not run its reduction either", () => {
     for (const n of ["The Immortal Sun", "Heartless Summoning", "The Sibsig Ceremony", "Ugin, the Ineffable", "Primal Amulet // Primal Wellspring"]) expect(plan([real(n)]).run, n).toEqual([]);
     expect(plan([real("Thunderclap Drake")]).skipped!.size).toBeGreaterThan(0);
+  });
+  test("an \"instead\" beside it replaces no part of it (The Water Crystal), and still stops another clause", () => {
+    const d = real("The Water Crystal"), text = `${d.card.oracleText}\nAt the beginning of your upkeep, draw a card.`, clause = 4;
+    const draws = { clause, kind: "triggered", trigger: { events: ["upkeep"], self: false, actor: "you" }, steps: [{ op: "draw", amount: { fixed: 1 } }], read: { complete: true, unread: [] } };
+    const defs = (units: unknown[]): unknown[] => compileClausesDetailed({ ...d, card: { ...d.card, oracleText: text }, tags: { ...d.tags!, units, abilities: [...d.tags!.abilities, { kind: "triggered", clause, effect: { kind: "draw" }, trigger: { verbs: ["upkeep"], subject: { control: "you", token: null } } }] } } as unknown as DeckCard).defs.map((x) => [x.clause, x.kind]);
+    const all = [...d.tags!.units!, draws];
+    expect(defs(all)).toEqual([[1, "static"]]);
+    // Without the replacement the draw compiles too.
+    expect(defs(all.filter((u) => (u as { clause: number }).clause !== 2))).toEqual([[1, "static"], [clause, "triggered"]]);
   });
   test("a split card is one of its halves, so each has to be of the kind", () => {
     const d = plan([real("Jet Medallion")]).run[0]!.cuts!;
@@ -118,6 +128,48 @@ describe("what a game pays", () => {
     // Four lands: the Whisperer, or the Medallion and a {2}{B} for two, which is more mana value.
     const got = when([...medallions(6, 2), ...of(12, "Beast Whisperer", { manaCost: "{3}{B}", manaValue: 4, colors: ["B"] }), ...blank(8, "Black", "{2}{B}", 3), ...lands(18)], 4, ["Beast Whisperer", "Black"], "Beast Whisperer", 240);
     expect([got.length > 2, got.every((x) => x)]).toEqual([true, true]);
+  });
+  test("the rest of the turn is chosen again once a reducer of its plain spells is out", () => {
+    // With mana for a Scout, the Medallion and a Scout, those are the set. The commander, a Whisperer, draws as the first is cast, and a {1}{B} drawn there costs {B} once the Medallion is out and is worth more than the other Scout.
+    const mids = Array.from({ length: 10 }, (_, k) => blank(1, `Mid ${k}`, "{1}{B}", 2, { typeLine: "Enchantment" })[0]!);
+    let game = -1, on = -1, landed = 0, drew: string[] = [];
+    /** The turns with a Mid drawn and not yet cast as the Medallion is cast, and the lands out. */
+    const held = new Map<string, number>();
+    const casts = play([...medallions(8), ...blank(22, "Scout", "{B}", 1), ...mids, ...lands(20)], {
+      trials: 120, memoCheck: false, alsoPrice: of(1, "Beast Whisperer", { manaCost: "{B}", manaValue: 1, colors: ["B"] }),
+      clauseTrace: (e) => {
+        if (e.kind !== "emit") return;
+        if (e.trial !== game) { game = e.trial; landed = 0; }
+        if (e.turn !== on) { on = e.turn; drew = []; }
+        if (e.event === EV_ENTERS && e.card === "Swamp") landed++;
+        if (e.event === EV_DRAW && e.card.startsWith("Mid")) drew.push(e.card);
+        if (e.event !== EV_CAST) return;
+        drew = drew.filter((n) => n !== e.card);
+        if (e.card === "Jet Medallion" && drew.length > 0) held.set(`${e.trial}.${e.turn}`, landed);
+      },
+    });
+    let asked = 0;
+    for (const [key, mana] of held) {
+      const turn = casts.filter((c) => `${c.trial}.${c.turn}` === key), at = Math.max(...turn.filter((c) => c.card === "Jet Medallion").map((c) => c.at));
+      if (!turn.some((c) => c.at < at && c.card === "Scout") || turn.filter((c) => c.at <= at).reduce((a, c) => a + c.paid, 0) >= mana) continue;
+      asked++;
+      expect(turn.some((c) => c.at > at && c.card.startsWith("Mid")), key).toBe(true);
+    }
+    expect(asked).toBeGreaterThan(5);
+  });
+  test("a card that comes after the turn's plays is asked for at what it costs now", () => {
+    // `countCheck` stops a game whose turn ends with a card left that its mana pays for: one drawn late, in a deck where no card is printed at so little.
+    const late = (spells: DeckCard[], n: number, turns: number): number => play([...medallions(5, 2), ...of(8, "Beast Whisperer", { manaCost: "{2}{B}", manaValue: 3, colors: ["B"] }), ...spells, ...lands(n)], { turns, memoCheck: false }).length;
+    expect(late([...blank(12, "Small", "{2}", 2), ...blank(8, "Dear", "{4}", 4)], 18, 5)).toBeGreaterThan(0);
+  });
+  test("of two draws the one that costs less now goes first, whatever its mana value", () => {
+    const sign = (name: string, manaCost: string, manaValue: number): DeckCard[] => of(7, "Divination", { name, manaCost, manaValue, colors: ["B"] });
+    // Not the turns a Cut is drawn in: it may have come after the other was cast.
+    const fresh = new Set<string>();
+    const casts = play([...medallions(8), ...sign("Flat", "{B}{B}", 2), ...sign("Cut", "{2}{B}", 3), ...lands(18)], { trials: 60, clauseTrace: (e) => { if (e.kind === "emit" && e.event === EV_DRAW && e.card === "Cut") fresh.add(`${e.trial}.${e.turn}`); } });
+    // Both in one turn, two Medallions out before either: {B}{B} against {B}.
+    const both = casts.filter((c) => c.card === "Flat" && c.out.length > 1 && !fresh.has(`${c.trial}.${c.turn}`)).flatMap((f) => casts.filter((c) => c.card === "Cut" && c.trial === f.trial && c.turn === f.turn && c.out.length > 1).map((c) => c.at < f.at));
+    expect([both.length > 5, both.every((x) => x)]).toEqual([true, true]);
   });
   test("a second commander cast: the tax, then the reduction", () => {
     // An enchantment that has us give up a creature as it enters, and the commander is the only one.
