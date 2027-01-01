@@ -10,6 +10,7 @@ import { EV_CAST, EV_DISCARD, EV_LAND_PLAY } from "./events.js";
 import { NOTHING_DIES } from "./half-card.js";
 import { boardCheck, extraCheck, simulateLegacy, tokenCheck, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { readCard } from "./more-triggers.js";
+import { NO_COMMANDER } from "./unhandled.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/exile-play-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
@@ -38,6 +39,23 @@ const lentOf = (ev: Trace[]): Lent[] => {
 };
 /** A deck in which no two cards share a name, so that a card played is known to be the one exiled. */
 const named = (cards: DeckCard[]): DeckCard[] => cards.map((c, i) => ({ ...c, card: { ...c.card, name: `${c.card.name} no. ${i}` } }));
+/** The cards discarded in turns that then play a land of the hand, with the lands out as it is played. */
+const earlyOf = (ev: Trace[]): { card: string; turn: number; lands: number }[] => {
+  const out: { card: string; turn: number; lands: number }[] = [], lands = new Map<number, number>();
+  let now: string[] = [], lent = new Set<string>(), at = "";
+  for (const e of ev) {
+    if (`${e.trial}.${e.turn}` !== at) { at = `${e.trial}.${e.turn}`; now = []; lent = new Set(); }
+    if (e.kind === "lend") lent.add(e.card);
+    if (e.kind !== "emit") continue;
+    if (e.event === EV_DISCARD) now.push(e.card);
+    if (e.event !== EV_LAND_PLAY) continue;
+    const n = (lands.get(e.trial) ?? 0) + 1;
+    lands.set(e.trial, n);
+    if (!lent.has(e.card)) out.push(...now.map((card) => ({ card, turn: e.turn, lands: n })));
+    now = [];
+  }
+  return out;
+};
 const plan = (n: string) => planCard(readCard(real(n)), false, undefined, NOTHING_DIES);
 
 beforeAll(() => { extraCheck.on = true; boardCheck.on = true; zoneCheck.on = true; countCheck.on = true; });
@@ -54,8 +72,10 @@ describe("which clauses run", () => {
     ["Cait Sith, Fortune Teller", "exile: no second main phase to play it in"],
   ])("%s is refused: %s", (n, why) => { expect(plan(n)).toMatchObject({ run: [], refusal: why }); });
   test("the not-run list: both modes of Jeska's Will run, and of Outpost Siege the ability of the other word is the only row", () => {
-    const deck = [real("Jeska's Will"), real("Outpost Siege"), real("Count on Luck"), ...times(6, mountain)], rows = run(deck, { trials: 1, turns: 1, reportUnhandled: true }).r.unhandled!;
-    expect(rows.map((u) => [u.card, u.clause, u.reason])).toEqual([["Outpost Siege", 3, OTHER_WORD]]);
+    const deck = [real("Jeska's Will"), real("Outpost Siege"), real("Count on Luck"), ...times(6, mountain)], rows = (commanders: DeckCard[]) => run(deck, { trials: 1, turns: 1, reportUnhandled: true, alsoPrice: commanders }).r.unhandled!.map((u) => [u.card, u.clause, u.reason]);
+    expect(rows([blank(2)()])).toEqual([["Outpost Siege", 3, OTHER_WORD]]);
+    // With no commander its second mode is never chosen.
+    expect(rows([])).toEqual([["Jeska's Will", 3, NO_COMMANDER], ["Outpost Siege", 3, OTHER_WORD]]);
   });
   test("a counted number is none, and a card that lasts may come at any step", () => {
     const d = plan("Yasmin Khan").run[0]!, s = d.steps[0]!;
@@ -192,6 +212,34 @@ describe("what a good player does with them", () => {
     expect([at.length > 30, open.length > 5]).toEqual([true, true]);
     expect([Math.min(...at), Math.min(...open)]).toEqual([5, 3]);
   });
+  test("an ability that discards is used before the land drop too, for a land where the hand has two or a spell too dear: a land it exiles is the one played", () => {
+    const fal = (): DeckCard => real("Faldorn, Dread Wolf Herald", { manaCost: "{1}", manaValue: 1 });
+    const { ev } = run(named([...times(10, fal), ...times(30, mountain), ...times(10, blank(9))]), { trials: 24, turns: 8 });
+    const turns = new Map<string, Trace[]>(), waits = new Set<string>();
+    for (const e of ev) { const k = `${e.trial}.${e.turn}`; turns.set(k, [...(turns.get(k) ?? []), e]); }
+    let first = 0, land = 0, dear = 0;
+    for (const g of turns.values()) {
+      waits.clear();
+      const drop = g.findIndex((e) => e.kind === "emit" && e.event === EV_LAND_PLAY), before = g.slice(0, Math.max(0, drop)), got = before.filter((e) => e.kind === "lend" && e.card.startsWith("Mountain"));
+      for (const e of before) if (e.kind === "emit" && e.event === EV_DISCARD) { if (e.card.startsWith("Mountain")) land++; else { expect(e.card).toMatch(/^Bear 9/); dear++; } }
+      if (got.length === 0) continue;
+      first++;
+      expect(got.map((e) => e.card)).toContain(g[drop]!.card);
+    }
+    expect([first > 20, land > 25, dear > 15]).toEqual([true, true, true]);
+  });
+  test("before the land drop no spell is given up that the land would pay for, nor the last land, nor a held answer", () => {
+    const fal = (): DeckCard => real("Faldorn, Dread Wolf Herald", { manaCost: "{1}", manaValue: 1 });
+    const deck = named([...times(10, fal), ...times(20, mountain), ...[4, 5, 6, 7, 9].flatMap((n) => times(3, blank(n))), ...times(5, () => ({ card: { ...blank(8)().card, name: "Answer", typeLine: "Instant" }, tags: { abilities: [], units: [], keywords: [] } }) as unknown as DeckCard)]);
+    let early = 0;
+    for (const e of earlyOf(run(deck, { trials: 24, turns: 9, holdUp: "held", answers: new Set(deck.filter((c) => c.card.name.startsWith("Answer")).map((c) => c.card.name)) }).ev)) {
+      early++;
+      const mv = Number(/^Bear (\d)/.exec(e.card)?.[1] ?? 99);
+      expect(e.card, e.card).not.toMatch(/^Answer/);
+      expect(mv, `T${e.turn} ${e.card} with ${e.lands} lands out, the land of the turn among them`).toBeGreaterThan(e.lands);
+    }
+    expect(early).toBeGreaterThan(5);
+  });
   test("a Treasure pays for the spell or for the cards, and none is spent to make the count of what is left", () => {
     const dog = (JSON.parse(readFileSync(new URL("./__fixtures__/token-cards.json", import.meta.url), "utf8")) as Record<string, DeckCard>)["Prosperous Innkeeper"]!;
     // `tokenCheck` throws where one Treasure fewer pays as well.
@@ -248,13 +296,23 @@ describe("what a good player does with them", () => {
     expect(lost).toBe(0);
     expect(same).toBeGreaterThan(20);
   });
+  test("a permanent that exiles a card each turn goes on giving: of two cards shown it is taken before a dearer creature", () => {
+    const oracle = (JSON.parse(readFileSync(new URL("./__fixtures__/library-take-cards.json", import.meta.url), "utf8")) as Record<string, DeckCard>)["Sea Gate Oracle"]!;
+    const { ev } = run(named([...times(12, () => { const c = structuredClone(oracle); c.card.manaCost = "{1}"; return c; }), ...times(12, () => real("Count on Luck", { manaCost: "{2}", manaValue: 2 })), ...times(18, mountain), ...times(8, blank(3))]), { trials: 40 });
+    let both = 0;
+    for (const [i, e] of ev.entries()) {
+      if (e.kind !== "look" || e.event !== 2 || !/Count on Luck/.test(e.card) || !/Bear 3/.test(e.card)) continue;
+      both++;
+      expect(ev[i + 1]!.card, e.card).toMatch(/^hand: Count on Luck/);
+    }
+    expect(both).toBeGreaterThan(3);
+  });
   test("Expressive Iteration: the card exiled is one the turn can play where there is one", () => {
     const { ev } = run(named([...times(14, () => real("Expressive Iteration", { manaCost: "{R}", manaValue: 1 })), ...times(18, mountain), ...times(18, blank(2))]));
     const looks = ev.filter((e) => e.kind === "look" && e.event < 0 && e.card.split(" | ").length === 2);
     expect(looks.length).toBeGreaterThan(60);
     for (const e of looks) expect(e.card.split(" | ").map((x) => x.split(":")[0])).toEqual(["exile", "hand"]);
     const l = lentOf(ev);
-    console.log(JSON.stringify(['Mount','Bear','Expre'].map(n=>[n,l.filter(x=>x.card.startsWith(n)).length,l.filter(x=>x.card.startsWith(n)&&x.played===undefined).length])), l.filter(x=>x.played===undefined).slice(0,12).map(x=>x.card+' T'+x.turn+' g'+x.trial).join(';'));
     expect(l.filter((x) => x.played !== undefined).length).toBeGreaterThan(l.length * 0.75);
   });
 });

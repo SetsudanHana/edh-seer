@@ -433,8 +433,8 @@ const landsKept = (out: number): number => (out < 2 ? 3 : out < 4 ? 2 : out < 6 
 const LANDS_FIRST = 4;
 /** What one card of ours reads of our board, where a token of the deck may count (`tokenReads`). */
 interface TokenRead { counts: BoardNumber[]; ifs: ClauseDef[]; scale: ScaleDef | undefined }
-/** WHAT A TRIGGER GIVES, for the order tokens are given up in ("play as a good player would, payoffs first", owner 2026-12-27): the cards it draws, and one for each other step that brings a card, a land, a token or its mana; 0 for one that only gains or costs life, puts counters or looks at the library. A number the board sets is taken as `tell` takes it. */
-const payoffOf = (d: ClauseDef): number => tell(d.steps).draws + d.steps.filter((x) => x.op === "create" || x.op === "search" || x.op === "return" || x.op === "land-play" || x.look !== undefined).length;
+/** WHAT A TRIGGER GIVES, for the order tokens are given up in ("play as a good player would, payoffs first", owner 2026-12-27): the cards it draws, and one for each other step that brings a card (one of exile we may play too), a land, a token or its mana; 0 for one that only gains or costs life, puts counters or looks at the library. A number the board sets is taken as `tell` takes it. */
+const payoffOf = (d: ClauseDef): number => tell(d.steps).draws + d.steps.filter((x) => x.op === "create" || x.op === "search" || x.op === "return" || x.op === "land-play" || x.look !== undefined || x.exile !== undefined).length;
 /** Is it worth setting off at all: it does more than cost us? */
 const helpsUs = (d: ClauseDef): boolean => d.steps.some((x) => x.op !== "lose-life" && x.op !== "discard" && x.op !== "sacrifice");
 /** A Clue, a Food or a Blood to crack now, with how many Treasures; and what it gives: the cards, its own among them, and the lesser payoffs. */
@@ -6243,18 +6243,18 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const tradeCards = (by: DeckSlot, n: number): Trade | undefined => {
         if (payAt === PAY_NEVER && !stubOn) return undefined;
         const k = tradeKept, hand = game.hand, open = saveOff && acts.some((x) => x.spec.saves);
-        const same = k.emitted === emitted && k.plays === plays && k.n === n && k.payAt === payAt && k.stub === stubOn && k.open === open && k.turn === game.turn && k.steps === ledgerSteps.length && k.temps === temps.length && k.refunds === refunds.length && k.offered === offered && k.held === heldSeen && k.hand.length === hand.length && k.hand.every((c, i) => c === hand[i]);
+        const same = k.emitted === emitted && k.plays === plays && k.n === n && k.payAt === payAt && k.stub === stubOn && k.open === open && k.drop === dropWaits && k.turn === game.turn && k.steps === ledgerSteps.length && k.temps === temps.length && k.refunds === refunds.length && k.offered === offered && k.held === heldSeen && k.hand.length === hand.length && k.hand.every((c, i) => c === hand[i]);
         if (same && !opts.memoCheck) return k.out;
         const quick = n === 1 && !same ? tradeQuick() : null, out = quick === null || opts.memoCheck ? tradeNow() : quick;
         if (quick !== null && tiedOf(quick) !== tiedOf(out)) throw new Error(`legacy: ${by.name} is said to give up ${tiedOf(quick) || "nothing"} at T${turn} without a plan, and by the plan ${tiedOf(out) || "nothing"}`);
         if (same && tiedOf(k.out) !== tiedOf(out)) throw new Error(`legacy: ${by.name} was to give up ${tiedOf(k.out) || "nothing"} at T${turn}, and asked again ${tiedOf(out) || "nothing"}`);
-        tradeKept = { emitted, plays, n, payAt, stub: stubOn, open, turn: game.turn, steps: ledgerSteps.length, temps: temps.length, refunds: refunds.length, offered, held: heldSeen, hand: hand.slice(), out };
+        tradeKept = { emitted, plays, n, payAt, stub: stubOn, open, drop: dropWaits, turn: game.turn, steps: ledgerSteps.length, temps: temps.length, refunds: refunds.length, offered, held: heldSeen, hand: hand.slice(), out };
         return out;
       };
-      let tradeKept: { emitted: number; plays: number; n: number; payAt: PayAt; stub: boolean; open: boolean; turn: number; steps: number; temps: number; refunds: number; offered: number; held: number; hand: readonly DeckSlot[]; out: Trade | undefined } = { emitted: -1, plays: 0, n: 0, payAt: PAY_NEVER, stub: false, open: false, turn: 0, steps: 0, temps: 0, refunds: 0, offered: 0, held: 0, hand: NO_SLOTS, out: undefined };
+      let tradeKept: { emitted: number; plays: number; n: number; payAt: PayAt; stub: boolean; open: boolean; drop: boolean; turn: number; steps: number; temps: number; refunds: number; offered: number; held: number; hand: readonly DeckSlot[]; out: Trade | undefined } = { emitted: -1, plays: 0, n: 0, payAt: PAY_NEVER, stub: false, open: false, drop: false, turn: 0, steps: 0, temps: 0, refunds: 0, offered: 0, held: 0, hand: NO_SLOTS, out: undefined };
       /** SPEED (#1993): THE ANSWER THAT NEEDS NO PLAN, or null where it does. Before the spells, in a turn whose mana nothing of the hand could raise: a second land of the hand goes whatever is cast, and so does the dearest card, when it costs more than all the mana there is. With no card but a land and held instants there is nothing to spare. */
       const tradeQuick = (): Trade | null => {
-        if (payAt !== PAY_EARLY || stubOn || lent.size !== 0 || !counts || castOn || scaleOn || boardGates.length > 0 || plainGone !== null || acts.some((a) => a.spec.window === 1) || unsettled()) return null;
+        if (payAt !== PAY_EARLY || stubOn || dropWaits || lent.size !== 0 || !counts || castOn || scaleOn || boardGates.length > 0 || plainGone !== null || acts.some((a) => a.spec.window === 1) || unsettled()) return null;
         const quiet = (c: DeckSlot): boolean => {
           const f = fxOf(c);
           if (f.held !== undefined) return !late.has(c);
@@ -6278,7 +6278,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const now = exactMana(0);
         return now !== undefined && payableExactly(now.from, pays, now.holds) === true;
       };
+      /** BEFORE THE LAND DROP (`exileFirst`) the turn has no plan, and what is spare is told without one: a land where the hand has two (the last one is never given up, `tradeOf`), and a spell dearer than all the mana of the turn, what is spent of it included, with the land of the hand that makes the most. No held answer; no spell while an accelerant of the hand could raise that mana, and nothing at all where a spell of the hand asks for a card itself. It is asked again once the land is down. */
+      const tradeEarly = (): Trade => {
+        const hand = inHand(), lands = hand.filter((c) => c.isLand);
+        if (hand.some((c) => { const x = fxOf(c).extra; return x !== undefined && x?.discard !== undefined; })) return { cards: NO_SLOTS, lands: lands.length };
+        const most = ledgerBoard().reduce((n, x) => n + x.mana, 0) + tokenMana - offered + Math.max(0, ...lands.map((c) => manaOf(c).output.amount)), grows = hand.some((c) => fxOf(c).accel !== null);
+        return { cards: hand.filter((c) => (c.isLand ? lands.length > 1 : !grows && !(heldMode && heldInstants.has(c)) && (c.cost === null || infoOf(costOf(c.manaValue, c.cost)).pips.length > most))), lands: lands.length };
+      };
       const tradeNow = (): Trade | undefined => {
+        if (dropWaits) return tradeEarly();
         const plan: TurnPlan | null = stubOn ? { cards: new Set(), ahead: [], steps: [], late: [], R: reserveNow(), hold: heldBoard(ledgerBoard(), true), hand: false, land: false } : planNow();
         if (plan === null) return undefined;
         const from = spareCards(plan);
@@ -6861,9 +6869,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (game.landsPlayed >= game.landsAllowed) return;
         const ok = (c: DeckSlot): boolean => { const f = fxOf(c); return f.draw !== undefined && f.held === undefined && f.after === undefined && (spellDefs.get(c) ?? []).some((d) => lendsOf(d) !== undefined) && enough(c) && (f.extra === undefined || extraReady(c, f.extra)) && canAfford(c.manaValue, c.cost); };
         const some = (): boolean => game.hand.some(ok) || acts.some((a) => a.spec.lends !== undefined && a.spec.window === 2 && canUse(a));
-        if (!look(some)) return;
-        pool += production();
+        // What an ability may discard is asked of a turn whose land is still to come (`tradeEarly`).
         dropWaits = true;
+        if (!look(some)) { dropWaits = false; return; }
+        pool += production();
         castAccelerants();
         for (let i = choices.chooseCheapest(ok); i >= 0 || some(); i = choices.chooseCheapest(ok)) { if (i >= 0) castDraw(i); else if (!useActs(2)) break; castAccelerants(); }
         dropWaits = false;
