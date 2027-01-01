@@ -544,10 +544,10 @@
   },
   "calibration/rakdos-landfall": {
    "total": 143,
-   "handled": 26,
+   "handled": 30,
    "unhandled": {
-    "benefit": 33,
-    "drawback": 4,
+    "benefit": 31,
+    "drawback": 2,
     "unknown": 80
    },
    "needsOpponents": 0
@@ -834,10 +834,10 @@
   },
   "precon/BedeckedBrokers_NCC": {
    "total": 156,
-   "handled": 51,
+   "handled": 53,
    "unhandled": {
-    "benefit": 48,
-    "drawback": 1,
+    "benefit": 47,
+    "drawback": 0,
     "unknown": 56
    },
    "needsOpponents": 0
@@ -864,10 +864,10 @@
   },
   "precon/BlightCurse_ECC": {
    "total": 141,
-   "handled": 40,
+   "handled": 42,
    "unhandled": {
-    "benefit": 44,
-    "drawback": 2,
+    "benefit": 43,
+    "drawback": 1,
     "unknown": 51
    },
    "needsOpponents": 4
@@ -934,10 +934,10 @@
   },
   "precon/CabarettiCacophony_NCC": {
    "total": 143,
-   "handled": 49,
+   "handled": 51,
    "unhandled": {
-    "benefit": 29,
-    "drawback": 1,
+    "benefit": 28,
+    "drawback": 0,
     "unknown": 61
    },
    "needsOpponents": 3
@@ -1544,20 +1544,20 @@
   },
   "precon/GraveyardOverdriveCollectorSEdition_M3C": {
    "total": 148,
-   "handled": 62,
+   "handled": 64,
    "unhandled": {
-    "benefit": 22,
-    "drawback": 3,
+    "benefit": 21,
+    "drawback": 2,
     "unknown": 61
    },
    "needsOpponents": 0
   },
   "precon/GraveyardOverdrive_M3C": {
    "total": 148,
-   "handled": 62,
+   "handled": 64,
    "unhandled": {
-    "benefit": 22,
-    "drawback": 3,
+    "benefit": 21,
+    "drawback": 2,
     "unknown": 61
    },
    "needsOpponents": 0
@@ -1604,10 +1604,10 @@
   },
   "precon/HatsuneMiku_SLD": {
    "total": 150,
-   "handled": 57,
+   "handled": 59,
    "unhandled": {
-    "benefit": 40,
-    "drawback": 2,
+    "benefit": 39,
+    "drawback": 1,
     "unknown": 47
    },
    "needsOpponents": 4
@@ -1794,10 +1794,10 @@
   },
   "precon/MaestrosMassacre_NCC": {
    "total": 126,
-   "handled": 46,
+   "handled": 48,
    "unhandled": {
-    "benefit": 22,
-    "drawback": 2,
+    "benefit": 21,
+    "drawback": 1,
     "unknown": 55
    },
    "needsOpponents": 1
@@ -1854,10 +1854,10 @@
   },
   "precon/MiracleWorker_DSC": {
    "total": 148,
-   "handled": 59,
+   "handled": 61,
    "unhandled": {
-    "benefit": 34,
-    "drawback": 1,
+    "benefit": 33,
+    "drawback": 0,
     "unknown": 53
    },
    "needsOpponents": 1
@@ -1964,10 +1964,10 @@
   },
   "precon/ObscuraOperation_NCC": {
    "total": 130,
-   "handled": 41,
+   "handled": 43,
    "unhandled": {
-    "benefit": 27,
-    "drawback": 1,
+    "benefit": 26,
+    "drawback": 0,
     "unknown": 60
    },
    "needsOpponents": 1
@@ -2254,10 +2254,10 @@
   },
   "precon/RiveteersRampage_NCC": {
    "total": 137,
-   "handled": 54,
+   "handled": 56,
    "unhandled": {
-    "benefit": 28,
-    "drawback": 2,
+    "benefit": 27,
+    "drawback": 1,
     "unknown": 53
    },
    "needsOpponents": 0
@@ -2754,10 +2754,10 @@
   },
   "precon/WorldShaper_EOC": {
    "total": 149,
-   "handled": 51,
+   "handled": 57,
    "unhandled": {
-    "benefit": 34,
-    "drawback": 6,
+    "benefit": 31,
+    "drawback": 3,
     "unknown": 58
    },
    "needsOpponents": 0
@@ -2775,10 +2775,10 @@
  },
  "overall": {
   "total": 38863,
-  "handled": 13412,
+  "handled": 13442,
   "unhandled": {
-   "benefit": 7400,
-   "drawback": 245,
+   "benefit": 7385,
+   "drawback": 230,
    "unknown": 17467
   },
   "needsOpponents": 339
