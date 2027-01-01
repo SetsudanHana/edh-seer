@@ -1123,7 +1123,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const xKind = (ds: readonly ClauseDef[]): "x" | "made" => (ds.some((d) => d.x !== undefined && d.steps.some((s) => s.op !== "create" && s.amount !== undefined && "x" in s.amount)) ? "x" : "made");
   /** THE CARDS THAT TAKE SOMETHING OF OUR GRAVEYARD AS THEY ARE CAST, a spell or a permanent as it enters: cast by the rule of `LEAST`'s kind (`enough`), which asks the graveyard (`backWorthCast`). Of a card with a land on its back only the spell (Bala Ged Recovery).
    *  CEILING: a commander that does is cast as any commander, into an empty graveyard too: it is no card of the hand that waits. None of the 277 decks has one but Dogmeat, Ever Loyal, which fills the graveyard itself. */
-  const yardCast = new Map<DeckSlot, YardAsk & { spell: boolean }>();
+  /** `also`: the spell draws a card or makes something beside. */
+  const yardCast = new Map<DeckSlot, YardAsk & { spell: boolean; also: boolean }>();
   const netOf = (d: ClauseDef): number => { const n = tell(d.steps); return n.draws + n.takes - n.discards; };
   for (const [slot, ds] of [...spellDefs, ...trigDefs]) {
     if (isExtra(slot)) {
@@ -1145,7 +1146,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     }
     const draws = ds.some((d) => (d.pay === undefined || ("discard" in d.pay && d.self)) && (d.kind === "spell" || (d.self && d.listen.length === 1 && d.listen[0] === "enters") || d.listen.includes("upkeep") || d.listen.includes("end-step") || d.listen.some((v) => TURN_STEPS.has(v))) && netOf(d) > (d.pay === undefined ? 0 : 1)), finds = ds.some((d) => d.steps.some((x) => x.op === "search" && x.to === "hand"));
     const taking = ds.find((d) => d.steps.some((x) => x.back !== undefined) && (d.kind === "spell" || (!slot.isLand && d.self && d.listen.includes("enters"))));
-    if (taking !== undefined) yardCast.set(slot, { ...yardOf(taking)!, spell: taking.kind === "spell" });
+    if (taking !== undefined) yardCast.set(slot, { ...yardOf(taking)!, spell: taking.kind === "spell", also: ds.some((d) => d.kind === "spell" && d.steps.some((x) => x.op === "draw" || x.op === "create")) });
     const least = taking !== undefined || ds.some((d) => d.least === true && d.kind === "spell");
     if (!draws && !finds && !least) continue;
     const r = slotFx.get(slot)!;
@@ -2712,17 +2713,17 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "aim", event: from.length, card: cards.map((c) => c.name).join(" | "), clause: d.id, hand: game.hand.length });
       return cards;
     };
-    /** A spell is being cast: its targets, before any cost but its mana is paid. */
-    const aimSpell = (c: DeckSlot): void => { for (const d of spellDefs.get(c) ?? []) if (d.aims === true) aimed.push({ at: -1, card: c, cards: aimOf(d, c) }); };
+    /** A spell is being cast: its targets, before any cost but its mana is paid. It has left the hand and is in no zone the check can see. */
+    const aimSpell = (c: DeckSlot): void => { if (countCheck.on) castSeen.add(c); for (const d of spellDefs.get(c) ?? []) if (d.aims === true) aimed.push({ at: -1, card: c, cards: aimOf(d, c) }); };
     /** The targets kept for the trigger that left the place `at`, or for the spell `card`. */
     const aimKept = (at: number, card: DeckSlot | null): readonly DeckSlot[] | null => { const k = aimed.findIndex((a) => (card === null ? a.at === at : a.card === card)); return k < 0 ? null : aimed.splice(k, 1)[0]!.cards; };
-    /** MAY A CARD THAT TAKES SOMETHING OF OUR GRAVEYARD AS IT IS CAST BE CAST NOW (owner's rule)? Not a spell with nothing to take. Held while nothing there is worth taking and something else can be cast; else cast.
-     *  One that fills the graveyard first is cast as any other. A spell that could only bring back a spell of its own kind is not cast for it: the one card would buy the other, and nothing else. */
+    /** MAY A CARD THAT TAKES SOMETHING OF OUR GRAVEYARD AS IT IS CAST BE CAST NOW (owner's rule)? Not a spell with nothing to take, but one that may have no target (CR 115.6) and does more (`also`). Held while nothing there is worth taking and something else can be cast; else cast.
+     *  One that fills the graveyard first is cast as any other. A spell that could only bring back a spell of its own kind is not cast for it, unless it does more: the one card would buy the other, and nothing else. */
     const backWorthCast = (c: DeckSlot): boolean => {
       const y = yardCast.get(c);
       if (y === undefined || y.fills) return true;
       const from = yardFor(y.step, c);
-      if (y.spell && (from.length < (y.step.back!.least ?? 1) || from.every(onlyBrings))) return false;
+      if (y.spell && ((y.step.upTo !== true && from.length < (y.step.back!.least ?? 1)) || (!y.also && from.every(onlyBrings)))) return false;
       return backWorth(betterOf(y.step, from)) || !elseCast(c);
     };
     /** Could another card of the hand, or a commander, be cast now? One that waits for the graveyard too only where something there is worth taking. Set by the main phase's block; outside it nothing is cast. */
