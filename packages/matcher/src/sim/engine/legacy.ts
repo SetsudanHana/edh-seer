@@ -814,6 +814,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   }
   /** THE PERMANENT A CARD IS ONCE IT ENTERS (E4e, the def's `perm`: CR 110.1), for a site that has no def of the card in hand already. */
   const permAt = (s: DeckSlot): Perm | null => readOf(s).perm;
+  /** ... and what it becomes as it is CAST: an instant or a sorcery with a land on its back (Silundi Vision) has only its front on the stack (CR 712.8c), so it goes to the graveyard. */
+  const castPerm = (s: DeckSlot): Perm | null => (s.isLand && /\b(?:Instant|Sorcery)\b/.test(s.typeLine.split("//")[0]!) ? null : permAt(s));
   /** DOES THE CARD START IN THE COMMAND ZONE (E4e, the def's `startsInCommand`: CR 408.3, 903.6)? The commanders are few (one, or two partners), so a card is asked by identity, with no lookup; a deck with no commander asks nothing. */
   const commanders: DeckSlot[] = [];
   for (const [s, def] of deckDefs.of) if (def.startsInCommand) commanders.push(s);
@@ -4821,7 +4823,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         onCast(c);
         if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
         resolveTop(stk, c);
-        const q = permAt(c);
+        const q = castPerm(c);
         if (q) { const bf = permanent(c, turn, false); bf.perm = q; enter(bf); } else game.graveyard.push(c);
         runSpell(c);
         if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
@@ -6742,7 +6744,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         onCast(c);
         if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
         resolveTop(stk, c);
-        const q = permAt(c);
+        const q = castPerm(c);
         if (q) { const bf = permanent(c, turn, false); bf.perm = q; enter(bf); } else game.graveyard.push(c);
         runSpell(c);
         if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
@@ -6866,8 +6868,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         onCast(cast);
         if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
         resolveTop(stk, cast);
-        const castPerm = permAt(cast);
-        if (castPerm) { const bf = permanent(cast, turn, false); bf.perm = castPerm; enter(bf); } else game.graveyard.push(cast);
+        const q = castPerm(cast);
+        if (q) { const bf = permanent(cast, turn, false); bf.perm = q; enter(bf); } else game.graveyard.push(cast);
         // The mana of a spell that is a ritual too (Jeska's Will with a commander of ours) is in the pool before its cards are played.
         if (lendOn && ritualAt(cast) !== undefined) { const adds = addsOfRitual(ritualAt(cast)!, turn); for (const colors of adds) temps.push({ key: `t${temps.length}.w`, mana: 1, colors }); pool += adds.length; boardStale(); }
         runSpell(cast);
@@ -7075,7 +7077,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           onCast(c);
           if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
           resolveTop(stk, c);
-          const q = permAt(c);
+          const q = castPerm(c);
           if (q) { const bf = permanent(c, turn, false); bf.perm = q; enter(bf); } else game.graveyard.push(c);
           runSpell(c);
           if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
@@ -7215,7 +7217,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           onCast(c);
           if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
           resolveTop(stk, c);
-          const q = permAt(c);
+          const q = castPerm(c);
           if (q) { const bf = permanent(c, turn, false); bf.perm = q; enter(bf); } else game.graveyard.push(c);
           runSpell(c);
           if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);

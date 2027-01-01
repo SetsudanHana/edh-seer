@@ -6,7 +6,7 @@ import { unrunnable } from "./clause-exec.js";
 import { planCard } from "./clause-plan.js";
 import type { ClauseDef } from "./clauses.js";
 import { countCheck, tell } from "./counts.js";
-import { EV_CAST, EV_DRAW, EV_ENTERS, EV_SACRIFICE } from "./events.js";
+import { EV_CAST, EV_DRAW, EV_ENTERS, EV_LAND_PLAY, EV_SACRIFICE } from "./events.js";
 import { NOTHING_DIES } from "./half-card.js";
 import { boardCheck, extraCheck, gameStreams, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { readCard } from "./more-triggers.js";
@@ -218,6 +218,11 @@ describe("what a card is in the library", () => {
     for (const x of beside) expect(x.taken.filter((c) => c === "hand: Graveshifter")).toHaveLength(x.seen.filter((c) => c === "Graveshifter").length);
     expect(l.some((x) => x.taken.includes("hand: Creature 9"))).toBe(false);
     expect(see([...times(12, () => real("Flamekin Harbinger", { manaCost: "{G}" })), ...times(16, basic("Forest")), ...times(6, () => real("Graveshifter")), ...times(6, blank(4))], { trials: 20 })).toEqual(new Set(["Graveshifter", "Flamekin Harbinger"]));
+  });
+  test("cast, it is its front alone (CR 712.8c): an instant goes to the graveyard and is no permanent", () => {
+    const ev = play([...times(10, () => real(SPLIT, { manaCost: "{U}" })), ...times(20, basic("Island"))], { turns: 4 }), of = (event: number): number => ev.filter((e) => e.kind === "emit" && e.event === event && e.card === SPLIT).length;
+    expect(of(EV_CAST)).toBeGreaterThan(5);
+    expect(of(EV_ENTERS)).toBe(of(EV_LAND_PLAY));
   });
   test("a card with a land on its back is no land card there (CR 712.6a), and is played from the hand as one", () => {
     const l = looks(play([...times(12, () => real("Satyr Wayfinder", { manaCost: "{G}" })), ...times(12, basic("Forest")), ...times(16, SPLITS)]));
