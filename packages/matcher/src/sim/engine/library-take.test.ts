@@ -136,6 +136,12 @@ describe("the top of the library", () => {
     expect(after("Coiling Oracle")).toBeGreaterThan(5);
     expect(after("Planar Genesis")).toBe(0);
   });
+  test("the mana it gives is counted in what is left of the turn", () => {
+    const pool = new Map<number, number>(), deck = [...times(12, () => real("Coiling Oracle", { manaCost: "{G}{G}" })), ...times(18, basic("Forest")), ...times(10, blank(9))];
+    const l = play(deck, { turns: 2, observe: (g) => { if (g.turn === 2) pool.set(g.trial, g.pool); } }).filter((e) => e.kind === "look" && e.turn === 2 && e.event < 0);
+    const left = (to: string): Set<number | undefined> => new Set(l.filter((e) => e.card === to).map((e) => pool.get(e.trial)));
+    expect([left("battlefield: Forest"), left("hand: Creature 9")]).toEqual([new Set([1]), new Set([0])]);
+  });
   test("the cards it takes are told apart from the cards it draws, and it is played as a card that draws: before the other spells", () => {
     const told = (n: string, c: number) => { const t = tell(plan(n).run.find((d) => d.clause === c)!.steps); return [t.draws, t.takes]; };
     expect([told("Dig Through Time", 2), told("Planar Genesis", 1), told("Telling Time", 1), told("Mulch", 1)]).toEqual([[0, 2], [0, 1], [0, 1], [0, 1]]);
@@ -192,12 +198,15 @@ describe("a search we may make", () => {
 describe("the card taken (`ChoicePolicy.taken`)", () => {
   interface S { name: string; isLand: boolean; manaValue: number; cost: null }
   const s = (name: string, manaValue: number, isLand = false): S => ({ name, isLand, manaValue, cost: null });
-  const LAND = s("land", 0, true), ENGINE = s("engine", 3), DEAR = s("dear", 4), CHEAP = s("cheap", 1), ROCK = s("rock", 2), HELD = s("held", 1), FAR = s("far", 7), FARTHER = s("farther", 9), WAITS = s("waits", 1), BOSS = s("boss", 6);
+  const LAND = s("land", 0, true), LAND2 = s("land two", 0, true), ENGINE = s("engine", 3), DEAR = s("dear", 4), CHEAP = s("cheap", 1), ROCK = s("rock", 2), HELD = s("held", 1), FAR = s("far", 7), FARTHER = s("farther", 9), WAITS = s("waits", 1), BOSS = s("boss", 6);
   const FX = new Map<S, SlotFx<S>>([[ROCK, { ...PLAIN_FX, accel: { kind: "rock" } as never }], [HELD, { ...PLAIN_FX, held: "answer" }], [WAITS, { ...PLAIN_FX, extra: null }]]);
   const policy = makeChoicePolicy<S>({ game: { hand: [], library: [] }, defs: new Map(), fxOf: (c: S) => FX.get(c) ?? PLAIN_FX, commanders: [BOSS], any: { accel: true, fixer: false, drawOrTutor: true }, runStream: false, rand: () => 0.5, shuffled: (x: S[]) => [...x], tiePick: (x: S[]) => x[0]! } as never);
-  const ask = (over: Partial<TakeAsk<S>> = {}): TakeAsk<S> => ({ short: false, landOf: (l) => l[0], soon: (c) => c.manaValue <= 4, payoff: (c) => c === ENGINE, mana: 7, ...over });
+  const ask = (over: Partial<TakeAsk<S>> = {}): TakeAsk<S> => ({ short: false, landOf: (l) => l[0], soon: (c) => c.manaValue <= 4, payoff: (c) => c === ENGINE, mana: 7, useful: (l) => l, ...over });
   test.each<[string, S[], Partial<TakeAsk<S>>, S]>([
     ["a land where a drop would be missed", [DEAR, ENGINE, LAND], { short: true }, LAND],
+    ["the card where no land is of use any more", [DEAR, LAND], { short: true, useful: () => [] }, DEAR],
+    ["of the lands the one that is", [DEAR, LAND, LAND2], { short: true, useful: (l) => l.filter((x) => x === LAND2) }, LAND2],
+    ["a land all the same with no card beside it", [LAND], { short: true, useful: () => [] }, LAND],
     ["no land there: the best card all the same", [CHEAP, DEAR], { short: true }, DEAR],
     ["a payoff before a dearer card", [DEAR, ENGINE, LAND, ROCK], {}, ENGINE],
     ["an accelerant while the commander costs more than there is", [DEAR, ROCK], { mana: 5 }, ROCK],
@@ -215,9 +224,55 @@ describe("the card taken (`ChoicePolicy.taken`)", () => {
     expect(l.length).toBeGreaterThan(8);
     expect(new Set(l.map((x) => x.taken.join()))).toEqual(new Set([`hand: ${n}`]));
   });
-  test("in a game: Sea Gate Oracle takes now the land, now the spell, by what the hand needs", () => {
-    const ev = play([...times(10, () => real("Sea Gate Oracle")), ...times(20, basic("Island")), ...times(8, blank(3))]), l = looks(ev).filter((x) => x.seen.length === 2 && x.seen.includes("Island") && x.seen.some((c) => c !== "Island"));
-    expect(l.length).toBeGreaterThan(20);
-    expect(new Set(l.map((x) => x.taken[0] === "hand: Island"))).toEqual(new Set([true, false]));
+  describe("in a game: is a land still of use", () => {
+    const ORACLE = (): DeckCard => real("Sea Gate Oracle");
+    /** What the looks at a `land` beside a `card` took, by whether the lands out are fewer than `n`. */
+    const took = (deck: DeckCard[], land: string, card: string, n: number, extra: Partial<LegacyOptions> = {}): { early: string[]; late: string[] } => {
+      const ev = play(deck, { turns: 10, trials: 40, ...extra }), out = { early: [] as string[], late: [] as string[] };
+      let trial = -1, lands = 0;
+      ev.forEach((e, i) => {
+        if (e.trial !== trial) { trial = e.trial; lands = 0; }
+        if (e.kind === "emit" && e.event === EV_ENTERS && ["Island", "Swamp"].includes(e.card)) lands++;
+        if (e.kind !== "look" || !e.card.includes(land) || !e.card.includes(card)) return;
+        out[lands < n ? "early" : "late"].push(ev.slice(i + 1).find((x) => x.kind === "look")!.card);
+      });
+      return out;
+    };
+    const deck = [...times(12, ORACLE), ...times(18, basic("Island")), ...times(12, blank(4))];
+    test("early a missed drop takes it; with mana for all we have, the card is taken", () => {
+      const t = took(deck, "Island", "Creature 4", 4);
+      expect(t.early).toContain("hand: Island");
+      expect(t.late.length).toBeGreaterThan(15);
+      expect(new Set(t.late)).toEqual(new Set(["hand: Creature 4"]));
+    });
+    const islands = times(18, basic("Island"));
+    test.each<[string, DeckCard[], string, Partial<LegacyOptions>]>([
+      ["the commander", deck, "Creature 4", { trials: 20, alsoPrice: [blank(14, "Legendary Creature — Bear")()] }],
+      ["a spell of the hand", [...times(12, ORACLE), ...islands, ...times(6, blank(2)), ...times(8, blank(14))], "Creature 2", { trials: 20 }],
+      ["the card beside it", [...times(12, ORACLE), ...islands, ...times(12, blank(2)), ...times(1, blank(14))], "Creature 14", { trials: 50 }],
+    ])("while %s costs more than there is, a missed drop takes it still", (_, d, card, extra) => { expect(took(d, "Island", card, 4, extra).late).toContain("hand: Island"); });
+    // The commander costs {1}{B}{B}: with three lands and more there is mana for all we have, and no black.
+    const boss = (): DeckCard => { const b = blank(3, "Legendary Creature — Bear")(); return { ...b, card: { ...b.card, manaCost: "{1}{B}{B}" } } as DeckCard; };
+    const few = [...times(12, ORACLE), ...times(11, basic("Island")), ...times(12, blank(2))];
+    test("a colour the commander wants and nothing makes is a use, and the second of it too", () => {
+      const ev = play([...few, ...times(7, basic("Swamp"))], { turns: 8, trials: 60, alsoPrice: [boss()] }), seen = [0, 0];
+      let trial = -1, lands: string[] = [];
+      ev.forEach((e, i) => {
+        if (e.trial !== trial) { trial = e.trial; lands = []; }
+        if (e.kind === "emit" && e.event === EV_ENTERS && ["Island", "Swamp"].includes(e.card)) lands.push(e.card);
+        const black = lands.filter((x) => x === "Swamp").length;
+        if (e.kind === "look" && e.card.includes("Swamp") && e.card.includes("Creature 2") && lands.length > 2 && black < 2 && ev.slice(i + 1).find((x) => x.kind === "look")!.card === "hand: Swamp") seen[black]!++;
+      });
+      expect(Math.min(...seen), seen.join()).toBeGreaterThan(0);
+    });
+    test("and no use of a land that does not make it", () => {
+      const t = took(few, "Island", "Creature 2", 4, { alsoPrice: [boss()] });
+      expect(t.late.length).toBeGreaterThan(5);
+      expect(new Set(t.late)).toEqual(new Set(["hand: Creature 2"]));
+    });
+    test("and a card of ours in play that gives a card for each land is a use (Tatyova)", () => {
+      const t = took(deck, "Island", "Creature 4", 5, { trials: 20, alsoPrice: [real("Tatyova, Benthic Druid", { manaCost: "{1}{U}", manaValue: 2 })] });
+      expect(t.late).toContain("hand: Island");
+    });
   });
 });

@@ -55,7 +55,7 @@ import { askedOf, cardFacts, countsBy, creatureTypesOf, creatureWhile, growsItse
 import { hears, createDispatcher, factsOfCard, type Dispatcher, type Sub } from "./dispatch.js";
 import { LEAST, countCheck, ofBoard, tell, type BoardNumber, type Facts, type Told, type TypeCount } from "./counts.js";
 import { asItIsCast, profitsFromDraws, type Punisher } from "./wheels.js";
-import { PROLIFERATE_KINDS, landsPutBy, runClause, type ExecEnv } from "./clause-exec.js";
+import { landOnly, PROLIFERATE_KINDS, landsPutBy, runClause, type ExecEnv } from "./clause-exec.js";
 import { type ActionEventKind, EVENT_OF_VERB, EV_BEGIN_COMBAT, EV_CAST, EV_CREATE_TOKEN, EV_COUNTER_ADDED, EV_DIES, EV_DISCARD, EV_DRAW, EV_DRAW_STEP, EV_END_STEP, EV_FIRST_MAIN, EV_SECOND_MAIN, TURN_STEPS, EV_ENTERS, EV_GAIN_LIFE, EV_LEAVES, EV_LOSE_LIFE, EV_SACRIFICE, EV_SCRY, EV_SHUFFLE, EV_SURVEIL, EV_UPKEEP } from "./events.js";
 import { objectSatisfies, type ObjectFacts } from "./object.js";
 import type { SubjectFilter } from "@edh-seer/tagger";
@@ -2626,7 +2626,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** A PERMANENT THAT GOES ON GIVING CARDS, LANDS OR TOKENS ("payoffs first"): a trigger of it that may fire again and gives one (`payoffOf`), or an ability that is more than a minor one and does not give it up. */
     const isPayoff = (c: DeckSlot): boolean => (trigDefs.get(c) ?? []).some((d) => (!d.self || d.filter !== undefined || d.listen.some((v) => TURN_STEPS.has(v) || v === "upkeep" || v === "end-step")) && payoffOf(d) > 0) || (actDefs.get(c) ?? []).some((a) => a.cls !== "minor" && !a.def.activation!.sacrificeSelf);
     /** The mana the next turn makes, and whether a card could be cast this turn or next: the main phase's to say (`soonOf`). */
-    let soonOf: (hand: readonly DeckSlot[]) => { mana: number; soon: (c: DeckSlot) => boolean };
+    let soonOf: (hand: readonly DeckSlot[]) => Pick<TakeAsk<DeckSlot>, "mana" | "soon" | "useful">;
+    /** Does it give a card, a land or a token for a land of ours that enters? Its mana is no reason here: mana enough is what `useful` asks first. */
+    const likesLands = (c: DeckSlot): boolean => (trigDefs.get(c) ?? []).some((d) => d.listen.includes("enters") && d.filter !== undefined && landOnly(d.filter) && payoffOf(d) > 0);
     /** What `ChoicePolicy.taken` asks, of the game as it stands: the lands of the hand against the drops there are, one more this turn if it is still to come, and the next turn's. */
     const takeAsk = (): TakeAsk<DeckSlot> => {
       const hand = game.hand.filter((c) => !isExtra(c) && (plainGone === null || !plainGone.has(c)));
@@ -6143,7 +6145,18 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       soonOf = (hand) => {
         const open = productionNow !== ZERO, next = nextTurn(hand), said = new Map<string, boolean>();
         const ask = (c: DeckSlot): boolean => { const f = fxRaw(c); return open ? look(() => castSoon(c, next)) : c.cost !== null && (f.extra === undefined || extraReady(c, f.extra)) && next.boards.some((b) => nextPays(b, infoOf(c.cost!).pips)); };
-        return { mana: Math.max(0, ...next.boards.map((b) => b.reduce((n, x) => n + x.mana, 0))), soon: (c) => { let a = said.get(c.name); if (a === undefined) { a = ask(c); said.set(c.name, a); } return a; } };
+        const mana = Math.max(0, ...next.boards.map((b) => b.reduce((n, x) => n + x.mana, 0))), soon = (c: DeckSlot): boolean => { let a = said.get(c.name); if (a === undefined) { a = ask(c); said.set(c.name, a); } return a; };
+        // A LAND IS OF USE while next turn's mana without it does not pay for the commander, for a spell of the hand or for the card taken instead, each alone: short of mana any land is, short of a colour one that makes it.
+        const useful = (from: readonly DeckSlot[], instead: DeckSlot | undefined): readonly DeckSlot[] => {
+          if (game.battlefield.some((p) => p.card !== null && likesLands(p.card))) return from;
+          const unpaid = [...liveCommanders(), ...hand, ...(instead === undefined ? [] : [instead])].filter((c) => !c.isLand && c.cost !== null && fxRaw(c).extra !== null).map((c) => infoOf(c.cost!).pips).filter((p) => !next.boards.some((b) => nextPays(b, p)));
+          if (unpaid.some((p) => p.length > mana)) return from;
+          return from.filter((l) => {
+            const colors = policyEnv.nowColors(manaOf(l));
+            return unpaid.some((p) => p.some((q) => q !== "any" && (q & colors) !== 0 && next.boards.every((b) => b.every((x) => (x.colors & q) === 0))) || next.boards.some((b) => nextPays([...b, { key: "taken", mana: 1, colors }], p)));
+          });
+        };
+        return { mana, soon, useful };
       };
       /** IS THE HAND BAD (owner 2026-12-25; the reading is the session's, `wheels.ts`)? With the turn's other plays made, no spell in it could be cast this turn or next: next turn's mana is what stands, and a land drop only if the hand holds a land. A held answer we could pay for is worth keeping; a land alone is not, nor is another wheel, which waits for the same question, nor a draw that waits for a bigger board (`LEAST`), nor a ritual that pays for no other spell of the hand. An empty hand is bad. `bosses`: the commanders still to cast that count as cards of the hand: for a wheel none (it throws none away), for a Treasure that would pay for a Clue all of them. */
       const handBad = (self: DeckSlot | null, bosses: readonly DeckSlot[] = []): boolean => {

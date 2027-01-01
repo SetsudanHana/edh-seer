@@ -226,6 +226,8 @@ export interface ChoiceEnv<S extends ChoiceSlot> {
 export interface TakeAsk<S> {
   /** Without a land taken, this turn or the next has no land drop. */
   short: boolean;
+  /** Those of these lands that are still of use, with `instead` the card taken if none is: more mana or a colour of it is wanted for the commander, a spell of the hand or `instead`, or something of ours in play gives a card, a land or a token for each land. Asked only where `short`. */
+  useful(lands: readonly S[], instead: S | undefined): readonly S[];
   /** The land of these that covers the most colours wanted. */
   landOf(lands: readonly S[]): S | undefined;
   /** Could it be cast this turn or next? */
@@ -254,7 +256,7 @@ export interface ChoicePolicy<S> {
    *  A card that waits for its additional cost (`SlotFx.extra` null) is found only when nothing else can be, by the same rule: the search is mandatory when any card fits, and it is still a card to discard.
    *  CEILING: a tutor that puts the card onto the battlefield (Natural Order) is read as one to hand, the slower direction. */
   tutored(may: ReadonlySet<S>, production: () => number): S | undefined;
-  /** THE CARD TAKEN INTO THE HAND of those a card shows us (#1993; the owner's rule of 2026-12-26: play as a good player would, payoffs first): a land where a land drop of this turn or the next would be missed; else, of the cards we could cast this turn or next, a payoff, an accelerant while the next turn makes less than the commander costs, the dearest, a held answer; else the card the hand gives up last (`discardIndex`: the cheapest spell, then a land). A card that waits for its cost only when nothing else is there. Equals by the ranks of `discardIndex`. Undefined of none. */
+  /** THE CARD TAKEN INTO THE HAND of those a card shows us (#1993; the owner's rule of 2026-12-26: play as a good player would, payoffs first): a land where a land drop of this turn or the next would be missed and the land is still of use (`TakeAsk.useful`); else, of the cards we could cast this turn or next, a payoff, an accelerant while the next turn makes less than the commander costs, the dearest, a held answer; else the card the hand gives up last (`discardIndex`: the cheapest spell, then a land). A card that waits for its cost only when nothing else is there. Equals by the ranks of `discardIndex`. Undefined of none. */
   taken(from: readonly S[], ask: TakeAsk<S>): S | undefined;
   /** The tie ranks of the plain choice, asked BEFORE its candidates are built: under a per-game stream a uniformly random rank for every candidate index; none under "run" or when there is nothing to break. */
   plainRank(nSpells: number, nRituals: number, nCandidates: number): ((i: number) => number) | undefined;
@@ -350,9 +352,10 @@ export function makeChoicePolicy<S extends ChoiceSlot>(env: ChoiceEnv<S>): Choic
       const most = (xs: readonly S[], key: (s: S) => number): S | undefined => { if (xs.length === 0) return undefined; const top = Math.max(...xs.map(key)); return xs[firstRanked(xs, xs.flatMap((s, i) => (key(s) === top ? [i] : [])))]; };
       const dearest = (xs: readonly S[]): S | undefined => most(xs, (s) => s.manaValue), cheapest = (xs: readonly S[]): S | undefined => most(xs, (s) => -s.manaValue);
       const lands = from.filter((s) => s.isLand), spells = from.filter((s) => !s.isLand), open = spells.filter((s) => fxOf(s).extra !== null);
-      if (ask.short && lands.length > 0) return ask.landOf(lands);
       const soon = open.filter((s) => ask.soon(s)), cast = soon.filter((s) => fxOf(s).held === undefined);
-      return dearest(cast.filter((s) => ask.payoff(s))) ?? (cast.some((s) => fxOf(s).accel !== null) && ask.mana < wanted() ? cheapest(cast.filter((s) => fxOf(s).accel !== null)) : undefined) ?? dearest(cast) ?? cheapest(soon) ?? cheapest(open) ?? ask.landOf(lands) ?? cheapest(spells);
+      const best = dearest(cast.filter((s) => ask.payoff(s))) ?? (cast.some((s) => fxOf(s).accel !== null) && ask.mana < wanted() ? cheapest(cast.filter((s) => fxOf(s).accel !== null)) : undefined) ?? dearest(cast) ?? cheapest(soon) ?? cheapest(open);
+      const wantedLands = ask.short && lands.length > 0 ? ask.useful(lands, best) : [];
+      return wantedLands.length > 0 ? ask.landOf(wantedLands) : best ?? ask.landOf(lands) ?? cheapest(spells);
     },
     plainRank(nSpells: number, nRituals: number, nCandidates: number): ((i: number) => number) | undefined {
       if (env.runStream || nSpells === 0 || nSpells + nRituals <= 1) return undefined;
