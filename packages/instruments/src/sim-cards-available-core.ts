@@ -70,10 +70,10 @@ const stepsOf = (d: ClauseDef): ClauseDef["steps"] => [...d.steps, ...(d.modes?.
 const drawingToken = (s: TokenStep | ClauseDef["steps"][number]): boolean => s.token !== undefined && TOKEN_ABILITY.get(s.token)?.def.steps.some((x) => x.op === "draw") === true;
 /** A step that draws more than nothing: any amount but a fixed 0, so a counted number and an X too. Making a token that is given up to draw is one: the card is the token's, and without the token there is none. */
 const drawsSome = (s: TokenStep | ClauseDef["steps"][number]): boolean => (s.op === "draw" || (s.op === "create" && drawingToken(s))) && s.amount !== undefined && !("fixed" in s.amount && s.amount.fixed <= 0);
-/** A clause the engine runs MOVES A CARD TO THE HAND when it has a draw step of more than nothing (`drawsSome`), a look at the library that takes one (`Step.look`), or a search whose card (or one of its cards: the split fetch) is put into the hand. The same reading `legacy.ts` takes for `MARK_DRAW` and `MARK_TUTOR`, less its net-of-discard rule: a loot is a mover here too. */
+/** A clause the engine runs MOVES A CARD TO THE HAND when it has a draw step of more than nothing (`drawsSome`), a look at the library that takes one (`Step.look`), a card of the graveyard that comes back to it (`Step.back`), or a search whose card (or one of its cards: the split fetch) is put into the hand. The same reading `legacy.ts` takes for `MARK_DRAW` and `MARK_TUTOR`, less its net-of-discard rule: a loot is a mover here too. */
 const movesHand = (d: ClauseDef): boolean => {
   const steps = stepsOf(d);
-  return steps.some((s) => drawsSome(s) || (s.op === "search" && s.to === "hand") || s.look?.takes.some((t) => t.to === undefined) === true) || (steps.some((s) => s.op === "search") && steps.some((s) => (s.op === "put" || s.op === "return") && s.to === "hand"));
+  return steps.some((s) => drawsSome(s) || (s.op === "search" && s.to === "hand") || (s.back !== undefined && s.to === "hand") || s.look?.takes.some((t) => t.to === undefined) === true) || (steps.some((s) => s.op === "search") && steps.some((s) => (s.op === "put" || s.op === "return") && s.to === "hand"));
 };
 /** The clause ids the plan runs and that move a card to the hand. Empty for a card the plan does not run (a card refused whole draws nothing, so it needs no swap). */
 export function moverClauses(dc: DeckCard, commander = false, deck: readonly DeckCard[] = []): ReadonlySet<number> {
@@ -92,11 +92,11 @@ export function moverIndexes(library: readonly DeckCard[], commanders: readonly 
 
 const toHand = (s: Step): boolean => s.to === "hand" || (s.op === "return" && s.to === undefined);
 const isPut = (s: Step): boolean => s.op === "put" || s.op === "return";
-/** One step list of a mover's unit, swapped. A step that makes a token to draw with (`draws`) makes none, a look takes none of the cards into the hand, and a draw step draws nothing (`{fixed: 0}`: compiles, `unrunnable` reads only that the amount is fixed). A search whose put goes to the hand: a SPLIT FETCH (one of its puts to the battlefield) keeps the search at one card and the battlefield put and drops the hand put;
+/** One step list of a mover's unit, swapped. A step that makes a token to draw with (`draws`) makes none, a look takes none of the cards into the hand, a return of a card of the graveyard is a draw of nothing, and a draw step draws nothing (`{fixed: 0}`: compiles, `unrunnable` reads only that the amount is fixed). A search whose put goes to the hand: a SPLIT FETCH (one of its puts to the battlefield) keeps the search at one card and the battlefield put and drops the hand put;
  *  a PURE TUTOR loses its search, its put and its shuffle and keeps one `draw` of nothing in their place (an empty unit is refused "unit: no step", which would make the card unrunnable), a choice if the search was one (the reader asks it of "you may pay {1}. If you do, ...").
  *  CEILING: the dropped shuffle of a pure tutor no longer takes a draw from the game's random stream, so the swapped game's stream runs from there on shifted: the pairing is by seed and the deck, not by the stream, after a tutor's cast. Nor does the engine play a card that draws nothing just when it played the draw: a spell held until its count of our board is `LEAST` goes with the plain spells, and a wheel is not used at all. A step between the search and its put (a reveal) stays, and so does any other step of the clause (Gamble's discard). */
 function swapSteps(steps: readonly Step[], draws: (s: Step) => boolean): Step[] {
-  const drawn: Step[] = steps.map((s) => (drawsSome(s) || draws(s) ? { ...s, amount: { fixed: 0 } } : s.look !== undefined ? { ...s, look: { ...s.look, takes: s.look.takes.filter((t) => t.to !== undefined) } } : s));
+  const drawn: Step[] = steps.map((s) => (drawsSome(s) || draws(s) ? { ...s, amount: { fixed: 0 } } : s.back !== undefined && s.to === "hand" ? { op: "draw", amount: { fixed: 0 } } as Step : s.look !== undefined ? { ...s, look: { ...s.look, takes: s.look.takes.filter((t) => t.to !== undefined) } } : s));
   const si = drawn.findIndex((s) => s.op === "search");
   if (si < 0) return drawn;
   const puts = drawn.slice(si + 1).filter(isPut);
