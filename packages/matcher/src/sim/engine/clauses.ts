@@ -29,6 +29,7 @@ import { ASSUMES_HANDS, COUNTS, countable, kindOnly, ofBoard, tell } from "./cou
 import { throwsHand } from "./wheels.js";
 import { isArtifactKind, type TokenKind } from "./token-kinds.js";
 import type { TokenStep } from "./tokens.js";
+import { cutOf, type CostCut } from "./cost-reducer.js";
 
 /** The actions a ClauseDef step may be (the ops of the brief's list, plus `shuffle`). */
 // CEILING: a `scry` or `surveil` step compiles and, when run, EMITS its event and leaves the library as it is (owner-approved, spec survey 2 S2-6; surveil gets a real policy before E7c). Measured 2026-12-17 over the 277 decks: 82 compiled clauses hold one (82 distinct cards).
@@ -101,7 +102,9 @@ export interface ClauseDef {
   card: string;
   clause: number;
   face?: number;
-  kind: "spell" | "triggered" | "activated";
+  kind: "spell" | "triggered" | "activated" | "static";
+  /** A static line that makes our spells cost less (`cost-reducer.ts`), the one thing a `static` clause is run for: it has no step. */
+  cuts?: CostCut;
   /** The events the clause listens for (a triggered clause); empty otherwise. */
   listen: string[];
   /** The trigger watches the card itself. With a `filter` as well it is a UNION: the card's own event OR that of another object satisfying the filter (CR 603.2), one firing per event (CR 603.2c). */
@@ -345,6 +348,8 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     // CEILING: a modal unit is READ as a whole (derive's residue is per unit, not per mode), so one unread mode refuses the card even when another mode could run (The Mightstone and Weakstone: the -5/-5 mode is `op: modify-pt`, its draw mode runs). Measured 2026-12-20 over the 277 decks: 1 card / 3 slots.
     const oneOf = runsModes(u), many = (u as SharedUnit).many === true;
     if (seg.kind !== "ability" && !(seg.kind === "modal" && (oneOf || (u as SharedUnit).mode !== undefined))) { skip(`kind: ${seg.kind}`); continue; }
+    const cuts = u.kind === "static" ? cutOf(dc, u, seg) : undefined;
+    if (cuts !== undefined) { defs.push({ id: `${name}#${seg.id}`, card: name, clause: seg.id, kind: "static", cuts, listen: [], self: false, actor: "you", steps: [], may: false }); continue; }
     if (u.kind === "static" || u.kind === "replacement") { skip(`kind: ${u.kind}`); continue; }
     if (u.modes !== undefined && !oneOf) { skip("kind: modal"); continue; }
     if ((u.mana === true || (verbs.length > 0 && verbs.every((v) => v === "add-mana")))) { skip("mana: mana line", "mana"); continue; }
@@ -464,11 +469,13 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
   // AN "INSTEAD" SIBLING REPLACES THE BASE CLAUSE ("Draw two cards. If you control a Mountain, draw three cards instead."): the sibling unit reads `link: instead` and does not compile, and the base clause alone would play the non-instead branch every time. The whole card is refused, as for a cost.
   // CEILING: refuse the whole card rather than carry the replacement (the form has no `otherwise` link on a clause yet, CF2). Measured 2026-12-17: 4 cards of the 277 decks change class (Far Wanderings kept -> lost; The Eighth Doctor, Aang's Journey, Cleric Class gained -> neither); 32 corpus cards hold a compiled def next to an instead sibling.
   // Each activated ability is a whole of its own (CR 602.1), so what one says "instead" of is in it; and a win on an empty library replaces no clause here.
+  // A static line that makes our spells cheaper is an ability of its own, which a replacement beside it says nothing of (The Water Crystal; CR 614.1a): it stays, and the replacement is judged as any other half of the card.
   const instead = units.some((u) => u.kind !== "activated" && u.read.unread.includes("link: instead") && !WINS_INSTEAD.test(segs.find((g) => g.id === u.clause)?.text ?? ""));
-  if (instead && defs.length > 0) {
-    for (const d of defs) skipped.push({ card: name, clause: d.clause, reason: "link: instead (sibling clause)", all: ["link: instead (sibling clause)"], class: "unhandled", verbs: d.steps.map((x) => x.op) });
+  const beside = defs.filter((d) => d.cuts === undefined);
+  if (instead && beside.length > 0) {
+    for (const d of beside) skipped.push({ card: name, clause: d.clause, reason: "link: instead (sibling clause)", all: ["link: instead (sibling clause)"], class: "unhandled", verbs: d.steps.map((x) => x.op) });
     skipped.sort((a, b) => a.clause - b.clause);
-    defs.length = 0;
+    defs.splice(0, defs.length, ...defs.filter((d) => d.cuts !== undefined));
   }
   return { defs, skipped, ...(spellCost === undefined ? {} : { cost: spellCost }) };
 }

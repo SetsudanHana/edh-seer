@@ -52,6 +52,7 @@ import { cyclerOf, type Cycler } from "./cycling.js";
 import { MANA_KINDS, TOKEN_ABILITY, TOKEN_IDLE, TOKEN_KEPT, TOKEN_TEXT, diesAsMade, isArtifactKind, kindsMade, payableExactly, tokenCardOf, tokenFacts, type ExactSource, type TokenKind, type TokenRow } from "./tokens.js";
 import { ownText, type Lowered } from "./own-text.js";
 import { askedOf, cardFacts, countsBy, creatureTypesIn, creatureTypesOf, creatureWhile, growsItself, hearing, printedMost, raisesOthers, standing, worthOf, xInCost, type Asked } from "./more-triggers.js";
+import { cutCheck, describes, lessBy, type CostCut } from "./cost-reducer.js";
 import { readDeck } from "./deck-type.js";
 import { hears, createDispatcher, factsOfCard, type Dispatcher, type Sub } from "./dispatch.js";
 import { LEAST, countCheck, ofBoard, tell, type BoardNumber, type Facts, type Told, type TypeCount } from "./counts.js";
@@ -903,6 +904,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   /** The counters a card enters with that its abilities pay with (`ClausePlan.enters`). */
   const entersOf = new Map<DeckSlot, Readonly<Record<string, number>>>();
   const noCounter = [...readIn, ...(pricedIn ?? [])].some((dc) => /^Counters can't be put on artifacts, creatures, enchantments, or lands\.$/m.test(dc.card.oracleText ?? ""));
+  /** The cards of the deck that make our spells cost less while they are out (`cost-reducer.ts`). */
+  const cutsOf = new Map<DeckSlot, CostCut[]>();
   const plan = (dc: DeckCard, slot: DeckSlot, i: number, commander: boolean, printed: DeckCard): void => {
     const again = plannedHere.has(dc); plannedHere.add(dc);
     const pl = dc.tags === null ? undefined : (again ? planCard : planKept)(dc, commander, deckDefs.of.get(slot)!.replacements.find((r) => r.kind === "enters-tapped")?.cond.template, deaths);
@@ -911,7 +914,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const cost = pl?.cost ?? (dc.tags?.units === undefined ? spellCostOf(printed) : undefined);
     if (cost !== undefined) spellCosts.set(slot, { cost, dc, run: pl?.run ?? [] });
     for (const x of pl?.deathSkips ?? []) (deathWatch ??= new Map()).set(slot, (deathWatch.get(slot) ?? true) && x.own);
-    const runnable = pl === undefined ? [] : actsPlayed ? pl.run : pl.run.filter((d) => d.kind !== "activated");
+    const cuts = pl === undefined ? [] : pl.run.flatMap((d) => (d.cuts === undefined ? [] : [d.cuts]));
+    if (cuts.length > 0) cutsOf.set(slot, cuts);
+    const runnable = pl === undefined ? [] : actsPlayed && cuts.length === 0 ? pl.run : pl.run.filter((d) => d.kind !== "static" && (actsPlayed || d.kind !== "activated"));
     if (runnable.length === 0) return;
     for (const d of runnable) {
       // A search's pool is the deck's cards its filter admits (`objectSatisfies`); a search that puts onto the battlefield is land-only by its filter (`unrunnable`).
@@ -991,6 +996,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   };
   deck.forEach((dc, i) => plan(dc, slots[i]!, i, false, readIn[i]!));
   (alsoPrice ?? []).forEach((dc, i) => plan(dc, extras[i]!, -1, true, pricedIn![i]!));
+  /** OUR SPELLS COST LESS WHILE ONE OF THEM IS OUT. For each, the spells of the deck it describes, asked once. A deck with none, or with none that describes a card of it (`cutOn` false), asks nothing of this anywhere, and its costs are fixed for the run.
+   *  EVERY QUESTION OF WHAT A CARD COSTS READS ITS SLOT (`DeckSlot.cost`), which is written as one enters or leaves (`reprice`), as the commander tax is: whether it can be paid, the plain choice, the reserve for a held answer, the turn after, an X, a card looked at in the library or the graveyard. The memos of a payment are kept by what the cost is, not by whose.
+   *  CEILING: what the deck's mana makes castable by turn (`byCardCastable`, `payableShare`, the commander's start, `neverCastable`) and the mulligan ask the printed cost, as they do with the tax. */
+  const cutsBy = new Map<DeckSlot, readonly (readonly [number, readonly DeckSlot[]])[]>(), cutCard = new Map<DeckSlot, DeckCard>(), cutPrinted = new Map<DeckSlot, Cost>(), cutCosts = new Map<DeckSlot, Map<number, Cost>>();
+  if (cutsOf.size > 0) {
+    for (const [cards, sl] of [[deck, slots], [alsoPrice ?? [], extras]] as const) cards.forEach((dc, i) => { const c = sl[i]!; if (c.cost !== null) { cutCard.set(c, dc); cutPrinted.set(c, c.cost); } });
+    for (const [c, cuts] of cutsOf) { const l = cuts.map((x) => [x.n, [...cutCard].filter(([, dc]) => describes(x, dc)).map(([d]) => d)] as const).filter(([, of]) => of.length > 0); if (l.length > 0) cutsBy.set(c, l); }
+  }
+  const cutOn = cutsBy.size > 0;
   /** THE TOKENS THIS DECK MAKES (`tokens.ts`): each kind as the one card the events about a token of it name, for every clause that hears it, asked with the deck's own cards before the first game, and as the permanent the counts of our board read. Empty for a deck no clause of which makes any. */
   const tokenSlots = new Map<TokenKind, DeckSlot>(), tokenPairs: (readonly [DeckSlot, DeckCard])[] = [], tokenPerms = new Map<TokenKind, Perm>();
   const runDefs = (): ClauseDef[] => [...spellDefs.values(), ...trigDefs.values(), ...[...actDefs.values()].map((l) => l.map((x) => x.def))].flat();
@@ -1296,10 +1310,35 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   if (anyXCommander) opts.alsoPrice!.forEach((dc, i) => { const k = xInCost(dc); if (k > 0) xCount.set(extras[i]!, k); });
   /** What the cost of an X spell is with X = n, made once per spell and n. */
   const xCosts = new Map<DeckSlot, Cost[]>();
+  /** In a deck with reducers: what the cards out take off each cost by their sum, what comes off it of that, and the tax on it. */
+  const cutSum = new Map<DeckSlot, number>(), cutOff = new Map<DeckSlot, number>(), cutTax = new Map<DeckSlot, number>();
+  /** The cost of `c` now with so much generic mana more in it (an X). */
+  const cutTotal = (c: DeckSlot, more: number): number => { const tax = (cutTax.get(c) ?? 0) + more; return cutPrinted.get(c)!.total + tax - lessBy(cutCard.get(c)!, tax, cutSum.get(c) ?? 0); };
+  /** What is off the cost of `c` now: 0 in a deck with no reducer. */
+  const offNow = (c: DeckSlot): number => (cutOn ? cutOff.get(c) ?? 0 : 0);
+  /** What the mana `c` gives us is worth: its cost as it would be with no reducer. */
+  const worthNow = (c: DeckSlot): number => c.cost!.total + offNow(c);
+  /** The cost of `c` written anew (CR 601.2f: the tax first, then the reductions). */
+  const reprice = (c: DeckSlot): void => {
+    const was = cutPrinted.get(c)!, total = cutTotal(c, 0), r = readOf(c);
+    let costs = cutCosts.get(c);
+    if (costs === undefined) cutCosts.set(c, (costs = new Map([[was.total, was]])));
+    let cost = costs.get(total);
+    if (cost === undefined) costs.set(total, (cost = { total, pips: was.pips }));
+    c.cost = cost;
+    cutOff.set(c, was.total + (cutTax.get(c) ?? 0) - total);
+    if (r.late !== NEVER) r.late = total;
+    if (xCosts.size !== 0) xCosts.delete(c);
+  };
+  /** One of ours has entered (1) or left (-1). Says whether any cost has moved, kept as a count (`cutMoved`). */
+  let cutMoved = 0;
+  const cutBy = (by: DeckSlot, sign: 1 | -1): void => { for (const [n, of] of cutsBy.get(by)!) for (const c of of) { cutSum.set(c, (cutSum.get(c) ?? 0) + sign * n); reprice(c); } cutMoved++; };
+  /** The printed costs again, as a game begins. */
+  const uncut = (): void => { const all = new Set([...cutSum.keys(), ...cutTax.keys()]); cutSum.clear(); cutTax.clear(); for (const c of all) reprice(c); cutMoved = 0; };
   const xCost = (c: DeckSlot, n: number): Cost => {
     let l = xCosts.get(c);
     if (l === undefined) xCosts.set(c, (l = []));
-    return (l[n] ??= { total: c.cost!.total + xCount.get(c)! * (n - 1), pips: c.cost!.pips });
+    return (l[n] ??= { total: cutOn ? cutTotal(c, xCount.get(c)! * (n - 1)) : c.cost!.total + xCount.get(c)! * (n - 1), pips: c.cost!.pips });
   };
   const afterOn = anyAfter || [...actDefs.values()].some((l) => l.some((s) => s.def.wheel === true));
   const punishers = new Map<DeckSlot, Punisher & { /** The cards of the deck that answer `needs`. */ with?: ReadonlySet<DeckSlot> }>();
@@ -1326,8 +1365,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const fxRaw = (s: DeckSlot): SlotFx<DeckSlot> => readOf(s).fx;
   for (const [s] of deckDefs.of) { const r = readOf(s), f = r.fx; if (!s.isLand && s.cost !== null && !isExtra(s) && f.held === undefined && f.after === undefined && f.ritual === undefined) r.late = s.cost.total; }
   /** The cheapest commander, which the look asks too, and the cheapest card of the deck it ever asks. */
-  const bossLow = Math.min(NEVER, ...extras.map((e) => e.cost?.total ?? NEVER));
-  const deckLow = Math.min(bossLow, ...[...deckDefs.of.keys()].map((s) => readOf(s).late));
+  const bossLow = cutOn && extras.length > 0 ? 0 : Math.min(NEVER, ...extras.map((e) => e.cost?.total ?? NEVER));
+  const deckLow = cutOn ? 0 : Math.min(bossLow, ...[...deckDefs.of.keys()].map((s) => readOf(s).late));
   /** A deck with no fixer, ritual, tutor, draw, accelerant or held card never looks a card up. */
   const fxOf: (s: DeckSlot) => SlotFx<DeckSlot> = anyRitual || anyTutor || anyFixer || anyDraw || anyAccel || anyHeld || anyExtra || anyAfter || anyMade || anyLeast ? fxRaw : () => PLAIN_FX;
   /** Is the card held (E4f, `policy.ts`: an answer or a protection spell, never cast)? A deck with none never looks a card up. */
@@ -1449,7 +1488,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   let giveLand: (f: SubjectFilter, keep?: ReadonlySet<DeckSlot>) => Bf | undefined = () => undefined;
   const choices = makeChoicePolicy<DeckSlot>({
     game, defs: deckDefs.of, fxOf, extraReady, staysPayable: (c, x) => staysPayable(c, x), enough: (c) => enough(c), commanders: extras, any: { accel: anyAccel, fixer: anyFixer, drawOrTutor: anyDraw || anyTutor },
-    runStream: runRand !== undefined, rand: () => policyRand(), shuffled: policyShuffled, tiePick, check: opts.memoCheck === true,
+    runStream: runRand !== undefined, rand: () => policyRand(), shuffled: policyShuffled, tiePick, check: opts.memoCheck === true, ...(cutOn ? { priceOf: (c: DeckSlot) => c.manaValue - offNow(c) } : {}),
   });
   const deckSet = new Set<DeckSlot>(slots);
   const seenSum: Record<SeenKind, number[]> = { land: Array(turns).fill(0), cheap: Array(turns).fill(0), dear: Array(turns).fill(0) };
@@ -1838,7 +1877,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       return most;
     };
     /** The rough mana count (`observe`) of a spell cast: its mana value, and the mana paid for its X. */
-    const spent = (c: DeckSlot, x = 1): number => c.manaValue + (xCount.size === 0 ? 0 : (xCount.get(c) ?? 0) * x);
+    const spent = (c: DeckSlot, x = 1): number => cutOn && c.cost !== null ? (xCount.has(c) ? xCost(c, x) : c.cost).total : c.manaValue + (xCount.size === 0 ? 0 : (xCount.get(c) ?? 0) * x);
     /** What a count is asked of now, with `hand` cards in ours. */
     const factsNow = (hand: number, oppHand = opponentHandSize(game.turn)): Facts => ({ hand, oppHand, discarded: 0, drawn: 0, board: boardNow, x: xNow });
     /** What the clause would do now, with `more` cards in the hand by then. */
@@ -1969,6 +2008,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** A PERMANENT ENTERS (CR 400.1, 403): onto the battlefield and into every view it has an entry for. `priced` runs once the permanent is on the battlefield and in `lands`, `perms` and `statics` and before its mana rows are pushed: a source's amount is read from the board it stands on (`produced`), itself included. */
     const enter = (p: Bf, priced?: () => void): void => {
       game.battlefield.push(p);
+      if (cutOn && p.card !== null && cutsBy.has(p.card)) cutBy(p.card, 1);
       const with_ = p.card === null || entersOf.size === 0 ? undefined : entersOf.get(p.card);
       if (with_ !== undefined) p.counters = { ...with_ };
       // E5b T2: the permanent's triggered clauses subscribe as it enters, and the enters event is about it (CR 603.6a: the newcomer is checked for its own enters trigger too).
@@ -2106,6 +2146,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (acts.length !== 0) acts = acts.filter((a) => a.bf !== p);
       const c = p.card;
       if (c !== null) game.graveyard.push(c);
+      if (cutOn && c !== null && cutsBy.has(c)) cutBy(c, -1);
       resync(p);
       if (c === null) return;
       if (deathWatch !== null) mourn(c);
@@ -2132,12 +2173,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const n = (taxed.get(c) ?? 0) + 1, was = printedOfCommander.get(c)!;
       taxed.set(c, n);
       if (was === null) return;
+      if (cutOn) { cutTax.set(c, 2 * n); reprice(c); return; }
       let costs = taxCosts.get(c);
       if (costs === undefined) taxCosts.set(c, (costs = []));
       c.cost = costs[n] ??= { total: was.total + 2 * n, pips: was.pips };
       if (xCosts.size !== 0) xCosts.delete(c);
     };
-    const untax = (): void => { for (const c of taxed.keys()) { c.cost = printedOfCommander.get(c)!; if (xCosts.size !== 0) xCosts.delete(c); } taxed.clear(); };
+    const untax = (): void => { for (const c of taxed.keys()) if (!cutOn) { c.cost = printedOfCommander.get(c)!; if (xCosts.size !== 0) xCosts.delete(c); } taxed.clear(); };
     /** The number the next token of this game gets. */
     let tokenN = 0;
     /** THE TREASURES OF OURS (and Gold), counted: 0 in every deck that makes none, and then nothing below is asked. */
@@ -3406,11 +3448,22 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // with key `c<n>`: floating (`isFloating`), so the phase empties them (CR 106.4) and no hold board or end-of-turn board has them, except through a keeper of mana (`keepFloat`). Birgi's "until end of turn, you don't lose this mana" is gone by the opponents' turn, where the held instant is cast. The trigger resolves ABOVE the spell on the stack (CR 603.3), so this is called after the payment and before the spell enters.
       let casts = 0;
       let fired: CastTrigDef[] = [];
+      /** `cutCheck`: what the cast is paid, against the cards out as they stand and the printed cost. (An X spell's is the cost of its X at 1; `countCheck` holds the X to what was paid.) */
+      const checkCut = (c: DeckSlot): void => {
+        cutCheck.casts++;
+        if (c.cost === null) return;
+        const dc = (isExtra(c) ? alsoPrice! : deck)[(isExtra(c) ? extras : slots).indexOf(c)]!, full = parseCost(castableManaCost(dc.card), true)!, tax = 2 * (taxed.get(c) ?? 0);
+        const out = game.battlefield.flatMap((p) => (p.card === null ? [] : (cutsOf.get(p.card) ?? []).filter((x) => describes(x, dc)).map((x) => ({ name: p.card!.name, n: x.n })))), want = full.total + tax - lessBy(dc, tax, out.reduce((n, x) => n + x.n, 0));
+        if (c.cost.total !== want || c.cost.pips.join() !== full.pips.join() || c.manaValue !== (dc.card.manaValue ?? 0)) throw new Error(`legacy: ${c.name} is cast at T${turn} for ${c.cost.total} mana, and with ${out.map((x) => x.name).join(", ") || "no reducer"} out it costs ${want}`);
+        if (want < full.total + tax) cutCheck.cut++;
+        cutCheck.seen?.({ trial: t, turn, card: c.name, mv: c.manaValue, paid: want, full: full.total + tax, out: out.map((x) => x.name), at: cutCheck.casts });
+      };
       const onCast = (c: DeckSlot): void => {
         if (extraCheck.on) { checkExtra(c); if (plainGone !== null && plainGone.has(c)) throw new Error(`legacy: ${c.name} is cast at T${turn} after it left the hand`); }
         extraPaid = null;
         if (asksOn) castNow.push(c);
         if (countCheck.on) castSeen.add(c);
+        if (cutCheck.on) checkCut(c);
         if (slow.size > 0) for (const [x, n] of castSince) castSince.set(x, n + 1);
         emit(EV_CAST, c);
         if (!castOn) return;
@@ -3901,7 +3954,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           const seen: number[] = [];
           for (const c of game.hand) {
             if (!heldInstants.has(c) || isExtra(c) || c.cost === null) continue;
-            // CEILING: a held instant is reserved at its PRINTED mana cost, {X} at 1; alternative costs (CR 118.9: Fierce Guardianship, Force of Will) and cost reducers are not read, so the reserve can be larger than what the player would pay. Waits for CF3.
+            // CEILING: a held instant is reserved at its PRINTED mana cost, {X} at 1, less what our permanents take off it now (`cost-reducer.ts`); alternative costs (CR 118.9: Fierce Guardianship, Force of Will) and a card's own "costs less" are not read, so the reserve can be larger than what the player would pay. Waits for CF3.
             const info = infoOf(c.cost);
             // A cost counts only if the turn's committed steps and it are payable TOGETHER (the Island a {U} step tapped cannot also be the reserve): the spec reads R off the board the steps leave. The whole board paying it alone is the quick no.
             if (c.cost.total > low || !keepable(info.pips, hb)) continue;
@@ -4297,7 +4350,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           const rits = !handRitual ? [] : game.hand.filter((c) => {
             if (c.isLand || isExtra(c) || heldOf(c) !== undefined || c.cost === null) return false;
             const r = ritualAt(c);
-            return r !== undefined && addsOfRitual(r, turn).length > c.manaValue;
+            return r !== undefined && addsOfRitual(r, turn).length > c.manaValue - offNow(c);
           });
           const addsOf = (r: DeckSlot): number[] => addsOfRitual(ritualAt(r)!, turn);
           const subsets: number[][] = [[]];
@@ -4690,7 +4743,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         scaleAsk = undefined;
         const rankOf = ranked ? choices.plainRank(plain.length, 0, handN) : undefined;
         const scaleMix = scaleOn && scaleLive > 0 && scaleMixNow();
-        const pick = choosePlainNow(plain.map((i) => ({ i, mv: slotAt(i).cost!.total, helps: scaleMix || helpsOf(i) || trigHelps(i), cmd: false })), [], rankOf);
+        const payoff = payoffWorth(plain), pick = choosePlainNow(plain.map((i) => ({ i, mv: worthIn(i, payoff), helps: scaleMix || helpsOf(i) || trigHelps(i), cmd: false })), [], rankOf);
         if (pick.spells.length === 0) return -1;
         const order = witness.get(setKey([], pick.spells));
         return order !== undefined ? order[0]!.i : Math.min(...pick.spells);
@@ -5023,12 +5076,26 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         lists.delete("");
         return [...lists.values()].sort((a, b) => b.length - a.length);
       };
+      const NO_MANY = (): null => null;
+      /** WHAT A SET IS CHOSEN BY: the mana value of each card (`worthNow`). PAYOFFS FIRST (the owner's rule) where one of them costs less than that: a permanent that goes on giving (`isPayoff`) is then worth what it costs now, the most that is off any of them and one more, so that none costing as much and giving nothing more is taken for the mana off it. */
+      const payoffWorth = (of: readonly number[]): number => { let n = 0; if (cutOn) for (const i of of) n = Math.max(n, offNow(slotAt(i))); return n === 0 ? 0 : n + 1; };
+      const worthIn = (i: number, payoff: number): number => { const c = slotAt(i); return payoff !== 0 && isPayoff(c) ? c.cost!.total + payoff : worthNow(c); };
+      /** By how much these together are worth more than they cost. */
+      const cutSlack = (of: readonly { i: number; mv: number }[]): number => { let n = 0; for (const x of of) n += x.mv - slotAt(x.i).cost!.total; return n; };
+      /** The most a set of these that costs no more than `mana` can be worth, by the numbers alone. */
+      const mostWorth = (of: readonly { i: number; mv: number }[], mana: number): number => {
+        const most = Math.max(0, mana), best = new Array<number>(most + 1).fill(0);
+        for (const x of of) { const n = slotAt(x.i).cost!.total; for (let m = most; m >= n; m--) best[m] = Math.max(best[m]!, best[m - n]! + x.mv); }
+        return best[most]!;
+      };
       /** THE PLAIN STEP'S CHOICE under the bound `mostMana`. With `extraCheck` on it is made again under a bound no turn reaches: another answer says the bound was too low. */
       const choosePlainNow = (spells: Parameters<typeof choices.choosePlainSpells>[0], rituals: Parameters<typeof choices.choosePlainSpells>[1], rankOf: Parameters<typeof choices.choosePlainSpells>[4], floor = 0): ReturnType<typeof choices.choosePlainSpells> => {
         manyMade = undefined;
-        const stopped = searchLog.choices, most = mostMana(), pick = choices.choosePlainSpells(spells, rituals, most, payableSet, rankOf, floor, manySets);
+        // WITH REDUCERS OUT a set is worth more than is paid for it (`worthIn`), so the mana does not bound its worth: the most that much mana can buy does (`mostWorth`), or with a ritual in hand the mana and all that is off. The count of a big hand (`manySets`) takes the two as one and is not asked: such a choice is the search's, within its budget: measured 2027-01-01 over the 277 decks (400 games of ten turns, both plays), it ran out in 9 choices of two lists, Enduring Enchantments and Guided by Nature (twice among them), which then took the best set found.
+        const off = cutOn ? cutSlack(spells) : 0, many = off === 0 ? manySets : NO_MANY;
+        const stopped = searchLog.choices, bound = mostMana(), most = off === 0 ? bound : rituals.length === 0 ? mostWorth(spells, bound) : bound + off, pick = choices.choosePlainSpells(spells, rituals, most, payableSet, rankOf, floor, many);
         if (extraCheck.on) {
-          const cut = searchLog.choices, all = apart(() => choices.choosePlainSpells(spells, rituals, most + 100, payableSet, rankOf, floor, manySets));
+          const cut = searchLog.choices, all = apart(() => choices.choosePlainSpells(spells, rituals, most + 100, payableSet, rankOf, floor, many));
           // (A choice that spent its budget is held against nothing.)
           if (searchLog.choices !== cut || cut !== stopped) searchLog.choicesUnchecked++;
           else if (JSON.stringify(all) !== JSON.stringify(pick)) throw new Error(`legacy: the plain step at T${turn} chose ${JSON.stringify(pick)} under a bound of ${most} mana, and ${JSON.stringify(all)} is payable`);
@@ -5670,7 +5737,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (fx.ritual !== undefined) {
             burstRituals.push(c);
             const adds = addsOfRitual(fx.ritual, turn);
-            if (adds.length > c.manaValue) ritualsIn.push({ i, adds });
+            if (adds.length > c.manaValue - offNow(c)) ritualsIn.push({ i, adds });
           } else if (!special && !c.isLand && !isExtra(c) && fx.plain) plain.push(i);
         }
         for (let k = 0; k < cmdSlots.length; k++) plain.push(handN + k);
@@ -5702,20 +5769,24 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         overKinds = []; overOwn = []; overAdds = [];
         scaleAsk = undefined;
       };
-      const pickPlain = (rest: readonly number[], scaleMix: boolean, rankOf: Parameters<typeof choices.choosePlainSpells>[4], floor = 0): ReturnType<typeof choices.choosePlainSpells> => (rest.length === 0 ? { rituals: [] as number[], spells: [] as number[], total: 0 } : choosePlainNow(
-        rest.map((i) => ({ i, mv: slotAt(i).cost!.total, helps: scaleMix || helpsOf(i) || trigHelps(i), cmd: i >= handN })),
-        ritualsIn.map((r) => ({ i: r.i, gain: r.adds.length - game.hand[r.i]!.cost!.total })),
-        rankOf, floor,
-      ));
+      const pickPlain = (rest: readonly number[], scaleMix: boolean, rankOf: Parameters<typeof choices.choosePlainSpells>[4], floor = 0): ReturnType<typeof choices.choosePlainSpells> => {
+        if (rest.length === 0) return { rituals: [], spells: [], total: 0 };
+        const payoff = payoffWorth(rest);
+        return choosePlainNow(
+          rest.map((i) => ({ i, mv: worthIn(i, payoff), helps: scaleMix || helpsOf(i) || trigHelps(i), cmd: i >= handN })),
+          ritualsIn.map((r) => ({ i: r.i, gain: r.adds.length - game.hand[r.i]!.cost!.total })),
+          rankOf, floor,
+        );
+      };
       /** The maps of a choice with Treasures (`morePlain`), when it is not being made. */
       let spare = { payMemo: new Map<string, boolean>(), witness: new Map<number | string, { i: number; ritual: boolean }[]>(), choiceMemo: new Map<number | string, boolean>(), noGateMemo: new Map<number, boolean>() };
       /** Do some of these spells cost more than `low` and at most `high` together? The totals there are, as bits; past 30 it says yes. */
       const reachable = (rest: readonly number[], low: number, high: number): boolean => {
         if (high <= low) return false;
         if (high > 30) return true;
-        const all = -1 >>> (31 - high);
+        const all = -1 >>> (31 - high), payoff = payoffWorth(rest);
         let sums = 1;
-        for (const i of rest) { const mv = slotAt(i).cost!.total; if (mv <= high) sums |= (sums << mv) & all; }
+        for (const i of rest) { const mv = worthIn(i, payoff); if (mv <= high) sums |= (sums << mv) & all; }
         return sums >>> (low + 1) !== 0;
       };
       /** THE SET WITH TREASURES (owner ruling 2026-12-26): when all of them make a set worth more mana than `was`, the one without, the fewest that make one worth as much, and they are sacrificed; else the set without. The ranks are those of the first choice, so nothing more is drawn from the policy's stream.
@@ -5725,7 +5796,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // A SPELL THAT COSTS NOTHING WAS CAST FIRST (`free`): it can draw a held instant or set off a trigger, and `was` was chosen under the reserve as it stood before. Each question then reads everything afresh, the last one for the set without too, which may be another than `was`. Every set worth more has a card `was` has not, and costs no more than there is.
         if (free && ritualsIn.length === 0 && !rest.some((i) => slotAt(i).cost!.total <= most + tokenMana && !was.spells.includes(i))) return was;
         // SPEED (#1993): A SET WORTH MORE costs more than `was` is worth and no more than the bound with all of them (`mostMana`: that many units more, less the reserve they now leave alone), and has a card `was` has not. No such total among the costs (`reachable`): nothing is asked. `tokenCheck` asks all the same.
-        const mv = countOf(PR), top = most + Math.max(0, mv - tokenMana) + tokenMana - mv;
+        const mv = countOf(PR), bound = most + Math.max(0, mv - tokenMana) + tokenMana - mv, payoff = payoffWorth(rest), worths = payoff === 0 ? [] : rest.map((i) => ({ i, mv: worthIn(i, payoff) })), top = payoff === 0 ? bound : mostWorth(worths, bound);
         const none = !free && ritualsIn.length === 0 && !reachable(rest, was.total, top);
         if (none && !tokenCheck.on) return was;
         // `floor`: a set worth no more than that is not looked for (`choosePlainSpells`).
@@ -5762,7 +5833,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (none) throw new Error(`legacy: a set worth ${all.total} is payable with Treasures at T${turn}, and the costs say none is worth more than ${was.total}`);
         spare = { payMemo: kept.payMemo, witness: kept.witness, choiceMemo: kept.choiceMemo, noGateMemo: kept.noGateMemo };
         // THE FEWEST THAT DO (owner ruling 2026-12-26: as few as possible), from none on: as one payment the set may need no Treasure at all. With all of them the answer is there. `most` is a bound to start from only where it was counted under the reserve the set is paid under: after a free spell it was not (`free`), and none is asked first.
-        let k = ritualsIn.length === 0 && !free ? Math.max(0, all.total - most) : 0, pick = all;
+        let k = ritualsIn.length === 0 && !free && payoff === 0 ? Math.max(0, all.total - most) : 0, pick = all;
+        if (ritualsIn.length === 0 && !free && payoff !== 0) while (k < tokenMana && mostWorth(worths, most + k) < all.total) k++;
         for (; k < tokenMana || offered !== tokenMana; k++) { pick = again(k, all.total - 1); if (pick.total >= all.total) break; }
         // A choice that spent its budget may find less than the first with all of them did: then the set without is taken.
         if (pick.total < all.total) return without();
@@ -5849,7 +5921,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         return rocks.concat(dorks).some((r) => r.out?.estimated?.invest !== undefined && r.out.estimated.invest.refund > 0 && r.paid !== undefined && r.paid < r.out.estimated.invest.activations);
       };
       /** The cheapest card of the hand that passes `ok`, not in `but`. The first of equals: no question asks the policy's stream. */
-      const cheapestOf = (ok: (c: DeckSlot) => boolean, but: ReadonlySet<DeckSlot>): DeckSlot | undefined => { let best: DeckSlot | undefined; for (const c of game.hand) if (!but.has(c) && (best === undefined || c.manaValue < best.manaValue) && ok(c)) best = c; return best; };
+      const cheapestOf = (ok: (c: DeckSlot) => boolean, but: ReadonlySet<DeckSlot>): DeckSlot | undefined => { let best: DeckSlot | undefined; for (const c of game.hand) if (!but.has(c) && (best === undefined || c.manaValue - offNow(c) < best.manaValue - offNow(best)) && ok(c)) best = c; return best; };
       /** THE TURN'S PLAN AS IT STANDS, by the turn's own choices, in their order, or null when the engine cannot tell.
        *  Before the plain step: the accelerants, the draw spells and tutors that can be paid, each after the ones before it (`castAccelerants`, `chooseDrawOrTutor`), then the set the plain step would choose from what they leave (`pickPlain`). In the plain step: what is left of the chosen order. Then, in both, the spells that cost more than mana. After them nothing is planned: an ability is no spell (owner ruling 2026-12-24).
        *  Last, the instants and cards with flash the end step before our next turn casts from the mana the turn leaves (`planLate`): planned spells too.
@@ -6380,12 +6452,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const leastX = (c: DeckSlot): number => (fxRaw(c).after === "made" && [...kindsMade(clausesCast(c).filter((d) => d.x !== undefined))].some(usedInPlay) ? 1 : LEAST);
       /** THE X TO CAST THE SPELL FOR NOW (owner ruling 2026-12-25): all the mana that is left goes into it, and under `leastX` it is not cast: 0. Never for more than the library, or our life, allows (`xMost`).
        *  The bound is read off the state, not searched for: the most pips one more payment can have (`roomNow`), less the rest of the cost, over the number of {X}. It is mostly the answer; where the colours or the reserve say no, the answer is found by halves, for a cost that is payable stays so with less in it.
-       *  CEILING: what the same card says beside it is not played: Improvise and Convoke pay for nothing, no reduction is read, and Sporocyst's own draw for an X of 5 is not drawn: an under-claim. Measured 2026-12-25 over the 277 decks: 4 slots print one of these (Universal Surveillance, Sporocyst). */
+       *  CEILING: what the same card says beside it is not played: Improvise and Convoke pay for nothing, no reduction of its own is read, and Sporocyst's own draw for an X of 5 is not drawn: an under-claim. Measured 2026-12-25 over the 277 decks: 4 slots print one of these (Universal Surveillance, Sporocyst). */
       const xFor = (c: DeckSlot): number => {
         const k = xCount.get(c)!, cost = c.cost!, draws = fxRaw(c).after === "made" ? cardsOf(c) : null, least = draws === null ? leastX(c) : 1;
         if (c.cost === null) return 0;
+        // The cost with X at 1, less all that the reducers take: of a larger X they take more, so this bounds each.
+        const low = cutOn ? cost.total + offNow(c) - (cutSum.get(c) ?? 0) : cost.total;
         const units = counts ? roomNow() : ledgerBoard().reduce((n, x) => n + unitsMax(x), 0);
-        let hi = Math.floor((units - cost.total + k) / k);
+        let hi = Math.floor((units - low + k) / k);
         if (hi < least) return 0;
         hi = Math.min(hi, xMost(c));
         const pays = (n: number): boolean => canAfford(c.manaValue, xCost(c, n));
@@ -6402,7 +6476,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (draws === null) return lo;
         // The most cards, and of those the most tokens.
         // SPEED (#1993): `at` asks the turn's plan at every payment, so an X is asked only where its bound (`most`) is more than the best so far, or as much with more tokens: the highest bound first, which is mostly the answer. `countCheck` asks every one of a small X.
-        const left = units - cost.total + k, bound: number[] = [];
+        const left = units - low + k, bound: number[] = [];
         for (let n = lo; n > 0; n--) bound[n] = draws.most(n, left - n * k);
         let at = 0, most = 0;
         for (const n of Object.keys(bound).map(Number).reverse().sort((a, b) => bound[b]! - bound[a]!)) {
@@ -6486,7 +6560,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       castX = (c: DeckSlot, known?: number): void => {
         if (countCheck.on && xNow !== 0) throw new Error(`legacy: ${c.name} is cast at T${turn} with an X of ${xNow} left over`);
         // The X the choice just found, where the caller has it: nothing has moved since.
-        const least = leastX(c), x = known ?? xFor(c), cost = xCost(c, x), at = ledgerSteps.length;
+        const least = leastX(c), x = known ?? xFor(c), cost = xCost(c, x), at = ledgerSteps.length, rest = (cutOn ? cutPrinted.get(c)!.total + (cutTax.get(c) ?? 0) : c.cost!.total) - xCount.get(c)!, off = cutOn ? rest + xCount.get(c)! * x - cost.total : 0;
         if (countCheck.on && known !== undefined && look(() => xFor(c)) !== known) throw new Error(`legacy: ${c.name} was chosen at T${turn} for X = ${known} and is now cast for ${xFor(c)}`);
         const of = payCosts.size > 0 && fxRaw(c).after === "made" ? cardsOf(c)?.at(x).of ?? [] : [];
         owedX = of.length > 0 ? { of, left: [...of], drawn: drawsNow } : null;
@@ -6514,7 +6588,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         owedX = null;
         if (countCheck.on) {
           // X PAID IS X DRAWN OR FOUND: the pips of the payment, less the rest of the cost, over the number of {X}; and the cards that moved.
-          const k = xCount.get(c)!, pips = ledgerSteps[at]!.pips.length, paidFor = (pips - (c.cost!.total - k)) / k, tokens = fxRaw(c).after === "made", moved = tokens ? xMade : xDrew + xFound;
+          const k = xCount.get(c)!, pips = ledgerSteps[at]!.pips.length, paidFor = (pips + off - rest) / k, tokens = fxRaw(c).after === "made", moved = tokens ? xMade : xDrew + xFound;
           if (paidFor !== x || moved !== xMoves) throw new Error(`legacy: ${c.name} is cast at T${turn} for X = ${x}, ${pips} mana, and ${moved} card(s) moved`);
           if (tokens) { tokenCheck.xSpells++; return; }
           countCheck.x.casts++; countCheck.x.paid += paidFor; countCheck.x.drawn += xDrew; countCheck.x.found += xFound;
@@ -6536,8 +6610,79 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       let lfAtOpen = 0;
       /** The commanders cast this turn (`observe`). */
       let cmdNow: string[] | undefined;
+      /** Those cast before the draw step (`reducerStep`), for the turn's own list. */
+      const cmdEarly: string[] = [];
+      /** A REDUCER FIRST (the owner's rule: play as a good player would, payoffs first): one the turn can pay for, that makes another card of the hand or the command zone cheaper, is cast before the draws and the plain spells where the turn then casts at least as much mana value, with every draw and tutor it would have cast, no fewer commanders and no fewer permanents that go on giving (`isPayoff`). Where the two cast as much and one of those is among them, that one may go first, so the reducer keeps its place among the plain spells, as it does in every other case. Of two the one that leads to more.
+       *  The two turns are weighed by the turn's own questions: the draws one after another, the cheapest first, then the plain choice.
+       *  CEILING: what a draw would bring is not seen, nor what a permanent of the reducer's own would add to the mana; the accelerants go before it at what they cost then; and one that only a Treasure pays for is chosen with the plain spells. */
+      const reducerStep = (): void => {
+        for (;;) {
+          const from = [...game.hand.filter((c) => !isExtra(c)), ...liveCommanders().filter((e) => !game.hand.includes(e))];
+          const can = from.filter((c) => { if (!cutsBy.has(c) || c.cost === null) return false; const f = fxRaw(c); return f.plain && f.held === undefined && f.extra === undefined && f.after === undefined && f.least === undefined && f.accel === null && f.draw === undefined && f.ritual === undefined && cutsBy.get(c)!.some(([, of]) => of.some((x) => x !== c && from.includes(x) && lessBy(cutCard.get(x)!, cutTax.get(x) ?? 0, (cutSum.get(x) ?? 0) + 1) > offNow(x))) && look(() => canAfford(c.manaValue, c.cost)); });
+          if (can.length === 0) return;
+          const was = look(() => turnWorth(null));
+          let best: DeckSlot | undefined, most = -1;
+          for (const c of can) {
+            const now = look(() => turnWorth(c));
+            if (now.total <= most || now.total < was.total || (now.total === was.total && was.pays > 0) || now.cmds < was.cmds || now.pays < was.pays || ![...was.draws].every((d) => now.draws.has(d))) continue;
+            best = c; most = now.total;
+          }
+          if (best === undefined) return;
+          castReducer(best);
+          // What it makes cheaper may be ramp.
+          castAccelerants();
+          if (acts.length !== 0) windowOne();
+        }
+      };
+      /** What the turn would cast from here, with `first` cast before it or as things stand: the draws and tutors, and the mana value of all. Asked of a copy of the turn's steps (`planNow`). */
+      const turnWorth = (first: DeckSlot | null): { total: number; cmds: number; pays: number; draws: Set<DeckSlot> } => {
+        const real = ledgerSteps, board = ledgerBoard(), wasJoint = noJoint, draws = new Set<DeckSlot>();
+        let total = 0, cmds = 0, pays = 0;
+        ledgerSteps = real.slice();
+        const pay = (c: DeckSlot): void => {
+          total += worthNow(c);
+          if (isPayoff(c)) pays++;
+          if (c.cost!.total <= 0) return;
+          const pips = infoOf(c.cost!).pips, R = reserveNow();
+          ledgerSteps.push(heldMode ? stampStep(ledgerSteps, board, pips, heldBoard(board, true), typeof R === "number" ? [] : R.costs) : { board, pips });
+        };
+        if (first !== null) { pay(first); if (isExtra(first)) cmds++; cutBy(first, 1); }
+        for (;;) {
+          const c = cheapestOf((x) => { const f = fxOf(x); return x !== first && f.accel === null && f.held === undefined && (f.draw !== undefined || (!x.isLand && f.tutor !== undefined)) && x.cost !== null && (f.least === undefined || enough(x)) && (f.extra === undefined || extraReady(x, f.extra)) && canAfford(x.manaValue, x.cost); }, draws);
+          if (c === undefined) break;
+          pay(c); draws.add(c);
+        }
+        openPlain(); freshPlain(); freshChoice();
+        const rest = plain.filter((i) => slotAt(i) !== first), pick = pickPlain(rest.filter((i) => slotAt(i).cost!.total > 0), scaleOn && scaleLive > 0 && scaleMixNow(), undefined);
+        for (const i of rest) if (slotAt(i).cost!.total <= 0 || pick.spells.includes(i)) { total += worthNow(slotAt(i)); if (i >= handN) cmds++; if (isPayoff(slotAt(i))) pays++; }
+        // Back to the turn as it is.
+        if (first !== null) cutBy(first, -1);
+        ledgerSteps = real;
+        boardOk = false;
+        asked.clear();
+        noJoint = wasJoint;
+        return { total, cmds, pays, draws };
+      };
+      /** One plain permanent of the hand or the command zone cast by itself. */
+      const castReducer = (c: DeckSlot): void => {
+        plays++;
+        if (isExtra(c)) { cmdCast.add(c); leaveCommand(c); cmdEarly.push(c.name); } else { game.hand.splice(game.hand.indexOf(c), 1); plainCount++; }
+        pool -= spent(c);
+        paid(c);
+        putOnStack(stk, OBJ_SPELL, FX_NONE, c);
+        onCast(c);
+        if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
+        resolveTop(stk, c);
+        proxied.add(c);
+        const bf = permanent(c, turn, false);
+        bf.perm = permAt(c)!;
+        enter(bf);
+        runSpell(c);
+        if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
+      };
       /** The fixers and the draws from the other mana; then, with a Treasure of ours, the ramp, the fixers and the draws again, each with the fewest that cast it. */
       const drawStep = (): void => {
+        if (cutOn) reducerStep();
         drawPass();
         if (tokenMana === 0) return;
         treasureOn = true;
@@ -6601,6 +6746,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (cast.size !== 0) cast.clear();
         if (castRituals.size !== 0) castRituals.clear();
         tookPlain = took;
+        if (cutOn) reducerStep();
         const burstRituals = openPlain();
         plainProtect = plainKeeps; if (plainGoneSet.size !== 0) plainGoneSet.clear(); plainGone = plainGoneSet;
         freshPlain();
@@ -6628,6 +6774,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const rankOf = choices.plainRank(rest.length, ritualsIn.length, handN + cmdSlots.length);
         const scaleMix = scaleOn && scaleLive > 0 && scaleMixNow();
         if (opts.scalingHelp !== undefined && scaleOn && scaleLive > 0) for (const i of plain) { const q = permAt(slotAt(i)); if (q != null && scaleRaise(q)) opts.scalingHelp({ trial: t, turn, card: slotAt(i).name, sources: scaleLiveNow().filter((x) => raises(x.def.rule, perms, q, factsFor, x.def.name)).map((x) => x.def.name), joint: jointOn, mix: scaleMix }); }
+        const cutWas = cutMoved;
         let pick = pickPlain(rest, scaleMix, rankOf);
         if (tokenMana !== 0 && pick.spells.length < rest.length) pick = morePlain(rest, rankOf, pick, nFree !== 0);
         noJoint = mayFire(pick.rituals, pick.spells);
@@ -6642,6 +6789,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           leaving = seeLeave; boardBefore = null;
           for (let g of runs) {
             at++;
+            // A REDUCER OF THE SET HAS ENTERED (or left), and what the rest costs is not what was chosen from: the set is chosen again. Not while a commander or a permanent that goes on giving is still to come: another set could leave it out for more mana value, and what mana is left over is asked for after the set. (Where one left and the rest costs more, the rest is asked again below.)
+            if (cutOn && cutMoved !== cutWas && !runs.slice(at).some((r) => r.some((x) => x.i >= handN || isPayoff(slotAt(x.i))))) { planBroke = true; break; }
             // The Treasures that go here are no permanent the set lost.
             if (putOff > 0) { const gone = leftN !== there; giveNow(runs, at, gone); if (!gone) there = leftN; g = runs[at]!; }
             // A SPELL OF THE SET TOOK A PERMANENT OF OURS as it entered ("sacrifice a creature": Commander Greven il-Vec), and that can be one the rest is paid with, or one a source counts. So the rest is asked again on the board there is, the held answer too; then with what went tapped in time (`tapInTime`). Not paid even so, no more of the set is cast, and the turn chooses from what is left, that mana too where the held answer stays payable. (A held answer may need the mana now; or a source was to count the one that left with those cast later.)
@@ -6848,7 +6997,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           const filling = drawing >= 0 ? -1 : choices.chooseCheapest((c) => fxOf(c).after === "x" && okAfter(c));
           // X takes all the mana there is, so it comes after every other card; a wheel throws the hand away, so it comes after X.
           // Of a commander and a card of the hand the cheaper, the commander at a tie: the rest of the cost is what X does not get.
-          const inHand = filling < 0 ? undefined : game.hand[filling]!, boss = drawing >= 0 ? undefined : xCommander(), big = boss !== undefined && (inHand === undefined || boss.manaValue <= inHand.manaValue) ? boss : inHand;
+          const inHand = filling < 0 ? undefined : game.hand[filling]!, boss = drawing >= 0 ? undefined : xCommander(), big = boss !== undefined && (inHand === undefined || boss.manaValue - offNow(boss) <= inHand.manaValue - offNow(inHand)) ? boss : inHand;
           if (big !== undefined) { castX(big, big === boss ? xOf : xKept.get(big)); settle(); continue; }
           let i = drawing >= 0 ? drawing : choices.chooseCheapest(okWheel);
           if (i < 0 && tokenMana !== 0) i = wheelTreasure();
@@ -7131,7 +7280,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       /** The spell of X tokens to cast now, of the hand or a commander, the cheaper, the commander at a tie. */
       const madeNow = (): DeckSlot | undefined => {
         const i = choices.chooseCheapest((c) => fxOf(c).after === "made" && okAfter(c)), c = i < 0 ? undefined : game.hand[i]!, boss = xCommander("made");
-        return boss !== undefined && (c === undefined || boss.manaValue <= c.manaValue) ? boss : c;
+        return boss !== undefined && (c === undefined || boss.manaValue - offNow(boss) <= c.manaValue - offNow(c)) ? boss : c;
       };
       /** `tokenCheck`: as a token is cracked, no card of ours waits that the mana left would cast, and the payment can be made, the held answer kept, by `payableExactly`, which shares nothing with the engine's payment code. (That one Treasure less would not do is `checkFewest`'s.) */
       const checkCrack = (at: Crack, cost: Cost, name: string): void => {
@@ -7241,7 +7390,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const beforeDraw = plays;
         drawStep();
 
-        cmdNow = opts.observe ? [] : undefined;
+        cmdNow = opts.observe ? cmdEarly.splice(0) : undefined;
         // SPEED (#1993): the board as it stands lists the same sources (lands, rocks, dorks, then one entry a landfall trigger where the list has one for all of them), and the sums below read nothing else of it: with no tap bonus out and no one-shot mana on it, it is read in place of a list made for this. `boardCheck` (tests) makes the list and compares what is read.
         const plainBoard = opts.observe === undefined && bonuses.length === 0 && refunds.length === 0 && temps.length === 0;
         const untapped: readonly { mana: number; colors: number }[] = plainBoard ? ledgerBoard() : untappedSources();
@@ -7471,7 +7620,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           // that matter (`orderedPayable`: two rituals, one paid with the other's mana) are asked of the ledger, so the answer is exact and has no cap.
           const burstAdds = burstRituals.map((r) => addsOfRitual(ritualAt(r)!, turn));
           const burstSubsets: number[][] = [[]];
-          burstRituals.forEach((r, i) => { if (burstAdds[i]!.length > r.manaValue) for (const s of burstSubsets.slice()) burstSubsets.push([...s, i]); });
+          burstRituals.forEach((r, i) => { if (burstAdds[i]!.length > r.manaValue - offNow(r)) for (const s of burstSubsets.slice()) burstSubsets.push([...s, i]); });
           burstSubsets.sort((x, y) => x.length - y.length);
           bfBoard = burstTokens.length === 0 ? burstLive : burstLive.concat(burstTokens); bfSteps = burstSteps; bfRituals = burstRituals; bfAdds = burstAdds; bfSubsets = burstSubsets;
           for (const e of extras) {
@@ -7672,6 +7821,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       plainCount = 0;
       cmdCast = new Set<DeckSlot>();
       if (taxed.size !== 0) untax();
+      if (cutMoved !== 0 || cutTax.size !== 0) uncut();
       if (yardOn) { backAt.clear(); aimed.length = 0; aimNow = null; }
       disp.reset(); endDrawN = 0; tokenN = 0; tokenMana = 0; tokenSources = null; offered = 0; tokensRun = 0; tokensIn = -1; tokenTurn = -1; mainOver = false;
       if (tokenCheck.on) { tokenCheck.made = 0; tokenCheck.left = 0; }

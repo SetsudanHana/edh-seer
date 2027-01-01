@@ -1,4 +1,4 @@
-/** FREE (Mongo read-only). THE WORKING-CARDS RATCHET (#1993, "cards first"): over OWN-71 + PRE-206 (the sim instruments' 277 decks), per deck and overall, how many of the cards that draw, put a card of the library into the hand, ramp, make Treasures, make creature tokens, make Clues or Food, copy a creature or cycle DO that job in the sim. The rules are in `working-cards-core.ts`.
+/** FREE (Mongo read-only). THE WORKING-CARDS RATCHET (#1993, "cards first"): over OWN-71 + PRE-206 (the sim instruments' 277 decks), per deck and overall, how many of the cards that draw, put a card of the library into the hand, ramp, make Treasures, make creature tokens, make Clues or Food, copy a creature, cycle or make our spells cheaper DO that job in the sim. The rules are in `working-cards-core.ts`.
  *  WHAT RUNS is the sim's own answer: each deck plays `--trials` games (default 40) of the product's greedy arm, and a clause runs when the result's not-run list does not name it; `declined` is that list's own reason. The clauses the form cannot read come from the reviewed list `packages/instruments/working-cards-list.json`, and any problem with the list (a row for a clause that now reads, an unread clause with a job and no row) is exit 1.
  *  THE FIRED SHARE, printed and not banked (any change of the pilot moves it): of the games that saw a working card, the share in which it did its job (the step ran; a fetchland was cracked, a card with cycling was cycled), and the working cards that never did.
  *  The snapshot is `packages/instruments/working-cards.json`, stamped with DERIVE_VERSION. Exit 1 when a job's working total FALLS, and when it RISES (or any count moves) and is not banked, as `engine-handled.ts` does. `--bank` rewrites it. About half a minute.
@@ -19,6 +19,7 @@ import { isFetchSource } from "@edh-seer/matcher/mana-lines";
 import { resolveDeck } from "@edh-seer/matcher/orchestrate";
 import { planCard } from "@edh-seer/matcher/sim-clause-plan";
 import { CREATURE_MODE } from "@edh-seer/matcher/sim-clauses";
+import { cutCheck } from "@edh-seer/matcher/sim-cost-reducer";
 import { deathsOf } from "@edh-seer/matcher/sim-half-card";
 import { readDeck, withDeckType } from "@edh-seer/matcher/sim-deck-type";
 import { readCard } from "@edh-seer/matcher/sim-more-triggers";
@@ -78,6 +79,8 @@ for (const d of loaded) {
   // The cards as the run reads them, in the order of `all`.
   const inOrder = readDeck(d.library, d.commanders), read = [...inOrder.slice(d.library.length), ...inOrder.slice(0, d.library.length)], deaths = deathsOf(read);
   const did = new Set<string>(), seen: ReadonlySet<string>[] = [];
+  // A reducer did its job where a spell it describes was cast for less.
+  cutCheck.on = true; cutCheck.seen = (c) => { if (c.paid < c.full) for (const n of c.out) did.add(`${c.trial}|cut|${n}`); };
   const result = simulateLegacy(call.library, { ...call.options,
     clauseTrace: (e) => {
       if (e.kind === "step" && e.clause?.endsWith("#cycling") === true) did.add(`${e.trial}|cycled|${e.clause}`);
@@ -107,7 +110,7 @@ for (const d of loaded) {
       held: isHeld.has(name),
       declined: (c) => reason(c)?.startsWith("declined:") === true,
       // The steps that RUN must do the job: a "choose one" runs one mode, and it may be another one.
-      runs: (c, job) => { if (reason(c) !== undefined) return false; const def = defs.find((x) => x.clause === c); if (job === "tokens" && (def?.leftOut?.some((x) => x.reason === CREATURE_MODE) === true || (def?.creature !== undefined && reason(def.creature.clause) !== undefined))) return false; if (job === "clueFood" && def?.steps.some((x) => x.token !== undefined && notRun.has(`${tokenCardOf(x.token).card.name}#1`)) === true) return false; return def === undefined ? fetch && job === "ramp" : def.modes === undefined || def.steps.some((x) => DOES[x.op]?.includes(job) === true && (job !== "ramp" || x.to === "battlefield")); },
+      runs: (c, job) => { if (reason(c) !== undefined) return false; const def = defs.find((x) => x.clause === c); if (job === "reducer") return def?.cuts !== undefined; if (job === "tokens" && (def?.leftOut?.some((x) => x.reason === CREATURE_MODE) === true || (def?.creature !== undefined && reason(def.creature.clause) !== undefined))) return false; if (job === "clueFood" && def?.steps.some((x) => x.token !== undefined && notRun.has(`${tokenCardOf(x.token).card.name}#1`)) === true) return false; return def === undefined ? fetch && job === "ramp" : def.modes === undefined || def.steps.some((x) => DOES[x.op]?.includes(job) === true && (job !== "ramp" || x.to === "battlefield")); },
     };
     const cyc = cyclingRun(dc, clauses, run);
     for (const job of JOBS) {
@@ -125,7 +128,7 @@ for (const d of loaded) {
       for (let g = 0; g < trials; g++) {
         if (!commander.has(name) && seen[g]?.has(name) !== true) continue;
         row.seen++;
-        if (s.by.some((c) => did.has(`${g}|${job}|${name}#${c}`)) || (cycles && did.has(`${g}|cycled|${name}#cycling`)) || (fetch && did.has(`${g}|crack|${name}`))) row.did++;
+        if (s.by.some((c) => did.has(`${g}|${job}|${name}#${c}`)) || (cycles && did.has(`${g}|cycled|${name}#cycling`)) || (job === "reducer" && did.has(`${g}|cut|${name}`)) || (fetch && did.has(`${g}|crack|${name}`))) row.did++;
       }
       f.set(name, row);
     }

@@ -3,6 +3,7 @@
  *  WHICH CARD HAS A JOB. The card form says so for a clause that reads completely (`formJobs`: a draw of ours; a card of the library put into the hand, or searched for to the top (`toHand`); a search or a hand put of a land onto the battlefield; a create whose token is a Treasure, a creature, a Clue or a Food; a token that is a COPY is a row of its own, `copies`, and no such clause reads yet). A clause that does not read completely is decided by the REVIEWED LIST (`working-cards-list.json`), whose rows carry the class too:
  *  once such a clause reads, the form decides and its row is an error (`listProblems`), and an unread clause whose half-read form names a job must have a row (class `none` when the job is somebody else's: "its controller draws a card"). Cycling and typecycling are read off the printed keywords.
  *  HOW THE LIST WAS REVIEWED (2026-12-23, 2,232 rows): seeded by a text classifier that agreed with the form on every job of every clause that reads. Read by eye: the rows where only the half-read form saw a job (about 90), the rows seeded `b1`, `b2` or `d` (323), and the `a` rows whose text names an attack, a death, a sacrifice, an opponent or another player (355); 129 rows were corrected, and 10 more after a review: a job made from an object we do not control is `d`, one that waits for the monarch only combat gives us is `c`, and a spell or ability whose pay-off goes to the controller of the creature it kills or damages, and grows with or copies that creature or an X, is `b1` (Nin, Saw in Half); a fixed consolation for a removed permanent (Path to Exile, Pongify) stays `none`. NOT read one by one: the ordinary attack and combat-damage rows (about 340) and the other `a` rows (about 1,100), which stand as the classifier left them.
+ *  THE REDUCERS (2027-01-01, 123 rows): every clause of the decks' cards whose form holds such a reduction or whose text says "less to cast" of other spells than the card itself, all read by eye; 5 are none (an ability made cheaper, a cost paid otherwise).
  *  THE CLASS (`JobClass`) says what the clause waits for in a game with inert opponents: `a` nothing, it can fire; `b1` a creature of ours to sacrifice; `b2` a death or a leave caused elsewhere; `c` combat; `d` an opponent's action, permanent or target. A card's class for a job is the best of its clauses' (a, b1, b2, c, d).
  *  THE STATES of a can-fire card, one of: held (an answer or a protection spell is never cast), declined (the engine can run it, a ruling says the pilot does not), working (the clause runs), refused (a job clause reads, the engine does not run it) or unread. `readable` counts the can-fire cards with a job clause that reads, whatever became of them. */
 import { cyclerOf } from "@edh-seer/matcher/sim-cycling";
@@ -13,7 +14,7 @@ import type { DeckCard } from "@edh-seer/matcher/types";
 import { fnv1a32Utf8 } from "@edh-seer/matcher/sim-entry";
 import { opponentHeader } from "@edh-seer/matcher/sim-clause-plan";
 
-export const JOBS = ["draw", "toHand", "ramp", "treasure", "tokens", "clueFood", "copies", "cycling", "typecycling"] as const;
+export const JOBS = ["draw", "toHand", "ramp", "treasure", "tokens", "clueFood", "copies", "cycling", "typecycling", "reducer"] as const;
 export type Job = (typeof JOBS)[number];
 export const CLASSES = ["a", "b1", "b2", "c", "d"] as const;
 export type JobClass = (typeof CLASSES)[number];
@@ -37,6 +38,8 @@ const takesToHand = (s: Step, steps: readonly Step[]): boolean => {
 /** The jobs the form's steps name, whether or not the unit reads completely. */
 export function formJobs(dc: DeckCard, u: Unit, steps: readonly Step[] = stepsIn(u)): Set<Job> {
   const out = new Set<Job>();
+  // A PERMANENT THAT MAKES OUR SPELLS COST LESS (`reducer`), not the card's own cost. What makes an ability cheaper has the same form, and its row says it is none.
+  for (const s of steps) for (const i of s.abilities ?? []) { const a = dc.tags!.abilities[i]; if (a?.effect?.kind === "cost-reduction" && a.reduces?.self !== true && (a.effect.subject?.control === "you" || a.effect.subject?.control === "any")) out.add("reducer"); }
   const abilities = (s: Step) => (s.abilities ?? []).map((i) => dc.tags!.abilities[i]).filter((a) => a !== undefined);
   const toBoard = (s: Step): boolean => (s.op === "put" && (s.to === undefined || s.to === "battlefield")) || (s.op === "return" && s.to === "battlefield");
   for (const s of steps) {

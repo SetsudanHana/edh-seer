@@ -94,7 +94,8 @@ describe("which clauses run", () => {
   test("a discard that says more than \"a card\" is refused", () => {
     const d = real("Hazoret's Monument");
     (d.tags!.units as unknown as { steps: Record<string, unknown>[] }[])[1]!.steps[0]!.random = true;
-    expect(plan(d).run).toEqual([]);
+    // (Its first line makes red creatures cheaper, and runs.)
+    expect(plan(d).run.filter((x) => x.kind !== "static")).toEqual([]);
   });
 });
 

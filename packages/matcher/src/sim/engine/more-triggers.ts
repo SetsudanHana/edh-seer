@@ -39,7 +39,7 @@ const HISTORIC: readonly Partial<SubjectFilter>[] = [{ legendary: true }, { type
 const COLOURS = ["W", "U", "B", "R", "G"];
 const PART_KEYS: ReadonlySet<string> = new Set(["type", "allTypes", "subtype", "legendary"]);
 /** A TRIGGER'S SUBJECT IN WORDS THE OBJECT TEST READS (`object.ts`), itself where nothing changes. A spell is what a cast is of, so the word goes ("spell" is no card type); colourless is none of the five colours (CR 105.2c); historic, and a list that mixes types with subtypes, become `among`. A key that is not rewritten keeps its own refusal (`filterGaps`), and "when you cast this spell" is no trigger of a permanent. */
-function askable(events: readonly string[], f: SubjectFilter): SubjectFilter {
+export function askable(events: readonly string[], f: SubjectFilter): SubjectFilter {
   if (f.self === true) return f;
   const cast = events.every((e) => e === "cast"), out: EngineFilter = { ...f };
   if (cast && f.type === "spell") delete out.type;

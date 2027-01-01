@@ -92,15 +92,17 @@ describe("the type chosen", () => {
 
 describe("which clauses run", () => {
   const WITH = of(5, "Grizzly Bears");
-  test.each<[string, number]>([["Herald's Horn", 3], ["Kindred Discovery", 2], ["Vanquisher's Banner", 3], ["Chronicle of Victory", 3], ["Door of Destinies", 2], ["Bloodline Pretender", 3], ["Icon of Ancestry", 3], ["For the Ancestors", 1], ["Grave Sifter", 1], ["Pact of the Serpent", 1], ["Distant Melody", 1]])("%s #%i", (n, clause) => {
+  test.each<[string, number]>([["Kindred Discovery", 2], ["Vanquisher's Banner", 3], ["Chronicle of Victory", 3], ["Door of Destinies", 2], ["Bloodline Pretender", 3], ["Icon of Ancestry", 3], ["For the Ancestors", 1], ["Grave Sifter", 1], ["Pact of the Serpent", 1], ["Distant Melody", 1]])("%s #%i", (n, clause) => {
     expect(plan([real(n), ...WITH]).run.map((d) => d.clause)).toEqual([clause]);
     // With no deck around it nothing says which type is chosen, but where the game does.
     expect(planCard(readCard(real(n)), false, undefined, NOTHING_DIES).run.map((d) => d.clause)).toEqual(["Grave Sifter", "Pact of the Serpent", "Distant Melody"].includes(n) ? [clause] : []);
   });
-  test("Herald's Horn: its cost line is not run and is named so, and the choice needs no clause", () => {
-    const r = plan([real("Herald's Horn"), ...WITH]).reasons;
-    expect([r.get(1), r.get(2)]).toEqual(["skipped, harmless: the type is the deck's most common creature type", "skipped, only helps us or hits opponents"]);
-    expect(plan([real("Urza's Incubator"), ...WITH]).run).toEqual([]);
+  test("Herald's Horn: its cost line and its look both run, and the choice needs no clause; of Urza's Incubator the cost line", () => {
+    const p = plan([real("Herald's Horn"), ...WITH]);
+    expect([p.run.map((d) => d.clause), p.reasons.get(1)]).toEqual([[2, 3], "skipped, harmless: the type is the deck's most common creature type"]);
+    expect(plan([real("Urza's Incubator"), ...WITH]).run.map((d) => d.clause)).toEqual([2]);
+    // With no deck around it nothing says which type is chosen.
+    for (const n of ["Herald's Horn", "Urza's Incubator"]) expect(planCard(readCard(real(n)), false, undefined, NOTHING_DIES).run).toEqual([]);
   });
   test("a choice from a list is not any type (Dawn-Blessed Pennant)", () => { expect(plan([real("Dawn-Blessed Pennant"), ...of(5, "Elvish Mystic")]).run).toEqual([]); });
   test("the attack beside the event is a row of the not-run list", () => {
