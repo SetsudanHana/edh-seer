@@ -1496,7 +1496,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     if (p.card === null || p === src) return false;
     const facts = slotFacts.get(p.card)!;
     if (!facts.token && !(real && fodder.has(p.card))) return false;
-    return fits(f, p.card);
+    return facts.token ? fits(f, p.card) : fitsNow(f, p.card, null);
   };
   /** SPEED (#1993): does any card of the run carry the token fact? With none, and no real card allowed, nothing can be given up and the battlefield is not walked. */
   const anyToken = deck.some((_, i) => slotFacts.get(slots[i]!)!.token);
@@ -2477,7 +2477,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const onlyItself = (e: DeckSlot): boolean => {
       const f = selfGivers.get(e);
       if (f === undefined) return false;
-      if (f !== "self" && (game.battlefield.some((q) => q.card !== null && q.card !== e && objectSatisfies(f, factsAs(q.card, e))) || game.tokens.some((k) => fits(f, tokenSlots.get(k.kind)!)))) return false;
+      if (f !== "self" && (game.battlefield.some((q) => q.card !== null && q.card !== e && fitsNow(f, q.card, e)) || game.tokens.some((k) => fits(f, tokenSlots.get(k.kind)!)))) return false;
       return ![EV_CAST, EV_ENTERS, ...LEAVE].some((k) => wouldSet(k, e).some((x) => helpsUs(x.def) && (x.def.asks === undefined || answers(x, k, true))));
     };
     const giverWaits = (): boolean => { for (const e of selfGivers.keys()) if (!cmdCast.has(e) && onlyItself(e)) return true; return false; };
@@ -2696,7 +2696,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       };
       const worth = (p: Bf): number => { const f = slotFacts.get(p.card!)!; return f.token ? -1 : f.manaValue; };
       const dearest = Math.max(...gone.map(worth));
-      return gone.length + tokens.length === s.n && new Set(gone).size === gone.length && gone.every((p) => ok(p) && !game.battlefield.includes(p) && game.graveyard.includes(p.card!)) && game.battlefield.every((p) => !ok(p) || !fodder.has(p.card!) || worth(p) >= dearest);
+      return gone.length + tokens.length === s.n && new Set(gone).size === gone.length && gone.every((p) => ok(p) && !game.battlefield.includes(p) && game.graveyard.includes(p.card!)) && game.battlefield.every((p) => !ok(p) || !fodder.has(p.card!) || standOfCard(p.card!).whilst !== undefined || worth(p) >= dearest);
     };
     /** `extraCheck`: what the activated clause `d` costs beside mana, {T} and its own permanent; a printed part the engine did not carry over is a defect. */
     const printedExtra = (d: ClauseDef): ExtraCost | undefined => {
@@ -2981,7 +2981,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           // A token goes before any card.
           const token = game.tokens.length === 0 ? undefined : spareToken(f);
           if (token !== undefined) { leaving(null); giveToken(token); continue; }
-          const cands = game.battlefield.filter((q) => q.card !== null && objectSatisfies(f, factsAs(q.card, src)));
+          // What it is now: a god whose devotion is not met is no creature to give up (#2134).
+          const cands = game.battlefield.filter((q) => q.card !== null && fitsNow(f, q.card, src));
           if (cands.length === 0) break;
           const p = cands.length === 1 ? cands[0]! : chooseSacrifice(cands);
           leaving(p); leave(p, true);
