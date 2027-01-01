@@ -154,10 +154,10 @@ describe("cards of the hand for new ones", () => {
   });
   test("another land is played first, unless it enters tapped or a colour asked for is the spell's alone", () => {
     // What is played on the first turn, of an opening hand that holds both.
-    const first = (beside: () => DeckCard, more: () => DeckCard, over: Record<string, unknown> = {}): Set<string> => {
-      const has = new Map<number, Set<string>>(), played = new Map<number, string>(), name = beside().card.name;
-      for (const e of run([...times(14, real(valakut, over)), ...times(14, beside), ...times(12, more)], { turns: 1, trials: 60, sightTrace: (x) => { if (x.how === "seven") has.set(x.trial, (has.get(x.trial) ?? new Set<string>()).add(x.card)); } })) if (e.kind === "emit" && e.event === EV_LAND_PLAY) played.set(e.trial, e.card);
-      return new Set([...played].filter(([t]) => has.get(t)!.has(name) && has.get(t)!.has(valakut) && has.get(t)!.has(more().card.name)).map(([, c]) => c));
+    const first = (beside: () => DeckCard, more: () => DeckCard, over: Record<string, unknown> = {}, one = true): Set<string> => {
+      const has = new Map<number, Set<string>>(), copies = new Map<number, number>(), played = new Map<number, string>(), name = beside().card.name;
+      for (const e of run([...times(14, real(valakut, over)), ...times(14, beside), ...times(12, more)], { turns: 1, trials: 60, sightTrace: (x) => { if (x.how !== "seven") return; has.set(x.trial, (has.get(x.trial) ?? new Set<string>()).add(x.card)); if (x.card === valakut) copies.set(x.trial, (copies.get(x.trial) ?? 0) + 1); } })) if (e.kind === "emit") { if (e.event === EV_LAND_PLAY) played.set(e.trial, e.card); else if (e.event === EV_DRAW && e.card === valakut) copies.set(e.trial, (copies.get(e.trial) ?? 0) + 1); }
+      return new Set([...played].filter(([t]) => has.get(t)!.has(name) && (one ? copies.get(t) === 1 : copies.get(t)! > 1) && has.get(t)!.has(more().card.name)).map(([, c]) => c));
     };
     const red = blank(3, "Red", { manaCost: "{2}{R}", colors: ["R"] });
     // Both enter tapped, and the policy takes either.
@@ -165,6 +165,8 @@ describe("cards of the hand for new ones", () => {
     expect(first(cave, red)).toEqual(new Set(["Forgotten Cave"]));
     expect(first(moor, blank(3))).toEqual(new Set(["Barren Moor"]));
     expect(first(moor, red)).toEqual(new Set(["Barren Moor", valakut]));
+    // A second copy asks for red.
+    expect(first(moor, blank(3), {}, false)).toEqual(new Set(["Barren Moor", valakut]));
     // One that enters untapped is played before a land that does not.
     expect(first(moor, blank(3), { oracleText: (real(valakut)().card.oracleText ?? "").replace("This land enters tapped.\n", "") })).toEqual(new Set([valakut]));
   });
@@ -179,6 +181,57 @@ describe("cards of the hand for new ones", () => {
   test("the spell with a land on its back is no land to spare in a turn that casts it", () => {
     const tezzeret = real("Tezzeret, Betrayer of Flesh", { manaCost: "{2}", manaValue: 2 });
     expect(run([...times(8, tezzeret), ...times(10, real(valakut, { manaCost: "{2}" })), ...times(12, blank(9)), ...times(22, mountain)], { turns: 5 }).length).toBeGreaterThan(100);
+  });
+  // `tokenCheck` counts what the Treasures could pay for and throws where a step casts a card the count left out.
+  test("a Treasure pays for the spell with a land on its back", () => {
+    const innkeeper = other("token-cards", "Prosperous Innkeeper", { manaCost: "{0}", manaValue: 0 });
+    tokenCheck.on = true;
+    try { expect(usesOf(run([...times(8, real(valakut)), ...times(8, innkeeper), ...times(20, mountain), ...times(6, blank(9))]), valakut).some((u) => u.turn < 3)).toBe(true); } finally { tokenCheck.on = false; }
+  });
+  const answer = blank(1, "Answer", { typeLine: "Instant" }), casts = (ev: Trace[], c: string): Trace[] => ev.filter((e) => e.kind === "emit" && e.event === EV_CAST && e.card === c);
+  test("it is cast at the end step before our turn, as any instant that draws", () => {
+    // `holdTrace` is called as the main phase ends.
+    const late = new Set<string>(), ended = new Set<string>(), key = (e: { trial: number; turn: number }): string => `${e.trial}/${e.turn}`;
+    run([...times(8, real(valakut)), ...times(8, answer), ...times(24, mountain)], { holdUp: "held", answers: new Set(["Answer"]), holdTrace: (g) => ended.add(key(g)), clauseTrace: (e) => { if (e.kind === "emit" && e.event === EV_CAST && e.card === valakut && ended.has(key(e))) late.add(key(e)); } });
+    expect(late.size).toBeGreaterThan(5);
+  });
+  test("another land is given up before it, and one alone is none", () => {
+    const gone = new Set(usesOf(run([...times(8, daretti), ...times(12, real(valakut, { manaCost: "{2}{U}" })), ...times(20, mountain)], { turns: 5 }), "Daretti, Scrap Savant").flatMap((u) => u.gone));
+    expect(gone).toEqual(new Set(["Mountain"]));
+  });
+  test("drawn once the turn's spells are cast, it is cast with the mana that is left", () => {
+    let drew = "", n = 0;
+    for (const e of run([...times(8, other("activation-cards", "Mind Stone", { manaCost: "{0}", manaValue: 0 })), ...times(10, real(valakut, { manaCost: "{R}", manaValue: 1 })), ...times(6, blank(3)), ...times(20, mountain)], { trials: 60, turns: 7 })) {
+      if (e.kind === "step" && e.clause?.startsWith("Mind Stone#") === true) drew = `${e.trial}/${e.turn}`;
+      if (casts([e], valakut).length > 0 && drew === `${e.trial}/${e.turn}`) n++;
+    }
+    expect(n).toBeGreaterThan(10);
+  });
+  test("a card far from being cast is discarded before it", () => {
+    const gone = usesOf(run([...times(10, real("Witch's Mark", { manaCost: "{1}", manaValue: 1 })), ...times(10, real(valakut)), ...times(4, blank(7)), ...times(20, mountain)], { trials: 60, turns: 7 }), "Witch's Mark").flatMap((u) => u.gone), of = (c: string): number => gone.filter((x) => x === c).length;
+    expect(of("Bear 7")).toBeGreaterThan(of(valakut) * 1.3);
+  });
+  test("it is a card of the hand still, and no mana rock is given up for a card", () => {
+    const stone = other("activation-cards", "Mind Stone", { manaCost: "{0}", manaValue: 0 }), used = (over: Record<string, unknown>): number => run([...times(10, stone), ...times(30, real(valakut, over))], { turns: 4 }).filter((e) => e.kind === "step" && e.clause?.startsWith("Mind Stone#") === true && e.hand > 0).length;
+    expect(used({ manaCost: "{9}{R}", manaValue: 10 })).toBe(0);
+  });
+  test("one castable next turn is no hand to throw away", () => {
+    const wheel = other("wheel-cards", "Reforge the Soul", { manaCost: "{0}", manaValue: 0 }), first = (c: string): number => casts(run([...times(8, wheel), ...times(8, real(valakut, { manaCost: c })), ...times(24, mountain)], { turns: 1, trials: 60 }), "Reforge the Soul").length;
+    // A wheel finds the next: with no spell for next turn in the hand they go on.
+    expect(first("{1}{R}") * 4).toBeLessThan(first("{9}{R}"));
+  });
+  test("it is no land card to discard for one (CR 712.6a)", () => {
+    const insight = other("extra-cost-cards", "Magmatic Insight", { manaCost: "{R}" });
+    expect(casts(run([...times(20, insight), ...times(20, real(valakut))]), "Magmatic Insight")).toEqual([]);
+  });
+  test("its colour is asked for as it is cast", () => {
+    const over = (beside: () => DeckCard): number => casts(run([...times(10, real(valakut)), ...times(30, beside)]), valakut).length;
+    expect(over(mountain)).toBeGreaterThan(5);
+    expect(over(island)).toBe(0);
+    // Of two lands for the first turn, the one that makes it.
+    const has = new Map<number, Set<string>>(), first = new Map<number, string>();
+    for (const e of run([...times(8, real(valakut)), ...times(16, mountain), ...times(16, island)], { turns: 1, sightTrace: (x) => { if (x.how === "seven") has.set(x.trial, (has.get(x.trial) ?? new Set<string>()).add(x.card)); } })) if (e.kind === "emit" && e.event === EV_LAND_PLAY) first.set(e.trial, e.card);
+    expect(new Set([...first].filter(([t]) => [valakut, "Mountain", "Island"].every((c) => has.get(t)!.has(c))).map(([, c]) => c))).toEqual(new Set(["Mountain"]));
   });
   test("the last land of the hand goes once there is mana for a whole turn, and not before", () => {
     const u = usesOf(run([...times(6, daretti), ...times(20, mountain), ...times(20, blank(0))], { turns: 10 }), "Daretti, Scrap Savant").filter((x) => x.hand === 1 && x.gone.join() === "Mountain");

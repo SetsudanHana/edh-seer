@@ -26,6 +26,8 @@ import type { Game } from "./state.js";
 
 /** What the choice reads of a card of the deck. */
 export interface PolicySlot { name: string; isLand: boolean; cost: Cost | null }
+/** IS THE CARD A LAND AND NOTHING ELSE TO US? One with a spell we cast on its front (Valakut Awakening) is a land wherever lands are counted or played (`isLand`), and has a cost: it is a spell wherever spells are cast, paid for, weighed or kept. */
+export const onlyLand = (c: { isLand: boolean; cost: Cost | null }): boolean => c.isLand && c.cost === null;
 
 export interface LandPolicyEnv<S extends PolicySlot> {
   game: Game<S>;
@@ -93,7 +95,7 @@ export function makeLandPolicy<S extends PolicySlot>(env: LandPolicyEnv<S>): Lan
       // What the lands are weighed by, asked only when there are two to weigh (`pickLand` of one is that one).
       if (untappedIdx.length > 1) {
         for (const l of lands) boardColors |= env.nowColors(l);
-        for (const c of game.hand) if (!c.isLand && c.cost && env.waits?.(c) !== true) for (const p of c.cost.pips) demandPips.push(p);
+        for (const c of game.hand) if (c.cost && env.waits?.(c) !== true) for (const p of c.cost.pips) demandPips.push(p);
       }
       // THE TIE (E1b): `pickLand` keeps the first of an exact tie, so the candidates go in a random policy order; the fallbacks, every candidate equal, a random one of them.
       const untappedOrder = env.shuffled(untappedIdx);
@@ -153,10 +155,10 @@ const NO_MARKS: CardMarks = { accel: null, held: undefined };
 export interface MarkContext { gateDeck: readonly DeckCard[]; vanillaUnread: boolean; answers: ReadonlySet<string>; protection: ReadonlySet<string> }
 
 /** MAY THE CARD BE CAST FROM THE HAND WHENEVER WE HAVE PRIORITY: an instant (CR 117.1a) or a card that prints Flash (CR 702.8a; `CardTags.faces`, read from the card's own keyword line, so a card that grants flash or only names it is none)?
- *  A split card or an adventure is asked of every half it can be cast as, for the engine pays the cheaper half and does not say which it cast (Dynamic Soar, the half of Whirlwing Stormbrood, is a sorcery); a transforming card is its front face. */
+ *  A split card or an adventure is asked of every half it can be cast as, for the engine pays the cheaper half and does not say which it cast (Dynamic Soar, the half of Whirlwing Stormbrood, is a sorcery); a transforming card is its front face, and the land on the back of another (Valakut Awakening) is never cast. */
 export function castAtInstantSpeed(dc: DeckCard): boolean {
   const flash = dc.tags?.faces?.filter((f) => f.keywords.some((k) => k.name === "flash")).map((f) => f.face) ?? [];
-  return frontTypeLine(dc.card.typeLine, dc.card.layout, dc.card.keywords).split("//").every((line, i) => flash.includes(i) || /\binstant\b/i.test(line));
+  return frontTypeLine(dc.card.typeLine, dc.card.layout, dc.card.keywords).split("//").every((line, i) => flash.includes(i) || /\binstant\b/i.test(line) || (i > 0 && /\bland\b/i.test(line)));
 }
 
 /** THE PREDICATES OF EVERY CARD OF A DECK, in deck order (`library[i]` is `deck[i]`'s) and the commanders' (`commanders[i]` is `extras[i]`'s; a commander is priced and may be an accelerant, never held). A card that is held is a nonland that is read (an unread card is vanilla under `vanillaUnread` and held never):
@@ -195,6 +197,12 @@ export function slotFxOf<S>(defs: ReadonlyMap<S, CardDef<S>>, marks: ReadonlyMap
     out.set(s, plain && m.accel === null && m.held === undefined ? PLAIN_FX : { fixer, ritual, tutor: undefined, draw: undefined, plain, accel: m.accel, held: m.held });
   }
   return out;
+}
+
+/** WHICH OF THE CARDS TO SPARE ARE GIVEN UP FIRST, with `lands` lands in the hand: a land and nothing else, and then the dearest spell. The last land is none. */
+export function tradeTies(spare: readonly { isLand: boolean; manaValue: number; cost: Cost | null }[], lands: number): number[] {
+  const land = lands > 1 && spare.some(onlyLand), worth = (c: (typeof spare)[number]): number => (onlyLand(c) || (c.isLand && lands <= 1) ? -1 : c.manaValue), top = Math.max(0, ...spare.map(worth));
+  return spare.flatMap((c, i) => ((land ? onlyLand(c) : worth(c) === top) ? [i] : []));
 }
 
 /** What the choices read of a card of the deck. */
@@ -303,8 +311,8 @@ export function makeChoicePolicy<S extends ChoiceSlot>(env: ChoiceEnv<S>): Choic
   let afford: CanAfford = () => false;
   const payable = (c: S, f: SlotFx<S>): boolean => (f.extra === undefined || env.extraReady!(c, f.extra)) && afford(c.manaValue, c.cost) && (f.extra == null || env.staysPayable === undefined || env.staysPayable(c, f.extra));
   const okAccel = (c: S): boolean => { const f = fxOf(c); return f.accel !== null && f.held === undefined && (f.least === undefined || env.enough!(c)) && payable(c, f); };
-  const okFixer = (c: S): boolean => { const f = fxOf(c); return f.accel === null && !c.isLand && f.held === undefined && f.fixer && payable(c, f); };
-  const okDraw = (c: S): boolean => { const f = fxOf(c); if (f.held !== undefined) return false; return (f.draw !== undefined || (!c.isLand && f.tutor !== undefined)) && (f.least === undefined || env.enough!(c)) && payable(c, f); };
+  const okFixer = (c: S): boolean => { const f = fxOf(c); return f.accel === null && !onlyLand(c) && f.held === undefined && f.fixer && payable(c, f); };
+  const okDraw = (c: S): boolean => { const f = fxOf(c); return f.held === undefined && !onlyLand(c) && (f.draw !== undefined || f.tutor !== undefined) && (f.least === undefined || env.enough!(c)) && payable(c, f); };
   /** The first of the cheapest by `key`, the tie by the policy stream (the library's order is the shuffle, so "the first" of equals would be a game-stream pick). */
   const minTies = (xs: S[], key: (s: S) => number): S | undefined => {
     let ties: S[] = [];
@@ -312,13 +320,13 @@ export function makeChoicePolicy<S extends ChoiceSlot>(env: ChoiceEnv<S>): Choic
     return ties.length === 0 ? undefined : tiePick(ties);
   };
   /** The mana we build up to: what the commander costs, or with none the dearest spell in hand. */
-  const wanted = (): number => { const commanders = env.commanders.filter((e) => fxOf(e).extra !== null); return commanders.length > 0 ? Math.max(...commanders.map((e) => e.manaValue)) : Math.max(0, ...game.hand.filter((c) => !c.isLand && fxOf(c).extra !== null).map((c) => c.manaValue)); };
+  const wanted = (): number => { const commanders = env.commanders.filter((e) => fxOf(e).extra !== null); return commanders.length > 0 ? Math.max(...commanders.map((e) => e.manaValue)) : Math.max(0, ...game.hand.filter((c) => !onlyLand(c) && fxOf(c).extra !== null).map((c) => c.manaValue)); };
   return {
     newGame(): void { rank.clear(); },
     discardIndex(h: readonly S[]): number {
       if (env.runStream) return bottomingIndex(h);
       let ties: number[] = [];
-      if (h.filter((c) => c.isLand).length >= 5) ties = h.flatMap((c, i) => (c.isLand ? [i] : []));
+      if (h.filter((c) => c.isLand).length >= 5) ties = h.flatMap((c, i) => (onlyLand(c) ? [i] : []));
       else {
         for (let i = 0; i < h.length; i++) {
           if (h[i]!.isLand) continue;
@@ -330,8 +338,7 @@ export function makeChoicePolicy<S extends ChoiceSlot>(env: ChoiceEnv<S>): Choic
       return firstRanked(h, ties);
     },
     tradeIndex(spare: readonly S[], lands: number): number {
-      const land = lands > 1 && spare.some((c) => c.isLand), top = Math.max(...spare.map((c) => (c.isLand ? -1 : c.manaValue)));
-      const ties = spare.flatMap((c, i) => ((land ? c.isLand : !c.isLand && c.manaValue === top) ? [i] : []));
+      const ties = tradeTies(spare, lands);
       return ties.length === 0 ? -1 : env.runStream ? ties[0]! : firstRanked(spare, ties);
     },
     chooseAccelerant(canAfford: CanAfford): number {
@@ -360,12 +367,12 @@ export function makeChoicePolicy<S extends ChoiceSlot>(env: ChoiceEnv<S>): Choic
       // THE BIGGEST CREATURE the next turn can cast: the printed power of the compiled def's creature (CR 208.1). One with no power to attack with (0, or a star the engine does not read, CR 208.2) is never the target by power.
       const power = (s: S): number => { const c = defs.get(s)!.creature; return c !== null && typeof c.power === "number" ? c.power : 0; };
       const body = minTies(there.filter((s) => power(s) > 0 && s.manaValue <= next), (s) => -power(s));
-      return body ?? cheapest(there.filter((s) => !s.isLand)) ?? tiePick(there);
+      return body ?? cheapest(there.filter((s) => !onlyLand(s))) ?? tiePick(there);
     },
     taken(from: readonly S[], ask: TakeAsk<S>): S | undefined {
       const most = (xs: readonly S[], key: (s: S) => number): S | undefined => { if (xs.length === 0) return undefined; const top = Math.max(...xs.map(key)); return xs[firstRanked(xs, xs.flatMap((s, i) => (key(s) === top ? [i] : [])))]; };
       const dearest = (xs: readonly S[]): S | undefined => most(xs, (s) => s.manaValue), cheapest = (xs: readonly S[]): S | undefined => most(xs, (s) => -s.manaValue);
-      const lands = from.filter((s) => s.isLand), spells = from.filter((s) => !s.isLand), open = spells.filter((s) => fxOf(s).extra !== null);
+      const lands = from.filter((s) => s.isLand), spells = from.filter((s) => !onlyLand(s)), open = spells.filter((s) => fxOf(s).extra !== null);
       const soon = open.filter((s) => ask.soon(s)), cast = soon.filter((s) => fxOf(s).held === undefined);
       const best = dearest(cast.filter((s) => ask.payoff(s))) ?? (cast.some((s) => fxOf(s).accel !== null) && ask.mana < wanted() ? cheapest(cast.filter((s) => fxOf(s).accel !== null)) : undefined) ?? dearest(cast) ?? cheapest(soon) ?? cheapest(open);
       let wantedLands = ask.short && lands.length > 0 ? ask.useful(lands, best) : [];
@@ -373,7 +380,7 @@ export function makeChoicePolicy<S extends ChoiceSlot>(env: ChoiceEnv<S>): Choic
       return wantedLands.length > 0 ? ask.landOf(wantedLands) : best ?? ask.landOf(lands) ?? cheapest(spells);
     },
     worth(from: readonly S[], ask: TakeAsk<S>): boolean {
-      const open = from.filter((s) => !s.isLand && fxOf(s).extra !== null), lands = from.filter((s) => s.isLand);
+      const open = from.filter((s) => !onlyLand(s) && fxOf(s).extra !== null), lands = from.filter((s) => s.isLand);
       if (open.some((s) => ask.soon(s))) return true;
       // With no card to cast soon, a land is asked for beside the card that would be taken instead: the cheapest.
       const instead = open.reduce<S | undefined>((a, s) => (a === undefined || s.manaValue < a.manaValue ? s : a), undefined);
