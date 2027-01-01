@@ -4743,7 +4743,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         scaleAsk = undefined;
         const rankOf = ranked ? choices.plainRank(plain.length, 0, handN) : undefined;
         const scaleMix = scaleOn && scaleLive > 0 && scaleMixNow();
-        const pick = choosePlainNow(plain.map((i) => ({ i, mv: worthNow(slotAt(i)), helps: scaleMix || helpsOf(i) || trigHelps(i), cmd: false })), [], rankOf);
+        const payoff = payoffWorth(plain), pick = choosePlainNow(plain.map((i) => ({ i, mv: worthIn(i, payoff), helps: scaleMix || helpsOf(i) || trigHelps(i), cmd: false })), [], rankOf);
         if (pick.spells.length === 0) return -1;
         const order = witness.get(setKey([], pick.spells));
         return order !== undefined ? order[0]!.i : Math.min(...pick.spells);
@@ -5077,14 +5077,23 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         return [...lists.values()].sort((a, b) => b.length - a.length);
       };
       const NO_MANY = (): null => null;
-      /** What is off the costs of these spells together. */
-      const cutSlack = (of: readonly { i: number }[]): number => { let n = 0; for (const x of of) n += offNow(slotAt(x.i)); return n; };
+      /** WHAT A SET IS CHOSEN BY: the mana value of each card (`worthNow`). PAYOFFS FIRST (the owner's rule) where one of them costs less than that: a permanent that goes on giving (`isPayoff`) is then worth what it costs now, the most that is off any of them and one more, so that none costing as much and giving nothing more is taken for the mana off it. */
+      const payoffWorth = (of: readonly number[]): number => { let n = 0; if (cutOn) for (const i of of) n = Math.max(n, offNow(slotAt(i))); return n === 0 ? 0 : n + 1; };
+      const worthIn = (i: number, payoff: number): number => { const c = slotAt(i); return payoff !== 0 && isPayoff(c) ? c.cost!.total + payoff : worthNow(c); };
+      /** By how much these together are worth more than they cost. */
+      const cutSlack = (of: readonly { i: number; mv: number }[]): number => { let n = 0; for (const x of of) n += x.mv - slotAt(x.i).cost!.total; return n; };
+      /** The most a set of these that costs no more than `mana` can be worth, by the numbers alone. */
+      const mostWorth = (of: readonly { i: number; mv: number }[], mana: number): number => {
+        const most = Math.max(0, mana), best = new Array<number>(most + 1).fill(0);
+        for (const x of of) { const n = slotAt(x.i).cost!.total; for (let m = most; m >= n; m--) best[m] = Math.max(best[m]!, best[m - n]! + x.mv); }
+        return best[most]!;
+      };
       /** THE PLAIN STEP'S CHOICE under the bound `mostMana`. With `extraCheck` on it is made again under a bound no turn reaches: another answer says the bound was too low. */
       const choosePlainNow = (spells: Parameters<typeof choices.choosePlainSpells>[0], rituals: Parameters<typeof choices.choosePlainSpells>[1], rankOf: Parameters<typeof choices.choosePlainSpells>[4], floor = 0): ReturnType<typeof choices.choosePlainSpells> => {
         manyMade = undefined;
-        // WITH REDUCERS OUT a set is worth what its cards cost without them and paid with less, so the mana bounds its worth by that much more. The count of a big hand (`manySets`) takes the two as one and is not asked: such a choice is the search's, within its budget: measured 2027-01-01 over the 277 decks (400 games of ten turns, both plays), it ran out in 4 choices of one list, Guided by Nature, which then took the best set it had found.
+        // WITH REDUCERS OUT a set is worth more than is paid for it (`worthIn`), so the mana does not bound its worth: the most that much mana can buy does (`mostWorth`), or with a ritual in hand the mana and all that is off. The count of a big hand (`manySets`) takes the two as one and is not asked: such a choice is the search's, within its budget: measured 2027-01-01 over the 277 decks (400 games of ten turns, both plays), it ran out in 9 choices of two lists, Enduring Enchantments and Guided by Nature (twice among them), which then took the best set found.
         const off = cutOn ? cutSlack(spells) : 0, many = off === 0 ? manySets : NO_MANY;
-        const stopped = searchLog.choices, most = mostMana() + off, pick = choices.choosePlainSpells(spells, rituals, most, payableSet, rankOf, floor, many);
+        const stopped = searchLog.choices, bound = mostMana(), most = off === 0 ? bound : rituals.length === 0 ? mostWorth(spells, bound) : bound + off, pick = choices.choosePlainSpells(spells, rituals, most, payableSet, rankOf, floor, many);
         if (extraCheck.on) {
           const cut = searchLog.choices, all = apart(() => choices.choosePlainSpells(spells, rituals, most + 100, payableSet, rankOf, floor, many));
           // (A choice that spent its budget is held against nothing.)
@@ -5760,20 +5769,24 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         overKinds = []; overOwn = []; overAdds = [];
         scaleAsk = undefined;
       };
-      const pickPlain = (rest: readonly number[], scaleMix: boolean, rankOf: Parameters<typeof choices.choosePlainSpells>[4], floor = 0): ReturnType<typeof choices.choosePlainSpells> => (rest.length === 0 ? { rituals: [] as number[], spells: [] as number[], total: 0 } : choosePlainNow(
-        rest.map((i) => ({ i, mv: worthNow(slotAt(i)), helps: scaleMix || helpsOf(i) || trigHelps(i), cmd: i >= handN })),
-        ritualsIn.map((r) => ({ i: r.i, gain: r.adds.length - game.hand[r.i]!.cost!.total })),
-        rankOf, floor,
-      ));
+      const pickPlain = (rest: readonly number[], scaleMix: boolean, rankOf: Parameters<typeof choices.choosePlainSpells>[4], floor = 0): ReturnType<typeof choices.choosePlainSpells> => {
+        if (rest.length === 0) return { rituals: [], spells: [], total: 0 };
+        const payoff = payoffWorth(rest);
+        return choosePlainNow(
+          rest.map((i) => ({ i, mv: worthIn(i, payoff), helps: scaleMix || helpsOf(i) || trigHelps(i), cmd: i >= handN })),
+          ritualsIn.map((r) => ({ i: r.i, gain: r.adds.length - game.hand[r.i]!.cost!.total })),
+          rankOf, floor,
+        );
+      };
       /** The maps of a choice with Treasures (`morePlain`), when it is not being made. */
       let spare = { payMemo: new Map<string, boolean>(), witness: new Map<number | string, { i: number; ritual: boolean }[]>(), choiceMemo: new Map<number | string, boolean>(), noGateMemo: new Map<number, boolean>() };
       /** Do some of these spells cost more than `low` and at most `high` together? The totals there are, as bits; past 30 it says yes. */
       const reachable = (rest: readonly number[], low: number, high: number): boolean => {
         if (high <= low) return false;
         if (high > 30) return true;
-        const all = -1 >>> (31 - high);
+        const all = -1 >>> (31 - high), payoff = payoffWorth(rest);
         let sums = 1;
-        for (const i of rest) { const mv = worthNow(slotAt(i)); if (mv <= high) sums |= (sums << mv) & all; }
+        for (const i of rest) { const mv = worthIn(i, payoff); if (mv <= high) sums |= (sums << mv) & all; }
         return sums >>> (low + 1) !== 0;
       };
       /** THE SET WITH TREASURES (owner ruling 2026-12-26): when all of them make a set worth more mana than `was`, the one without, the fewest that make one worth as much, and they are sacrificed; else the set without. The ranks are those of the first choice, so nothing more is drawn from the policy's stream.
@@ -5783,7 +5796,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // A SPELL THAT COSTS NOTHING WAS CAST FIRST (`free`): it can draw a held instant or set off a trigger, and `was` was chosen under the reserve as it stood before. Each question then reads everything afresh, the last one for the set without too, which may be another than `was`. Every set worth more has a card `was` has not, and costs no more than there is.
         if (free && ritualsIn.length === 0 && !rest.some((i) => slotAt(i).cost!.total <= most + tokenMana && !was.spells.includes(i))) return was;
         // SPEED (#1993): A SET WORTH MORE costs more than `was` is worth and no more than the bound with all of them (`mostMana`: that many units more, less the reserve they now leave alone), and has a card `was` has not. No such total among the costs (`reachable`): nothing is asked. `tokenCheck` asks all the same.
-        const off = cutOn ? cutSlack(rest.map((i) => ({ i }))) : 0, mv = countOf(PR), top = most + Math.max(0, mv - tokenMana) + tokenMana - mv + off;
+        const mv = countOf(PR), bound = most + Math.max(0, mv - tokenMana) + tokenMana - mv, payoff = payoffWorth(rest), worths = payoff === 0 ? [] : rest.map((i) => ({ i, mv: worthIn(i, payoff) })), top = payoff === 0 ? bound : mostWorth(worths, bound);
         const none = !free && ritualsIn.length === 0 && !reachable(rest, was.total, top);
         if (none && !tokenCheck.on) return was;
         // `floor`: a set worth no more than that is not looked for (`choosePlainSpells`).
@@ -5820,7 +5833,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (none) throw new Error(`legacy: a set worth ${all.total} is payable with Treasures at T${turn}, and the costs say none is worth more than ${was.total}`);
         spare = { payMemo: kept.payMemo, witness: kept.witness, choiceMemo: kept.choiceMemo, noGateMemo: kept.noGateMemo };
         // THE FEWEST THAT DO (owner ruling 2026-12-26: as few as possible), from none on: as one payment the set may need no Treasure at all. With all of them the answer is there. `most` is a bound to start from only where it was counted under the reserve the set is paid under: after a free spell it was not (`free`), and none is asked first.
-        let k = ritualsIn.length === 0 && !free ? Math.max(0, all.total - off - most) : 0, pick = all;
+        let k = ritualsIn.length === 0 && !free && payoff === 0 ? Math.max(0, all.total - most) : 0, pick = all;
+        if (ritualsIn.length === 0 && !free && payoff !== 0) while (k < tokenMana && mostWorth(worths, most + k) < all.total) k++;
         for (; k < tokenMana || offered !== tokenMana; k++) { pick = again(k, all.total - 1); if (pick.total >= all.total) break; }
         // A choice that spent its budget may find less than the first with all of them did: then the set without is taken.
         if (pick.total < all.total) return without();
@@ -6610,7 +6624,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           let best: DeckSlot | undefined, most = -1;
           for (const c of can) {
             const now = look(() => turnWorth(c));
-            if (now.total <= most || now.total < was.total || (now.total === was.total && (now.cmds < was.cmds || was.pays > 0)) || now.pays < was.pays || ![...was.draws].every((d) => now.draws.has(d))) continue;
+            if (now.total <= most || now.total < was.total || (now.total === was.total && was.pays > 0) || now.cmds < was.cmds || now.pays < was.pays || ![...was.draws].every((d) => now.draws.has(d))) continue;
             best = c; most = now.total;
           }
           if (best === undefined) return;
@@ -6775,8 +6789,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           leaving = seeLeave; boardBefore = null;
           for (let g of runs) {
             at++;
-            // A REDUCER OF THE SET HAS ENTERED (or left), and what the rest costs is not what was chosen from: the set is chosen again.
-            if (cutOn && cutMoved !== cutWas) { planBroke = true; break; }
+            // A REDUCER OF THE SET HAS ENTERED (or left), and what the rest costs is not what was chosen from: the set is chosen again. Not while a commander or a permanent that goes on giving is still to come: another set could leave it out for more mana value, and what mana is left over is asked for after the set. (Where one left and the rest costs more, the rest is asked again below.)
+            if (cutOn && cutMoved !== cutWas && !runs.slice(at).some((r) => r.some((x) => x.i >= handN || isPayoff(slotAt(x.i))))) { planBroke = true; break; }
             // The Treasures that go here are no permanent the set lost.
             if (putOff > 0) { const gone = leftN !== there; giveNow(runs, at, gone); if (!gone) there = leftN; g = runs[at]!; }
             // A SPELL OF THE SET TOOK A PERMANENT OF OURS as it entered ("sacrifice a creature": Commander Greven il-Vec), and that can be one the rest is paid with, or one a source counts. So the rest is asked again on the board there is, the held answer too; then with what went tapped in time (`tapInTime`). Not paid even so, no more of the set is cast, and the turn chooses from what is left, that mana too where the held answer stays payable. (A held answer may need the mana now; or a source was to count the one that left with those cast later.)

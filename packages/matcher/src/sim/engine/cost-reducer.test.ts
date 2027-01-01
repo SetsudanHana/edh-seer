@@ -69,6 +69,12 @@ describe("what is read", () => {
     // Without the replacement the draw compiles too.
     expect(defs(all.filter((u) => (u as { clause: number }).clause !== 2))).toEqual([[1, "static"], [clause, "triggered"]]);
   });
+  test("a long run of open parentheses is read in no time", () => {
+    const d = real("Jet Medallion"); d.card = { ...d.card, oracleText: `${d.card.oracleText!} ${"(".repeat(200_000)}` } as never;
+    const t = performance.now();
+    plan([d]);
+    expect(performance.now() - t).toBeLessThan(1000);
+  });
   test("a split card is one of its halves, so each has to be of the kind", () => {
     const d = plan([real("Jet Medallion")]).run[0]!.cuts!;
     const halves = (b: string): DeckCard => types("Instant // Instant", { layout: "split", manaCost: `{1}{B} // {1}${b}`, colors: ["B", "U"] });
@@ -156,6 +162,39 @@ describe("what a game pays", () => {
       expect(turn.some((c) => c.at > at && c.card.startsWith("Mid")), key).toBe(true);
     }
     expect(asked).toBeGreaterThan(5);
+  });
+  test("for the same mana a permanent that goes on giving is cast before a cheaper bigger one", () => {
+    // Three lands and the Medallion of turn two: {B}{B} for the Whisperer, or as much for a {2}{B} worth three.
+    const drawn = new Map<string, string[]>();
+    const casts = play([...medallions(10, 2), ...of(12, "Beast Whisperer", { manaCost: "{B}{B}", manaValue: 2, colors: ["B"] }), ...blank(14, "Black", "{2}{B}", 3), ...lands(20)], { trials: 150, turns: 3, memoCheck: false, observe: (g) => { drawn.set(`${g.trial}.${g.turn}`, [...g.drawn]); } });
+    const got: boolean[] = [];
+    for (let t = 0; t < 150; t++) {
+      const mine = casts.filter((c) => c.trial === t), last = mine.filter((c) => c.turn === 3), had = drawn.get(`${t}.3`)!;
+      if (mine.some((c) => c.turn < 3 && c.card !== "Jet Medallion") || !mine.some((c) => c.turn === 2) || last.length === 0 || !["Beast Whisperer", "Black"].every((n) => had.includes(n)) || last.every((c) => c.card === "Jet Medallion")) continue;
+      got.push(last.some((c) => c.card === "Beast Whisperer"));
+    }
+    expect([got.length > 5, got.every((x) => x)]).toEqual([true, true]);
+  });
+  describe("the turn's set keeps what came first in it once the reducer is out", () => {
+    /** Three lands and the one Signet, of turn two: the turns whose Medallion, the one drawn, is one of the spells the four mana pay, with `has` drawn: whether `card` is cast too. */
+    const stays = (deck: DeckCard[], has: (drawn: readonly string[]) => boolean, card: string, extra: Partial<LegacyOptions> = {}, less = 1): boolean[] => {
+      const drawn = new Map<number, string[]>(), signet = new Set<number>();
+      const jets = medallions(8, 2).map((d, k) => JSON.parse(JSON.stringify(d).replace("cost {1} less", `cost {${less}} less`).replace('"mana":"{1}"', `"mana":"{${less}}"`).replaceAll("Jet Medallion", `Jet ${k}`)) as DeckCard);
+      const casts = play([...jets, ...of(8, "Arcane Signet"), ...deck, ...lands(20)], { trials: 200, turns: 3, memoCheck: false, observe: (g) => { if (g.turn === 3) drawn.set(g.trial, [...g.drawn]); }, ...extra });
+      for (const c of casts) if (c.card === "Arcane Signet" && c.turn === 2 && !casts.some((x) => x.trial === c.trial && x.card === c.card && x.turn === 3)) signet.add(c.trial);
+      return casts.filter((m) => m.turn === 3 && m.card.startsWith("Jet") && signet.has(m.trial) && drawn.get(m.trial)!.filter((n) => n.startsWith("Jet")).length === 1 && has(drawn.get(m.trial)!)).flatMap((m) => { const now = casts.filter((c) => c.trial === m.trial && c.turn === 3 && c.at > m.at); return now.reduce((a, c) => a + c.paid, m.paid) < 4 ? [] : [now.some((c) => c.card === card)]; });
+    };
+    test("a commander", () => {
+      // {B}{B} for it, or as much for a {2}{B} worth more.
+      const got = stays(blank(14, "Black", "{2}{B}", 3), (d) => d.includes("Black"), "Lead", { alsoPrice: blank(1, "Lead", "{B}{B}", 2) });
+      expect([got.length > 5, got.every((x) => x)]).toEqual([true, true]);
+    });
+    test("a permanent that goes on giving", () => {
+      // Four mana: the Medallion and the Whisperer, which no other set is worth; then {B}{B} for it, or for two {2}{B} at {B} each, which are worth six.
+      const black = Array.from({ length: 14 }, (_, k) => blank(1, `Black ${k}`, "{2}{B}", 3)[0]!);
+      const got = stays([...of(10, "Beast Whisperer", { manaCost: "{B}{B}", manaValue: 2, colors: ["B"] }), ...black], (d) => d.includes("Beast Whisperer") && d.filter((n) => n.startsWith("Black")).length > 1, "Beast Whisperer", { trials: 300 }, 2);
+      expect([got.length > 5, got.every((x) => x)]).toEqual([true, true]);
+    });
   });
   test("a card that comes after the turn's plays is asked for at what it costs now", () => {
     // `countCheck` stops a game whose turn ends with a card left that its mana pays for: one drawn late, in a deck where no card is printed at so little.

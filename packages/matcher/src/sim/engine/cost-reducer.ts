@@ -10,6 +10,7 @@ import { castableManaCost } from "../../split-cost.js";
 import { askable, spellFacts } from "./more-triggers.js";
 import { filterGaps, objectSatisfies } from "./object.js";
 import { perCard } from "./per-card.js";
+import { dropParens } from "./unit-gaps.js";
 
 /** `n` generic mana less for each spell of ours `of` describes. */
 export interface CostCut { n: number; of: SubjectFilter }
@@ -50,7 +51,7 @@ function sameKind(words: readonly string[], f: SubjectFilter, chosen: boolean): 
 export function cutOf(dc: DeckCard, u: Unit, seg: Clause): CostCut | undefined {
   const s = u.steps[0], ids = s?.abilities ?? [];
   if (u.kind !== "static" || seg.kind !== "ability" || (u.face ?? 0) > 0 || u.cost !== undefined || u.limits !== undefined || u.modes !== undefined || u.steps.length !== 1 || s!.op !== "other" || s!.verb !== "cost-modify" || ids.length !== 1 || !u.read.unread.every((r) => MAY_LACK.has(r))) return undefined;
-  const a = dc.tags!.abilities[ids[0]!], was = a?.effect.subject, m = LINE.exec(seg.text.replace(/\([^)]*\)/g, "").trim().toLowerCase());
+  const a = dc.tags!.abilities[ids[0]!], was = a?.effect.subject, m = LINE.exec(dropParens(seg.text).trim().toLowerCase());
   if (m === null || a?.effect.kind !== "cost-reduction" || was === undefined || was === null || a.reduces?.self === true || a.reduces?.mana !== `{${m[2]!}}`) return undefined;
   // "Blue spells and red spells": one reduction for a spell of either colour.
   const { anyOf, scope: _s, control, token: _t, ...bareOf } = was, rest = bareOf as SubjectFilter;
