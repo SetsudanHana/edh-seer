@@ -282,12 +282,16 @@ describe("the card taken (`ChoicePolicy.taken`)", () => {
   const LAND = s("land", 0, true), LAND2 = s("land two", 0, true), ENGINE = s("engine", 3), DEAR = s("dear", 4), CHEAP = s("cheap", 1), ROCK = s("rock", 2), HELD = s("held", 1), FAR = s("far", 7), FARTHER = s("farther", 9), WAITS = s("waits", 1), BOSS = s("boss", 6);
   const FX = new Map<S, SlotFx<S>>([[ROCK, { ...PLAIN_FX, accel: { kind: "rock" } as never }], [HELD, { ...PLAIN_FX, held: "answer" }], [WAITS, { ...PLAIN_FX, extra: null }]]);
   const policy = makeChoicePolicy<S>({ game: { hand: [], library: [] }, defs: new Map(), fxOf: (c: S) => FX.get(c) ?? PLAIN_FX, commanders: [BOSS], any: { accel: true, fixer: false, drawOrTutor: true }, runStream: false, rand: () => 0.5, shuffled: (x: S[]) => [...x], tiePick: (x: S[]) => x[0]! } as never);
-  const ask = (over: Partial<TakeAsk<S>> = {}): TakeAsk<S> => ({ short: false, landOf: (l) => l[0], soon: (c) => c.manaValue <= 4, payoff: (c) => c === ENGINE, mana: 7, useful: (l) => l, ...over });
+  const ask = (over: Partial<TakeAsk<S>> = {}): TakeAsk<S> => ({ short: false, landOf: (l) => l[0], soon: (c) => c.manaValue <= 4, payoff: (c) => c === ENGINE, mana: 7, useful: (l) => l, missing: () => [], gives: (c) => c === ENGINE || c === ROCK, ...over });
   test.each<[string, S[], Partial<TakeAsk<S>>, S]>([
     ["a land where a drop would be missed", [DEAR, ENGINE, LAND], { short: true }, LAND],
     ["the card where no land is of use any more", [DEAR, LAND], { short: true, useful: () => [] }, DEAR],
     ["of the lands the one that is", [DEAR, LAND, LAND2], { short: true, useful: (l) => l.filter((x) => x === LAND2) }, LAND2],
     ["a land all the same with no card beside it", [LAND], { short: true, useful: () => [] }, LAND],
+    ["a land of a colour nothing makes, though no drop is missed", [DEAR, LAND, LAND2], { missing: (l) => l.filter((x) => x === LAND2) }, LAND2],
+    ["but not before a card to cast that gives cards", [DEAR, ENGINE, LAND], { missing: (l) => l }, ENGINE],
+    ["nor before one that gives mana", [ROCK, LAND], { missing: (l) => l }, ROCK],
+    ["and before one that gives cards and cannot be cast", [ENGINE, LAND], { missing: (l) => l, soon: () => false }, LAND],
     ["no land there: the best card all the same", [CHEAP, DEAR], { short: true }, DEAR],
     ["a payoff before a dearer card", [DEAR, ENGINE, LAND, ROCK], {}, ENGINE],
     ["an accelerant while the commander costs more than there is", [DEAR, ROCK], { mana: 5 }, ROCK],
@@ -345,6 +349,41 @@ describe("the card taken (`ChoicePolicy.taken`)", () => {
         if (e.kind === "look" && e.card.includes("Swamp") && e.card.includes("Creature 2") && lands.length > 2 && black < 2 && ev.slice(i + 1).find((x) => x.kind === "look")!.card === "hand: Swamp") seen[black]!++;
       });
       expect(Math.min(...seen), seen.join()).toBeGreaterThan(0);
+    });
+    const ROCK_OF_BLACK = "Talisman of Dominance";
+    /** What the looks at a Swamp beside `card` took, before we had black (`first`) and after: a Swamp seen in the hand or in play, or a card of `also`; `spare` with a Swamp and two lands more in the hand. */
+    const black = (rest: DeckCard[], card: string, also: string[] = [], trials = 40): { first: string[]; later: string[]; spare: string[] } => {
+      const out = { first: [] as string[], later: [] as string[], spare: [] as string[] }, inHand = new Map<string, number>(), count = (t: number, c: string, d: number): void => void inHand.set(`${t} ${c}`, (inHand.get(`${t} ${c}`) ?? 0) + d), has = new Set<number>(), gives = (c: string): boolean => c === "Swamp" || also.includes(c);
+      let now = -1;
+      const ev: (Trace | { trial: number; card: string; kind: "seven" })[] = [];
+      play([...times(12, () => real("Sea Gate Oracle", { manaCost: "{U}", manaValue: 1 })), ...times(26, basic("Island")), ...times(8, basic("Swamp")), ...rest], { trials, turns: 5, alsoPrice: [boss()], sightTrace: (e) => void (e.how === "seven" && ev.push({ trial: e.trial, card: e.card, kind: "seven" })), clauseTrace: (e) => void ev.push(e) });
+      ev.forEach((e) => {
+        if (e.kind === "seven" || (e.kind === "emit" && (e.event === EV_DRAW || e.event === EV_ENTERS))) { if (gives(e.card)) has.add(e.trial); count(e.trial, e.card, e.kind === "emit" && e.event === EV_ENTERS ? -1 : 1); return; }
+        if (e.kind !== "look") return;
+        if (e.event >= 0) { now = e.card.includes("Swamp") && e.card.includes(card) ? e.trial : -1; return; }
+        if (now === e.trial && inHand.get(`${e.trial} Swamp`)! > 0 && (inHand.get(`${e.trial} Island`) ?? 0) > 1) out.spare.push(e.card);
+        if (now === e.trial) out[has.has(e.trial) ? "later" : "first"].push(e.card);
+        if (gives(e.card.replace("hand: ", ""))) has.add(e.trial);
+        count(e.trial, e.card.replace("hand: ", ""), 1);
+      });
+      return out;
+    };
+    test("a colour the commander wants and nothing makes is taken though no drop is missed, until we have it", () => {
+      const t = black(times(16, blank(4)), "Creature 4");
+      expect(t.first.length, "with no black yet").toBeGreaterThan(1);
+      expect(new Set(t.first)).toEqual(new Set(["hand: Swamp"]));
+      expect(t.spare.length, "with one in the hand").toBeGreaterThan(0);
+      expect(new Set(t.spare)).toEqual(new Set(["hand: Creature 4"]));
+    });
+    test.each([["a rock that makes it", ROCK_OF_BLACK], ["a land that finds one that does", "Grixis Panorama"]])("%s will do", (_, n) => {
+      const t = black([...times(12, blank(4)), ...times(14, () => real(n))], "Creature 4", [n]);
+      expect(t.later.length).toBeGreaterThan(2);
+      expect(new Set(t.later)).toEqual(new Set(["hand: Creature 4"]));
+    });
+    test.each([["cards", "Phyrexian Arena", { manaCost: "{1}{U}{U}" }], ["mana", "Talisman of Curiosity", {}]])("but a card to cast that gives %s goes first: %s", (_, n, over) => {
+      const t = black(times(16, () => real(n, over)), n);
+      expect(t.first.length).toBeGreaterThan(1);
+      expect(new Set(t.first)).toEqual(new Set([`hand: ${n}`]));
     });
     test("and no use of a land that does not make it", () => {
       const t = took(few, "Island", "Creature 2", 4, { alsoPrice: [boss()] });

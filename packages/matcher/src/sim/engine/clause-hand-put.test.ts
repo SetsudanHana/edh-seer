@@ -82,6 +82,21 @@ describe("in a simulated game", () => {
     expect(r.enters.length).toBeGreaterThan(0);
     for (let i = 0; i < r.enters.length; i++) { expect(r.plays[i], `${n} plays`).toBe(1); expect(r.enters[i], `${n} enters`).toBe(2); }
   });
+  test("a card with a land on its back is no land card in the hand (CR 712.6a): it is played as the land drop and never put", () => {
+    const SPLIT = "Silundi Vision // Silundi Isle", split = (): DeckCard => ({ ...structuredClone((JSON.parse(readFileSync(new URL("./__fixtures__/library-take-cards.json", import.meta.url), "utf8")) as Record<string, DeckCard>)[SPLIT]!), tags: null });
+    const count = (lib: DeckCard[]): { plays: Record<string, number>; enters: Record<string, number> } => {
+      const deck = [free("Growth Spiral"), ...lib], n = { plays: {} as Record<string, number>, enters: {} as Record<string, number> };
+      simulateLegacy(deck, { ...answerNames(deck), trials: 20, turns: 1, seed: 5, holdUp: 0, mulligan: false, forceName: "Growth Spiral", forceTurn: 1, clauseTrace: (e) => { if (e.kind === "emit" && (e.event === EV_LAND_PLAY || e.event === EV_ENTERS)) { const m = e.event === EV_LAND_PLAY ? n.plays : n.enters; m[e.card] = (m[e.card] ?? 0) + 1; } } } as LegacyOptions);
+      return n;
+    };
+    const alone = count(Array.from({ length: 39 }, split));
+    expect(alone.plays[SPLIT]).toBe(20);
+    expect(alone.enters).toEqual(alone.plays);
+    // Beside Forests only those are put: what enters of the other is what was played of it.
+    const both = count([...Array.from({ length: 20 }, split), ...Array.from({ length: 19 }, forest)]);
+    expect(both.enters[SPLIT]).toBe(both.plays[SPLIT]);
+    expect(both.enters["Forest"]!).toBeGreaterThan((both.plays["Forest"] ?? 0) + 10);
+  });
   test("Lessons from Life: the land it puts enters tapped", () => {
     const r = turn1("Lessons from Life", Array.from({ length: 39 }, forest));
     for (let i = 0; i < r.enters.length; i++) { expect(r.plays[i]).toBe(1); expect(r.enters[i]).toBe(2); expect(r.tapped[i], "the put land is the one tapped land").toBe(1); }

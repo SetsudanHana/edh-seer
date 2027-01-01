@@ -833,9 +833,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   /** THE CARDS AS THEY STAND ON OUR BOARD (`standing`), each read when it is first asked: "each creature we control" is what is a creature now, and a changeling is each kind of one (#2127). A token is what it was made as (`tokenFacts`), so `fits` answers for it. */
   const standOf = new Map<DeckSlot, ReturnType<typeof standing>>(), dcOf = new Map<DeckSlot, DeckCard>([...deck.map((dc, i) => [slots[i]!, dc] as const), ...(alsoPrice ?? []).map((dc, i) => [extras[i]!, dc] as const)]);
   const standOfCard = (c: DeckSlot): ReturnType<typeof standing> => { let s = standOf.get(c); if (s === undefined) standOf.set(c, (s = standing(dcOf.get(c)!, slotFacts.get(c)!))); return s; };
-  /** IS THE CARD ONE OF THESE WHILE IT LIES IN THE LIBRARY, for a search or a look? There it is its front face alone (CR 712.6a: one with a land on its back is no land card, though it is played as that land) and a changeling is every creature type (CR 702.73a): `cardFacts`, read when first asked. Nothing of it changes in a run, so the answer is kept. */
+  /** IS THE CARD ONE OF THESE WHILE IT IS A CARD IN THE LIBRARY OR THE HAND, for a search, a look or a land put from the hand? There it is its front face alone (CR 712.6a: one with a land on its back is no land card, though it is played as that land) and a changeling is every creature type (CR 702.73a): `cardFacts`, read when first asked. Nothing of it changes in a run, so the answer is kept. */
+  const LAND_CARD = { type: "land" } as SubjectFilter;
   const libraryFacts = new Map<DeckSlot, ObjectFacts>(), libraryFits = new Map<SubjectFilter, Map<DeckSlot, boolean>>();
-  const fitsInLibrary = (f: SubjectFilter, c: DeckSlot): boolean => {
+  const fitsAsCard = (f: SubjectFilter, c: DeckSlot): boolean => {
     let m = libraryFits.get(f);
     if (m === undefined) libraryFits.set(f, (m = new Map()));
     let yes = m.get(c);
@@ -915,7 +916,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // A LAND A SEARCH FINDS TAPS FOR MANA EVERY TURN (`landRules.make`), and a fetchland makes none: a search whose spell or ability has a cost beside mana, or whose put repeats its search's words (`UnitRead.foundPut`), finds another land. One with a mana ability of its own (Flagstones of Trokair, Shattered Landscape) is found.
         // CEILING: any other search may find a fetchland, which then taps for mana every turn.
         const real = landsPutBy(d.steps) > 0 && (pl!.cost !== undefined || d.activation?.extra !== undefined || dc.tags!.units!.some((u) => u.clause === d.clause && u.read.foundPut === true));
-        deck.forEach((o, j) => { if (j !== i && !(real && deckDefs.of.get(slots[j]!)!.activated.length > 0 && o.tags?.units?.some((u) => u.mana === true) !== true) && fitsInLibrary(st.object as SubjectFilter, slots[j]!)) pool.add(slots[j]!); });
+        deck.forEach((o, j) => { if (j !== i && !(real && deckDefs.of.get(slots[j]!)!.activated.length > 0 && o.tags?.units?.some((u) => u.mana === true) !== true) && fitsAsCard(st.object as SubjectFilter, slots[j]!)) pool.add(slots[j]!); });
         searchPools.set(st, { pool, names: new Set([...pool].map((x) => x.name)) });
       }
     }
@@ -1181,7 +1182,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const cyclers = new Map<DeckSlot, Cycler>();
   readIn.forEach((dc, i) => { const x = cyclerOf(dc); if (x !== undefined && (x.finds || marksOf.get(slots[i]!)!.held === undefined)) { cyclers.set(slots[i]!, x); readOf(slots[i]!).cycler = x; } });
   // What one that searches may find, as for a clause's own search (`searchPools`): the step names no zone, so the land is the land policy's choice, asked for the colours we miss (`landCycled`).
-  for (const { finds, def } of cyclers.values()) if (finds) { const pool = new Set(slots.filter((x) => fitsInLibrary(def.steps[0]!.object as SubjectFilter, x))); searchPools.set(def.steps[0]!, { pool, names: new Set([...pool].map((x) => x.name)) }); }
+  for (const { finds, def } of cyclers.values()) if (finds) { const pool = new Set(slots.filter((x) => fitsAsCard(def.steps[0]!.object as SubjectFilter, x))); searchPools.set(def.steps[0]!, { pool, names: new Set([...pool].map((x) => x.name)) }); }
   /** The searches of their landcycling (`landCycled`). */
   const landFinds = new Set([...cyclers.values()].filter((x) => x.finds).map((x) => x.def.steps[0]!));
   const cyclesOn = cyclers.size > 0;
@@ -2646,14 +2647,16 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const landOf = (from: readonly DeckSlot[]): DeckSlot | undefined => policy.chooseFetched(new Set(from.map((c) => c.name)), 0, undefined, from).bf;
     /** A PERMANENT THAT GOES ON GIVING CARDS, LANDS OR TOKENS ("payoffs first"): a trigger of it that may fire again and gives one (`payoffOf`), or an ability that is more than a minor one and does not give it up. */
     const isPayoff = (c: DeckSlot): boolean => (trigDefs.get(c) ?? []).some((d) => (!d.self || d.filter !== undefined || d.listen.some((v) => TURN_STEPS.has(v) || v === "upkeep" || v === "end-step")) && payoffOf(d) > 0) || (actDefs.get(c) ?? []).some((a) => a.cls !== "minor" && !a.def.activation!.sacrificeSelf);
+    /** Does it give cards or mana: an accelerant, or a spell or a permanent with a clause that puts a card into our hand or finds one? */
+    const givesMore = (c: DeckSlot): boolean => fxOf(c).accel !== null || [...(spellDefs.get(c) ?? []), ...(trigDefs.get(c) ?? []), ...(actDefs.get(c) ?? []).map((a) => a.def)].some((d) => { const t = tell(d.steps); return t.draws + t.takes + t.finds > 0; });
     /** The mana the next turn makes, and whether a card could be cast this turn or next: the main phase's to say (`soonOf`). */
-    let soonOf: (hand: readonly DeckSlot[]) => Pick<TakeAsk<DeckSlot>, "mana" | "soon" | "useful">;
+    let soonOf: (hand: readonly DeckSlot[]) => Pick<TakeAsk<DeckSlot>, "mana" | "soon" | "useful" | "missing">;
     /** Does it give a card, a land or a token for a land of ours that enters? Its mana is no reason here: mana enough is what `useful` asks first. */
     const likesLands = (c: DeckSlot): boolean => (trigDefs.get(c) ?? []).some((d) => d.listen.includes("enters") && d.filter !== undefined && landOnly(d.filter) && payoffOf(d) > 0);
     /** What `ChoicePolicy.taken` asks, of the game as it stands: the lands of the hand against the drops there are, one more this turn if it is still to come, and the next turn's. */
     const takeAsk = (): TakeAsk<DeckSlot> => {
       const hand = game.hand.filter((c) => !isExtra(c) && (plainGone === null || !plainGone.has(c)));
-      return { short: hand.reduce((n, c) => n + (c.isLand ? 1 : 0), 0) < (game.landsPlayed < game.landsAllowed ? 2 : 1), landOf, payoff: isPayoff, ...soonOf(hand) };
+      return { short: hand.reduce((n, c) => n + (c.isLand ? 1 : 0), 0) < (game.landsPlayed < game.landsAllowed ? 2 : 1), landOf, payoff: isPayoff, gives: givesMore, ...soonOf(hand) };
     };
     /** E5b T2: THE EXECUTOR'S GAME (`clause-exec.ts`), built once per run. */
     const execEnv: ExecEnv<DeckSlot> = {
@@ -2725,7 +2728,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       },
       // The cards stay in the library until each is moved: the takes in printed order, then the rest, which are the top of it, all together.
       look: (at): void => {
-        const lib = game.library, fits = (of: readonly SubjectFilter[], c: DeckSlot): boolean => of.some((f) => fitsInLibrary(f, c));
+        const lib = game.library, fits = (of: readonly SubjectFilter[], c: DeckSlot): boolean => of.some((f) => fitsAsCard(f, c));
         let k = at.n ?? 0;
         if (at.until !== undefined) { while (k < lib.length && !fits(at.until, lib[k]!)) k++; k++; }
         const left = lib.slice(0, k), top: DeckSlot[] = [], fetches: { p: Bf; tapped: boolean }[] = [];
@@ -3033,12 +3036,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       };
       // E5b-F4 T5 (CR 305.4): A LAND CARD PUT ONTO THE BATTLEFIELD FROM THE HAND is no land play: the turn's land plays and the `land-play` event are untouched, the land enters as any land does (its replacement, landfall) and is settled like a played one (a fetchland is activated). The card is the land-drop policy's own pick;
       // the policy is asked only when the hand holds a land card (it draws from the policy stream whatever the hand), and with none nothing happens (CR 609.3).
+      const landCard = (c: DeckSlot): boolean => c.isLand && fitsAsCard(LAND_CARD, c);
       const putLandOnBoard = (tapped: boolean): void => {
         // In the plain step the hand is addressed by index, so the card is CHOSEN now (CR 609.3: the hand as it stands as the spell resolves, minus what the step discarded) and claimed (`plainGone`, so a later discard cannot take it), but it leaves the hand and enters when the step ends (`plainLater`).
         // CEILING: if the policy's pick is a card the step already discarded, the put does nothing rather than guess another land. Measured 2026-12-19 over the 277 decks (554 runs x 100 games, flag on): 0 hand puts resolve in the plain step (all 656 are in the main phase's draw and accelerant casts: Growth Spiral 475, Eureka Moment 143, Lessons from Life 38), so this branch is unreached.
         const gone = plainGone;
-        if (!game.hand.some((c) => c.isLand && (gone === null || !gone.has(c)))) return;
-        const idx = policy.chooseLand();
+        if (!game.hand.some((c) => landCard(c) && (gone === null || !gone.has(c)))) return;
+        const idx = policy.chooseLand(landCard);
         if (idx < 0) return;
         const card = game.hand[idx]!;
         const enter = (): void => {
@@ -6179,7 +6183,19 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             return unpaid.some((p) => p.some((q) => q !== "any" && (q & colors) !== 0 && next.boards.every((b) => b.every((x) => (x.colors & q) === 0))) || next.boards.some((b) => nextPays([...b, { key: "taken", mana: 1, colors }], p)));
           });
         };
-        return { mana, soon, useful };
+        const missing = (from: readonly DeckSlot[]): readonly DeckSlot[] => {
+          let have = 0;
+          for (const x of next.boards[0]!) have |= x.colors;
+          // A land of the hand that makes it is a source to come, and so is a rock or a creature we can cast.
+          for (const c of hand) if (c.isLand || (fxOf(c).accel !== null && soon(c))) have |= policyEnv.nowColors(manaOf(c));
+          // And so is what an ability of a permanent or a land of ours could find (a Panorama).
+          const ours = new Set<DeckSlot>(hand.filter((c) => c.isLand));
+          for (const p of game.battlefield) if (p.card !== null) ours.add(p.card);
+          for (const c of ours) for (const a of actDefs.get(c) ?? []) for (const x of a.def.steps) { const pool = x.op === "search" ? searchPools.get(x)?.pool : undefined; if (pool !== undefined) for (const l of game.library) if (l.isLand && pool.has(l)) have |= policyEnv.nowColors(manaOf(l)); }
+          const want = [...liveCommanders(), ...hand].filter((c) => !c.isLand && c.cost !== null && fxRaw(c).extra !== null).flatMap((c) => c.cost!.pips).filter((p) => (p & have) === 0);
+          return want.length === 0 ? [] : from.filter((l) => want.some((p) => (p & policyEnv.nowColors(manaOf(l))) !== 0));
+        };
+        return { mana, soon, useful, missing };
       };
       /** IS THE HAND BAD (owner 2026-12-25; the reading is the session's, `wheels.ts`)? With the turn's other plays made, no spell in it could be cast this turn or next: next turn's mana is what stands, and a land drop only if the hand holds a land. A held answer we could pay for is worth keeping; a land alone is not, nor is another wheel, which waits for the same question, nor a draw that waits for a bigger board (`LEAST`), nor a ritual that pays for no other spell of the hand. An empty hand is bad. `bosses`: the commanders still to cast that count as cards of the hand: for a wheel none (it throws none away), for a Treasure that would pay for a Clue all of them. */
       const handBad = (self: DeckSlot | null, bosses: readonly DeckSlot[] = []): boolean => {
