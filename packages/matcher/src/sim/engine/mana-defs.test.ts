@@ -12,22 +12,22 @@ const fixture = goldfishCards as unknown as DeckCard[];
 const real = (n: string): DeckCard => { const c = fixture.find((x) => x.card.name === n); if (!c) throw new Error(`fixture has no ${n}`); return structuredClone(c); };
 const json = (r: unknown): string => JSON.stringify(r, (_k, v) => (v instanceof Map ? [...v] : v instanceof Set ? [...v] : v));
 const COMMANDERS = ["Llanowar Elves", "Sol Ring", "Mox Jasper", "Muerra, Trash Tactician", "Lotus Cobra", "Omnath, Locus of the Void", "Forsaken Monument", "Leyline of Abundance", "Crypt Ghast", "Chromatic Lantern", "Wood Elves", "Thran Dynamo", "Chandra, Torch of Defiance", "Nissa, Who Shakes the World", "Hulking Raptor"];
-// RE-PINNED twice (#1993). With the activated abilities: the old fetch-at-cast branch went, and this arm (hindsight taps) uses no activated ability, so the library's Sakura-Tribe Elder fetches nothing. With the extra costs: Culling the Weak is a ritual with an additional cost, which is not cast. All 15 moved each time; with that one card out of the fixture all 15 are the same before and after. Four of them a third time, with the look at what the turn left (`lateCard`): in each of the four 2 of 150 games cast a card of the hand that the mana left paid for (Incubation Druid on turn 2). All 15 again with the harmless parts (`harmless.ts`): three cards of the fixture now run a clause (Abundant Growth draws, Forsaken Monument gains life, Leyline of Abundance puts counters); with those three out of it the 13 other decks are the same before and after. Regenerate with PRINT_DIGEST=1.
+// RE-PINNED twice (#1993). With the activated abilities: the old fetch-at-cast branch went, and this arm (hindsight taps) uses no activated ability, so the library's Sakura-Tribe Elder fetches nothing. With the extra costs: Culling the Weak is a ritual with an additional cost, which is not cast. All 15 moved each time; with that one card out of the fixture all 15 are the same before and after. Four of them a third time, with the look at what the turn left (`lateCard`): in each of the four 2 of 150 games cast a card of the hand that the mana left paid for (Incubation Druid on turn 2). All 15 again with the harmless parts (`harmless.ts`): three cards of the fixture now run a clause (Abundant Growth draws, Forsaken Monument gains life, Leyline of Abundance puts counters); with those three out of it the 13 other decks are the same before and after. Eleven of them at derive 650: Silundi Vision, a card of the fixture, gained a reading (it looks at six cards and takes an instant or sorcery) and is played for it; with that reading out of the fixture all 15 are the same before and after. Regenerate with PRINT_DIGEST=1.
 const GOLDEN: Record<string, string> = {
-  "Llanowar Elves": "73bfe99243c4cbf9bc9c2ae7b0e6f9dcff74e8558e53a406625355a4b6765950",
-  "Sol Ring": "2da67edb860f61be94a905bcda58d8ec34fb43f1653288fb0c4be96f661d625e",
-  "Mox Jasper": "eb1c5f06c54d5468118b1795b22b242992fc2a6ea144592bf4ccd4da8f3f8cac",
-  "Muerra, Trash Tactician": "b218fc1ce087fcc85d9332de73d982930c33d0e3ee99625bf2b79f867b7bb5d8",
-  "Lotus Cobra": "ce8217b0672f11e9aa39012fcf7fca340c9919b77094d1a9c222b9e51a796ca6",
-  "Omnath, Locus of the Void": "294abd578d227d293dc4683401abf694fa06dac485a8b3daeac9e3135e736bec",
-  "Forsaken Monument": "36987a9365c2b98eb90ca08719655e4fa561bd04ee0f142a98dfd8ffad0dbafd",
-  "Leyline of Abundance": "046623e4f42c04d9ee90e7d79cf1c4cc7637f24061bf4888903e45f4d0ffcee7",
-  "Crypt Ghast": "cf9eae5f841562c9fde24295a11dd1f2bd0a86b1a3d6cd796628dbaa26359865",
+  "Llanowar Elves": "5d0d91fe1a2a8c3c102c4aa96d135fba1e760c782ab404fb534d6eddb020be76",
+  "Sol Ring": "fc2ee06c5d16836388febb42c4a0a8b98094e6e4281b61b9dc3995089be4dd3e",
+  "Mox Jasper": "0a433bc110f2bf0d873af956cfedf4b8e150b84243c8142c9a896cf4d8447966",
+  "Muerra, Trash Tactician": "1fa29379c3863af95b9f542ee09d2863a75fc47ca45e82f0e0ae0ea18b6c3174",
+  "Lotus Cobra": "ac45022f5942159206daf249c021c275501e3f98feae73fa59c70e4ad1869c90",
+  "Omnath, Locus of the Void": "70170a1f3d5804a93e9fdebecfad839a1885f4dfddd17de3c9da0c3ae86f7f9e",
+  "Forsaken Monument": "9f7f677b6297707e3f558c591d823a45570200a36cff2bea859777e268b5e9a9",
+  "Leyline of Abundance": "9789341c61840adf49a3ed6b626be7ada47c697cd6f8def7556ad9407362a359",
+  "Crypt Ghast": "64a8c1eb41134f0fefa25cb6be1593e04de0d038406dd76449a4e14c074bed89",
   "Chromatic Lantern": "f3dffd18923e510f5e0c4a1f3e70f8c7900fba74026d5e59d47f58b63b200336",
   "Wood Elves": "6bb212d0b8b2acfd6494e423aacd5ab574e66096fcb5e9b8a67e180feae8bbaa",
   "Thran Dynamo": "90c32d6db024a4a870c9559c23946d40cd06b300b82fdef187b3d0b8ffe882ba",
-  "Chandra, Torch of Defiance": "df8162e90370a637e1f45f46101ce17366d17b0a46c985351ac429b4cea9543a",
-  "Nissa, Who Shakes the World": "373d2b3f60252f7646f0e896516efca1623e9174b2dba7217b06d08a7480a0d0",
+  "Chandra, Torch of Defiance": "65648bc621121170845aa1019a974e88c808a25f6c85f239aee7947d50be816a",
+  "Nissa, Who Shakes the World": "e053c248aa42250896c9ee3724517026545f71d0298be539275d9c77941d0f51",
   "Hulking Raptor": "73d18194f456eab347dbbe12abe7654b51f2541d658f821182f3ec541acdaf92",
 };
 const run = (cmd: string): string => {
