@@ -21,9 +21,10 @@ const SEEN: ReadonlySet<string> = new Set(["count", "back"]);
 /** The value with every filter of the chosen type naming `type`; itself where there is none. `once`: of a choice for one effect. */
 function named<T>(v: T, type: string, once: boolean): T {
   if (v === null || typeof v !== "object") return v;
-  let out = v as unknown as Record<string, unknown>;
-  for (const [k, x] of Object.entries(v)) { const y = once && SEEN.has(k) ? x : named(x, type, once); if (y !== x) { if (out === (v as unknown)) out = (Array.isArray(v) ? [...(v as unknown[])] : { ...v }) as Record<string, unknown>; out[k] = y; } }
-  if (Array.isArray(v) || !isOfChosenType(v as unknown as SubjectFilter)) return out as T;
+  if (Array.isArray(v)) { const all = v.map((x: unknown) => named(x, type, once)); return all.some((x, i) => x !== v[i]) ? (all as T) : v; }
+  const before = Object.entries(v), after = before.map(([k, x]): [string, unknown] => [k, once && SEEN.has(k) ? x : named(x, type, once)]);
+  const out: Record<string, unknown> = after.some(([, x], i) => x !== before[i]![1]) ? Object.fromEntries(after) : (v as unknown as Record<string, unknown>);
+  if (!isOfChosenType(v as unknown as SubjectFilter)) return out as T;
   const { chosenType: _t, chosenKind: _k, ...rest } = out;
   return { ...rest, subtype: type } as T;
 }
