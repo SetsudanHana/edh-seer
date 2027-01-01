@@ -1,6 +1,8 @@
 /** THE CREATURE TYPE WE CHOOSE (#1993; owner ruling 2026-12-24, item 3, of Vanquisher's Banner and Kindred Discovery: "deck's most common", the type most creatures of the deck share). A permanent that has us choose one as it enters keeps it while it is out, and every "of the chosen type" of the card means it (CR 607.2d; chosen before it is there, CR 614.12a). One type for the run, known before a card is drawn, so it says nothing of the order of the library.
  *  A CHOICE FOR ONE EFFECT is made where its player sees what it is for, and is the best for that effect, as a good player would: a count of what is out the type most of it has (Distant Melody, `kindNow`), cards out of the graveyard the type that gives most (Grave Sifter, `bestOfKind`), both asked in the game (`legacy.ts`). Over cards nobody has seen yet it is the deck's again (For the Ancestors: the type is chosen, then the library is looked at).
  *  MOST COMMON: each creature card once, every copy, the commanders with them, by each creature type it has. A changeling has every type (CR 702.73a), so it decides nothing and none is counted. A tie goes to the type more cards of the deck name in their text (a player who counts Elves and Warriors alike and holds two cards that say "Elf" chooses Elf), then to a commander's own, then to the alphabet, which only makes the answer one answer. A deck with no creature type at all gets one the same way, and what asks for it finds changelings.
+ *  A PERMANENT THAT IS OF THE TYPE TOO ("in addition to its other types") is of it as it enters (CR 614.12a) and while it is out, for whatever hears or counts our permanents, and for nothing before: as a spell, or a card of the library or the graveyard, it is what its line says (`permanentFacts`).
+ *  CEILING: one that gives the type to OTHERS is not read (Arcane Adaptation, Rukarumel, Leyline of Transformation: "creatures you control are the chosen type", their spells and cards too). It would change what every trigger hears, every count, and every look at the library while it is out; five cards in three of the 277 decks say so. Measured 2027-01-01 (400 games of ten turns, greedy): one of them and Kindred Discovery both come out in 18 games of EveryoneSInvited_SLD, 13 of which draw less than they should, and Rukarumel and Vanquisher's Banner in 9 of SliverSwarm_CMM.
  *  CEILING: the tokens a deck makes are not counted as creatures of a type, so a deck of Goblin makers whose cards are of other types chooses another type than its player would; its cards that say "Goblins you control" count in a tie alone. And one type for all the permanents: a player with two such cards out, or with another type on the board, may choose better for one of them.
  *  THE CARD IS MADE ANEW with the type in the place of the words (`subtype`), and is then read as a card that names the type itself. What is asked for a land type, a colour, a parity, the type NOT chosen or the choice of an opponent keeps its words, and whoever reads it refuses it (`filterGaps`).
  *  Pure and browser-safe. */
@@ -8,7 +10,7 @@ import { CREATURE_SUBTYPES } from "@edh-seer/tagger/subtypes";
 import type { SubjectFilter } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
 import { printedCreatureTypes } from "../../chosen-type.js";
-import { cardFacts, creatureTypesOf, readCard } from "./more-triggers.js";
+import { cardFacts, creatureTypesOf, readCard, type TypedCard } from "./more-triggers.js";
 import { isOfChosenType } from "./object.js";
 import { perCard } from "./per-card.js";
 import { withTokens } from "./tokens.js";
@@ -27,9 +29,12 @@ function named<T>(v: T, type: string, once: boolean): T {
 }
 /** Does the card keep the type it chooses: "As this artifact enters, choose a creature type"? */
 const keeps = perCard((dc): boolean => /\bas [^.\n]{1,80} enters(?: the battlefield)?, choose a creature type\b/i.test(dc.card.oracleText ?? ""));
-/** What a clause of the card is run by: its units, and the subject of its trigger. What an ability does to the chosen type (a cost, a size, mana) is no part of it. The card itself where nothing of it asks. */
+/** Is the permanent of the chosen type itself: "This creature is the chosen type in addition to its other types"? (Adaptive Automaton, Metallic Mimic, Roaming Throne, Titan of Littjara. A land that says it means a land type.) */
+const becomes = perCard((dc): boolean => keeps(dc) && /(?:^|\n)[^\n.]* is the chosen type in addition to its other types\.(?:\n|$)/.test(dc.card.oracleText ?? ""));
+/** What a clause of the card is run by: its units, and the subject of its trigger. What an ability does to the chosen type (a cost, a size, mana) is no part of it. The card itself where nothing of it asks. One that is of the type itself is that while it is out (`TypedCard`). */
 function withType(dc: DeckCard, type: string): DeckCard {
   const tags = dc.tags;
+  if (becomes(dc)) dc = { ...dc, chosen: type } as TypedCard;
   if (tags?.units === undefined) return dc;
   const once = !keeps(dc), units = named(tags.units, type, once), triggers = tags.abilities.map((a) => a.trigger), now = named(triggers, type, once);
   return units === tags.units && now === triggers ? dc : { ...dc, tags: { ...tags, units, abilities: tags.abilities.map((a, i) => (now[i] === a.trigger ? a : { ...a, trigger: now[i] })) } as DeckCard["tags"] };

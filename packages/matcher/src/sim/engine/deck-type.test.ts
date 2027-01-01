@@ -9,7 +9,7 @@ import { deckType, readDeck, withDeckType } from "./deck-type.js";
 import { EV_CAST, EV_DISCARD, EV_DRAW, EV_ENTERS } from "./events.js";
 import { NOTHING_DIES } from "./half-card.js";
 import { boardCheck, extraCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
-import { readCard } from "./more-triggers.js";
+import { cardFacts, permanentFacts, readCard, spellFacts } from "./more-triggers.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 const load = (f: string): Record<string, unknown> => JSON.parse(readFileSync(new URL(`./__fixtures__/${f}.json`, import.meta.url), "utf8")) as Record<string, unknown>;
@@ -128,6 +128,28 @@ describe("what it does", () => {
     const h = heard(play([...cheap(6, "Kindred Discovery", 2), ...cheap(10, "Goblin Instigator"), ...cheap(5, "Grizzly Bears"), ...lands(18)]), "Kindred Discovery", EV_ENTERS);
     for (const n of ["Goblin Instigator", "Goblin Token"]) expect([n, h.get(n)!.all > 20, h.get(n)!.fired]).toEqual([n, true, h.get(n)!.all]);
     for (const n of ["Grizzly Bears", "Kindred Discovery", "Forest"]) expect([n, h.get(n)!.all > 0, h.get(n)!.fired]).toEqual([n, true, 0]);
+  });
+  test.each(["Metallic Mimic", "Adaptive Automaton", "Roaming Throne", "Titan of Littjara"])("%s is the chosen type too as it enters (CR 614.12a), and not yet as the spell", (name) => {
+    const TYPED = (more: DeckCard[]): DeckCard[] => [...more, ...cheap(6, name), ...cheap(9, "Goblin Piker"), ...lands(16)];
+    const enters = heard(play(TYPED(cheap(6, "Kindred Discovery", 2))), "Kindred Discovery", EV_ENTERS).get(name)!, cast = heard(play(TYPED(cheap(6, "Vanquisher's Banner", 2))), "Vanquisher's Banner", EV_CAST).get(name)!;
+    expect([enters.all > 10, enters.fired, cast.all > 10, cast.fired]).toEqual([true, enters.all, true, 0]);
+    // It decides nothing of the choice: its own types are its line's alone.
+    expect(deckType(of(3, name), [])).toBe(deckType(of(3, name, { oracleText: "" }), []));
+  });
+  test("so a count of what is out has it beside them (Distant Melody), and a card of the graveyard or the library is not of the type", () => {
+    const deck = [...cheap(6, "Distant Melody", 2), ...cheap(6, "Metallic Mimic"), ...cheap(10, "Goblin Piker"), ...lands(16)], ev = play(deck, { trials: 40 });
+    let t = -1, out = 0, asked = 0;
+    ev.forEach((e, i) => {
+      if (e.trial !== t) { t = e.trial; out = 0; }
+      if (e.kind === "emit" && e.event === EV_ENTERS && ["Metallic Mimic", "Goblin Piker"].includes(e.card)) out++;
+      if (e.kind !== "emit" || e.event !== EV_CAST || e.card !== "Distant Melody") return;
+      const g = ev.slice(i + 1), end = g.findIndex((x) => x.trial !== t || x.turn !== e.turn || (x.kind === "emit" && [EV_CAST, EV_ENTERS].includes(x.event)));
+      asked++;
+      expect(g.slice(0, end < 0 ? undefined : end).filter((x) => x.kind === "emit" && x.event === EV_DRAW).length).toBe(out);
+    });
+    expect(asked).toBeGreaterThan(20);
+    const mimic = readDeck(deck)[6]!, sub = (f: readonly { subtypes: readonly string[] }[]): boolean[] => f.map((x) => x.subtypes.includes("goblin"));
+    expect([sub([permanentFacts(mimic)!]), sub(spellFacts(mimic)), sub([cardFacts(mimic)])]).toEqual([[true], [false], [false]]);
   });
   test("\"nontoken\" and \"another\": a token is not heard, nor is the card itself (Bloodline Pretender)", () => {
     const only = (): DeckCard => { const d = real("Kindred Discovery", { manaCost: "{2}", manaValue: 2 }); d.tags!.units!.find((u) => u.clause === 2)!.header!.subject!.token = false; return d; };

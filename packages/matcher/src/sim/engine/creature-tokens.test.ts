@@ -682,6 +682,32 @@ describe("a token made after the main phase that would draw", () => {
     expect(planCard(withTokens([readCard(eidolon("creature"))])[0]!, false, undefined, NOTHING_DIES).run.map((d) => [d.self, d.filter?.type])).toEqual([[true, "creature"]]);
     expect([reasons(lib([eidolon("creature")])), reasons(lib([eidolon("enchantment")]))]).toEqual([[LATE_TOKEN], []]);
   });
+  const not = (deck: DeckCard[]): string[] => simulateLegacy(deck, { answers: new Set(), protection: new Set(), trials: 1, turns: 1, seed: 5, holdUp: 0, mulligan: false, reportUnhandled: true }).unhandled!.filter((u) => u.reason === LATE_TOKEN).map((u) => u.card);
+  /** The tokens of this name made before and after the first step of `clause` in a turn, and how often `by` fires after it. */
+  const around = (ev: Trace[], clause: string, token: string, by: string): { before: number; after: number; fires: number } => {
+    const n = { before: 0, after: 0, fires: 0 };
+    let at = "", past = false;
+    for (const e of ev) {
+      if (at !== `${e.trial} ${e.turn}`) { at = `${e.trial} ${e.turn}`; past = false; }
+      if (e.kind === "step" && e.clause === clause) past = true;
+      if (e.kind === "emit" && e.event === EV_CREATE_TOKEN && e.card === token) n[past ? "after" : "before"]++;
+      if (past && e.kind === "fire" && e.clause === by) n.fires++;
+    }
+    return n;
+  };
+  test("a clause a later step only reaches makes its token in the main phase, and none after it (Alandra's second draw of the turn; Drumhunter draws at the end step)", () => {
+    const deck = [...times(8, () => cheap("Alandra, Sky Dreamer")), ...times(8, () => cheap("Drumhunter")), ...times(6, () => cheap("Mister Fantastic, Reed Richards")), ...times(8, () => { const d = structuredClone(rows("graveyard-take-cards")["Divination"]) as DeckCard; d.card = { ...d.card, manaCost: "{1}", manaValue: 1 }; return d; }), ...times(8, (i) => ({ ...spell(1, `Big ${i}`), card: { ...spell(1, `Big ${i}`).card, power: "5", toughness: "5" } })), ...forests(20)];
+    expect(not(deck)).toEqual([]);
+    const n = around(play(deck, { heldManaUp: "histogram", cardsAvailable: "histogram", answers: new Set(["Big 1"]) }), "Drumhunter#1", "Drake Token", "Alandra, Sky Dreamer#1");
+    expect([n.before > 10, n.after, n.fires > 20]).toEqual([true, 0, true]);
+  });
+  test("so a later step's own token that only such a clause hears is made (Sam's Food, Merry's Soldier, and a draw for a creature)", () => {
+    const eidolon = JSON.parse(JSON.stringify({ ...rows("clause-union-cards")["Eidolon of Blossoms"] as object }).replaceAll('"type":"enchantment"', '"type":"creature"')) as DeckCard; eidolon.card = { ...eidolon.card, manaCost: "{2}", manaValue: 2 };
+    const deck = [...times(8, () => cheap("Sam, Loyal Attendant")), ...times(8, () => cheap("Merry, Warden of Isengard")), ...times(6, () => structuredClone(eidolon)), ...times(8, (i) => spell(1, `Thing ${i}`, "Artifact")), ...swamps(20)];
+    expect(not(deck)).toEqual([]);
+    const ev = play(deck, { heldManaUp: "histogram", cardsAvailable: "histogram", answers: new Set(["Thing 1"]) }), n = around(ev, "Sam, Loyal Attendant#2", "Soldier Token", "Merry, Warden of Isengard#2");
+    expect([n.before > 10, n.after, n.fires > 5, of(ev, EV_CREATE_TOKEN, "Food Token").length > 40]).toEqual([true, 0, true, true]);
+  });
   test("or where a draw of a later step asks for a creature: Drumhunter (end step), not Colossal Majesty (upkeep)", () => {
     expect(reasons(lib([cheap("Drumhunter")]))).toEqual([LATE_TOKEN]);
     expect(reasons(lib([cheap("Colossal Majesty")]))).toEqual([]);
