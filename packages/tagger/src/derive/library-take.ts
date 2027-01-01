@@ -31,6 +31,7 @@ function oneKind(words: readonly string[]): SubjectFilter | undefined {
   if (not.length > 0) f.notType = not;
   return f;
 }
+const HUE = (w: string): boolean => COLOUR[w.toLowerCase()] !== undefined || w.toLowerCase() === "colorless";
 const VALUE = / with (mana value|power|toughness) (\d{1,2})( or less| or greater)?$/;
 /** CR 700.6: historic is legendary, an artifact or a Saga. */
 const HISTORIC: readonly SubjectFilter[] = [{ control: "you", token: null, legendary: true }, { control: "you", token: null, type: "artifact" }, { control: "you", token: null, subtype: "saga" }];
@@ -53,6 +54,12 @@ export function cardClass(said: string): SubjectFilter[] | undefined {
   else if (parts.length > 1 && told) parts = parts.map((p, i) => (i === 0 ? p : p.replace(/^an? /, "")).replace(/ card$/, ""));
   else if (parts.length > 1 && parts[0]!.startsWith("basic ")) parts = parts.map((p, i) => (i === 0 ? p : `basic ${p}`));
   if (parts.length > 1 && !told && !parts.slice(0, -1).every((p) => /^(?:basic )?[^ ]+$/.test(p))) return undefined;
+  // "A blue or red creature card" is a creature card of either colour: a colour shares what stands after the last one. Beside a longer kind with no colour first, a lone colour or supertype is not read.
+  const last = parts.at(-1)!.split(" ");
+  if (!told && last.length > 1 && parts.slice(0, -1).some((p) => HUE(p) || SUPERTYPE.has(p.toLowerCase()))) {
+    if (!HUE(last[0]!) || !parts.slice(0, -1).every(HUE)) return undefined;
+    parts = parts.map((p, i) => (i === parts.length - 1 ? p : [p, ...last.slice(1)].join(" ")));
+  }
   const kinds = parts.map((p) => oneKind(p.split(" ")));
   if (!kinds.every((f) => f !== undefined) || kinds.some((f) => parts.length > 1 && f.notType !== undefined)) return undefined;
   // A list of types, or of subtypes, is one filter.
