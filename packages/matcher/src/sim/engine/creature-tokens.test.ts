@@ -334,6 +334,12 @@ describe("the order tokens are given up in", () => {
   test("a card is worth more than a counter and a life: Moldervine Reclamation (a creature dies) over Moonstone Eulogist (an artifact is sacrificed), though there are two of these", () => {
     either("Food Token", "Soldier Token", ["Moldervine Reclamation", "Moonstone Eulogist"], [...food(), ...soldiers(), ...times(3, () => cheap("Moldervine Reclamation")), ...times(6, () => cheap("Moonstone Eulogist"))], "Soldier Token", "");
   });
+  test("a look that takes a card is worth as much as a draw: Moldervine Reclamation with its draw a look, over Moonstone Eulogist", () => {
+    const looks = (): DeckCard => { const d = cheap("Moldervine Reclamation"); for (const u of d.tags!.units as never as { steps: object[] }[]) u.steps = u.steps.map((x) => ((x as { op: string }).op === "draw" ? { op: "put", from: "library", to: "hand", look: { n: 2, how: "look", takes: [{ n: 1 }], rest: "bottom" } } : x)); return d; };
+    let seen = 0;
+    sacs([...food(), ...soldiers(), ...times(4, looks), ...times(6, () => cheap("Moonstone Eulogist"))], (took, out) => { if (["Food Token", "Soldier Token", "Moldervine Reclamation", "Moonstone Eulogist"].every((x) => out(x) > 0)) { seen++; expect(took).toBe("Soldier Token"); } }, 15);
+    expect(seen).toBeGreaterThan(5);
+  });
   test("a token is worth a card, and two cards are worth more: Camellia, the Seedmiser (a Squirrel for a Food) and Moldervine Reclamation", () => {
     const camellia = (vine: () => DeckCard): DeckCard[] => [...food(), ...soldiers(), ...times(1, () => cheap("Camellia, the Seedmiser")), ...times(1, vine)];
     const two = (): DeckCard => { const d = cheap("Moldervine Reclamation"); for (const u of d.tags!.units as never as { steps: { op: string; amount?: unknown }[] }[]) for (const s of u.steps) if (s.op === "draw") s.amount = { fixed: 2 }; return d; };

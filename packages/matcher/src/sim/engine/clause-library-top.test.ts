@@ -27,6 +27,14 @@ function env(may = true): { e: ExecEnv<string>; log: string[] } {
 }
 
 describe("the clauses are read and run", () => {
+  test("a tutor shuffles the library before the card goes on top; the shuffle Ponder may make leaves the order as it is", () => {
+    for (const [n, want] of [["Mystical Tutor", ["mix", "shuffle", "put FOUND library top"]], ["Ponder", ["shuffle", "draw"]]] as const) {
+      const { e, log } = env();
+      e.shuffle = () => void log.push("mix");
+      for (const d of runOf(n)) runClause(d, e, n);
+      expect(log, n).toEqual(want);
+    }
+  });
   test.each(["Ponder", "Mystical Tutor", "Worldly Tutor", "Vampiric Tutor", "Enlightened Tutor"])("%s: the card is whole", (n) => {
     expect(planCard(real(n), false, undefined, NOTHING_DIES).refusal, n).toBeUndefined();
   });

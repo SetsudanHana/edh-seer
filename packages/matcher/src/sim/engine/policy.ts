@@ -52,9 +52,9 @@ export interface LandPolicyEnv<S extends PolicySlot> {
 
 export interface LandPolicy<S> {
   /** The index in the hand of the land to play, or -1 for none. */
-  chooseLand(): number;
+  chooseLand(/** Only of these: a land PUT onto the battlefield must be a land card (CR 712.6a), one played need not be. */ among?: (card: S) => boolean): number;
   /** The land(s) a search finds: `bf` for the battlefield, `hand` the ones a split search sends to the hand first. `typesOf`: the cards found must share a land type (Myriad Landscape), so as many as can are found and the need chooses among those. Nothing is removed from the library. */
-  chooseFetched(names: ReadonlySet<string>, nToHand: number, typesOf?: (card: S) => readonly string[]): { bf: S | undefined; hand: S[] };
+  chooseFetched(names: ReadonlySet<string>, nToHand: number, typesOf?: (card: S) => readonly string[], /** Chosen from these cards; the library where nothing is said. */ among?: readonly S[]): { bf: S | undefined; hand: S[] };
   /** The activation to make of a permanent just entered: a fetchland's, at once; none for anything else. */
   chooseActivation(card: S): FetchActivation | null;
 }
@@ -70,14 +70,16 @@ export function makeLandPolicy<S extends PolicySlot>(env: LandPolicyEnv<S>): Lan
   // SPEED (E5b T7): `chooseLand`'s three helpers are made once per policy, not once per call (the choice runs every turn of every game). They read the lands through `env.lands` as the call did (the caller sets it per game and never inside a call).
   const blank = (c: S): boolean =>
     env.manaOf(c).output.needsLands !== undefined && env.lands.length + 1 < env.manaOf(c).output.needsLands!;
-  const live = (c: S): boolean => c.isLand && !blank(c);
-  const isLandCard = (c: S): boolean => c.isLand;
+  let asked: ((card: S) => boolean) | undefined;
+  const isLandCard = (c: S): boolean => c.isLand && (asked === undefined || asked(c));
+  const live = (c: S): boolean => isLandCard(c) && !blank(c);
   const anyOf = (ok: (c: S) => boolean): number => { const at: number[] = []; for (let i = 0; i < game.hand.length; i++) if (ok(game.hand[i]!)) at.push(i); return at.length === 0 ? -1 : env.tiePick(at); };
   return {
-    chooseLand(): number {
+    chooseLand(among?: (card: S) => boolean): number {
+      asked = among;
       // SPEED (#1993): with no land in the hand there is none to play, and a lone one is the answer of all three questions below; none of them draws from the policy stream for fewer than two candidates.
       let only = -1, nLands = 0;
-      for (let i = 0; i < game.hand.length && nLands < 2; i++) if (game.hand[i]!.isLand) { only = i; nLands++; }
+      for (let i = 0; i < game.hand.length && nLands < 2; i++) if (isLandCard(game.hand[i]!)) { only = i; nLands++; }
       if (nLands < 2) return only;
       const board = env.landsBoard();
       const lands = env.lands;
@@ -107,8 +109,8 @@ export function makeLandPolicy<S extends PolicySlot>(env: LandPolicyEnv<S>): Lan
 
     // THE CHOICE OF A FETCH (owner rulings 2026-12-06): the pool is the library's lands the fetch's text can find; the hand lands (a split fetch) are chosen first, then the battlefield land; a pool of one gives the battlefield land and nothing to the hand. An exact tie is broken at random from the policy stream:
     // under "perGame" the pool is shuffled (the first tied card of a uniform order is a uniform pick), under "run" it is rotated by a random offset, as it always was. Nothing is removed from the library here.
-    chooseFetched(names: ReadonlySet<string>, nToHand: number, typesOf?: (card: S) => readonly string[]): { bf: S | undefined; hand: S[] } {
-      const pool0 = game.library.filter((x) => x.isLand && names.has(x.name));
+    chooseFetched(names: ReadonlySet<string>, nToHand: number, typesOf?: (card: S) => readonly string[], among: readonly S[] = game.library): { bf: S | undefined; hand: S[] } {
+      const pool0 = among.filter((x) => x.isLand && names.has(x.name));
       // Under "run" the pool is rotated by one random offset (the old scheme, byte for byte; a rotation is NOT uniform over a tied subset). Under "perGame" the pool is in a uniformly random order, so the first of any tied set is a uniform pick from it.
       const rot = env.runStream && pool0.length > 0 ? Math.floor(env.rand() * pool0.length) : 0;
       const cands = env.runStream ? [...pool0.slice(rot), ...pool0.slice(0, rot)] : env.shuffled(pool0);
@@ -222,6 +224,25 @@ export interface ChoiceEnv<S extends ChoiceSlot> {
   tiePick<T>(xs: readonly T[]): T;
 }
 
+/** WHAT IS ASKED OF THE GAME before a card is taken into the hand (`ChoicePolicy.taken`). */
+export interface TakeAsk<S> {
+  /** Without a land taken, this turn or the next has no land drop. */
+  short: boolean;
+  /** Those of these lands that are still of use, with `instead` the card taken if none is: more mana or a colour of it is wanted for the commander, a spell of the hand or `instead`, or something of ours in play gives a card, a land or a token for each land. Asked only where `short`. */
+  useful(lands: readonly S[], instead: S | undefined): readonly S[];
+  /** Those of these lands that make a colour the commander or a spell of the hand wants, where nothing of ours in play or in the hand makes it. */
+  missing(lands: readonly S[]): readonly S[];
+  /** Does it give cards or mana? */
+  gives(c: S): boolean;
+  /** The land of these that covers the most colours wanted. */
+  landOf(lands: readonly S[]): S | undefined;
+  /** Could it be cast this turn or next? */
+  soon(c: S): boolean;
+  /** Is it a permanent that goes on giving cards, lands or tokens? */
+  payoff(c: S): boolean;
+  /** The mana the next turn makes. */
+  mana: number;
+}
 export interface ChoicePolicy<S> {
   /** A new game: the per-game ranks of the discard are forgotten. */
   newGame(): void;
@@ -241,6 +262,8 @@ export interface ChoicePolicy<S> {
    *  A card that waits for its additional cost (`SlotFx.extra` null) is found only when nothing else can be, by the same rule: the search is mandatory when any card fits, and it is still a card to discard.
    *  CEILING: a tutor that puts the card onto the battlefield (Natural Order) is read as one to hand, the slower direction. */
   tutored(may: ReadonlySet<S>, production: () => number): S | undefined;
+  /** THE CARD TAKEN INTO THE HAND of those a card shows us (#1993; the owner's rule of 2026-12-26: play as a good player would, payoffs first): a land where a land drop of this turn or the next would be missed and the land is still of use (`TakeAsk.useful`), or where it makes a colour we want and have no source of (`missing`), unless the card instead of it can be cast this turn or next and gives cards or mana; else, of the cards we could cast this turn or next, a payoff, an accelerant while the next turn makes less than the commander costs, the dearest, a held answer; else the card the hand gives up last (`discardIndex`: the cheapest spell, then a land). A card that waits for its cost only when nothing else is there. Equals by the ranks of `discardIndex`. Undefined of none. */
+  taken(from: readonly S[], ask: TakeAsk<S>): S | undefined;
   /** The tie ranks of the plain choice, asked BEFORE its candidates are built: under a per-game stream a uniformly random rank for every candidate index; none under "run" or when there is nothing to break. */
   plainRank(nSpells: number, nRituals: number, nCandidates: number): ((i: number) => number) | undefined;
   /** The set of plain spells and rituals to cast (`plain-choice.ts`). `floor`: a set worth no more is of no use to the caller, and with no ritual it need not be looked for: the answer is then no spell and that total. */
@@ -280,6 +303,8 @@ export function makeChoicePolicy<S extends ChoiceSlot>(env: ChoiceEnv<S>): Choic
     for (const s of xs) { if (ties.length === 0 || key(s) < key(ties[0]!)) ties = [s]; else if (key(s) === key(ties[0]!)) ties.push(s); }
     return ties.length === 0 ? undefined : tiePick(ties);
   };
+  /** The mana we build up to: what the commander costs, or with none the dearest spell in hand. */
+  const wanted = (): number => { const commanders = env.commanders.filter((e) => fxOf(e).extra !== null); return commanders.length > 0 ? Math.max(...commanders.map((e) => e.manaValue)) : Math.max(0, ...game.hand.filter((c) => !c.isLand && fxOf(c).extra !== null).map((c) => c.manaValue)); };
   return {
     newGame(): void { rank.clear(); },
     discardIndex(h: readonly S[]): number {
@@ -322,14 +347,22 @@ export function makeChoicePolicy<S extends ChoiceSlot>(env: ChoiceEnv<S>): Choic
       if (there.length === 0) return undefined;
       const cheapest = (xs: S[]): S | undefined => minTies(xs, (s) => s.manaValue);
       if (!game.hand.some((c) => c.isLand)) { const land = minTies(there.filter((s) => s.isLand), () => 0); if (land) return land; }
-      const commanders = env.commanders.filter((e) => fxOf(e).extra !== null);
-      const wants = commanders.length > 0 ? Math.max(...commanders.map((e) => e.manaValue)) : Math.max(0, ...game.hand.filter((c) => !c.isLand && fxOf(c).extra !== null).map((c) => c.manaValue));
-      if (production() < wants) { const accel = cheapest(there.filter((s) => fxOf(s).accel !== null)); if (accel) return accel; }
+      if (production() < wanted()) { const accel = cheapest(there.filter((s) => fxOf(s).accel !== null)); if (accel) return accel; }
       const next = production() + 1;
       // THE BIGGEST CREATURE the next turn can cast: the printed power of the compiled def's creature (CR 208.1). One with no power to attack with (0, or a star the engine does not read, CR 208.2) is never the target by power.
       const power = (s: S): number => { const c = defs.get(s)!.creature; return c !== null && typeof c.power === "number" ? c.power : 0; };
       const body = minTies(there.filter((s) => power(s) > 0 && s.manaValue <= next), (s) => -power(s));
       return body ?? cheapest(there.filter((s) => !s.isLand)) ?? tiePick(there);
+    },
+    taken(from: readonly S[], ask: TakeAsk<S>): S | undefined {
+      const most = (xs: readonly S[], key: (s: S) => number): S | undefined => { if (xs.length === 0) return undefined; const top = Math.max(...xs.map(key)); return xs[firstRanked(xs, xs.flatMap((s, i) => (key(s) === top ? [i] : [])))]; };
+      const dearest = (xs: readonly S[]): S | undefined => most(xs, (s) => s.manaValue), cheapest = (xs: readonly S[]): S | undefined => most(xs, (s) => -s.manaValue);
+      const lands = from.filter((s) => s.isLand), spells = from.filter((s) => !s.isLand), open = spells.filter((s) => fxOf(s).extra !== null);
+      const soon = open.filter((s) => ask.soon(s)), cast = soon.filter((s) => fxOf(s).held === undefined);
+      const best = dearest(cast.filter((s) => ask.payoff(s))) ?? (cast.some((s) => fxOf(s).accel !== null) && ask.mana < wanted() ? cheapest(cast.filter((s) => fxOf(s).accel !== null)) : undefined) ?? dearest(cast) ?? cheapest(soon) ?? cheapest(open);
+      let wantedLands = ask.short && lands.length > 0 ? ask.useful(lands, best) : [];
+      if (wantedLands.length === 0 && lands.length > 0 && !(best !== undefined && ask.soon(best) && ask.gives(best))) wantedLands = ask.missing(lands);
+      return wantedLands.length > 0 ? ask.landOf(wantedLands) : best ?? ask.landOf(lands) ?? cheapest(spells);
     },
     plainRank(nSpells: number, nRituals: number, nCandidates: number): ((i: number) => number) | undefined {
       if (env.runStream || nSpells === 0 || nSpells + nRituals <= 1) return undefined;

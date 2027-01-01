@@ -17,6 +17,7 @@ import { additionalCostOf, unitCostOf } from "./payment.js";
 import { cyclingOf } from "./cycling.js";
 import { firstEachTurnOf, readLimits } from "./limits.js";
 import { landSearchOf } from "./land-search.js";
+import { libraryTakeOf } from "./library-take.js";
 import { drawingMode, ourShareOf } from "./our-share.js";
 import { triggerFormOf } from "./trigger-form.js";
 import { headerPrinted, headerReadWhole } from "./trigger-header.js";
@@ -763,18 +764,19 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
     // OUR SHARE OF A CLAUSE THAT NAMES OTHER PLAYERS (`our-share.ts`): its steps are made from the printed words, all of them, so what the records say of it (their order, an action nothing claimed) is not asked; every other reason still keeps it unread (each flag of the unit among them: a cost not settled, a clause no record was found for), and so does a header no reader holds.
     // A search for up to N basic lands in words of its own (`land-search.ts`) is read the same way, and so is a clause of ours alone with a counted number of cards.
     const readable = unread.length > 0 && kinds.length === 0;
+    // A card of our library put into the hand (`library-take.ts`) is read last: a clause one of the others reads keeps its reading.
     // Of a "choose one", the mode that draws by a number of our board, where one alone does.
-    const shared: (CountedReading & { plain: string }) | undefined = readable && m !== undefined ? drawingMode(m.choice, parts.slice(1).map((p) => p.text), unitKind, cardNames) : readable && clauses.length === 1 && (unitKind === "spell" || unitKind === "activated" || unitKind === "triggered") ? (unread.includes(WHO_UNREAD) ? ourShareOf(parts[0]!.text, unitKind, cardNames) : landSearchOf(parts[0]!.text, unitKind) ?? ourShareOf(parts[0]!.text, unitKind, cardNames)) : undefined;
+    const shared: (CountedReading & { plain: string; as?: Step[] }) | undefined = readable && m !== undefined ? drawingMode(m.choice, parts.slice(1).map((p) => p.text), unitKind, cardNames) : readable && clauses.length === 1 && (unitKind === "spell" || unitKind === "activated" || unitKind === "triggered") ? (unread.includes(WHO_UNREAD) ? ourShareOf(parts[0]!.text, unitKind, cardNames) : landSearchOf(parts[0]!.text, unitKind) ?? ourShareOf(parts[0]!.text, unitKind, cardNames) ?? libraryTakeOf(parts[0]!.text, unitKind)) : undefined;
     let counted: CountedReading | undefined;
     if (shared !== undefined) {
       const stepHeader = shared.header !== undefined, form = stepHeader || unitKind !== "triggered" || input.triggerVerbOf === undefined ? undefined : triggerFormOf(shared.plain, input.cardName ?? "", trigger, storedTriggers, input.triggerVerbOf);
       const part: PartFacts = { ...parts[0]!, text: form?.plain ?? shared.plain, records: [] }, self = form === undefined ? residue.selfTrigger === true : form.form.self === true;
       const left = residueOf({
-        ...residue, parts: [part], steps: shared.steps.map((step) => ({ step, made: [], own: false })), fromGrammar: true, derive: { unclaimed: false, refused: residue.derive.refused && !stepHeader, unknownTriggers: false },
+        ...residue, parts: [part], steps: (shared.as ?? shared.steps).map((step) => ({ step, made: [], own: false })), fromGrammar: true, derive: { unclaimed: false, refused: residue.derive.refused && !stepHeader, unknownTriggers: false },
         ...(stepHeader || form !== undefined ? { headerRead: true, triggerEvents: 1, selfTrigger: self, selfPlaced: residue.selfPlaced === true || self, actorUnmapped: false } : {}),
       });
       // A search's step holds the class the words give it, and its put takes the cards found: both are the one sentence `land-search.ts` read, so no record is asked for them.
-      const objects = shared.steps[0]!.op === "search";
+      const objects = shared.as === undefined && shared.steps[0]!.op === "search";
       if (left.every((r) => r === HEADER_READ || (objects && r === NO_OBJECT))) { const h = shared.header ?? (form !== undefined && left.includes(HEADER_READ) && residue.headerRead !== true ? form.form : undefined); counted = { steps: shared.steps, ...(h === undefined ? {} : { header: h }), ...(shared.cost === undefined ? {} : { cost: shared.cost }), ...(shared.each === undefined ? {} : { each: true as const }), ...(shared.mode === undefined ? {} : { mode: shared.mode }) }; }
     }
     units.push({

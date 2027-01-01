@@ -111,6 +111,14 @@ describe("the swap", () => {
     avail(vanillaDeck(d)).forEach((g, t2) => g.forEach((n) => expect(n).toBe(7 + t2 + 1)));
     expect(avail(d)[7]!.some((n) => n > 15)).toBe(true);
   });
+  test("a look at the library takes no card into the hand, and a land of it still goes onto the battlefield", () => {
+    const d = draw(0), look = { n: 4, how: "look", takes: [{ of: [{ type: "land" }], n: 1, to: "battlefield", tapped: true }, { n: 1, orElse: true }], rest: "bottom" };
+    d.tags!.units![0] = { clause: d.tags!.units![0]!.clause, kind: "spell", steps: [{ op: "put", from: "library", to: "hand", look }], read: { complete: true, unread: [] } } as never;
+    expect(isMover(d)).toBe(true);
+    const v = vanillaOf(d);
+    expect(v.tags!.units![0]!.steps).toEqual([{ op: "put", from: "library", to: "hand", look: { ...look, takes: look.takes.slice(0, 1) } }]);
+    expect(isMover(v)).toBe(false);
+  });
   /** A removal ability on a draw spell, as the derive writes one: an answer by the report's own rule, and a draw. */
   const removal = { kind: "on-cast", effect: { kind: "" }, emits: [{ verb: "leaves", subject: { control: "opp", token: null, type: "creature", scope: "target" } }], repeats: "once" };
   const both = (): DeckCard => { const dc = draw(0); dc.card = { ...dc.card, name: "Dig Out" } as never; dc.tags!.abilities.push(removal as never); return dc; };

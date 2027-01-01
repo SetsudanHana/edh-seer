@@ -147,10 +147,10 @@ describe("the count", () => {
   });
   test("told in advance: a wheel, a draw less than none, and what the steps before left", () => {
     const at = { hand: 3, oppHand: 5, discarded: 0, drawn: 0 }, of = (n: string) => tell(plan(real(n)).run[0]!.steps, at);
-    expect(of("Windfall")).toEqual({ draws: 5, discards: 3, loses: 0, hand: 5, finds: 0 });
-    expect(of("Dark Deal")).toEqual({ draws: 2, discards: 3, loses: 0, hand: 2, finds: 0 });
+    expect(of("Windfall")).toEqual({ draws: 5, discards: 3, loses: 0, hand: 5, finds: 0, takes: 0 });
+    expect(of("Dark Deal")).toEqual({ draws: 2, discards: 3, loses: 0, hand: 2, finds: 0, takes: 0 });
     expect(tell(plan(real("Dark Deal")).run[0]!.steps, { ...at, hand: 0 }).draws).toBe(0);
-    expect(of("Ancient Excavation")).toEqual({ draws: 3, discards: 3, loses: 0, hand: 3, finds: 0 });
+    expect(of("Ancient Excavation")).toEqual({ draws: 3, discards: 3, loses: 0, hand: 3, finds: 0, takes: 0 });
   });
 });
 
