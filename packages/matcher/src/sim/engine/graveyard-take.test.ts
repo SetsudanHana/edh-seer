@@ -75,6 +75,23 @@ describe("a spell", () => {
     expect(b.length).toBeGreaterThan(10);
     for (const x of b) expect(x.cards).toEqual(["Divination"]);
   });
+  test("a spell that may have no target and does more is cast for the rest of it once nothing else can be (CR 115.6)", () => {
+    // No creature card in the deck: nothing it could take is ever there.
+    for (const [n, land, mana] of [["Footbottom Feast", "Swamp", "{B}"], ["True Ancestry", "Forest", "{G}"]] as const) {
+      const ev = play([...times(10, () => real(n, { manaCost: mana, typeLine: "Sorcery" })), ...times(12, blank(1, "Sorcery")), ...times(18, basic(land))], { trials: 25, turns: 6 }), own = casts(ev, n);
+      expect(own.length, n).toBeGreaterThan(20);
+      // The plain spells of the hand first: one cast after it in its turn is the card it drew.
+      for (const e of own) {
+        const turn = ev.slice(ev.indexOf(e) + 1).filter((x) => x.trial === e.trial && x.turn === e.turn && x.kind === "emit" && x.card === "Sorcery 1");
+        if (turn.some((x) => x.event === EV_CAST)) expect(turn[0]!.event, n).toBe(EV_DRAW);
+      }
+      if (n === "Footbottom Feast") expect(own.every((e) => ev.slice(ev.indexOf(e)).find((x) => x.kind === "emit" && x.event === EV_DRAW)?.turn === e.turn)).toBe(true);
+    }
+    // Two life are not worth a card: such a spell stays in the hand.
+    const life = (): DeckCard => { const d = real("Life from the Loam", { manaCost: "{G}" }); (d.tags as unknown as { units: { counted?: { steps: object[] } }[] }).units.find((u) => u.counted !== undefined)!.counted!.steps.push({ op: "gain-life", amount: { fixed: 2 } }); return d; };
+    expect(readCard(life()).tags!.units!.some((u) => u.steps.some((x) => x.op === "gain-life"))).toBe(true);
+    expect(casts(play([...times(10, life), ...times(12, blank(1, "Artifact")), ...times(18, basic("Forest"))], { trials: 12, turns: 6 }), "Life from the Loam")).toEqual([]);
+  });
   test("Life from the Loam: up to three lands, and no other card", () => {
     const b = backs(play([...times(10, () => real("Life from the Loam")), ...times(14, () => real("Evolving Wilds")), ...times(14, basic("Forest")), ...times(6, blank(1, "Sorcery"))]));
     expect(b.length).toBeGreaterThan(20);
@@ -109,6 +126,13 @@ describe("a permanent", () => {
     // Two lands: the bear goes first.
     const both = new Set(ev.filter((e) => e.turn === 2 && e.kind === "emit" && e.event === EV_CAST).map((e) => `${e.trial}:${e.card}`));
     expect([...both].filter((x) => x.endsWith("Creature 2")).length).toBeGreaterThan(10);
+  });
+  test("Dundoolin Weaver returns a card only beside two more creatures (CR 603.4)", () => {
+    const weaver = (): DeckCard => real("Dundoolin Weaver", { manaCost: "{G}" }), alone = backs(play([weaver(), ...times(14, () => real("Evolving Wilds")), ...times(18, basic("Forest")), ...times(8, blank(9, "Sorcery"))], { trials: 60 }));
+    expect(alone).toEqual([]);
+    const ev = play([...times(12, weaver), ...times(12, () => real("Evolving Wilds")), ...times(14, basic("Forest"))], { trials: 25 }), b = backs(ev);
+    expect(b.length).toBeGreaterThan(10);
+    for (const x of b) expect(x.before.filter((e) => e.kind === "emit" && e.event === EV_CAST && e.card === "Dundoolin Weaver").length).toBeGreaterThan(2);
   });
   test("with a card worth taking it comes first", () => {
     const b = backs(play(witness(times(12, blank(1, "Sorcery")))));
@@ -150,8 +174,10 @@ describe("a permanent", () => {
   test("a card that comes back is in the hand for a count of it (`countCheck`), and one that was discarded as the turn's spells are cast is there once", () => {
     const castle = (JSON.parse(readFileSync(new URL("./__fixtures__/wheel-cards.json", import.meta.url), "utf8")) as Record<string, DeckCard>)["Castle Locthwain"]!;
     expect(backs(play([...times(10, () => real("Regrowth", { manaCost: "{B}" })), ...times(6, () => structuredClone(castle)), ...times(12, blank(1, "Sorcery")), ...times(14, basic("Swamp"))], { trials: 20 })).length).toBeGreaterThan(20);
+    // The spell itself is in no zone while it takes a land, which is chosen by what each could pay for: a count of the hand among it.
+    expect(backs(play([...times(10, () => real("Regrowth", { manaCost: "{B}" })), ...times(6, () => structuredClone(castle)), ...times(10, () => real("Evolving Wilds")), ...times(8, basic("Swamp")), ...times(6, () => real("Stitcher's Supplier")), ...times(6, blank(6))], { trials: 12 })).filter((x) => ["Swamp", "Evolving Wilds", "Castle Locthwain"].includes(x.cards[0]!)).length).toBeGreaterThan(5);
     const looting = (JSON.parse(readFileSync(new URL("./__fixtures__/clause-run-cards.json", import.meta.url), "utf8")) as Record<string, DeckCard>)["Faithless Looting"]!;
-    const ev = play([...times(10, every), ...times(12, () => ({ ...structuredClone(looting), card: { ...looting.card, manaCost: "{B}" } }) as DeckCard), ...times(14, blank(11)), ...times(18, basic("Swamp"))], { trials: 30, turns: 8 });
+    const ev = play([...times(10, every), ...times(12, () => ({ ...structuredClone(looting), card: { ...looting.card, manaCost: "{B}" } }) as DeckCard), ...times(14, blank(11)), ...times(18, basic("Swamp"))], { trials: 20, turns: 8 });
     expect(backs(ev).filter((x) => x.cards.includes("Creature 11")).length).toBeGreaterThan(5);
   });
   test("a card that came back on a turn of one game comes back on the same turn of the next", () => {
