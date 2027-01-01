@@ -141,7 +141,7 @@ test("a subject with NO kind falls back to the printed cue: 'creature type' in t
   const strip = (t: CardTags): CardTags => ({ ...t, abilities: JSON.parse(JSON.stringify(t.abilities).replaceAll(/"chosenKind":"[a-z-]+",?/g, "").replaceAll(",}", "}")) });
   // (the refusal is memoised on the tags object, so each reading gets its own copy)
   const [a, b] = [strip(tagsOf("Kindred Discovery")), strip(tagsOf("Kindred Discovery"))];
-  expect(JSON.stringify(a)).not.toContain("chosenKind");
+  expect(JSON.stringify(a.abilities)).not.toContain("chosenKind");
   expect(refuseUnresolvedChosenTypes(a, "choose a creature type")).not.toBe(a);
   expect(refuseUnresolvedChosenTypes(b, "choose a card type")).toBe(b);
 });

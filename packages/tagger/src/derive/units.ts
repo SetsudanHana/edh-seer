@@ -18,6 +18,7 @@ import { cyclingOf } from "./cycling.js";
 import { firstEachTurnOf, readLimits } from "./limits.js";
 import { landSearchOf } from "./land-search.js";
 import { libraryTakeOf } from "./library-take.js";
+import { choosesCreatureType } from "./chosen-kind.js";
 import { graveyardTakeOf } from "./graveyard-take.js";
 import { drawingMode, ourShareOf } from "./our-share.js";
 import { triggerFormOf } from "./trigger-form.js";
@@ -758,8 +759,10 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
     const readAs = additional === undefined ? unread : [];
     const costOf = additional === undefined ? d.costAbilities : [...new Set([...d.costAbilities, ...steps.flatMap((s) => s.abilities ?? [])])];
     if (readAs.length === 0) counts.readComplete++;
+    // The face's printed words have us choose a creature type: "the chosen type" is that one.
+    const typed = choosesCreatureType(Object.entries(clauseTexts ?? {}).filter(([k]) => (clauseFaces?.[Number(k)] ?? 0) === (face ?? 0)).map(([, t]) => t).join("\n"));
     // THE HEADER READ WHOLE (`trigger-form.ts`): kept when the clause with a plain header in its place has no reason left. A modal trigger's header is its own clause up to the choice (CR 700.2), and every mode under it must be read too.
-    const formed = unitKind === "triggered" && input.triggerVerbOf !== undefined && (clauses.length === 1 || m !== undefined) && kinds.length === 0 && unread.some((r) => r === "cond: trigger" || r === "cond: if") ? triggerFormOf(parts[0]!.text, input.cardName ?? "", trigger, storedTriggers, input.triggerVerbOf) : undefined;
+    const formed = unitKind === "triggered" && input.triggerVerbOf !== undefined && (clauses.length === 1 || m !== undefined) && kinds.length === 0 && unread.some((r) => r === "cond: trigger" || r === "cond: if") ? triggerFormOf(parts[0]!.text, input.cardName ?? "", trigger, storedTriggers, input.triggerVerbOf, typed) : undefined;
     const ofSelf = formed?.form.self === true;
     const header = formed !== undefined && residueOf({ ...residue, parts: [{ ...parts[0]!, text: formed.plain }, ...parts.slice(1)], headerRead: true, triggerEvents: 1, selfTrigger: ofSelf, selfPlaced: residue.selfPlaced === true || ofSelf, foundPuts: foundPut }).every((r) => r === HEADER_READ) ? formed.form : undefined;
     // OUR SHARE OF A CLAUSE THAT NAMES OTHER PLAYERS (`our-share.ts`): its steps are made from the printed words, all of them, so what the records say of it (their order, an action nothing claimed) is not asked; every other reason still keeps it unread (each flag of the unit among them: a cost not settled, a clause no record was found for), and so does a header no reader holds.
@@ -767,10 +770,10 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
     const readable = unread.length > 0 && kinds.length === 0;
     // A card of our library or of our graveyard put into the hand (`library-take.ts`, `graveyard-take.ts`) is read last: a clause one of the others reads keeps its reading.
     // Of a "choose one", the mode that draws by a number of our board, where one alone does.
-    const shared: (CountedReading & { plain: string; as?: Step[] }) | undefined = readable && m !== undefined ? drawingMode(m.choice, parts.slice(1).map((p) => p.text), unitKind, cardNames) : readable && clauses.length === 1 && (unitKind === "spell" || unitKind === "activated" || unitKind === "triggered") ? (unread.includes(WHO_UNREAD) ? ourShareOf(parts[0]!.text, unitKind, cardNames) : landSearchOf(parts[0]!.text, unitKind) ?? ourShareOf(parts[0]!.text, unitKind, cardNames) ?? libraryTakeOf(parts[0]!.text, unitKind) ?? graveyardTakeOf(parts[0]!.text, unitKind)) : undefined;
+    const shared: (CountedReading & { plain: string; as?: Step[] }) | undefined = readable && m !== undefined ? drawingMode(m.choice, parts.slice(1).map((p) => p.text), unitKind, cardNames) : readable && clauses.length === 1 && (unitKind === "spell" || unitKind === "activated" || unitKind === "triggered") ? (unread.includes(WHO_UNREAD) ? ourShareOf(parts[0]!.text, unitKind, cardNames) ?? graveyardTakeOf(parts[0]!.text, unitKind) : landSearchOf(parts[0]!.text, unitKind) ?? ourShareOf(parts[0]!.text, unitKind, cardNames) ?? libraryTakeOf(parts[0]!.text, unitKind, typed) ?? graveyardTakeOf(parts[0]!.text, unitKind, typed)) : undefined;
     let counted: CountedReading | undefined;
     if (shared !== undefined) {
-      const stepHeader = shared.header !== undefined, form = stepHeader || unitKind !== "triggered" || input.triggerVerbOf === undefined ? undefined : triggerFormOf(shared.plain, input.cardName ?? "", trigger, storedTriggers, input.triggerVerbOf);
+      const stepHeader = shared.header !== undefined, form = stepHeader || unitKind !== "triggered" || input.triggerVerbOf === undefined ? undefined : triggerFormOf(shared.plain, input.cardName ?? "", trigger, storedTriggers, input.triggerVerbOf, typed);
       const part: PartFacts = { ...parts[0]!, text: form?.plain ?? shared.plain, records: [] }, self = form === undefined ? residue.selfTrigger === true : form.form.self === true;
       const left = residueOf({
         ...residue, parts: [part], steps: (shared.as ?? shared.steps).map((step) => ({ step, made: [], own: false })), fromGrammar: true, derive: { unclaimed: false, refused: residue.derive.refused && !stepHeader, unknownTriggers: false },

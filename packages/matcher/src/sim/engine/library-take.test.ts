@@ -41,8 +41,8 @@ describe("which clauses run", () => {
   test.each<[string, number]>([["Satyr Wayfinder", 1], ["Sea Gate Oracle", 1], ["Dig Through Time", 2], ["Coiling Oracle", 1], ["Yuna's Whistle", 1], ["Treasure Hunt", 1], ["Mulch", 1], ["T'Chaka, Venerable King", 1], ["Planar Genesis", 1], ["Telling Time", 1], ["Diabolic Vision", 1], ["Professor Onyx", 2], ["Skyward Eye Prophets", 2], ["Avengers Tower", 3], ["Raven Familiar", 3], ["Pilgrim's Eye", 2], ["Flamekin Harbinger", 1], ["Spellseeker", 1]])("%s #%i", (n, clause) => {
     expect(plan(n).run.some((d) => d.clause === clause) || plan(n).reasons.get(clause)?.startsWith("whole-card")).toBe(true);
   });
-  test("a chosen type, an opponent's piles and a skipped draw step stay refused", () => {
-    for (const n of ["Herald's Horn", "Icon of Ancestry", "Fact or Fiction", "Taigam, Sidisi's Hand"]) expect(plan(n).run, n).toEqual([]);
+  test("an opponent's piles and a skipped draw step stay refused", () => {
+    for (const n of ["Fact or Fiction", "Taigam, Sidisi's Hand"]) expect(plan(n).run, n).toEqual([]);
   });
   test("nothing but a land is put onto the battlefield, and a filter the engine cannot ask is refused", () => {
     const d = plan("Coiling Oracle").run[0]!, at = d.steps[0]!.look!;

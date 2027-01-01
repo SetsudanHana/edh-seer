@@ -2,7 +2,7 @@
  *
  *  THE PHRASE IS READ WHOLE OR NOT AT ALL: every word of it is on the lists below. What is not, and stays unread with the words the clause had: a count of what anybody controls ("on the battlefield"), of what is tapped, attacking, equipped, modified or has a counter of any kind but +1/+1 (or "two or more" of them), of names, colours or powers that differ, a power or toughness of any other kind than "N or greater", two kinds joined, half or twice a number.
  *  WHAT IT MEANS IS A FILTER (`SubjectFilter`), which the reader that plays the game asks of each permanent.
- *  "THE TYPE CHOSEN" (`chosen`): "Choose a creature type. Draw a card for each permanent you control of that type." The choice is made as the clause resolves and is for that count alone, so the filter says `chosenType` and the number is the best one there is. */
+ *  "THE TYPE CHOSEN" (`chosen`): "Choose a creature type. Draw a card for each permanent you control of that type." The choice is made as the clause resolves and is for that count alone, so the filter says `chosenType`, and the reader that plays the game settles which type it is. */
 import type { SubjectFilter } from "../schema.js";
 import { singulars } from "./subject.js";
 import { SUBTYPES } from "./subtypes.js";

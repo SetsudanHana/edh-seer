@@ -1,7 +1,7 @@
 /** A CARD OF OUR LIBRARY INTO OUR HAND, WITH NO DRAW, in words the residue check cannot place (#1993; `Unit.counted`, beside the reasons the unit keeps). Two families:
  *   - THE TOP OF THE LIBRARY: "look at / reveal the top four cards", "mill three cards", "reveal cards from the top of your library until you reveal a creature card", then which of them go where: "you may put a land card from among them into your hand", "put two of them into your hand", "put all land cards revealed this way into your hand", and what becomes of the rest. One step holds all of it (`Step.look`).
  *   - A SEARCH WE MAY MAKE, or one whose words the filter does not hold: "you may search your library for a basic land card, reveal it, put it into your hand, then shuffle", or "then shuffle and put that card on top".
- *  THE EFFECT IS READ WHOLE OR NOT AT ALL: each sentence is one of this file, and so is each word that says which card (`cardClass`). A type chosen before, a card that shares something, another player's choice, a number that is counted, a card that is cast, a payment, a card out of the graveyard: the clause stays as it was.
+ *  THE EFFECT IS READ WHOLE OR NOT AT ALL: each sentence is one of this file, and so is each word that says which card (`cardClass`). "Of the chosen type" is a creature type we chose (`chosenType`), which the reader that plays the game settles. A card that shares something, another player's choice, a number that is counted, a card that is cast, a payment, a card out of the graveyard: the clause stays as it was.
  *  "You may" and "up to" are a most (`LibraryTake.n`): whoever plays it takes a card that is of use. */
 import type { LibraryLook, LibraryTake, Step, SubjectFilter } from "../schema.js";
 import { singulars } from "./subject.js";
@@ -31,6 +31,10 @@ function oneKind(words: readonly string[]): SubjectFilter | undefined {
   if (not.length > 0) f.notType = not;
   return f;
 }
+/** "Of the chosen type" after the card: of the creature type we chose before (`chosen`), as the permanent entered or in the sentence before; or the one we choose with these words. */
+const TYPE = / of (?:(the chosen|that) type|the creature type of your choice)$/;
+/** The sentence that chooses it. */
+export const CHOOSES = /^choose a creature type$/i;
 const HUE = (w: string): boolean => COLOUR[w.toLowerCase()] !== undefined || w.toLowerCase() === "colorless";
 const VALUE = / with (mana value|power|toughness) (\d{1,2})( or less| or greater)?$/;
 /** CR 700.6: historic is legendary, an artifact or a Saga. */
@@ -38,7 +42,13 @@ const HISTORIC: readonly SubjectFilter[] = [{ control: "you", token: null, legen
 const only = (f: SubjectFilter, key: "type" | "subtype"): string | undefined => (typeof f[key] === "string" && Object.keys(f).length === 3 ? (f[key] as string) : undefined);
 /** WHICH CARDS THE WORDS NAME ("creature or land card", "artifact card with mana value 1 or less", "Knight, Aura, Equipment, or legendary artifact card", "card"): a card that satisfies one of the filters, or undefined. Empty: any card.
  *  Joined kinds are one word each ("creature or land"), for a word before the first of them could be meant for all: "legendary creature or planeswalker card" is not read. The last may have more, and so may each that says "card" itself; "basic" stands for every one after it, as only a land is basic. */
-export function cardClass(said: string): SubjectFilter[] | undefined {
+export function cardClass(said: string, chosen = false): SubjectFilter[] | undefined {
+  const type = TYPE.exec(said);
+  if (type === null) return classOf(said);
+  const kinds = type[1] !== undefined && !chosen ? undefined : classOf(said.slice(0, type.index)), of = { chosenType: true as const, chosenKind: "creature-type" as const };
+  return kinds === undefined ? undefined : kinds.length === 0 ? [{ control: "you", token: null, ...of }] : kinds.map((f) => ({ ...f, ...of }));
+}
+function classOf(said: string): SubjectFilter[] | undefined {
   const value = VALUE.exec(said), t = value === null ? said : said.slice(0, value.index);
   const noun = /(?:^| )cards?$/.exec(t);
   if (noun === null) return undefined;
@@ -70,7 +80,8 @@ export function cardClass(said: string): SubjectFilter[] | undefined {
 
 export const N = "(an?|one|two|three|four|five|six|seven|eight|nine|ten)", IT = "(?:it|them|that card|those cards|the revealed cards)";
 const AMONG = "(?:from among (?:them|those cards|the milled cards|the revealed cards|(?:the )?cards (?:milled|revealed) this way)|(?:milled|revealed) this way)";
-export const WITH = "(?: with (?:mana value|power|toughness) \\d+(?: or less| or greater)?)?";
+const TYPED = "(?: of (?:the chosen|that) type| of the creature type of your choice)?";
+export const WITH = `${TYPED}(?: with (?:mana value|power|toughness) \\d+(?: or less| or greater)?)?`;
 const PLACE = "(on the bottom of your library(?: in any order| in a random order)?|into your graveyard|on top of your library in any order)";
 const REST = `(?:,? and (?:put )?(?:the (?:rest|others?)(?: of the revealed cards)?|all other cards revealed this way) ${PLACE})?`;
 export const re = (s: string): RegExp => new RegExp(`^${s}$`, "i");
@@ -81,7 +92,7 @@ const SPREAD = re("put one of (?:them|those cards) into your hand, one on top of
 const FIELD = re(`you may put (?:an?|up to one) (land card|basic land card) ${AMONG} onto the battlefield( tapped)?(?: and up to one (.+? card) ${AMONG} into your hand)?`), ELSE_HAND = re(`if you don't, put a card ${AMONG} into your hand${REST}`);
 const REMAINS = re(`(?:then )?put the (?:rest|others?) ${PLACE}`);
 /** Of the one card on top. */
-const IF_IT = re("if it's an? (.+? card), (?:you may )?(?:(reveal it and put|put) (?:it|that card) into your hand|put it onto the battlefield( tapped)?)");
+const IF_IT = re(`if (?:it's|that card is) an? (.+? card${TYPED}), (?:you may )?(?:(reveal it and put|put) (?:it|that card) into your hand|put it onto the battlefield( tapped)?)`);
 const OTHERWISE = re("(?:otherwise|if you don't put (?:it|the card|that card) onto the battlefield), put (?:it|that card) (into your hand|into your graveyard|on the bottom of your library)");
 const place = (s: string | undefined): LibraryLook["rest"] | undefined => (s === undefined ? undefined : /graveyard/i.test(s) ? "graveyard" : /top/i.test(s) ? "top" : "bottom");
 const most = (s: string): number | "all" => (/^(?:all|any number of)$/i.test(s) ? "all" : NUMBER[s.toLowerCase().replace("up to ", "")]!);
@@ -94,9 +105,9 @@ const BESIDE: readonly (readonly [RegExp, (n: number) => Step])[] = [
 export const beside = (s: string): Step | undefined => { for (const [r, of] of BESIDE) { const m = r.exec(s); if (m !== null) return of(Number(m[1] ?? 0)); } return undefined; };
 
 /** The look the sentences from `at` on say, and the place after it. */
-function lookAt(said: readonly string[], at: number): { look: LibraryLook; end: number } | undefined {
+function lookAt(said: readonly string[], at: number, chosen: boolean): { look: LibraryLook; end: number } | undefined {
   const l = LOOK.exec(said[at]!), m = l === null ? MILL.exec(said[at]!) : null, u = l === null && m === null ? UNTIL.exec(said[at]!) : null;
-  const until = u === null ? undefined : cardClass(u[1]!);
+  const until = u === null ? undefined : cardClass(u[1]!, chosen);
   if ((l === null && m === null && u === null) || (u !== null && (until === undefined || until.length === 0))) return undefined;
   const n = l !== null ? NUMBER[(l[2] ?? "one").toLowerCase()]! : m !== null ? NUMBER[m[1]!.toLowerCase()]! : undefined, tail = l?.[4] ?? m?.[2] ?? u?.[2];
   const queue = [...(tail === undefined ? [] : [tail]), ...said.slice(at + 1)], takes: LibraryTake[] = [], one = l !== null && n === 1;
@@ -107,13 +118,13 @@ function lookAt(said: readonly string[], at: number): { look: LibraryLook; end: 
     const s = queue[k]!;
     let x: RegExpExecArray | null;
     if (takes.length === 0 && !one && u === null && (x = FIELD.exec(s)) !== null) {
-      const f = cardClass(x[1]!), also = x[3] === undefined ? undefined : cardClass(x[3]);
+      const f = cardClass(x[1]!), also = x[3] === undefined ? undefined : cardClass(x[3], chosen);
       if (f === undefined || (x[3] !== undefined && also === undefined)) return undefined;
       take({ ...of(f), n: 1, to: "battlefield", ...(x[2] === undefined ? {} : { tapped: true as const }) });
       if (also !== undefined) take({ ...of(also), n: 1 });
       else { const y = ELSE_HAND.exec(queue[k + 1] ?? ""); if (y === null) return undefined; take({ n: 1, orElse: true }); rest ??= place(y[1]); k++; }
     } else if (takes.length === 0 && !one && u === null && (x = TAKE.exec(s)) !== null) {
-      const f = cardClass(x[3] ?? x[6]!);
+      const f = cardClass(x[3] ?? x[6]!, chosen);
       if (f === undefined) return undefined;
       take({ ...of(f), n: most(x[1] ?? x[4]!) });
       rest ??= place(x[7]);
@@ -122,7 +133,7 @@ function lookAt(said: readonly string[], at: number): { look: LibraryLook; end: 
     else if (takes.length === 0 && (one || u !== null) && (x = THAT.exec(s)) !== null) { take(u === null ? { n: 1 } : { ...of(until!), n: 1 }); rest ??= place(x[1]) ?? (one ? "top" : undefined); }
     else if (takes.length === 0 && u !== null && ALL.test(s)) { take({ n: "all" }); rest = "graveyard"; }
     else if (takes.length === 0 && one && (x = IF_IT.exec(s)) !== null) {
-      const f = cardClass(x[1]!), hand = x[2] !== undefined, y = OTHERWISE.exec(queue[k + 1] ?? "");
+      const f = cardClass(x[1]!, chosen), hand = x[2] !== undefined, y = OTHERWISE.exec(queue[k + 1] ?? "");
       if (f === undefined || f.length === 0 || (!hand && !land(f)) || (!hand && y === null)) return undefined;
       take({ ...of(f), n: 1, ...(hand ? {} : { to: "battlefield" as const, ...(x[3] === undefined ? {} : { tapped: true as const }) }) });
       rest = "top";
@@ -136,10 +147,10 @@ function lookAt(said: readonly string[], at: number): { look: LibraryLook; end: 
 
 const SEARCH = re(`(you may )?search your library for (?:an?|up to (two|three)) ((?:.+? )?cards?${WITH})(?:, reveal ${IT})?, (?:put ${IT} into your hand, then shuffle|(then shuffle and put that card on top))`);
 /** The search, and its steps each optional where it is ours to make. */
-function searchOf(said: string): Step[] | undefined {
+function searchOf(said: string, chosen: boolean): Step[] | undefined {
   const m = SEARCH.exec(said);
   if (m === null) return undefined;
-  const f = cardClass(m[3]!), n = m[2] === undefined ? undefined : NUMBER[m[2].toLowerCase()]!, may = m[1] === undefined ? {} : { may: true as const }, top = m[4] !== undefined;
+  const f = cardClass(m[3]!, chosen), n = m[2] === undefined ? undefined : NUMBER[m[2].toLowerCase()]!, may = m[1] === undefined ? {} : { may: true as const }, top = m[4] !== undefined;
   // One filter, for a search has one; and several cards only of the lands. CEILING: "a Knight or legendary artifact card", two filters, is not read as a search. Measured 2026-12-31 over the 277 decks: 2 slots (Moonsilver Key, Search for Glory), and both have other words that are not read.
   if (f === undefined || f.length > 1 || (n !== undefined && (top || !land(f)))) return undefined;
   const object = f[0] ?? { control: "you" as const, token: null };
@@ -147,15 +158,18 @@ function searchOf(said: string): Step[] | undefined {
   return top ? [find, ...reveal, shuffle, { op: "put", ...may, to: "library", position: "top" }] : [find, ...reveal, { op: "put", ...may, to: "hand" }, shuffle];
 }
 
+/** A type chosen for nothing that is read here is asked for by something that is not. */
+export const usesType = (steps: readonly Step[]): boolean => JSON.stringify(steps).includes('"chosenType":true');
 const HEADER = /^(?:when|whenever|at) [^,]*, /i;
-/** The reading of the clause `text`, or undefined. `plain`: the clause in words the residue check reads, under the header it printed, with a card drawn in place of what is read here; `as`: the steps those words are. */
-export function libraryTakeOf(text: string, kind: "spell" | "activated" | "triggered"): { steps: Step[]; plain: string; as: Step[] } | undefined {
+/** The reading of the clause `text`, or undefined. `plain`: the clause in words the residue check reads, under the header it printed, with a card drawn in place of what is read here; `as`: the steps those words are. `chosen`: a creature type was chosen as the permanent entered. */
+export function libraryTakeOf(text: string, kind: "spell" | "activated" | "triggered", chosen = false): { steps: Step[]; plain: string; as: Step[] } | undefined {
   const t = text.trim(), head = kind === "triggered" ? HEADER.exec(t)?.[0] : "";
   if (head === undefined || !t.endsWith(".")) return undefined;
   const said = t.slice(head.length, -1).split(". "), steps: Step[] = [], as: Step[] = [], words: string[] = [];
   let read = false;
-  for (let i = 0; i < said.length;) {
-    const other = beside(said[i]!), found = other === undefined && !read ? searchOf(said[i]!) : undefined, look = other === undefined && !read && found === undefined ? lookAt(said, i) : undefined;
+  const now = CHOOSES.test(said[0]!), typed = chosen || now;
+  for (let i = now ? 1 : 0; i < said.length;) {
+    const other = beside(said[i]!), found = other === undefined && !read ? searchOf(said[i]!, typed) : undefined, look = other === undefined && !read && found === undefined ? lookAt(said, i, typed) : undefined;
     if (other !== undefined) { steps.push(other); as.push(other); words.push(said[i]!); i++; continue; }
     if (found === undefined && look === undefined) return undefined;
     read = true;
@@ -164,5 +178,5 @@ export function libraryTakeOf(text: string, kind: "spell" | "activated" | "trigg
     words.push("draw a card");
     i = look === undefined ? i + 1 : look.end;
   }
-  return read ? { steps, plain: `${head}${words.join(". ")}.`, as } : undefined;
+  return read && (!now || usesType(steps)) ? { steps, plain: `${head}${words.join(". ")}.`, as } : undefined;
 }

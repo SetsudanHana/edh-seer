@@ -24,7 +24,7 @@ import { EVENT_OF_VERB, EV_CAST, EV_DIES, EV_DISCARD, TURN_STEPS } from "./event
 import { kindOnly, type BoardNumber, type TypeCount } from "./counts.js";
 import { filterGaps, objectSatisfies, type EngineFilter, type ObjectFacts } from "./object.js";
 import { parseReferent } from "./scaling.js";
-import { PAYABLE_SYMBOL, dropParens, type AskingUnit, type TriggerAsks } from "./unit-gaps.js";
+import { PAYABLE_SYMBOL, dropParens, type AskingUnit, type SharedUnit, type TriggerAsks } from "./unit-gaps.js";
 import { segment } from "@edh-seer/tagger/segment";
 
 /** CAN THE PRINTED CARD PASS A TEST THE OBJECT FAILS, and the engine not tell? "Power 2 or less" of a creature that dies (its counters are not read; of one that ENTERS the run asks `growsItself` and `raisesOthers`), and a permanent that is no creature (a printed creature may be none, `permanentFacts`). */
@@ -85,7 +85,7 @@ function paidUnit(u: Unit, text: string): Unit | undefined {
 const COUNTED_EVENTS: ReadonlySet<string> = new Set(["cast", "draw", "gain-life"]);
 /** THE UNIT AS THE HEADER DERIVE READ WHOLE (`Unit.header`, T4 and T5), or as it stands when only a limit or the step of combat kept it out: its trigger, the subject its abilities are to hold (`undefined`: the stored one), and what it asks beside them. Undefined: nothing of the kind, or something the engine cannot answer.
  *  "For the first time each turn" is the first such event of the turn, so it is `nth: 1`; it is run only for an event that can be counted, never for one about a permanent ("dies for the first time each turn"). */
-function askingUnit(u: Unit): { unit: AskingUnit; subject?: SubjectFilter } | undefined {
+function askingUnit(u: Unit): { unit: AskingUnit & SharedUnit; subject?: SubjectFilter } | undefined {
   const h = u.header, first = u.trigger?.firstEachTurn === true;
   const events = h?.events ?? u.trigger?.events ?? [];
   const complete = u.read.unread.every((r) => r === HEADER_READ);
@@ -109,7 +109,9 @@ function askingUnit(u: Unit): { unit: AskingUnit; subject?: SubjectFilter } | un
   // CEILING: any other header of a modal trigger stays unread. Measured 2026-12-27 over the corpus: 1 card (Cosmogrand Zenith, "your second spell each turn, choose one").
   if (u.modes !== undefined && !events.every((e) => TURN_STEPS.has(e))) return undefined;
   const subject: SubjectFilter = h.self === true ? { control: "you", token: null, self: true } : h.subject ?? { control: "you", token: null };
-  return { unit: { ...u, trigger: { events, ...(h.self === true ? { self: true as const } : {}), actor: "you" }, asks, read: { complete: true, unread: [] } }, subject };
+  // "Enters or attacks" (CR 603.2): either sets it off, and nobody attacks here, so the other is heard alone and the attack is a row of the not-run list.
+  const heard = events.length > 1 ? events.filter((e) => e !== "attacks") : events;
+  return { unit: { ...u, ...(heard.length === events.length ? {} : { beside: ["attacks, and nobody attacks"] }), trigger: { events: heard, ...(h.self === true ? { self: true as const } : {}), actor: "you" }, asks, read: { complete: true, unread: [] } }, subject };
 }
 /** The names derive lists a refused trigger of these events under (`CardTags.unknownTriggers`). */
 const refusedAs = (events: readonly string[]): string[] => events.flatMap((e) => (e === "first-main" || e === "second-main" ? ["main-phase"] : [e])).flatMap((e) => [e, `if:${e}`, `narrowing:${e}`]);
@@ -141,7 +143,7 @@ export function worthOf(n: BoardNumber, dc: DeckCard): number | undefined {
   return at.by === "one" ? 1 : at.by === "power" ? f.power ?? 0 : f.manaValue;
 }
 
-/** The creature types of the card as a permanent of ours ("all": every one, CR 702.73a), for a count of the type chosen. */
+/** The creature types of the card as a permanent of ours ("all": every one, CR 702.73a), for the type a deck chooses (`deck-type.ts`). */
 export function creatureTypesOf(dc: DeckCard): readonly string[] | "all" {
   const types = asPermanent(dc).map((f) => f.subtypes.filter((t) => CREATURE_TYPES.has(t)));
   return types.every((l) => l.length === CREATURE_TYPES.size) ? "all" : types[0]!.filter((t) => types.every((l) => l.includes(t)));
@@ -161,11 +163,7 @@ function alsoIs(card: DeckCard["card"]): string {
 export function printedMost(f: TypeCount, cards: readonly DeckCard["card"][]): number {
   const said = cards.map((c) => { const line = ` ${(c.typeLine ?? "").toLowerCase()} ${alsoIs(c)} `; return (t: string): boolean => line.includes(` ${t} `); }), any = cards.map((c) => /\bchangeling\b|\bevery creature type\b/i.test(`${(c.keywords ?? []).join()} ${c.oracleText ?? ""}`));
   const list = (x: string | string[] | undefined): string[] => (x === undefined ? [] : [x].flat()), types = [...list(f.type), ...list(f.allTypes)].filter((t) => t !== "permanent"), sub = list(f.subtype);
-  const kind = cards.map((_, i) => i).filter((i) => types.every((t) => said[i]!(t)) && (sub.length === 0 || sub.some((t) => said[i]!(t) || (any[i]! && CREATURE_TYPES.has(t)))));
-  if (f.chosenType !== true) return kind.length;
-  const best = new Map<string, number>();
-  for (const i of kind) if (!any[i]!) for (const t of CREATURE_TYPES) if (said[i]!(t)) best.set(t, (best.get(t) ?? 0) + 1);
-  return kind.filter((i) => any[i]!).length + Math.max(0, ...best.values());
+  return cards.map((_, i) => i).filter((i) => types.every((t) => said[i]!(t)) && (sub.length === 0 || sub.some((t) => said[i]!(t) || (any[i]! && CREATURE_TYPES.has(t))))).length;
 }
 
 /** A clause whose X is the one the card is cast for. */
@@ -200,7 +198,7 @@ export function countedCard(dc: DeckCard): DeckCard {
   countedMemo.set(dc, { tags: dc.tags, card: dc.card, out });
   return out;
 }
-/** The card as a run reads it: first its clauses read for one seat, by derive (`Unit.counted`) or by our half of their words (`our-half.ts`), then its trusted headers. The deck's cards then go through `withTokens` together. */
+/** The card as a run reads it: first its clauses read for one seat, by derive (`Unit.counted`) or by our half of their words (`our-half.ts`), then its trusted headers. The cards of a deck are read together: `readDeck` (`deck-type.ts`). */
 export const readCard = (dc: DeckCard): DeckCard => trustedCard(countedCard(oursOf(dc)));
 
 /** The reasons `trustedCard` may take away. */
