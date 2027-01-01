@@ -4,10 +4,10 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { countCheck } from "./counts.js";
 import { EV_CAST } from "./events.js";
-import { simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
+import { extraCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 
 const load = (f: string): Record<string, DeckCard> => JSON.parse(readFileSync(new URL(`./__fixtures__/${f}.json`, import.meta.url), "utf8")) as Record<string, DeckCard>;
-const runs = load("clause-run-cards"), acts = load("activation-cards");
+const runs = load("clause-run-cards"), acts = load("activation-cards"), paid = load("extra-cost-cards");
 const of = (c: DeckCard, over: Record<string, unknown> = {}): DeckCard => { const d = structuredClone({ card: c.card, tags: c.tags }) as DeckCard; d.card = { ...d.card, ...over } as never; return d; };
 const plain = (name: string, mv: number, typeLine = "Creature — Giant"): DeckCard => ({ card: { name, typeLine, oracleText: "", keywords: [], colors: [], colorIdentity: [], manaValue: mv, manaCost: `{${mv}}`, power: "2", toughness: "2", layout: "normal" }, tags: { abilities: [], units: [] } }) as unknown as DeckCard;
 const land = (name: string, c: string): DeckCard => ({ card: { name, typeLine: `Basic Land — ${name}`, oracleText: `({T}: Add {${c}}.)`, keywords: [], colors: [], colorIdentity: [c], producedMana: [c], manaValue: 0, manaCost: "", layout: "normal" }, tags: null }) as unknown as DeckCard;
@@ -23,8 +23,8 @@ const play = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): Trace[] => 
 /** How many of each card the effects took. */
 const taken = (ev: readonly Trace[]): Record<string, number> => { const n = new Map<string, number>(); for (const e of ev) if (e.kind === "discard" && e.card !== "") n.set(e.card, (n.get(e.card) ?? 0) + 1); return Object.fromEntries(n); };
 
-beforeAll(() => { zoneCheck.on = true; countCheck.on = true; });
-afterAll(() => { zoneCheck.on = false; countCheck.on = false; });
+beforeAll(() => { zoneCheck.on = true; countCheck.on = true; extraCheck.on = true; });
+afterAll(() => { zoneCheck.on = false; countCheck.on = false; extraCheck.on = false; });
 
 describe("a spell that draws and then discards (Faithless Looting)", () => {
   test("never a held answer while another card is there, and an extra land before it", () => {
@@ -56,4 +56,29 @@ test("an ability that loots (Merfolk Looter) takes no card the turn still casts:
     if (e.card === "Free") expect(ev.slice(i).some((x) => x.trial === e.trial && x.turn === e.turn && x.kind === "emit" && x.event === EV_CAST), `game ${e.trial} turn ${e.turn}`).toBe(false);
   });
   expect(uses).toBeGreaterThan(200);
+});
+
+describe("a discard that is the cost of a draw spell takes the same card (Thrill of Possibility, Cathartic Reunion, Magmatic Insight)", () => {
+  const answer = (): DeckCard => plain("Answer", 9, "Instant"), nine = (): DeckCard => plain("Eight", 8);
+  test("one card: an extra land, then the other card, and the dearest card of the hand, a held answer, only from a hand of nothing else", () => {
+    const n = taken(play([...times(12, () => of(paid["Thrill of Possibility"]!)), ...times(12, answer), ...times(6, nine), ...times(20, mountain)], { holdUp: "held" }));
+    expect(n.Mountain!).toBeGreaterThan(40);
+    // `extraCheck` throws on an answer given up beside another card, so what is left are hands of answers alone.
+    expect(n.Answer ?? 0).toBeLessThan(n.Mountain! / 4);
+  });
+  test("two cards: each is chosen as it goes, so the last land stays and the answer is not the second", () => {
+    const n = taken(play([...times(12, () => of(paid["Cathartic Reunion"]!)), ...times(10, answer), ...times(8, nine), ...times(20, mountain)], { holdUp: "held" }));
+    expect(n.Mountain!).toBeGreaterThan(20);
+    expect(n.Answer ?? 0).toBeLessThan((n.Mountain! + (n.Eight ?? 0)) / 4);
+  });
+  test("where only a land pays, a land goes and no answer", () => {
+    const n = taken(play([...times(12, () => of(paid["Magmatic Insight"]!)), ...times(14, answer), ...times(24, mountain)], { holdUp: "held" }));
+    expect(Object.keys(n)).toEqual(["Mountain"]);
+  });
+  test("a card the turn can still cast stays while one that cannot be cast is there", () => {
+    const dead = (): DeckCard => of(plain("Dead", 2), { manaCost: "{1}{B}" });
+    const n = taken(play([...times(12, () => of(paid["Thrill of Possibility"]!)), ...times(12, () => of(plain("Three", 3), { manaCost: "{0}" })), ...times(12, dead), ...times(14, mountain)]));
+    expect(n.Dead!).toBeGreaterThan(20);
+    expect(n.Three ?? 0).toBeLessThan(n.Dead! / 5);
+  });
 });

@@ -88,7 +88,7 @@ describe("a discard", () => {
 });
 
 describe("which card pays, and when it may", () => {
-  test("the discard is the cleanup's choice: the dearest nonland of the hand, wherever it stands", () => {
+  test("the discard, with no land in the hand and no mana, is the dearest card of it, wherever it stands", () => {
     // No land and nothing else to cast, so the hand is the opening one, the draws in library order, less what was cast and discarded.
     const open = new Map<number, { hand: string[]; library: string[] }>();
     const { ev } = play([...times(14, () => free("Thrill of Possibility")), ...times(13, () => vanilla(9)), ...times(13, () => vanilla(2))], { observeOpen: (g) => open.set(g.trial, { hand: [...g.hand], library: [...g.library] }) });

@@ -2638,7 +2638,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       }
       return best.length < 2 ? best[0] : chooseSacrifice(best);
     };
-    /** THE COST BESIDE MANA `x` OF `c` IS PAID, once, after its mana and before the spell is cast (CR 601.2h, 601.2i) or the ability is on the stack (CR 602.2b), a spell out of the hand already. `extraReady` said it can be. The cards are those of `trade` where the ability discards to draw (`tradeFor`), else the cleanup's choice (`discardIndex`), of the lands when only a land pays; the permanents are tokens while one will do, a Treasure last of them (`spareToken`; owner ruling 2026-12-26), then `pickVictim`'s, one after another. `sole`: the source is no part of the cost itself. What a payment triggers waits for the caller's priority, above the spell (CR 603.3).
+    /** THE COST BESIDE MANA `x` OF `c` IS PAID, once, after its mana and before the spell is cast (CR 601.2h, 601.2i) or the ability is on the stack (CR 602.2b), a spell out of the hand already. `extraReady` said it can be. The cards are those of `trade` where the ability discards to draw (`tradeFor`), else those an effect would take (`leastUseful`, #2147), each chosen as it goes, of the lands when only a land pays; the permanents are tokens while one will do, a Treasure last of them (`spareToken`; owner ruling 2026-12-26), then `pickVictim`'s, one after another. `sole`: the source is no part of the cost itself. What a payment triggers waits for the caller's priority, above the spell (CR 603.3).
      *  The mana was paid from the board as it stood with them (CR 601.2h). None of them is a source, so no step of the ledger names one, but for a LAND: that one has made its mana this turn (`giveLand`), and what is left of it stays in the pool. */
     const payExtra = (c: DeckSlot, x: ExtraCost | null | undefined = fxOf(c).extra, src: Bf | null = null, sole = true, trade?: readonly DeckSlot[]): void => {
       if (x == null || extraPaid !== null) throw new Error(`legacy: ${c.name} is cast at T${game.turn} with ${x == null ? "a cost nothing pays" : "a payment left over"}`);
@@ -2657,7 +2657,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (d !== undefined) for (let k = 0; k < d.n; k++) {
         const from = game.hand.filter((h) => !isExtra(h) && (d.land !== true || h.isLand));
         if (from.length === 0) throw new Error(`legacy: ${c.name} at T${game.turn}: its cost beside mana cannot be paid (CR 601.2h)`);
-        const out = trade?.[k] ?? from[choices.discardIndex(from)]!;
+        const out = trade?.[k] ?? leastUseful(from);
+        if (extraCheck.on && src === null && from.includes(c)) throw new Error(`legacy: ${c.name} is in the hand at T${game.turn} as its own cost is paid`);
+        if (extraCheck.on && heldMode && heldInstants.has(out) && from.some((h) => !heldInstants.has(h))) throw new Error(`legacy: ${out.name}, an answer held up, is discarded as a cost of ${c.name} at T${game.turn} with another to give`);
         cards.push(out);
         discardCard(out, 8);
       }
@@ -2732,7 +2734,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     let putKeeps: ((c: DeckSlot) => boolean) | null = null;
     /** What the turn could cast now of these, while our main phase runs; null at any other time. */
     let castable: ((c: DeckSlot) => boolean) | null = null;
-    /** THE CARD AN EFFECT MAKES US DISCARD (owner ruling 2026-12-24; where one must go, #2147): an extra land, one more than the land drops still open and the last one of the hand; then the dearest card that cannot be cast now, which is the one castable last; then what could be cast; a held answer only when nothing else is left.
+    /** THE CARD AN EFFECT MAKES US DISCARD, or a cost that is no trade (owner ruling 2026-12-24; where one must go, #2147): an extra land, one more than the land drops still open and the last one of the hand; then the dearest card that cannot be cast now, which is the one castable last; then what could be cast; a held answer only when nothing else is left.
      *  CEILING: the soonest cast is told by the mana value alone: a cheap card of a colour our lands do not make is kept before a dear one of a colour they do. */
     const leastUseful = (pool: readonly DeckSlot[]): DeckSlot => {
       const free = heldMode ? pool.filter((c) => !heldInstants.has(c)) : pool;
