@@ -778,7 +778,8 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
       });
       // A search's step holds the class the words give it, and its put takes the cards found: both are the one sentence `land-search.ts` read, so no record is asked for them.
       const objects = shared.as === undefined && shared.steps[0]!.op === "search";
-      if (left.every((r) => r === HEADER_READ || (objects && r === NO_OBJECT))) { const h = shared.header ?? (form !== undefined && left.includes(HEADER_READ) && residue.headerRead !== true ? form.form : undefined); counted = { steps: shared.steps, ...(h === undefined ? {} : { header: h }), ...(shared.cost === undefined ? {} : { cost: shared.cost }), ...(shared.each === undefined ? {} : { each: true as const }), ...(shared.mode === undefined ? {} : { mode: shared.mode }) }; }
+      // A condition after the event (CR 603.4) stands in the header alone: it is kept also where the event itself is one the unit's own trigger holds.
+      if (left.every((r) => r === HEADER_READ || (objects && r === NO_OBJECT))) { const h = shared.header ?? (form !== undefined && (form.form.if !== undefined || (left.includes(HEADER_READ) && residue.headerRead !== true)) ? form.form : undefined); counted = { steps: shared.steps, ...(h === undefined ? {} : { header: h }), ...(shared.cost === undefined ? {} : { cost: shared.cost }), ...(shared.each === undefined ? {} : { each: true as const }), ...(shared.mode === undefined ? {} : { mode: shared.mode }) }; }
     }
     units.push({
       clause: d.clause, ...(face ? { face } : {}), kind: unitKind, ...(stack ? { functionsIn: ["stack" as const] } : {}), ...(trigger ? { trigger } : {}), ...(cost ? { cost } : {}), ...(additional ? { additional } : {}),

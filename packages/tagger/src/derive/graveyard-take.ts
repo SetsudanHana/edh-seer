@@ -20,7 +20,7 @@ function backOf(text: string): Step | undefined {
   return { op: hand === null ? "put" : "return", from: "graveyard", to: hand === null ? "library" : "hand", ...(hand === null ? { position: "top" as const } : {}), ...(target ? { target: true as const } : {}), ...(upTo ? { upTo: true as const } : {}), ...(may ? { may: true as const } : {}), back };
 }
 
-/** With the condition a trigger states right after its event (CR 603.4), which the header's own reader reads. */
+/** With the condition a trigger states right after its event (CR 603.4): `units.ts` reads it from the words kept here and puts it in the reading's header, or the clause is not read. */
 const HEADER = /^(?:when|whenever|at) [^,]*, (?:if [^,]*, )?/i;
 /** The reading of the clause `text`, or undefined: as `libraryTakeOf` gives it. */
 export function graveyardTakeOf(text: string, kind: "spell" | "activated" | "triggered"): { steps: Step[]; plain: string; as: Step[] } | undefined {

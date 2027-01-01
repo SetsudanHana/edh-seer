@@ -3,6 +3,7 @@ import { deriveAsCorpus } from "../derive-worker.js";
 import type { ClauseRecord } from "../canonicalize.js";
 import type { GraveyardTake, Step, SubjectFilter, Unit } from "../schema.js";
 import { graveyardTakeOf } from "./graveyard-take.js";
+import { cardClass } from "./library-take.js";
 import fixtures from "./graveyard-take.fixtures.json" with { type: "json" };
 
 /** `Unit.counted` of a card of our graveyard that comes back to our hand, or to the top of the library (#1993). The cards are the corpus's own: printed text and stored clause record, dumped from Mongo 2027-01-01. */
@@ -49,6 +50,23 @@ test("two targets, so there must be two (CR 601.2c); up to two, and there may be
   expect(two("up to two target")).toEqual([back({ of: ZOMBIE, n: 2 }, up)]);
   expect(two("any number of target")).toEqual([back({ of: ZOMBIE, n: "all" }, up)]);
   expect(two("two")).toEqual([back({ of: ZOMBIE, n: 2 }, {})]);
+});
+
+test("the condition a trigger states after its event (CR 603.4) is in the reading's own header, or the clause is not read", () => {
+  const headerOf = (name: string, clause: number) => units(name).find((u) => u.clause === clause)!.counted?.header;
+  expect(headerOf("Dundoolin Weaver", 1)).toEqual({ events: ["enters"], self: true, if: { kind: "control", need: 3, nouns: ["creature"], text: "you control three or more creatures" } });
+  expect(headerOf("Hag Hedge-Mage", 2)).toEqual({ events: ["enters"], self: true, if: { kind: "control", need: 2, nouns: ["forest"], text: "you control two or more Forests" } });
+  const said = (cond: string): Unit | undefined => { const f = F["Dundoolin Weaver"]!; return deriveAsCorpus({ doc: { oracleId: "w", name: "Dundoolin Weaver", canonical: f.canonical, segmentHash: f.segmentHash } as never, source: { ...f.source, oracleText: f.source.oracleText.replace("you control three or more creatures", cond) }, isToken: false }).tags.units![0]; };
+  expect(said("you control three or more creatures")!.counted).toBeDefined();
+  expect(said("an opponent has more life than you")!.counted).toBeUndefined();
+});
+
+test("a colour before \"or\" shares the type after it: a blue creature card or a red one", () => {
+  expect(units("Crypt Angel").find((u) => u.clause === 2)!.counted?.steps).toEqual([back({ of: [of({ colors: ["U"], type: "creature" }), of({ colors: ["R"], type: "creature" })], n: 1 })]);
+  expect(cardClass("blue or artifact card")).toEqual([of({ colors: ["U"] }), of({ type: "artifact" })]);
+  expect(cardClass("blue or red card")).toEqual([of({ colors: ["U"] }), of({ colors: ["R"] })]);
+  expect(cardClass("red or artifact creature card")).toBeUndefined();
+  expect(cardClass("legendary or green creature card")).toBeUndefined();
 });
 
 describe("what is not read", () => {
