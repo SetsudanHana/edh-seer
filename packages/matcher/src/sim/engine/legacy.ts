@@ -72,7 +72,7 @@ interface CostInfo { id: number; pips: readonly (number | "any")[]; /** Generic 
 type TaggedCost = Cost & { [COST_INFO]?: CostInfo };
 /** What the turn's loops ask of a card, kept ON its slot (SPEED, #1993: a read of the slot where a Map was asked millions of times a run): its permanent and its mana ability, as compiled; its record (`slotFx`); is it an instant the arm holds up (`heldInstants`)? The slots are the run's own, made with it, so what is kept is never another run's. */
 const SLOT_READ = Symbol("slot.read");
-interface SlotRead { perm: Perm | null; mana: ManaAbility; fx: SlotFx<DeckSlot>; inst: boolean; /** What its clauses draw after the first main phase (`laterDraws`); undefined for almost every card. */ later: { def: ClauseDef; n: number }[] | undefined; /** The counting slot of its name among the priced cards (`countIdx`); -1: none. */ cell: number; /** The mana the look at what the turn left (`lateCard`) asks for it; `NEVER` for a card it never asks: a land, one with no cost, a commander, one a step of its own casts. */ late: number; /** How the pilot cycles it (`cyclers`); undefined for almost every card. */ cycler: Cycler | undefined }
+interface SlotRead { perm: Perm | null; mana: ManaAbility; fx: SlotFx<DeckSlot>; inst: boolean; /** What its clauses draw after the first main phase (`laterDraws`); undefined for almost every card. */ later: { def: ClauseDef; n: number }[] | undefined; /** The counting slot of its name among the priced cards (`countIdx`); -1: none. */ cell: number; /** The mana the look at what the turn left (`lateCard`) asks for it; `NEVER` for a card it never asks: a land, one with no cost, a commander, one a step of its own casts. */ late: number; /** How the pilot cycles it (`cyclers`); undefined for almost every card. */ cycler: Cycler | undefined; /** The last game in which it reached the hand (`isNew`); -1: none. */ seen: number }
 /** More mana than any card costs (`SlotRead.late`). */
 const NEVER = 1 << 29;
 /** No sources, never written to. */
@@ -798,7 +798,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // E5b T4: A CARD'S DRAW, SEARCH AND PUT HAPPEN ONLY THROUGH THE CLAUSE ENGINE: `compileDefs` reads no draw, tutor or land-to-hand extractor of the frozen goldfish, so no def carries a draw, a tutor or a land-to-hand effect. What stays on its own path (E5b does not replace it): mana, E4a, the fetchland's activation.
   const deckDefs = compileDefs(deck, slots, opts.landsUntapped === true, { gateDeck, cheapest, vanillaUnread, landColours: opts.landColours }, { cards: alsoPrice ?? [], slots: extras });
   // `fx` is written when the records are done (`slotFx`, below); nothing asks for it before.
-  for (const [s, def] of deckDefs.of) { const read: SlotRead = { perm: def.perm, mana: def.manaAbilities[0]!, fx: PLAIN_FX, inst: heldInstants.has(s), later: undefined, cell: -1, late: NEVER, cycler: undefined }; Object.defineProperty(s, SLOT_READ, { value: read }); }
+  for (const [s, def] of deckDefs.of) { const read: SlotRead = { perm: def.perm, mana: def.manaAbilities[0]!, fx: PLAIN_FX, inst: heldInstants.has(s), later: undefined, cell: -1, late: NEVER, cycler: undefined, seen: -1 }; Object.defineProperty(s, SLOT_READ, { value: read }); }
   const manaOf = (s: DeckSlot): ManaAbility => readOf(s).mana;
   // The facts of EVERY permanent a count may meet (devotion and colours read the other cards' mana costs), only when a card of the deck is read.
   if (scaleDefs.size > 0) {
@@ -1518,7 +1518,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const plainRows: number[][] = Array.from({ length: turns }, () => [] as number[]);
   // Per priced turn, the histogram of cards available by its end (`SimulateResult.cardsAvailable`), and per game with "perGame".
   const availRows: number[][] = Array.from({ length: turns }, () => [] as number[]);
-  const availGames: number[][] = Array.from({ length: turns }, () => [] as number[]);
+  const availGames: number[][] = Array.from({ length: turns }, () => [] as number[]), againGames: number[][] = Array.from({ length: turns }, () => [] as number[]);
   const availBottomed: number[] = [];
   // DO-NOTHING TURNS (`SimulateResult.doNothing`): the games per series and priced turn, the per-game codes with "perGame", and the memo of "is this one cost payable alone on this board" (a pure function of the board's content, kept across games).
   const dnRows = { a: Array<number>(turns).fill(0), b: Array<number>(turns).fill(0), c: Array<number>(turns).fill(0), cmd: Array<number>(turns).fill(0) };
@@ -1730,6 +1730,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       heldIdx[at] = i;
     };
     const saw = (c: DeckSlot): void => { if (namesSeen) drawn.add(c.name); holdCell(readOf(c).cell); };
+    /** DIFFERENT CARDS SEEN (#2147): a copy counts the first time it reaches the hand in a game. One put back on the library and drawn again (Brainstorm) is no new card, and neither is one that comes back from the graveyard or the battlefield; one milled and then returned is. */
+    const isNew = (c: DeckSlot): boolean => { const r = readOf(c); if (r.seen === t) return false; r.seen = t; return true; };
     // Counted per COPY, not per name: forty Mountains share a name.
     let seenNow: Record<SeenKind, number> = { land: 0, cheap: 0, dear: 0 };
     /** THE GAME IS BEING WRITTEN DOWN for the other arm (`SharedGames`): the greedy arm of a pair, until a held instant reaches the hand. `note` appends one number. */
@@ -1737,8 +1739,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const log = share === undefined ? [] : share.log;
     let logN = 0;
     const note = (n: number): void => { log[logN++] = n; };
-    // Every copy that has reached the hand: the kept hand here, then each `take` (the commander in the hand for its mana is added after this line and never counted).
+    // Every copy that has reached the hand, once: the kept hand here, then each `take` (the commander in the hand for its mana is added after this line and never counted).
     let avail: number;
+    /** How often a copy that had been there came to the hand again (`cardsAvailableAgain`). */
+    let again = 0;
     // THE LAND LEDGER (`landsInHand`, falsifier F2): every land that has reached the hand (kept hand, draws, tutors, land-to-hand spells), the land drops, and the lands the cleanup cut. Counting only.
     let landsSeen: number, landsPlayed: number, landsDiscarded: number;
     let startedAt = new Set<string>();
@@ -1750,7 +1754,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     let cmdCast = new Set<DeckSlot>();
     /** A commander cast leaves the command zone (`game.command`). */
     const leaveCommand = (c: DeckSlot): void => { const k = game.command.indexOf(c); if (k >= 0) game.command.splice(k, 1); };
-    const tookIt = (c: DeckSlot): void => { took++; saw(c); seenNow[kindOf(c)]++; avail++; if (c.isLand) landsSeen++; };
+    const tookIt = (c: DeckSlot): void => { took++; saw(c); if (isNew(c)) { seenNow[kindOf(c)]++; avail++; } else again++; if (c.isLand) landsSeen++; };
     const take = (c: DeckSlot): void => { if (noting && readOf(c).inst) noting = false; if (rec && offNames.has(c.name)) e2.offPhase = true; game.hand.push(c); tookIt(c); };
     // A FRACTIONAL DRAW (a gated draw at its weight, `drawOf`) is carried across the game and paid out as the whole cards it adds up to. The carry STARTS at a stratified offset, (t + 0.5) / trials, so a lone
     // 0.5 draw pays in exactly the half of the games whose offset reaches it and the expectation over the trials is exact (owner ruling 2026-10-27). No random number is spent, and a whole draw leaves the carry at its
@@ -7669,11 +7673,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           carry += endDrawN;
           carry += laterN;
           pending = Math.min(Math.floor(carry + 1e-9), game.library.length);
-          const v = avail + pending;
+          // A card put back on top and drawn there is no new one.
+          let v = avail + pending;
+          for (let i = 0; i < pending; i++) if (readOf(game.library[i]!).seen === t) v--;
           const row = availRows[turn - 1]!;
           row[v] = (row[v] ?? 0) + 1;
           if (noting) note(v);
           if (opts.cardsAvailable === "perGame") availGames[turn - 1]!.push(v);
+          if (opts.cardsAgain === true) againGames[turn - 1]!.push(avail + pending - v + again);
         }
         manaAt[turn - 1].push(made);
         if (noting) note(made);
@@ -7869,8 +7876,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       for (let i = 0; i < priced.length; i++) if (countsForByCard[i] && i >= nonlands.length) holdCell(i);
       for (const c of game.hand) saw(c);
       seenNow = { land: 0, cheap: 0, dear: 0 };
-      for (const c of game.hand) seenNow[kindOf(c)]++;
+      for (const c of game.hand) { seenNow[kindOf(c)]++; isNew(c); }
       avail = game.hand.length;
+      again = 0;
       landsSeen = game.hand.filter((c) => c.isLand).length; landsPlayed = 0; landsDiscarded = 0;
       // The priced names `byCardCastable`'s cell has been a hit for in this game (`neverCastable`).
       everPaid.fill(0);
@@ -7949,6 +7957,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     ...(psbOn ? { payableShareBins: psBins } : {}),
     ...(opts.cardsAvailable !== undefined ? { cardsAvailable: availRows.map((row) => Array.from(row, (n) => n ?? 0)) } : {}),
     ...(opts.cardsAvailable === "perGame" ? { cardsAvailableGames: availGames, cardsAvailableBottomed: availBottomed } : {}),
+    ...(opts.cardsAvailable !== undefined && opts.cardsAgain === true ? { cardsAvailableAgain: againGames } : {}),
     ...(dnOn ? { doNothing: { nothingPayable: dnRows.a, onlyHeldPayable: dnRows.b, residual: dnRows.c, residualCommander: dnRows.cmd } } : {}),
     ...(opts.doNothing === "perGame" ? { doNothingGames: dnGames, doNothingPayable: dnPay, doNothingHeld: dnHeld, doNothingOther: dnOther } : {}),
     ...(hmOn ? { heldManaUp: { answer: hmRows.answer, protection: hmRows.protection, answerCount: hmRows.answerCount.map((r) => Array.from(r, (n) => n ?? 0)), protectionCount: hmRows.protectionCount.map((r) => Array.from(r, (n) => n ?? 0)) } } : {}),

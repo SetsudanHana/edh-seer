@@ -24,6 +24,8 @@ export interface OptionsOnOptions {
   /** CARDS AVAILABLE PER TURN (rebuild unit 4.3, #1968; spec D1 3.1). COUNTING ONLY: no random number is drawn and nothing in the game changes, so with the option absent the result has neither field and every other output is byte for byte what it was.
    *  `"histogram"` fills `SimulateResult.cardsAvailable`; `"perGame"` fills it and `cardsAvailableGames` too. */
   cardsAvailable?: "histogram" | "perGame";
+  /** With `cardsAvailable`: also fill `cardsAvailableAgain`. Counting only; an option of its own, so a result without it is byte for byte what it was. */
+  cardsAgain?: boolean;
   /** DO-NOTHING TURNS (rebuild unit 4.4, #1971; spec D1 3.4). COUNTING ONLY, like `cardsAvailable`: no random number is drawn and nothing in the game changes, so with the option absent the result has none of its fields and every other output is byte for byte what it was.
    *  The fork always plays plain spells, so it always has the turn's ledger to ask what is payable. `"histogram"` fills `SimulateResult.doNothing`; `"perGame"` fills it and the per-game fields too. */
   doNothing?: "histogram" | "perGame";
@@ -66,12 +68,14 @@ export interface OptionsOnResult {
   needsOpponents?: UnhandledRow[];
   /** PRESENT ONLY WITH `payableShareBins` (4.8a). Per priced turn (`[turn - 1]`), 21 integer game counts: `[b]` the games whose `payableShareAt` was in [b/20, (b+1)/20), b = floor(20 * affordable / nonlands), bin 20 = every nonland payable. Integer arithmetic, so a share on a bin edge is in the bin it starts. The row sums to `trials`. The same colour-blind share as `payableShareAt`: it is payable, not castable (C10). */
   payableShareBins?: number[][];
-  /** PRESENT ONLY WITH `cardsAvailable`. Per priced turn (`[turn - 1]`), the distribution over games of the card COPIES that have reached the hand by the END of that turn (cumulative; a card cast, discarded at cleanup or put onto the battlefield still counts): the kept
+  /** PRESENT ONLY WITH `cardsAvailable`. Per priced turn (`[turn - 1]`), the distribution over games of the DIFFERENT card copies that have reached the hand by the END of that turn (cumulative; a copy counts once a game, however often it comes back to the hand; a card cast, discarded at cleanup or put onto the battlefield still counts): the kept
    *  opening hand after its bottoming, the draw step, draw spells and engines, and tutored cards. The commander is never counted. `[k]` is the number of games with exactly k, so the row sums to `trials`. The end-step share of an engine's draw belongs to the turn it
    *  is an end step of, so it is counted at T although `discardToSeven` pays it at the top of T + 1; without that option the frozen path pays it with the next upkeep and it is counted when paid. JSON-safe. */
   cardsAvailable?: number[][];
   /** PRESENT ONLY WITH `cardsAvailable: "perGame"`. `[turn - 1][trial]`: the same quantity per game, for a paired comparison. */
   cardsAvailableGames?: number[][];
+  /** PRESENT ONLY WITH `cardsAgain`. `[turn - 1][trial]`: how often a copy that had reached the hand before did so again by then (put back on the library and drawn, returned from the graveyard). With `cardsAvailableGames` it is every card that came to the hand. */
+  cardsAvailableAgain?: number[][];
   /** PRESENT ONLY WITH `cardsAvailable: "perGame"`. Per trial: 1 when the game took the second mulligan and bottomed a card (its hand went to six), else 0 -- the `b` of falsifier F1, 7 + T - b. */
   cardsAvailableBottomed?: number[];
   /** PRESENT ONLY WITH `doNothing` (spec D1 3.4). Per priced turn (`[turn - 1]`), the GAMES in which the profile did nothing that turn -- cast no spell (accelerant, ritual, fixer, draw or tutor, plain, investment) and activated nothing the sim reads; tapping for mana is not an activation and the land drop is not a play -- in exactly one of three disjoint series.

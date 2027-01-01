@@ -1,6 +1,6 @@
 /** THE CARDS-AVAILABLE FALSIFIERS' PURE HALF (rebuild unit 4.3, #1968; spec D1 3.1 F1 and F2). No Mongo, no Node import except in the instrument itself.
  *
- *  F1 (exact): with every mover swapped for its vanilla (library AND commanders), the cards that have reached the hand by the end of turn T are 7 + T - b in EVERY game, b = 1 when the game took the second mulligan. b is not observable from outside, so a game
+ *  F1 (exact): with every mover swapped for its vanilla (library AND commanders), the cards that have come to the hand by the end of turn T, one that came twice counted twice (`cardsAvailableAgain`: a swapped Brainstorm still puts two back), are 7 + T - b in EVERY game, b = 1 when the game took the second mulligan. b is not observable from outside, so a game
  *  is read as ONE offset, taken from its turn-1 value, that must be 0 or 1 and hold on every turn T1-T10; a stripped counter that went wrong in the same way on every turn of a game would hide there, and the unit tests close that
  *  hole with `mulligan: false`, where the value is exactly 7 + T.
  *  F2 (metamorphic): replace a card that draws or tutors by a vanilla of the same cost and type, same index, same seed; the cards available at T8 must not rise. The test is paired, per game, with a one-sided Bonferroni bound over every cell. */
@@ -36,7 +36,7 @@ export function entryRun(deck: DeckInputs, library: readonly DeckCard[], arm: Ar
   const held = o.held ?? answerNames([...deck.commanders, ...library]);
   return simulateCanonical(deck.commanders, library, {
     trials: o.trials, turns: o.turns, holdUp: arm.holdUp, answers: held.answers, protection: held.protection,
-    cardsAvailable: "perGame",
+    cardsAvailable: "perGame", cardsAgain: true,
   });
 }
 /** The options the entry passes, for a reader of the instrument's output. */
@@ -49,7 +49,7 @@ export interface F1Result { games: number; gameTurns: number; mismatches: number
 /** One deck, one arm: every mover swapped (`vanillaDeck`), T1-T10; every game-turn is checked against the game's OWN b (`cardsAvailableBottomed`), never one inferred from its values. `run` is the simulation call, replaceable by a test. */
 export function f1Check(deck: DeckInputs, arm: Arm, trials = F1_TRIALS, turns = F1_TURNS, run: (d: DeckInputs, a: Arm, o: { trials: number; turns: number }) => SimEntryResult["result"] = (d, a, o) => entryRun(d, d.library, a, o).result): F1Result {
   const r = run(vanillaDeck(deck), arm, { trials, turns });
-  const g = r.cardsAvailableGames, b = r.cardsAvailableBottomed;
+  const g = r.cardsAvailableGames?.map((row, t) => row.map((n, k) => n + (r.cardsAvailableAgain?.[t]![k] ?? 0))), b = r.cardsAvailableBottomed;
   if (!g || g.length !== turns || !b || b.length !== trials) throw new Error(`${deck.id}: the entry returned no per-game cards available and bottomed flags`);
   let mismatches = 0;
   let firstMismatch: string | undefined;
