@@ -62,6 +62,8 @@ export const PERMANENT_TYPES: readonly string[] = ["artifact", "battle", "creatu
 const typeValues = (f: SubjectFilter): string[] => [...(Array.isArray(f.type) ? f.type : f.type === undefined ? [] : [f.type]), ...(f.allTypes ?? []), ...(f.notType ?? [])];
 const typeKnown = (t: string): boolean => CARD_TYPES.has(t.toLowerCase()) || t.toLowerCase() === "permanent";
 
+/** OF A CREATURE TYPE WE CHOOSE, and of nothing else that is chosen: not the types left over, a land type or an opponent's choice. */
+export const isOfChosenType = (f: SubjectFilter): boolean => f.chosenType === true && f.chosenKind === "creature-type" && f.chosenNegated === undefined && f.chosenBy === undefined && f.subtype === undefined;
 /** `filter: <key>` for every key the filter uses that the engine does not evaluate, in key order, distinct. A `stats` predicate it cannot compare is `filter: stats`. `ref: sentence` ("it", the step order) is no demand. */
 export function filterGaps(f: SubjectFilter | null | undefined): string[] {
   if (f === undefined || f === null) return [];

@@ -24,7 +24,7 @@ import { TURN_STEPS } from "./events.js";
 import { E5B_TRIGGER_VERBS, asksOf, counterCostOf, type CounterCost, type SharedUnit, type TriggerAsks, engineReasons, runsModes, stepVerb, stepsOf } from "./unit-gaps.js";
 import { MODE_OPS, chooseMode, landsPutBy, unrunnable } from "./clause-exec.js";
 import { boardGateOf, type BoardGate } from "../../gate.js";
-import { filterGaps } from "./object.js";
+import { filterGaps, isOfChosenType } from "./object.js";
 import { ASSUMES_HANDS, COUNTS, countable, kindOnly, ofBoard, tell } from "./counts.js";
 import { throwsHand } from "./wheels.js";
 import { isArtifactKind, type TokenKind } from "./token-kinds.js";
@@ -58,7 +58,7 @@ export interface ClauseStep {
   /** THE TOP OF THE LIBRARY, looked at, revealed or milled, and which of the cards go where (`Step.look`): all of it is this one step, a put from the library to the hand. */
   look?: LibraryLook;
   /** THE CARDS OF OUR GRAVEYARD that come back to the hand, or to the top of the library (`Step.back`). `target`: chosen as the spell is cast, or the ability goes on the stack (`ClauseDef.aims`). */
-  back?: GraveyardTake;
+  back?: GraveyardTake & { /** They share a creature type we choose as we take them (Grave Sifter, Aphetto Dredging): the one that gives most (`bestOfKind`, legacy.ts). */ ofKind?: true };
   may?: true;
   /** A discard whose card the game picks at random (CR 701.9b). */
   random?: true;
@@ -213,9 +213,10 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
     out.look = s.look;
   }
   if (s.back !== undefined) {
-    const gap = (s.back.of ?? []).flatMap(filterGaps)[0];
+    const of = s.back.of ?? [], ofKind = of.length > 0 && of.every(isOfChosenType), asked = ofKind ? of.map(({ chosenType: _t, chosenKind: _k, ...f }): SubjectFilter => f) : of;
+    const gap = asked.flatMap(filterGaps)[0];
     if (gap !== undefined) return gap;
-    out.back = s.back;
+    out.back = ofKind ? { ...s.back, of: asked, ofKind: true } : s.back;
   }
   if (s.may === true) out.may = true;
   if (s.random === true && s.op === "discard") out.random = true;

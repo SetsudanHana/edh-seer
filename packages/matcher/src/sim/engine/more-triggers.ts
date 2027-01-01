@@ -143,10 +143,12 @@ export function worthOf(n: BoardNumber, dc: DeckCard): number | undefined {
   return at.by === "one" ? 1 : at.by === "power" ? f.power ?? 0 : f.manaValue;
 }
 
-/** The creature types of the card as a permanent of ours ("all": every one, CR 702.73a), for the type a deck chooses (`deck-type.ts`). */
+/** The creature types among the subtypes of an object ("all": every one, CR 702.73a). */
+export function creatureTypesIn(f: ObjectFacts): readonly string[] | "all" { const l = f.subtypes.filter((t) => CREATURE_TYPES.has(t)); return l.length === CREATURE_TYPES.size ? "all" : l; }
+/** The creature types of the card as a permanent of ours ("all": every one, CR 702.73a), for a count of the type chosen and for the type a deck chooses (`deck-type.ts`). */
 export function creatureTypesOf(dc: DeckCard): readonly string[] | "all" {
-  const types = asPermanent(dc).map((f) => f.subtypes.filter((t) => CREATURE_TYPES.has(t)));
-  return types.every((l) => l.length === CREATURE_TYPES.size) ? "all" : types[0]!.filter((t) => types.every((l) => l.includes(t)));
+  const types = asPermanent(dc).map(creatureTypesIn), lists = types.filter((l) => l !== "all");
+  return lists.length === 0 ? "all" : lists[0]!.filter((t) => lists.every((l) => l.includes(t)));
 }
 
 /** The types a card says it has beside those of its line: "Burakos is also a Cleric, Rogue, Warrior, and Wizard." Only of itself by name, so an Army that "is also an Orc" is another object's.
@@ -163,7 +165,11 @@ function alsoIs(card: DeckCard["card"]): string {
 export function printedMost(f: TypeCount, cards: readonly DeckCard["card"][]): number {
   const said = cards.map((c) => { const line = ` ${(c.typeLine ?? "").toLowerCase()} ${alsoIs(c)} `; return (t: string): boolean => line.includes(` ${t} `); }), any = cards.map((c) => /\bchangeling\b|\bevery creature type\b/i.test(`${(c.keywords ?? []).join()} ${c.oracleText ?? ""}`));
   const list = (x: string | string[] | undefined): string[] => (x === undefined ? [] : [x].flat()), types = [...list(f.type), ...list(f.allTypes)].filter((t) => t !== "permanent"), sub = list(f.subtype);
-  return cards.map((_, i) => i).filter((i) => types.every((t) => said[i]!(t)) && (sub.length === 0 || sub.some((t) => said[i]!(t) || (any[i]! && CREATURE_TYPES.has(t))))).length;
+  const kind = cards.map((_, i) => i).filter((i) => types.every((t) => said[i]!(t)) && (sub.length === 0 || sub.some((t) => said[i]!(t) || (any[i]! && CREATURE_TYPES.has(t)))));
+  if (f.chosenType !== true) return kind.length;
+  const best = new Map<string, number>();
+  for (const i of kind) if (!any[i]!) for (const t of CREATURE_TYPES) if (said[i]!(t)) best.set(t, (best.get(t) ?? 0) + 1);
+  return kind.filter((i) => any[i]!).length + Math.max(0, ...best.values());
 }
 
 /** A clause whose X is the one the card is cast for. */
