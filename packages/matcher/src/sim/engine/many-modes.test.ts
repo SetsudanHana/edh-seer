@@ -11,6 +11,7 @@ import { EV_CAST, EV_CREATE_TOKEN, EV_DISCARD, EV_DRAW, EV_ENTERS, EV_FIRST_MAIN
 import { NOTHING_DIES } from "./half-card.js";
 import { boardCheck, extraCheck, simulateLegacy, tokenCheck, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { heldUpCheck } from "./legacy-support.js";
+import { readDeck } from "./deck-type.js";
 import { readCard } from "./more-triggers.js";
 import { moreUsed, tokenUses, usesOf, type TokenUse } from "./token-uses.js";
 import { kindsMade, tokenCardOf, withTokens } from "./tokens.js";
@@ -223,7 +224,7 @@ describe("in a game", () => {
     // It is never cast, so it is in the hand or in the library.
     for (const u of all) expect(u.born).toBe(taken && u.hand.includes(name) && many !== "no" && !(many === "once" && u.out.includes(MERCENARY)) ? 1 : 0);
     if (taken && many !== "no") expect(new Set(all.map((u) => u.born))).toEqual(new Set([0, 1]));
-    const read = withTokens(deck.map(readCard)), plans = read.map((dc) => planCard(dc, false, undefined, NOTHING_DIES)), run = plans.flatMap((p) => p.run);
+    const read = readDeck(deck), plans = read.map((dc) => planCard(dc, false, undefined, NOTHING_DIES)), run = plans.flatMap((p) => p.run);
     expect([...kindsMade(run)].filter((k) => k !== "treasure" && k.includes("shapeshifter")).map(tokenUses(read, plans.map((p) => p.cost), run))).toEqual([taken]);
   });
   const deckOf = (more: DeckCard[], lands = 24): DeckCard[] => [...times(6, cheap), ...more, ...times(8, (i) => spell(3 + i, `Bear ${i}`)), ...swamps(lands)];

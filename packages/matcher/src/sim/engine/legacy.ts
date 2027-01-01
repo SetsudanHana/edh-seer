@@ -49,9 +49,10 @@ import { AS_PRINTED, moreUsed, onlyGrows, tokenUses, used, usesOf, type Sizes } 
 import { planCard, WHOLE_CARD, type ClausePlan } from "./clause-plan.js";
 import { deathsOf, type Deaths } from "./half-card.js";
 import { cyclerOf, type Cycler } from "./cycling.js";
-import { MANA_KINDS, TOKEN_ABILITY, TOKEN_IDLE, TOKEN_KEPT, TOKEN_TEXT, diesAsMade, isArtifactKind, kindsMade, payableExactly, tokenCardOf, tokenFacts, withTokens, type ExactSource, type TokenKind, type TokenRow } from "./tokens.js";
+import { MANA_KINDS, TOKEN_ABILITY, TOKEN_IDLE, TOKEN_KEPT, TOKEN_TEXT, diesAsMade, isArtifactKind, kindsMade, payableExactly, tokenCardOf, tokenFacts, type ExactSource, type TokenKind, type TokenRow } from "./tokens.js";
 import { ownText, type Lowered } from "./own-text.js";
-import { askedOf, cardFacts, countsBy, creatureTypesOf, creatureWhile, growsItself, hearing, printedMost, raisesOthers, readCard, standing, worthOf, xInCost, type Asked } from "./more-triggers.js";
+import { askedOf, cardFacts, countsBy, creatureWhile, growsItself, hearing, printedMost, raisesOthers, standing, worthOf, xInCost, type Asked } from "./more-triggers.js";
+import { readDeck } from "./deck-type.js";
 import { hears, createDispatcher, factsOfCard, type Dispatcher, type Sub } from "./dispatch.js";
 import { LEAST, countCheck, ofBoard, tell, type BoardNumber, type Facts, type Told, type TypeCount } from "./counts.js";
 import { asItIsCast, profitsFromDraws, type Punisher } from "./wheels.js";
@@ -550,8 +551,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // UNDER `castPlainSpells` AN UNREAD CARD IS VANILLA (`unreadVanilla`; unit 4.5d): the deck and the commanders this call reads are the vanilla readings. The frozen path reads the cards as they came.
   const vanillaUnread = opts.unreadAsPrinted !== true;
   // THE CARDS AS THE RUN READS THEM (`readCard`, `more-triggers.ts`), once per card: a clause that counts, or that names several players, as derive read it for our seat ("each player draws a card": only our share is played), and the trusted trigger headers.
-  // The deck is read for tokens as a whole: a trigger that hears only tokens can fire where some card of it makes one.
-  const allIn = withTokens([...deckIn, ...(opts.alsoPrice ?? [])].map(readCard)), readIn = allIn.slice(0, deckIn.length), pricedIn = opts.alsoPrice && allIn.slice(deckIn.length);
+  // The deck is read as a whole for the creature type it chooses (`deck-type.ts`) and for tokens: a trigger that hears only tokens can fire where some card of it makes one.
+  const allIn = readDeck(deckIn, opts.alsoPrice), readIn = allIn.slice(0, deckIn.length), pricedIn = opts.alsoPrice && allIn.slice(deckIn.length);
   const read0: readonly DeckCard[] = vanillaUnread ? readIn.map(unreadVanilla) : readIn;
   const alsoPrice0: readonly DeckCard[] | undefined = vanillaUnread ? pricedIn?.map(unreadVanilla) : pricedIn;
   // UPKEEP AND END-STEP MANA IS LOST AT THE STEP'S END (E2, spec 2.7 A3a; CR 106.4: the pool empties at the end of each step and phase, 500.5). Under the pool a line "at the beginning of your upkeep / end step, add ..." is read as NO mana line: nothing in an upkeep or an end step is paid
@@ -1095,8 +1096,6 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const leavers = new Set<DeckSlot>(), lowerers = new Map<DeckSlot, Lowered>();
   /** THE NUMBERS OF OUR BOARD some clause of the deck counts (`BoardNumber`), and what each card is worth to each; empty for every other deck. */
   const boardCounts = new Map<BoardNumber, Map<DeckSlot, number>>();
-  /** The creature types of each card and token, where a clause counts the type it chooses. */
-  const kindred = new Map<DeckSlot, readonly string[] | "all">();
   for (const ds of [...spellDefs.values(), ...trigDefs.values(), ...[...actDefs.values()].map((l) => l.map((s) => s.def))]) for (const d of ds) if (d.counted === true) for (const x of d.steps) if (x.amount !== undefined && "count" in x.amount && ofBoard(x.amount.count)) boardCounts.set(x.amount.count, new Map());
   if (bigOnly.size > 0 || boardCounts.size > 0 || triggers.some((d) => d.asks?.if !== undefined && d.asks.if.kind !== "cast")) for (const [cards, of] of [[readIn, slots], [pricedIn ?? [], extras]] as const) cards.forEach((dc, i) => {
     const slot = of[i]!, { leaves, low } = ownText(dc, ranOf.get(slot) ?? new Set<number>());
@@ -1105,7 +1104,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   });
   // A permanent that may be gone by its own text counts for nothing, but an Island (a land is played as it is).
   // A token is asked as a card is.
-  const worthIn = (n: BoardNumber, worth: Map<DeckSlot, number>, slot: DeckSlot, dc: DeckCard): void => { const w = worthOf(n, dc); if (w === undefined) return; worth.set(slot, w); if (typeof n !== "string" && n.chosenType === true) kindred.set(slot, creatureTypesOf(dc)); };
+  const worthIn = (n: BoardNumber, worth: Map<DeckSlot, number>, slot: DeckSlot, dc: DeckCard): void => { const w = worthOf(n, dc); if (w !== undefined) worth.set(slot, w); };
   for (const [n, worth] of boardCounts) {
     for (const [cards, of] of [[readIn, slots], [pricedIn ?? [], extras]] as const) cards.forEach((dc, i) => { if (n === "islands" || !leavers.has(of[i]!)) worthIn(n, worth, of[i]!, dc); });
     for (const [slot, dc] of tokenPairs) worthIn(n, worth, slot, dc);
@@ -1794,28 +1793,27 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** A NUMBER OF OUR BOARD, now. A power is asked with the -1/-1 counters our own clauses put on it, and beside a permanent of ours that makes our creatures smaller it is no more than what that one leaves (`lowerers`). */
     /** Whose ability asks now, for a count of "other" permanents. */
     let asker: DeckSlot | null = null;
-    /** HOW MANY PERMANENTS OF A KIND ARE OURS, cards and tokens (`TypeCount`). With "power 4 or greater" a power is the printed one with the counters on the permanent, and what makes our creatures smaller is asked as it is of a greatest power; "of the type chosen": of the creature type most of them have. What a permanent is, is asked in one place, `worthOf`, of a card and of a token alike. */
+    /** HOW MANY PERMANENTS OF A KIND ARE OURS, cards and tokens (`TypeCount`). With "power 4 or greater" a power is the printed one with the counters on the permanent, and what makes our creatures smaller is asked as it is of a greatest power. What a permanent is, is asked in one place, `worthOf`, of a card and of a token alike. */
     const kindNow = (f: TypeCount): number => {
-      const worth = boardCounts.get(f)!, least = f.stats?.[0]?.value, by = f.chosenType === true ? new Map<string, number>() : undefined;
+      const worth = boardCounts.get(f)!, least = f.stats?.[0]?.value;
       if (least !== undefined && lowerers.size > 0 && game.battlefield.some((p) => p.card !== null && (lowerers.get(p.card)?.power ?? Infinity) < least)) return 0;
       let n = 0;
       const one = (c: DeckSlot, k: number, has: Record<string, number> | undefined): void => {
-        const w = worth.get(c), of = by === undefined ? undefined : kindred.get(c)!;
+        const w = worth.get(c);
         if (w === undefined || (f.other === true && c === asker) || (least !== undefined && w + (has?.["+1/+1"] ?? 0) - (has?.["-1/-1"] ?? 0) < least)) return;
-        if (of === undefined || of === "all") n += k; else for (const t of of) by!.set(t, (by!.get(t) ?? 0) + k);
+        n += k;
       };
       // CR 704.5q: a +1/+1 and a -1/-1 counter take each other away, which the engine does not do, so the ones left are asked, of a card and of a token.
       const kind = f.counter, holds = (x: { counters?: Record<string, number> }): boolean => (x.counters?.[kind!] ?? 0) > (kind === "+1/+1" ? x.counters?.["-1/-1"] ?? 0 : 0);
       const on = kind === undefined ? game.battlefield : game.battlefield.filter(holds), made = kind === undefined ? game.tokens : game.tokens.filter(holds);
       for (const p of on) if (p.card !== null) one(p.card, 1, p.counters);
       for (const r of made) one(tokenSlots.get(r.kind)!, r.n, r.counters);
-      const all = by === undefined ? n : n + Math.max(0, ...by.values());
       if (countCheck.on) {
         const out = [...on.flatMap((p) => (p.card === null ? [] : [printedOf.get(p.card)!])), ...made.flatMap((r) => Array.from({ length: r.n }, () => printedOf.get(tokenSlots.get(r.kind)!)!))], most = printedMost(f, out);
-        if (all > most) throw new Error(`legacy: ${all} permanents are counted at T${game.turn} for ${JSON.stringify(f)}, and by their type lines there are ${most}`);
+        if (n > most) throw new Error(`legacy: ${n} permanents are counted at T${game.turn} for ${JSON.stringify(f)}, and by their type lines there are ${most}`);
         countCheck.kinds++;
       }
-      return all;
+      return n;
     };
     const boardNow = (n: BoardNumber): number => {
       if (typeof n !== "string") return kindNow(n);

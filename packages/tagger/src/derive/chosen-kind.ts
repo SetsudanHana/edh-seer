@@ -60,6 +60,9 @@ export function chosenKindOfText(text: string): ChosenKind | undefined {
   return kinds.size === 1 ? [...kinds][0] : undefined;
 }
 
+/** DO WE CHOOSE A CREATURE TYPE, any one, in this text? Then "the chosen type" beside it is that one. Not a choice from a list (Dawn-Blessed Pennant), of another kind, of an opponent, or one of two the text makes. */
+export const choosesCreatureType = (text: string): boolean => chosenKindOfText(text) === "creature-type" && /\bchoose a creature type\b(?! other)/i.test(withoutParentheses(text)) && !opponentChooses(text);
+
 const stamp = (v: unknown, kind: ChosenKind, opponent: boolean): unknown => {
   if (Array.isArray(v)) return v.map((x) => stamp(x, kind, opponent));
   if (v === null || typeof v !== "object") return v;

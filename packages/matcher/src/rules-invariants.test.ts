@@ -61,6 +61,8 @@ const TESTED: Record<string, string> = {
   "107.3m": "sim/engine/x-paid.test.ts — the creature an X spell becomes finds lands for the X it was cast for (Sporocyst, #1993)",
   "107.1b": "sim/engine/counted-amounts.test.ts — a count that would be negative is zero (#1993)",
   "115.1": "sim/engine/graveyard-take.test.ts — the card of our graveyard a spell or an ability takes is chosen as it is cast or goes on the stack (#1993)",
+  "607.2d": "sim/engine/deck-type.test.ts — \"of the chosen type\" is the type the card's own choice made, and no other choice stands for it (#1993)",
+  "614.12a": "sim/engine/deck-type.test.ts — the creature type is chosen before the permanent enters, so what enters after it is heard (#1993)",
   "608.2b": "sim/engine/graveyard-take.test.ts — an ability whose target has left the graveyard does nothing (#1993)",
   "115.6": "sim/engine/harmless.test.ts — a part whose targets may be none (Illusionist's Stratagem, Jean-Luc Picard) does not refuse its card, for we choose none; one that must have a target does (#1993); sim/engine/graveyard-take.test.ts — a spell that takes any number of cards of our graveyard and draws, or makes a token, is cast with no target once nothing else can be cast (Footbottom Feast, True Ancestry)",
   "202.1b": "sim/engine/harmless.test.ts — a card with no mana cost is not cast from the hand, so its suspend is no option we may leave (Ancestral Vision); Heroes Remembered has a cost and runs (#1993)",

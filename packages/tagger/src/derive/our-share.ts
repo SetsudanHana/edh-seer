@@ -75,6 +75,8 @@ const TYPED: readonly { re: RegExp; op: Op }[] = [
   { re: /^loses? (?:(\d{1,2}) life for each |life equal to the number of )/i, op: "lose-life" },
 ];
 const WHERE_NUMBER = ", where X is the number of ";
+/** "Target player draws X cards, where X is the number of creatures THEY control of the chosen type": the player is us, and so are they (Pact of the Serpent). */
+const THEIRS = / they control(?= of the chosen type$)/;
 type Kind = { count: SubjectFilter; times?: number };
 const typedOf = (act: string, chosen: boolean): { op: Op; amount: Kind } | undefined => {
   for (const { re, op } of TYPED) {
@@ -135,7 +137,7 @@ export function ourShareOf(text: string, kind: "spell" | "activated" | "triggere
     if (kind === "spell" && steps.length > 0 && names.some((n) => said === `Shuffle ${n} into its owner's library`)) { steps.push({ op: "shuffle", object: "self", to: "library" }); again = `${said}.`; continue; }
     if (again !== "") return undefined;
     // What the offer of our own power brings: "You may draw cards equal to its power. If you do, discard two cards."
-    const paid = /^If you do, (?!you )/.test(said) && steps.length === 1 && steps[0]!.may === true && counts(steps[0]!) === "own-power", x = WHERE.find((w) => w.re.test(said)), at = said.indexOf(WHERE_NUMBER), xKind = x !== undefined || at < 0 ? undefined : typeCountOf(said.slice(at + WHERE_NUMBER.length), chosen);
+    const paid = /^If you do, (?!you )/.test(said) && steps.length === 1 && steps[0]!.may === true && counts(steps[0]!) === "own-power", x = WHERE.find((w) => w.re.test(said)), aims = chosen && /^Target player /.test(said) && THEIRS.test(said), at = said.indexOf(WHERE_NUMBER), xKind = x !== undefined || at < 0 ? undefined : typeCountOf((aims ? said.replace(THEIRS, " you control") : said).slice(at + WHERE_NUMBER.length), chosen);
     const told = paid ? said.slice(11) : said, sentence = xKind !== undefined ? told.slice(0, at) : x === undefined ? told : told.replace(x.re, "");
     let who: "each" | "target" | "that" | "you" | undefined, may = paid;
     for (const [i, part] of sentence.split(PARTS).entries()) {
@@ -158,7 +160,7 @@ export function ourShareOf(text: string, kind: "spell" | "activated" | "triggere
       const by: (typeof COUNTED)[number] | undefined = COUNTED.find((c) => c.re.test(act)) ?? BOARD_DRAWS.find((c) => c.re.test(act)) ?? (ITS_POWER.test(act) && enters(printed, names) ? { re: ITS_POWER, op: "draw", count: "own-power" } : xAct === undefined || x === undefined ? undefined : { re: X_ACT, op: X_OP[xAct.charAt(0).toLowerCase()]!, count: x.count });
       // A number of permanents of ours is ours to count, for what we do ourselves and are not asked. (The Islands have a name of their own.)
       const ofKind = xAct !== undefined && xKind !== undefined ? { op: X_OP[xAct.charAt(0).toLowerCase()]!, amount: { count: xKind } } : by === undefined ? typedOf(act, chosen) : undefined;
-      if (ofKind !== undefined) { if (step !== null || others !== undefined || who !== "you" || asks || may) return undefined; steps.push(ofKind); asked = true; typed = true; continue; }
+      if (ofKind !== undefined) { if (step !== null || others !== undefined || (who !== "you" && !(aims && who === "target")) || asks || may) return undefined; steps.push(ofKind); asked = true; typed = true; continue; }
       if (asks && who === "you" && by?.count !== "own-power") return undefined;
       if (by !== undefined) {
         // Each player counts their own hand, and we ours; the opponents are ours alone to count.

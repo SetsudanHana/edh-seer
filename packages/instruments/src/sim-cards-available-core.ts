@@ -11,9 +11,10 @@ import { planCard } from "@edh-seer/matcher/sim-clause-plan";
 import type { ClauseDef } from "@edh-seer/matcher/sim-clauses";
 import { cyclerOf } from "@edh-seer/matcher/sim-cycling";
 import { NOTHING_DIES } from "@edh-seer/matcher/sim-half-card";
+import { readDeck } from "@edh-seer/matcher/sim-deck-type";
 import { readCard } from "@edh-seer/matcher/sim-more-triggers";
 import { oursOf } from "@edh-seer/matcher/sim-our-half";
-import { TOKEN_ABILITY, withTokens, type TokenStep } from "@edh-seer/matcher/sim-tokens";
+import { TOKEN_ABILITY, type TokenStep } from "@edh-seer/matcher/sim-tokens";
 import type { Step, Unit } from "@edh-seer/tagger/schema";
 import { noOpponentsOptions, simulateCanonical, canonicalDeck, type SimEntryResult } from "@edh-seer/matcher/sim-entry";
 import { answerNames, type HeldKinds } from "@edh-seer/matcher/sim-held-answers";
@@ -62,8 +63,8 @@ export function f1Check(deck: DeckInputs, arm: Arm, trials = F1_TRIALS, turns = 
 
 // ---- F2 ------------------------------------------------------------------------------------------------------------------------------------------------
 
-/** THE CLAUSE ENGINE'S OWN READING OF A MOVER (E5b T8-2). The card is what the engine's reader makes of the stored one (`readCard`: the clauses that count or name several players, the X that is paid, the triggers read whole; #2110), marked for the tokens it makes and hears in its deck (`withTokens`; `deck`, where a trigger may hear another card's), and the plan is `planCard` as `legacy.ts` calls it: the land template is the one of the compiled enters-tapped replacement (a land only, `compile.ts`), the commander flag says its spell clauses do not apply. A half card is read as in a deck where nothing dies, which runs every clause any deck runs of it: a mover that this deck does not run is swapped as well, and its swap changes nothing. */
-const readIn = (dc: DeckCard, deck: readonly DeckCard[]): DeckCard => withTokens([dc, ...deck].map(readCard))[0]!;
+/** THE CLAUSE ENGINE'S OWN READING OF A MOVER (E5b T8-2). The card is what the engine's reader makes of the stored one (`readCard`: the clauses that count or name several players, the X that is paid, the triggers read whole; #2110), with the creature type its deck chooses and marked for the tokens it makes and hears there (`readDeck`; `deck`, where a trigger may hear another card's), and the plan is `planCard` as `legacy.ts` calls it: the land template is the one of the compiled enters-tapped replacement (a land only, `compile.ts`), the commander flag says its spell clauses do not apply. A half card is read as in a deck where nothing dies, which runs every clause any deck runs of it: a mover that this deck does not run is swapped as well, and its swap changes nothing. */
+const readIn = (dc: DeckCard, deck: readonly DeckCard[]): DeckCard => readDeck([dc, ...deck])[0]!;
 const planOf = (dc: DeckCard, commander: boolean, deck: readonly DeckCard[]): ReturnType<typeof planCard> => planCard(readIn(dc, deck), commander, countsAsLand(dc.card) ? classifyLand(dc.card, dc.tags).template : undefined, NOTHING_DIES);
 const stepsOf = (d: ClauseDef): ClauseDef["steps"] => [...d.steps, ...(d.modes?.modes.flat() ?? [])];
 /** The token is given up to draw a card: a Clue, a Blood. */

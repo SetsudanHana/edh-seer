@@ -9,7 +9,8 @@ import { NOTHING_DIES } from "./half-card.js";
 import { LATE_TOKEN, boardCheck, extraCheck, simulateLegacy, tokenCheck, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { heldUpCheck } from "./legacy-support.js";
 import { cardFacts, creatureTypesOf, printedMost, readCard, trustedCard, worthOf } from "./more-triggers.js";
-import { tokenCardOf, withTokens } from "./tokens.js";
+import { readDeck } from "./deck-type.js";
+import { tokenCardOf } from "./tokens.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 const load = (f: string): Record<string, unknown> => JSON.parse(readFileSync(new URL(`./__fixtures__/${f}`, import.meta.url), "utf8")) as Record<string, unknown>;
@@ -25,7 +26,7 @@ const ours = (f: Partial<TypeCount>): TypeCount => ({ control: "you", token: nul
 type Trace = Parameters<NonNullable<LegacyOptions["clauseTrace"]>>[0];
 const options = (extra: Partial<LegacyOptions> = {}): LegacyOptions => ({ answers: new Set<string>(), protection: new Set<string>(), trials: 80, turns: 8, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, ...extra });
 const play = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): Trace[] => { const ev: Trace[] = []; simulateLegacy(deck, options({ clauseTrace: (e) => ev.push(e), ...extra })); return ev; };
-const plan = (dc: DeckCard): ReturnType<typeof planCard> => planCard(withTokens([readCard(dc)])[0]!, false, undefined, NOTHING_DIES);
+const plan = (dc: DeckCard): ReturnType<typeof planCard> => planCard(readDeck([dc])[0]!, false, undefined, NOTHING_DIES);
 interface Use { trial: number; turn: number; draws: number; gained: number; lost: number; /** The cards in the library as it begins. */ lib: number; out: string[] }
 /** Each use of the clause: the cards it draws, the life it moves, and the names of what is out as it begins (cards and tokens). */
 function uses(ev: Trace[], id: string): Use[] {
@@ -118,7 +119,7 @@ describe("what is counted", () => {
     expect(creatureTypesOf(god)).toEqual([]);
   });
   test("every real row of the fixtures is of the types its line prints, each once", () => {
-    // Derive's row lists the types of the type line again: a list of both had each type twice, and the best type of the board two for each creature.
+    // Derive's row lists the types of the type line again: a list of both had each type twice, and a type counted two for each creature.
     let n = 0;
     for (const name of Object.keys(fx)) {
       const dc = real(name), [left, right] = dc.card.typeLine!.split(" — ");
@@ -133,7 +134,6 @@ describe("what is counted", () => {
     const beast = real("Stonework Packbeast"), types = ["beast", "cleric", "rogue", "warrior", "wizard"];
     expect([...creatureTypesOf(beast)].sort()).toEqual(types);
     expect(types.map((t) => [worthOf(ours({ subtype: t }), beast), printedMost(ours({ subtype: t }), [beast.card])])).toEqual(types.map(() => [1, 1]));
-    expect(printedMost(ours({ type: "permanent", chosenType: true }), [beast.card, real("Fugitive Wizard").card, real("Elvish Warrior").card])).toBe(2);
     // A name with a title is cut short in the text (Burakos, Party Leader; synthetic here).
     expect(printedMost(ours({ subtype: "wizard" }), [{ ...beast.card, name: "Stonework Packbeast, Party Leader" }])).toBe(1);
     // What the text says of another object, or of no type, is none of its own.
@@ -146,14 +146,11 @@ describe("what is counted", () => {
     for (const u of melody) expect(u.draws).toBe(has(u.out, /^(?:Stonework|Fugitive)/));
   });
   test("the count again from the printed type lines (`countCheck`): the most there can be", () => {
-    const board = ["Elvish Warrior", "Grizzled Outrider", "Grizzly Bears", "Woodland Changeling", "Darksteel Relic", "Stone Golem"].map((n) => real(n).card), most = (f: Partial<TypeCount>): number => printedMost(ours(f), board), best: Partial<TypeCount> = { type: "permanent", chosenType: true };
-    expect([most(best), most({ subtype: "elf" }), most({ subtype: "equipment" }), most({ type: "artifact" }), most({ allTypes: ["artifact", "creature"] }), most({ type: "permanent" })]).toEqual([3, 3, 0, 2, 1, 6]);
-    // A changeling is one Shapeshifter too, not two.
-    const any = real("Woodland Changeling").card;
-    expect(printedMost(ours(best), [any, any])).toBe(2);
+    const board = ["Elvish Warrior", "Grizzled Outrider", "Grizzly Bears", "Woodland Changeling", "Darksteel Relic", "Stone Golem"].map((n) => real(n).card), most = (f: Partial<TypeCount>): number => printedMost(ours(f), board);
+    expect([most({ subtype: "elf" }), most({ subtype: "equipment" }), most({ type: "artifact" }), most({ allTypes: ["artifact", "creature"] }), most({ type: "permanent" })]).toEqual([3, 0, 2, 1, 6]);
     // A type of two words is one type.
     const two = real("Grizzly Bears", { typeLine: "Creature — Time Lord" }).card;
-    expect([printedMost(ours(best), [two, two]), printedMost(ours({ subtype: "time lord" }), [two, two])]).toEqual([2, 2]);
+    expect(printedMost(ours({ subtype: "time lord" }), [two, two])).toBe(2);
     const before = countCheck.kinds;
     play([...times(6, at("Shamanic Revelation", 2)), ...cheap(14, "Grizzly Bears"), ...swamps(24)]);
     expect(countCheck.kinds - before).toBeGreaterThan(40);
@@ -245,11 +242,11 @@ describe("in a game", () => {
     expect(all.some((u) => has(u.out, /^Ball/) > 0)).toBe(true);
     for (const u of all) expect(u.draws).toBe(has(u.out, /^Grizzly Bears$/));
   });
-  test("Distant Melody: the best creature type there is, a changeling with all of them, an artifact with none", () => {
+  test("Distant Melody: the deck's most common creature type, whatever is out (`deck-type.ts`), a changeling with every type, an artifact with none", () => {
     const deck = [...times(6, at("Distant Melody", 2)), ...bears(7), ...cheap(6, "Elvish Warrior"), ...cheap(3, "Woodland Changeling"), ...cheap(4, "Darksteel Relic"), ...swamps(24)];
     const all = uses(play(deck), "Distant Melody#1");
     expect(all.length).toBeGreaterThan(40);
-    for (const u of all) expect(u.draws).toBe(Math.max(has(u.out, /^Grizzly Bears$/), has(u.out, /^Elvish/)) + has(u.out, /^Woodland/));
+    for (const u of all) expect(u.draws).toBe(has(u.out, /^Grizzly Bears$/) + has(u.out, /^Woodland/));
     expect(all.some((u) => has(u.out, /^Elvish/) > has(u.out, /^Grizzly Bears$/)) && all.some((u) => has(u.out, /^Woodland/) > 0)).toBe(true);
   });
   test("Be'lakor, the Dark Master: a card and a life for each Demon, itself among them, and a trigger is not held back", () => {
@@ -304,10 +301,10 @@ describe("creature tokens are counted as cards are", () => {
     for (const u of all) expect(u.draws).toBe(Math.min(u.lib, has(u.out, /^(?:Hornet Queen|Insect Token)$/)));
     expect(all.some((u) => u.draws === 5 && has(u.out, /^Hornet Queen$/) === 1 && has(u.out, /^Insect Token$/) === 4)).toBe(true);
   });
-  test("Distant Melody: a changeling token is of the best type, whichever that is (Maskwood Nexus)", () => {
+  test("Distant Melody: a changeling token is of the type chosen (Maskwood Nexus)", () => {
     const all = uses(play([...times(6, at("Distant Melody", 2)), ...times(4, at("Maskwood Nexus", 1)), ...cheap(6, "Grizzly Bears"), ...cheap(6, "Elvish Warrior"), ...swamps(24)], { turns: 9 }), "Distant Melody#1");
     expect(all.length).toBeGreaterThan(40);
-    for (const u of all) expect(u.draws).toBe(Math.min(u.lib, Math.max(has(u.out, /^Grizzly Bears$/), has(u.out, /^Elvish/)) + has(u.out, /^Shapeshifter Token$/)));
+    for (const u of all) expect(u.draws).toBe(Math.min(u.lib, has(u.out, /^Grizzly Bears$/) + has(u.out, /^Shapeshifter Token$/)));
     expect(all.some((u) => has(u.out, /^Shapeshifter Token$/) > 1)).toBe(true);
   });
   /** Cathars' Crusade with so many counters of a kind (synthetic): "whenever a creature you control enters, put ... on each creature you control". */
