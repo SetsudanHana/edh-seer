@@ -57,8 +57,10 @@ export const ofBoard = (n: CountName | TypeCount): n is BoardNumber => typeof n 
 export const eachGives = (steps: readonly ClauseStep[]): number => { const a = steps.find((s) => s.op === "draw")?.amount; return a !== undefined && "count" in a ? a.times ?? 1 : 1; };
 /** Cards of the hand given for new ones, as many as we like up to a number. */
 export const givesCards = (s: ClauseStep): boolean => s.upTo === true && (s.op === "discard" || (s.op === "put" && s.from === "hand" && s.to === "library"));
-/** THE LEAST A CLAUSE IS CAST FOR: `LEAST`, or the most it can draw where that is fewer ("you may discard a card. If you do, draw two cards"). */
-export const leastOf = (d: { steps: readonly ClauseStep[] }, colours = LEAST): number => { const g = d.steps.find(givesCards); return Math.min(LEAST, d.steps.some((s) => s.amount !== undefined && "count" in s.amount && s.amount.count === "colors-spent") ? colours : g?.amount !== undefined && "fixed" in g.amount ? g.amount.fixed * eachGives(d.steps) : LEAST); };
+/** ... and a land with such a spell on its front is cast for one card given and the one more it brings: as a land it gives no card at all. */
+const LEAST_LAND = 2;
+/** THE LEAST A CLAUSE IS CAST FOR: `LEAST`, or the most it can draw where that is fewer ("you may discard a card. If you do, draw two cards"). `colours`: the most colours of mana it can be paid with; `land`: the card is a land on its back. */
+export const leastOf = (d: { steps: readonly ClauseStep[] }, colours = LEAST, land = false): number => { const g = d.steps.find(givesCards); return Math.min(land && g !== undefined ? LEAST_LAND : LEAST, d.steps.some((s) => s.amount !== undefined && "count" in s.amount && s.amount.count === "colors-spent") ? colours : g?.amount !== undefined && "fixed" in g.amount ? g.amount.fixed * eachGives(d.steps) : LEAST); };
 
 /** What a clause's steps draw, discard and lose, all of them taken, the hand they leave, and the cards a counted search finds at most. */
 export interface Told { draws: number; discards: number; loses: number; hand: number; finds: number; /** The cards of the library it puts into the hand, or a land of it onto the battlefield, with no draw and no search (`ClauseStep.look`), those it exiles that we may play (`ClauseStep.exile`), and those of the graveyard (`ClauseStep.back`): the most, and one for "all". */ takes: number }

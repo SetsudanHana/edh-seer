@@ -332,13 +332,16 @@ export function subtypesOffered(subtypes: readonly string[], text: string): bool
 type Seg = ReturnType<typeof segment>[number];
 /** Why the ability of a word that is not chosen (`wordOf`) is no clause of the permanent: a row of the not-run list. */
 export const OTHER_WORD = "declined: the other word is chosen as it enters";
+/** Why the mode that does not draw, of a "choose one" that is both with a commander of ours (Will of the Temur), is not run: no reader holds it. */
+export const OTHER_MODE = "unit: the other mode, with a commander";
+const BOTH_MODES = /you may choose both instead/i;
 /** THE WORD WE CHOOSE as the permanent enters ("choose Khans or Dragons", Outpost Siege): the one whose ability exiles cards to play, the only kind read. */
 const wordOf = (segs: readonly Seg[], units: readonly Unit[]): Seg | undefined => segs.find((g) => g.kind === "mode" && units.find((x) => x.clause === g.id)?.steps.some((s) => s.exile !== undefined) === true);
 /** WHAT IS READ WITH ANOTHER CLAUSE, and is no clause of its own: the two modes of "choose both", in their header (`SharedUnit.both`); the choice of a word (`wordOf`), and the ability of the other word, which the permanent never has (`OTHER_WORD`). */
 export function elsewhere(segs: readonly Seg[], units: readonly Unit[]): (g: Seg) => boolean {
   const word = wordOf(segs, units);
-  /** The mode its header is read for alone ("choose one. If you control a commander ...": the mode that draws); the other stays a clause nobody plays. */
-  const takenMode = (g: Seg): boolean => { const u = units.find((x) => x.clause === g.parentId) as SharedUnit | undefined; return u?.mode !== undefined && u.modes === undefined && segs.filter((x) => x.kind === "mode" && x.parentId === g.parentId)[u.mode] === g; };
+  /** The mode its header is read for alone ("choose one. If you control a commander ...": the mode that draws); the other, which a commander gives us too, has its row there (`OTHER_MODE`). */
+  const takenMode = (g: Seg): boolean => { const u = units.find((x) => x.clause === g.parentId) as SharedUnit | undefined; return u?.mode !== undefined && u.modes === undefined && (segs.filter((x) => x.kind === "mode" && x.parentId === g.parentId)[u.mode] === g || BOTH_MODES.test(segs.find((x) => x.id === g.parentId)?.text ?? "")); };
   return (g) => (g.kind === "mode" && (units.find((x) => x.clause === g.parentId) as SharedUnit | undefined)?.both === true) || (g.kind === "mode" && takenMode(g)) || (word !== undefined && g !== word && (g.id === word.parentId || (g.kind === "mode" && g.parentId === word.parentId)));
 }
 
@@ -418,6 +421,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     // Before the modes are judged: a mode of an activation is run like any other (`unrunnable`).
     if (u.kind === "activated") def.activation = activationOf(u, typeof paid === "string" ? undefined : paid);
     if ((u as SharedUnit).beside !== undefined) def.leftOut = (u as SharedUnit).beside!.map((v) => ({ clause: seg.id, reason: `unit: ${v}` }));
+    if ((u as SharedUnit).mode !== undefined && BOTH_MODES.test(seg.text)) def.leftOut = segs.filter((g) => g.kind === "mode" && g.parentId === seg.id).flatMap((g, k) => (k === (u as SharedUnit).mode ? [] : [{ clause: g.id, reason: OTHER_MODE }]));
     if (seg === word) def.leftOut = segs.filter((g) => g !== word && g.kind === "mode" && g.parentId === word.parentId).map((g) => ({ clause: g.id, reason: OTHER_WORD }));
     if (u.modes === undefined) {
       const r = compileSteps(u.steps);

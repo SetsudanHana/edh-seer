@@ -108,7 +108,7 @@ export function harmless(ask: HarmlessAsk, seg: Clause, u: Unit | undefined): st
     if (by?.abilityType === "activated" && by.cost !== undefined && ask.out(by.id)) return said("it comes with an ability that is not used");
     return seg.abilityType === "activated" && seg.cost !== undefined && by !== undefined && GRANTS.test(effectWords(card.name, by.text, by.abilityType === "triggered")) ? said("an ability we do not use") : undefined;
   }
-  // "Choose one": the header runs the other mode (CR 700.2a).
+  // "Choose one": the header runs the other mode (CR 700.2a). Where a commander lets us choose both, the one not run is no harmless one and is not asked here (`elsewhere`, clauses.ts).
   if (seg.kind === "mode" && run.some((d) => d.clause === seg.parentId)) return said("the other mode is chosen");
   const back = turned(ask, seg);
   if (back) return said("a face it is never turned to");

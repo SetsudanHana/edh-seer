@@ -7,11 +7,12 @@ import { planCard } from "./clause-plan.js";
 import { countCheck, leastOf, numberOf, tell, TYPICAL } from "./counts.js";
 import { EV_CAST, EV_COUNTER_ADDED, EV_DISCARD, EV_DRAW, EV_END_STEP, EV_ENTERS, EV_LAND_PLAY, EV_UPKEEP } from "./events.js";
 import { NOTHING_DIES } from "./half-card.js";
-import { simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
+import { simulateLegacy, tokenCheck, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { readCard } from "./more-triggers.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/counted-draw-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
 const real = (n: string, over: Record<string, unknown> = {}) => (): DeckCard => { const d = structuredClone(fx[n]) as DeckCard; d.card = { ...d.card, ...over } as never; return d; };
+const other = (file: string, n: string, over: Record<string, unknown> = {}) => (): DeckCard => { const d = structuredClone((JSON.parse(readFileSync(new URL(`./__fixtures__/${file}.json`, import.meta.url), "utf8")) as Record<string, unknown>)[n]) as DeckCard; d.card = { ...d.card, ...over } as never; return d; };
 const times = (n: number, f: () => DeckCard): DeckCard[] => Array.from({ length: n }, f);
 const land = (n: string, c: string) => (): DeckCard => ({ card: { name: n, typeLine: `Basic Land — ${n}`, oracleText: `({T}: Add {${c}}.)`, keywords: [], colors: [], colorIdentity: [], producedMana: [c], manaValue: 0, manaCost: "", layout: "normal" }, tags: null }) as unknown as DeckCard;
 const island = land("Island", "U"), mountain = land("Mountain", "R"), swamp = land("Swamp", "B");
@@ -47,7 +48,14 @@ afterAll(() => { countCheck.on = false; zoneCheck.on = false; });
 describe("which clauses run", () => {
   test.each<[string, number[]]>([["Frantic Search", [1]], ["Thirst for Knowledge", [1]], ["Compulsive Research", [1]], ["Painful Truths", [1]], ["Valakut Awakening // Valakut Stoneforge", [1]], ["Daretti, Scrap Savant", [1]], ["Brass's Tunnel-Grinder // Tecutlan, the Searing Rift", [1]], ["Witch's Mark", [1]], ["Riddlesmith", [1]], ["Sandstone Oracle", [2]], ["Corpse Augur", [1]], ["Grim Flowering", [1]], ["Will of the Temur", [1]], ["Will of the Jeskai", [1]], ["Drown in Dreams", [1]], ["Finale of Revelation", [1]], ["Tezzeret, Betrayer of Flesh", [2]], ["Celes, Rune Knight", [1]]])("%s %j", (n, clauses) => { expect(plan(n).run.map((d) => d.clause)).toEqual(clauses); });
   test("what nobody plays of them is named", () => {
-    expect([...plan("Will of the Temur").skipped!]).toEqual([[2, "skipped, harmless: the other mode is chosen"]]);
+    // The other mode is no harmless one: with a commander of ours it is ours too.
+    const other = (clause: number): unknown => ({ clause, reason: "unit: the other mode, with a commander" });
+    expect(["Will of the Temur", "Will of the Jeskai", "Drown in Dreams"].map((n) => plan(n).run[0]!.leftOut)).toEqual([[other(2)], [other(3)], [other(3)]]);
+    expect(plan("Will of the Temur").skipped).toBeUndefined();
+    for (const [n, text] of [["Will of the Temur", "Create a token"], ["Will of the Jeskai", "Each instant and sorcery card"], ["Drown in Dreams", "Target player mills"]] as const) {
+      const r = simulateLegacy([...times(4, real(n)), ...times(20, island)], { answers: new Set(), protection: new Set(), trials: 1, turns: 1, reportUnhandled: true });
+      expect([...r.unhandled!, ...r.needsOpponents!].filter((u) => u.card === n && u.sentence.startsWith(text)).map((u) => u.reason)).toEqual(["unit: the other mode, with a commander"]);
+    }
     expect(plan("Finale of Revelation").run[0]!.leftOut).toEqual([{ clause: 1, reason: "unit: more for an X of ten" }]);
     expect([...plan("Brass's Tunnel-Grinder // Tecutlan, the Searing Rift").skipped!.values()]).toEqual(["skipped, harmless: it turns to a face we never use", "skipped, harmless: a face it is never turned to"]);
   });
@@ -62,6 +70,8 @@ test("the numbers: what an opponent's hand has more, the creature cards of our g
   expect(told("Brass's Tunnel-Grinder // Tecutlan, the Searing Rift", { ...at, hand: 5 })).toEqual([4, 3, 0, 6]);
   expect(told("Daretti, Scrap Savant")).toEqual([2, 2, 0, 2]);
   expect(["Valakut Awakening // Valakut Stoneforge", "Witch's Mark", "Painful Truths"].map((n) => leastOf(plan(n).run[0]!, 2))).toEqual([3, 2, 2]);
+  // A land with the spell on its front waits for one card given alone.
+  expect(leastOf(plan("Valakut Awakening // Valakut Stoneforge").run[0]!, 2, true)).toBe(2);
 });
 
 describe("Frantic Search: the lands that paid for it pay once more", () => {
@@ -72,6 +82,17 @@ describe("Frantic Search: the lands that paid for it pay once more", () => {
     // However many of them it draws, each pays for itself alone.
     expect(Math.max(...bears.values())).toBe(3);
     expect([...bears].some(([k, n]) => n === 3 && all.get(k)! > 3)).toBe(true);
+  });
+  test("what it discards is chosen with the mana of its own untapped lands: a spell they pay for stays, and one of another colour goes", () => {
+    // So many of the other colour that the hand nearly always holds two of them.
+    const u = usesOf(run([...times(7, real("Frantic Search")), ...times(8, blank(3)), ...times(26, blank(2, "Red", { manaCost: "{R}{R}", colors: ["R"] })), ...times(18, island)], { turns: 3, trials: 60 }), "Frantic Search").filter((x) => x.hand > 4);
+    expect(u.filter((x) => x.gone.includes("Red")).length).toBeGreaterThan(15);
+    expect(u.filter((x) => x.gone.includes("Bear 3"))).toEqual([]);
+  });
+  // `countCheck` throws where a land is untapped with the mana of its last untapping still there.
+  test("a land whose returned mana is unspent is not untapped once more", () => {
+    const rock = (): DeckCard => ({ card: { name: "Rock", typeLine: "Artifact", oracleText: "{T}: Add {C}{C}{C}.", keywords: [], colors: [], colorIdentity: [], producedMana: ["C"], manaValue: 0, manaCost: "{0}", layout: "normal" }, tags: null }) as unknown as DeckCard;
+    expect(run([...times(12, real("Frantic Search", { manaCost: "{3}" })), ...times(8, rock), ...times(20, island)], { turns: 4, trials: 40 }).filter((e) => e.kind === "emit" && e.event === EV_CAST && e.card === "Frantic Search").length).toBeGreaterThan(40);
   });
   test("a land that was not tapped is not untapped for more", () => {
     // Free, with one land out: nothing was tapped for it, so there is one mana and no second.
@@ -100,6 +121,17 @@ describe("Painful Truths: a card and a life for each colour of mana", () => {
     expect(new Set(u.map((x) => x.drew))).toEqual(new Set([3]));
     expect(usesOf(run([...times(12, truths), ...times(20, swamp), ...times(8, blank(1))]), "Painful Truths")).toEqual([]);
   });
+  test("made cheaper, it is cast for the colours the lower cost takes", () => {
+    const drew = (medallions: number): Set<number> => new Set(usesOf(run([...times(12, truths), ...times(medallions, other("cost-reducer-cards", "Jet Medallion", { manaCost: "{0}", manaValue: 0 })), ...times(8, swamp), ...times(8, island), ...times(8, mountain)], { trials: 40 }), "Painful Truths").map((x) => x.drew));
+    expect(drew(0)).toEqual(new Set([3]));
+    expect(drew(12)).toContain(2);
+  });
+  // `tokenCheck` asks whether one Treasure less would pay the same cost.
+  test("a Treasure that makes its third colour is spent for it", () => {
+    const innkeeper = other("token-cards", "Prosperous Innkeeper", { manaCost: "{0}", manaValue: 0 });
+    tokenCheck.on = true;
+    try { expect(usesOf(run([...times(12, truths), ...times(8, innkeeper), ...times(20, swamp)], { trials: 40 }), "Painful Truths").length).toBeGreaterThan(5); } finally { tokenCheck.on = false; }
+  });
   test("two are all a deck of two colours has, and life stops at ten", () => {
     const boss = blank(9, "Boss", { colorIdentity: ["B", "U"], typeLine: "Legendary Creature — Bear" })(), u = usesOf(run([...times(30, truths), ...times(20, swamp), ...times(20, island)], { alsoPrice: [boss], turns: 14, trials: 12 }), "Painful Truths");
     expect(new Set(u.map((x) => x.drew))).toEqual(new Set([2]));
@@ -110,14 +142,31 @@ describe("Painful Truths: a card and a life for each colour of mana", () => {
 
 describe("cards of the hand for new ones", () => {
   const valakut = "Valakut Awakening // Valakut Stoneforge";
-  test("the spare lands go under the library, for one more, and it waits for two of them", () => {
+  test("the spare lands go under the library, for one more, or the one there is, and it waits for one", () => {
     const ev = run([...times(8, real(valakut, { manaCost: "{1}", manaValue: 1 })), ...times(26, mountain), ...times(10, blank(2))]), u = usesOf(ev, valakut);
     expect(u.length).toBeGreaterThan(10);
-    expect(u.every((x) => x.back.length >= 2 && x.drew === x.back.length + 1 && x.gone.length === 0)).toBe(true);
+    expect(u.every((x) => x.back.length >= 1 && x.drew === x.back.length + 1 && x.gone.length === 0)).toBe(true);
+    expect(u.some((x) => x.back.length === 1)).toBe(true);
     expect(new Set(u.flatMap((x) => x.back)).has("Bear 2")).toBe(false);
     // It comes onto the battlefield only where it is played as its land.
     const of = (event: number): number => ev.filter((e) => e.kind === "emit" && e.event === event && e.card === valakut).length;
     expect(of(EV_ENTERS)).toBe(of(EV_LAND_PLAY));
+  });
+  test("another land is played first, unless it enters tapped or a colour asked for is the spell's alone", () => {
+    // What is played on the first turn, of an opening hand that holds both.
+    const first = (beside: () => DeckCard, more: () => DeckCard, over: Record<string, unknown> = {}): Set<string> => {
+      const has = new Map<number, Set<string>>(), played = new Map<number, string>(), name = beside().card.name;
+      for (const e of run([...times(14, real(valakut, over)), ...times(14, beside), ...times(12, more)], { turns: 1, trials: 60, sightTrace: (x) => { if (x.how === "seven") has.set(x.trial, (has.get(x.trial) ?? new Set<string>()).add(x.card)); } })) if (e.kind === "emit" && e.event === EV_LAND_PLAY) played.set(e.trial, e.card);
+      return new Set([...played].filter(([t]) => has.get(t)!.has(name) && has.get(t)!.has(valakut) && has.get(t)!.has(more().card.name)).map(([, c]) => c));
+    };
+    const red = blank(3, "Red", { manaCost: "{2}{R}", colors: ["R"] });
+    // Both enter tapped, and the policy takes either.
+    const cave = other("cycling-cards", "Forgotten Cave"), moor = other("cycling-cards", "Barren Moor");
+    expect(first(cave, red)).toEqual(new Set(["Forgotten Cave"]));
+    expect(first(moor, blank(3))).toEqual(new Set(["Barren Moor"]));
+    expect(first(moor, red)).toEqual(new Set(["Barren Moor", valakut]));
+    // One that enters untapped is played before a land that does not.
+    expect(first(moor, blank(3), { oracleText: (real(valakut)().card.oracleText ?? "").replace("This land enters tapped.\n", "") })).toEqual(new Set([valakut]));
   });
   const daretti = (): DeckCard => real("Daretti, Scrap Savant", { manaCost: "{1}", manaValue: 1 })();
   test("a card far from being cast goes, one its own words make cheaper stays, and the ability is used with none to give", () => {
