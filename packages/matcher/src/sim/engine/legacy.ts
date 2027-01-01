@@ -489,6 +489,8 @@ const GIVES_UP_RANK = 1000;
 const NO_COMMANDER = "cost: no commander to count the colours of";
 /** Life is paid for cards only while it stays at this or more (owner ruling 2026-12-23, item 3). */
 const LIFE_FLOOR = 10;
+/** So many sources of mana short of its cost, a payoff is one a few turns will cast (`keptPayoff`). */
+const SOON = 2;
 /** The mana left to play a card we may play this turn alone: a card of the decks costs about three. Measured 2027-01-01 over the 46 decks that exile cards, 400 games: with three in place of two 0.18 more casts and 0.8 more mana value cast in a game that moves, and 0.12 fewer cards seen; with four 0.18, 0.95 and 0.33. */
 const LEND_LEFT = 3;
 /** The cost of an activation that costs no mana. */
@@ -2777,15 +2779,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     let putKeeps: ((c: DeckSlot) => boolean) | null = null;
     /** What the turn could cast now of these, while our main phase runs; null at any other time. */
     let castable: ((c: DeckSlot) => boolean) | null = null;
-    /** THE CARD AN EFFECT MAKES US DISCARD, or a cost that is no trade (owner ruling 2026-12-24; where one must go, #2147): an extra land, one more than the land drops still open and the last one of the hand; then the dearest card that cannot be cast now, which is the one castable last; then what could be cast; a held answer only when nothing else is left.
+    /** THE CARD AN EFFECT MAKES US DISCARD, or a cost that is no trade (owner ruling 2026-12-24; where one must go, #2147): an extra land, one more than the land drops still open and the last one of the hand; then the dearest card that cannot be cast now, which is the one castable last; then what could be cast; then a payoff a few turns will cast (`keptPayoff`), and a held answer only when nothing else is left.
      *  CEILING: the soonest cast is told by the mana value alone: a cheap card of a colour our lands do not make is kept before a dear one of a colour they do. */
     const leastUseful = (pool: readonly DeckSlot[]): DeckSlot => {
       const free = heldMode ? pool.filter((c) => !heldInstants.has(c)) : pool;
       if (free.length === 0) return pool[choices.discardIndex(pool)]!;
       const lands = free.filter((c) => c.isLand), open = Math.max(0, game.landsAllowed - game.landsPlayed);
       if (lands.length > 1 + open) return lands[choices.tradeIndex(lands, lands.length)]!;
-      const idle = free.filter((c) => (c.isLand ? open === 0 : castable === null || !castable(c))), from = idle.length > 0 ? idle : free;
-      return from[choices.discardIndex(from)]!;
+      const late = free.filter((c) => !keptPayoff(c)), from = late.length > 0 ? late : free, idle = from.filter((c) => (c.isLand ? open === 0 : castable === null || !castable(c))), of = idle.length > 0 ? idle : from;
+      return of[choices.discardIndex(of)]!;
     };
     /** The card an ability's own discard takes, while it resolves (`activate`), of those the hand may give (`ActSpec.loot`). Null otherwise. */
     let lootPick: ((pool: readonly DeckSlot[]) => DeckSlot) | null = null;
@@ -2793,6 +2795,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const landOf = (from: readonly DeckSlot[]): DeckSlot | undefined => policy.chooseFetched(new Set(from.map((c) => c.name)), 0, undefined, from).bf;
     /** A PERMANENT THAT GOES ON GIVING CARDS, LANDS OR TOKENS ("payoffs first"): a trigger of it that may fire again and gives one (`payoffOf`), or an ability that is more than a minor one and does not give it up. */
     const isPayoff = (c: DeckSlot): boolean => (trigDefs.get(c) ?? []).some((d) => (!d.self || d.filter !== undefined || d.listen.some((v) => TURN_STEPS.has(v) || v === "upkeep" || v === "end-step")) && payoffOf(d) > 0) || (actDefs.get(c) ?? []).some((a) => a.cls !== "minor" && !a.def.activation!.sacrificeSelf);
+    /** PAYOFFS FIRST IN WHAT WE THROW AWAY (the owner's rule: play as a good player would, payoffs first): a card that goes on giving (`isPayoff`) and that a few turns will cast, for it costs at most `SOON` mana more than we have sources of mana. It is never to spare for a discard we may make or not (`spareCards`). */
+    const keptPayoff = (c: DeckSlot): boolean => !c.isLand && c.cost !== null && costOf(c.manaValue, c.cost).total <= lands.length + rocks.length + dorks.length + SOON && isPayoff(c);
     /** Does it give cards or mana: an accelerant, or a spell or a permanent with a clause that puts a card into our hand or finds one? */
     const givesMore = (c: DeckSlot): boolean => fxOf(c).accel !== null || [...(spellDefs.get(c) ?? []), ...(trigDefs.get(c) ?? []), ...(actDefs.get(c) ?? []).map((a) => a.def)].some((d) => { const t = tell(d.steps); return t.draws + t.takes + t.finds > 0; });
     /** The mana the next turn makes, and whether a card could be cast this turn or next: the main phase's to say (`soonOf`). */
@@ -6181,8 +6185,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const castableAfter = (plan: TurnPlan, c: DeckSlot): boolean => mayCast(c) && payCheck([...ledgerSteps, ...plan.steps, { board: plusTokens(ledgerBoard()), pips: infoOf(c.cost!).pips }], holdArg(plan.hold, plan.R));
       /** ... whatever the mana. */
       const mayCast = (c: DeckSlot): boolean => { const f = fxOf(c); return !c.isLand && c.cost !== null && f.held === undefined && (f.extra === undefined || extraReady(c, f.extra)); };
-      /** THE CARDS OF THE HAND WE CAN SPARE: none the plan casts or that could be cast beside it, none cast already in this plain step, no land while one may still be put down, and no held instant in the arm that keeps mana for it. */
-      const spareCards = (plan: TurnPlan): DeckSlot[] => (plan.hand ? [] : inHand().filter((c) => !plan.cards.has(c) && !(plan.land && c.isLand) && !(heldMode && heldInstants.has(c)) && !castableAfter(plan, c)));
+      /** THE CARDS OF THE HAND WE CAN SPARE: none the plan casts or that could be cast beside it, none cast already in this plain step, no land while one may still be put down, no payoff soon cast (`keptPayoff`), and no held instant in the arm that keeps mana for it. */
+      const spareCards = (plan: TurnPlan): DeckSlot[] => (plan.hand ? [] : inHand().filter((c) => !plan.cards.has(c) && !(plan.land && c.isLand) && !(heldMode && heldInstants.has(c)) && !keptPayoff(c) && !castableAfter(plan, c)));
       /** The cards really in the hand: the plain step leaves what it has cast and discarded there until it ends. */
       const inHand = (): DeckSlot[] => game.hand.filter((c, i) => !outside(c) && (plainGone === null || (!plainGone.has(c) && !(i < handN && (cast.has(i) || castRituals.has(i))))));
       /** THE CARD WE GIVE UP OF THOSE (owner ruling 2026-12-24, an extra land first), or undefined: the last land of the hand is kept. */
@@ -6252,7 +6256,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         return out;
       };
       let tradeKept: { emitted: number; plays: number; n: number; payAt: PayAt; stub: boolean; open: boolean; drop: boolean; turn: number; steps: number; temps: number; refunds: number; offered: number; held: number; hand: readonly DeckSlot[]; out: Trade | undefined } = { emitted: -1, plays: 0, n: 0, payAt: PAY_NEVER, stub: false, open: false, drop: false, turn: 0, steps: 0, temps: 0, refunds: 0, offered: 0, held: 0, hand: NO_SLOTS, out: undefined };
-      /** SPEED (#1993): THE ANSWER THAT NEEDS NO PLAN, or null where it does. Before the spells, in a turn whose mana nothing of the hand could raise: a second land of the hand goes whatever is cast, and so does the dearest card, when it costs more than all the mana there is. With no card but a land and held instants there is nothing to spare. */
+      /** SPEED (#1993): THE ANSWER THAT NEEDS NO PLAN, or null where it does. Before the spells, in a turn whose mana nothing of the hand could raise: a second land of the hand goes whatever is cast, and so does the dearest card, when it costs more than all the mana there is. With no card but a land, held instants and payoffs (`keptPayoff`) there is nothing to spare. */
       const tradeQuick = (): Trade | null => {
         if (payAt !== PAY_EARLY || stubOn || dropWaits || lent.size !== 0 || !counts || castOn || scaleOn || boardGates.length > 0 || plainGone !== null || acts.some((a) => a.spec.window === 1) || unsettled()) return null;
         const quiet = (c: DeckSlot): boolean => {
@@ -6263,7 +6267,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const hand = inHand(), cards = hand.filter((c) => !c.isLand), lands = hand.length - cards.length;
         if (!cards.every(quiet) || !liveCommanders().every(quiet)) return null;
         if (lands > 1) return { cards: hand.filter((c) => c.isLand), lands };
-        const from = heldMode ? cards.filter((c) => !heldInstants.has(c)) : cards;
+        const from = cards.filter((c) => !(heldMode && heldInstants.has(c)) && !keptPayoff(c));
         if (from.length === 0) return { cards: NO_SLOTS, lands };
         const top = Math.max(...from.map((c) => c.manaValue)), dear = from.filter((c) => c.manaValue === top);
         const most = Math.max(0, roomNow()) + tokenMana;
@@ -6283,7 +6287,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const hand = inHand(), lands = hand.filter((c) => c.isLand);
         if (hand.some((c) => { const x = fxOf(c).extra; return x !== undefined && x?.discard !== undefined; })) return { cards: NO_SLOTS, lands: lands.length };
         const most = ledgerBoard().reduce((n, x) => n + x.mana, 0) + tokenMana - offered + Math.max(0, ...lands.map((c) => manaOf(c).output.amount)), grows = hand.some((c) => fxOf(c).accel !== null);
-        return { cards: hand.filter((c) => (c.isLand ? lands.length > 1 : !grows && !(heldMode && heldInstants.has(c)) && (c.cost === null || infoOf(costOf(c.manaValue, c.cost)).pips.length > most))), lands: lands.length };
+        return { cards: hand.filter((c) => (c.isLand ? lands.length > 1 : !grows && !(heldMode && heldInstants.has(c)) && !keptPayoff(c) && (c.cost === null || infoOf(costOf(c.manaValue, c.cost)).pips.length > most))), lands: lands.length };
       };
       const tradeNow = (): Trade | undefined => {
         if (dropWaits) return tradeEarly();

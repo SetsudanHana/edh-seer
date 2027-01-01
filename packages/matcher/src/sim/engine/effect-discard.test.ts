@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { countCheck } from "./counts.js";
-import { EV_CAST } from "./events.js";
+import { EV_CAST, EV_LAND_PLAY } from "./events.js";
 import { extraCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 
 const load = (f: string): Record<string, DeckCard> => JSON.parse(readFileSync(new URL(`./__fixtures__/${f}.json`, import.meta.url), "utf8")) as Record<string, DeckCard>;
@@ -80,5 +80,34 @@ describe("a discard that is the cost of a draw spell takes the same card (Thrill
     const n = taken(play([...times(12, () => of(paid["Thrill of Possibility"]!)), ...times(12, () => of(plain("Three", 3), { manaCost: "{0}" })), ...times(12, dead), ...times(14, mountain)]));
     expect(n.Dead!).toBeGreaterThan(20);
     expect(n.Three ?? 0).toBeLessThan(n.Dead! / 5);
+  });
+});
+
+describe("a payoff that a few turns will cast is no card to spare (#2147)", () => {
+  // Outpost Siege goes on giving: at a cost of 7 it is kept from five sources of mana on, before that it is a dear card like any.
+  const exiles = load("exile-play-cards"), siege = (mv: number) => (): DeckCard => of(exiles["Outpost Siege"]!, { manaCost: `{${mv}}`, manaValue: mv });
+  /** Each card given up, the cut to seven aside, with the lands out at the time (no other source is in these decks). */
+  const gone = (ev: readonly Trace[]): { card: string; lands: number }[] => {
+    const lands = new Map<number, number>(), out: { card: string; lands: number }[] = [];
+    for (const e of ev) { if (e.kind === "emit" && e.event === EV_LAND_PLAY) lands.set(e.trial, (lands.get(e.trial) ?? 0) + 1); if (e.kind === "discard" && e.card !== "") out.push({ card: e.card, lands: lands.get(e.trial) ?? 0 }); }
+    return out;
+  };
+  const sieges = (l: { card: string; lands: number }[]): number[] => l.filter((x) => x.card === "Outpost Siege").map((x) => x.lands);
+  test("an ability we may use: it goes only while it is far off, and the dearer card that gives nothing goes in its place", () => {
+    const ev = play([...times(8, () => of(exiles["Faldorn, Dread Wolf Herald"]!, { manaCost: "{1}", manaValue: 1 })), ...times(20, mountain), ...times(14, siege(7)), ...times(8, () => plain("Six", 6))], { turns: 8, trials: 40, holdUp: 0, memoCheck: true });
+    const l = gone(ev);
+    expect(Math.max(...sieges(l))).toBe(4);
+    expect(l.filter((x) => x.card === "Six" && x.lands >= 5).length).toBeGreaterThan(5);
+  });
+  test("a discard that must be made: after every other card, and before a held answer", () => {
+    // {B} is never made, so the two-drop is never cast: it is cheaper than the Siege and goes before it all the same, and at a cost of 12 the Siege goes first.
+    const dead = (): DeckCard => of(plain("Dead", 2), { manaCost: "{1}{B}" }), first = (mv: number): number[] => {
+      const l = gone(play([...times(8, looting), ...times(18, mountain), ...times(10, siege(mv)), ...times(14, dead)], { turns: 7, trials: 40 })).filter((x) => x.lands >= 2);
+      return [sieges(l).length, l.filter((x) => x.card === "Dead").length];
+    };
+    const [near, dead4] = first(4), [far, dead12] = first(12);
+    expect([dead4! > 2 * near!, far! > 2 * dead12!], `${near} ${dead4} ${far} ${dead12}`).toEqual([true, true]);
+    const held = gone(play([...times(10, looting), ...times(18, mountain), ...times(10, siege(4)), ...times(12, () => plain("Answer", 2, "Instant"))], { turns: 7, trials: 40, holdUp: "held" }));
+    expect(held.filter((x) => x.card === "Outpost Siege").length).toBeGreaterThan(5);
   });
 });
