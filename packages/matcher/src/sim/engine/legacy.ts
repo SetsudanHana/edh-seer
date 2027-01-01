@@ -8,7 +8,7 @@
  *  on turns where a multi-unit source is partly spent, AND the held-mana-up cell in BOTH arms: its phase-1 payCheck cannot split a kept source the turn partly spent. A keeper cast in the same plain-spell set as the spell it would help is not counted either (`perms` is read when the check is asked). TWO "becomes X" keepers together: the colours are OR-ed (the most permissive policy; the rules let the affected player choose ONE of several replacement effects, and no deck holds two). Not fixed here; no decision recorded. */
 import type { CardTags, ManaLine } from "@edh-seer/tagger";
 import type { DeckCard } from "../../types.js";
-import { castableManaCost } from "../../split-cost.js";
+import { castableManaCost, instantManaCost } from "../../split-cost.js";
 import { COLORS } from "../../mana-audit.js";
 import { boardCount, permCounts, permOf, type BoardGate, type Perm } from "../../gate.js";
 import type { LandCondition } from "../../land-conditions.js";
@@ -741,7 +741,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // H1: THE HELD INSTANTS under `holdUp: "held"` (the slots of held cards whose front face is an Instant, as `held` reads it): the cards that reserve mana. A held sorcery, or a held protection spell that is not an instant, reserves nothing. Empty otherwise.
   const heldInstants = new Set<DeckSlot>();
   const share = opts.share;
-  if (heldMode || share !== undefined) deck.forEach((dc, i) => { if (marksOf.get(slots[i]!)!.held !== undefined && /\binstant\b/i.test(frontTypeLine(dc.card.typeLine, dc.card.layout, dc.card.keywords))) heldInstants.add(slots[i]!); });
+  if (heldMode || share !== undefined) deck.forEach((dc, i) => { if (marksOf.get(slots[i]!)!.held !== undefined && /\binstant\b/i.test(frontTypeLine(dc.card.typeLine, dc.card.layout, dc.card.keywords)) && instantManaCost(dc.card) !== undefined) heldInstants.add(slots[i]!); });
+  /** WHAT A HELD CARD OF TWO HALVES IS HELD FOR (#2141): the price of its instant, where the cheaper half, which every other question reads (`DeckSlot.cost`), is not one (Hypnotic Sprite // Mesmeric Glare). `half`: the card as that half alone, for what a reducer takes off it. */
+  const heldHalves = new Map<DeckSlot, { cost: Cost; half: DeckCard; less: Map<number, Cost> }>();
+  deck.forEach((dc, i) => {
+    const price = marksOf.get(slots[i]!)!.held === undefined ? undefined : instantManaCost(dc.card), cost = price === undefined || price === castableManaCost(dc.card) ? null : parseCost(price, true);
+    if (cost !== null) heldHalves.set(slots[i]!, { cost, half: { ...dc, card: { ...dc.card, manaCost: price!, layout: "normal" } } as DeckCard, less: new Map() });
+  });
   const nonlands = slots.filter((s) => !s.isLand);
   // THE MARKING (unit 4.5d): under `castPlainSpells`, the names of the unread cards (the commanders too) and of the unread lands that were read by type line (they tap off their basic land types). Absent when no card is unread, so every earlier result is what it was. Code-unit order.
   const unreadCards = vanillaUnread ? [...new Set([...deck, ...(alsoPrice ?? [])].filter(isUnreadCard).map((dc) => dc.card.name))].sort() : [];
@@ -1323,6 +1329,16 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const cutTotal = (c: DeckSlot, more: number): number => { const tax = (cutTax.get(c) ?? 0) + more; return cutPrinted.get(c)!.total + tax - lessBy(cutCard.get(c)!, tax, cutSum.get(c) ?? 0); };
   /** What is off the cost of `c` now: 0 in a deck with no reducer. */
   const offNow = (c: DeckSlot): number => (cutOn ? cutOff.get(c) ?? 0 : 0);
+  /** What a held card asks for now, in the hand or at the end of the turn. */
+  const heldCostOf = (c: DeckSlot): Cost | null => {
+    const h = heldHalves.size === 0 ? undefined : heldHalves.get(c);
+    if (h === undefined) return c.cost;
+    const n = cutOn ? lessBy(h.half, 0, cutSum.get(c) ?? 0) : 0;
+    if (n === 0) return h.cost;
+    let cost = h.less.get(n);
+    if (cost === undefined) h.less.set(n, (cost = { total: h.cost.total - n, pips: h.cost.pips }));
+    return cost;
+  };
   /** What the mana `c` gives us is worth: its cost as it would be with no reducer. */
   const worthNow = (c: DeckSlot): number => c.cost!.total + offNow(c);
   /** The cost of `c` written anew (CR 601.2f: the tax first, then the reductions). */
@@ -3944,7 +3960,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (stubOn) return NO_RESERVE;
         // One pass over the hand says both what R is made of and whether a held instant is there at all (`holdsNow`'s question): the costs of the held instants (`resIds`), and whether they are those of the last reading.
         let holds = false, nIds = 0, asLast = true;
-        for (const c of game.hand) if (readOf(c).inst) { holds = true; if (!isExtra(c) && c.cost !== null) { const id = infoOf(c.cost).id; if (resIds[nIds] !== id) { asLast = false; resIds[nIds] = id; } nIds++; } }
+        for (const c of game.hand) if (readOf(c).inst) { holds = true; const cost = heldCostOf(c); if (!isExtra(c) && cost !== null) { const id = infoOf(cost).id; if (resIds[nIds] !== id) { asLast = false; resIds[nIds] = id; } nIds++; } }
         if (nIds !== resN) { asLast = false; resN = nIds; }
         let saves: Act[] | undefined;
         if (spendOn && acts.length !== 0 && !saveOff && holds) { if (heldSeen === 0) heldSeen = turn; for (const a of acts) if (a.spec.saves && a.spec.cost !== null && ready(a)) (saves ??= []).push(a); }
@@ -3972,12 +3988,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           const costs: HoldCosts[number][] = [];
           const seen: number[] = [];
           for (const c of game.hand) {
-            if (!heldInstants.has(c) || isExtra(c) || c.cost === null) continue;
+            const cost = heldCostOf(c);
+            if (!heldInstants.has(c) || isExtra(c) || cost === null) continue;
             // CEILING: a held instant is reserved at its PRINTED mana cost, {X} at 1, less what our permanents take off it now (`cost-reducer.ts`); alternative costs (CR 118.9: Fierce Guardianship, Force of Will) and a card's own "costs less" are not read, so the reserve can be larger than what the player would pay. Waits for CF3.
-            const info = infoOf(c.cost);
+            const info = infoOf(cost);
             // A cost counts only if the turn's committed steps and it are payable TOGETHER (the Island a {U} step tapped cannot also be the reserve): the spec reads R off the board the steps leave. The whole board paying it alone is the quick no.
-            if (c.cost.total > low || !keepable(info.pips, hb)) continue;
-            if (c.cost.total < low) { low = c.cost.total; costs.length = 0; seen.length = 0; }
+            if (cost.total > low || !keepable(info.pips, hb)) continue;
+            if (cost.total < low) { low = cost.total; costs.length = 0; seen.length = 0; }
             if (!seen.includes(info.id)) { seen.push(info.id); costs.push(info.pips); }
           }
           let also: readonly (number | "any")[] | undefined;
@@ -4312,7 +4329,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         return ok;
       };
       /** Can this held card be paid for from `on`, a board with our Treasures on it? */
-      const heldPays = (c: DeckSlot, on: readonly PaySource[]): boolean => c.cost !== null && payFirst(infoOf(c.cost).pips, on, on, 0);
+      const heldPays = (c: DeckSlot, on: readonly PaySource[]): boolean => { const cost = heldCostOf(c); return cost !== null && payFirst(infoOf(cost).pips, on, on, 0); };
       // EVERYTHING THE TURN COULD PAY FOR, each read ALONE on the board as it stands (`doNothing`, spec D1 3.4). A card whose cost is null is not payable; a non-held thing is paid from what the hold-up leaves, a held card per `HELD_PAYS_FROM_RESERVE`.
       // The commander counts while it is in the command zone (a mana-making one is a hand card until it is cast), and every activation the sim reads: an engine's, and an investment's.
       // `waits` (`ActSpec.waits`): ramp the main phase will leave for the end step is payable ABOVE the reserve. With nothing played it is cracked there, which is a play of this turn; ramp only the reserve could pay is not (owner 2026-11-29).
@@ -4347,7 +4364,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           const special = !!(fx.accel || fx.draw);
           if (RITUAL_NOT_PAYABLE_ALONE && fx.held === undefined && fx.ritual !== undefined) { handRitual = true; if (alone(c.cost, HR)) ritualPayable = true; continue; }
           if (fx.held !== undefined && tokenMana !== 0 && full === null) { full = stableBoard(plusTokens(board)); fullStanding = bare === board ? full : stableBoard(holdTokens(bare)); }
-          if (fx.held !== undefined) { if (full === null ? alone(c.cost, heldReserve) : heldPays(c, full)) { held = true; nCards++; heldBits |= fx.held === "answer" ? 1 : 2; if (full === null ? alone(c.cost, heldReserve, undefined, standing) : fullStanding === full || heldPays(c, fullStanding)) { heldBits |= fx.held === "answer" ? 4 : 8; standingHeld.push(c); } } }
+          if (fx.held !== undefined) { const cost = heldCostOf(c); if (full === null ? alone(cost, heldReserve) : heldPays(c, full)) { held = true; nCards++; heldBits |= fx.held === "answer" ? 1 : 2; if (full === null ? alone(cost, heldReserve, undefined, standing) : fullStanding === full || heldPays(c, fullStanding)) { heldBits |= fx.held === "answer" ? 4 : 8; standingHeld.push(c); } } }
           // A PLAIN spell is asked for its hold-up on the board after it enters (the plain step's `boardAfter`); every other step asks the board as it stands (`canAfford`).
           else if (alone(c.cost, HR, !special && fx.tutor === undefined && !fx.fixer && fx.extra === undefined ? permAt(c) ?? undefined : undefined)) { other.push(c.name); nCards++; }
         }
@@ -7567,7 +7584,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             if (heldKind === undefined || isExtra(c)) continue;
             if (heldKind === "answer") aIn++; else pIn++;
             // A cost that is null is never payable; a cost of nothing is payable whatever the board.
-            const cost = c.cost;
+            const cost = heldCostOf(c);
             if (!cost) continue;
             let ok: boolean;
             if (cost.total <= 0 && cost.pips.length === 0) ok = true;
