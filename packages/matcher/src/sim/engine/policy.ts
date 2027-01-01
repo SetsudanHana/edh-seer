@@ -222,6 +222,8 @@ export interface ChoiceEnv<S extends ChoiceSlot> {
   rand(): number;
   shuffled<T>(xs: readonly T[]): T[];
   tiePick<T>(xs: readonly T[]): T;
+  /** What the cheapest first is asked of, where that is not the mana value: in a deck whose permanents make spells cost less. */
+  priceOf?(c: S): number;
 }
 
 /** WHAT IS ASKED OF THE GAME before a card is taken into the hand (`ChoicePolicy.taken`). */
@@ -288,8 +290,9 @@ export function makeChoicePolicy<S extends ChoiceSlot>(env: ChoiceEnv<S>): Choic
     for (let i = 0; i < hand.length; i++) {
       const c = hand[i]!;
       if (!ok(c)) continue;
-      if (ties.length === 0 || c.manaValue < hand[ties[0]!]!.manaValue) ties = [i];
-      else if (c.manaValue === hand[ties[0]!]!.manaValue) ties.push(i);
+      const by = ties.length === 0 ? 0 : env.priceOf === undefined ? c.manaValue - hand[ties[0]!]!.manaValue : env.priceOf(c) - env.priceOf(hand[ties[0]!]!);
+      if (ties.length === 0 || by < 0) ties = [i];
+      else if (by === 0) ties.push(i);
     }
     return ties.length === 0 ? -1 : tiePick(ties);
   };

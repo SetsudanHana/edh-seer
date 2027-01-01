@@ -90,6 +90,7 @@
     "./sim-unhandled": "./src/sim/engine/unhandled.ts",
     "./sim-clauses": "./src/sim/engine/clauses.ts",
     "./sim-clause-plan": "./src/sim/engine/clause-plan.ts",
+    "./sim-cost-reducer": "./src/sim/engine/cost-reducer.ts",
     "./sim-half-card": "./src/sim/engine/half-card.ts",
     "./sim-more-triggers": "./src/sim/engine/more-triggers.ts",
     "./sim-deck-type": "./src/sim/engine/deck-type.ts",

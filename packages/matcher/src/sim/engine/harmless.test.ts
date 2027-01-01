@@ -127,9 +127,9 @@ describe("what is not on the list refuses its card", () => {
 const unitOf = (n: string, clause: number): Unit => (readCard(real(n)).tags!.units as readonly Unit[]).find((u) => u.clause === clause)!;
 const does = (u: Unit): (string | number)[][] => u.steps.map((s) => [s.op, ...(s.amount !== undefined && "fixed" in s.amount ? [s.amount.fixed as number] : [])]);
 describe("a station symbol (CR 722.2): what is printed below it is had with its charge counters only, and we never station", () => {
-  test("Type-03 Borg Vessel: its cast trigger is below \"7+ | Flying\", and nothing is above it", () => {
+  test("Type-03 Borg Vessel: its cast trigger is below \"7+ | Flying\", and above it is its reduction alone", () => {
     const p = plan(real("Type-03 Borg Vessel"));
-    expect(p.run).toEqual([]);
+    expect(p.run.map((d) => [d.clause, d.kind])).toEqual([[1, "static"]]);
     expect(p.reasons.get(4)).toBe(STATION_SYMBOL);
   });
   test.each([["Shuttlecraft Galileo", 1], ["Class-4 Tactical Cube", 1]])("%s: the line above it runs (CR 722.4)", (n, clause) => {

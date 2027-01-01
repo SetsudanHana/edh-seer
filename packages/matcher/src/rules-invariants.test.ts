@@ -61,6 +61,8 @@ const TESTED: Record<string, string> = {
   "107.3m": "sim/engine/x-paid.test.ts — the creature an X spell becomes finds lands for the X it was cast for (Sporocyst, #1993)",
   "107.1b": "sim/engine/counted-amounts.test.ts — a count that would be negative is zero (#1993)",
   "115.1": "sim/engine/graveyard-take.test.ts — the card of our graveyard a spell or an ability takes is chosen as it is cast or goes on the stack (#1993)",
+  "118.7a": "sim/engine/cost-reducer.test.ts — a reduction takes generic mana alone, never the colours (#1993)",
+  "611.3b": "sim/engine/cost-reducer.test.ts — a static line holds while its permanent is out: one that leaves takes its reduction with it (#1993)",
   "607.2d": "sim/engine/deck-type.test.ts — \"of the chosen type\" is the type the card's own choice made, and no other choice stands for it (#1993)",
   "614.12a": "sim/engine/deck-type.test.ts — the creature type is chosen before the permanent enters, so what enters after it is heard (#1993)",
   "608.2b": "sim/engine/graveyard-take.test.ts — an ability whose target has left the graveyard does nothing (#1993)",

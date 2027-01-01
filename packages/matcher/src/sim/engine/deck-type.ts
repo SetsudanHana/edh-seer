@@ -32,13 +32,13 @@ function named<T>(v: T, type: string, once: boolean): T {
 const keeps = perCard((dc): boolean => /\bas [^.\n]{1,80} enters(?: the battlefield)?, choose a creature type\b/i.test(dc.card.oracleText ?? ""));
 /** Is the permanent of the chosen type itself: "This creature is the chosen type in addition to its other types"? (Adaptive Automaton, Metallic Mimic, Roaming Throne, Titan of Littjara. A land that says it means a land type.) */
 const becomes = perCard((dc): boolean => keeps(dc) && /(?:^|\n)[^\n.]* is the chosen type in addition to its other types\.(?:\n|$)/.test(dc.card.oracleText ?? ""));
-/** What a clause of the card is run by: its units, and the subject of its trigger. What an ability does to the chosen type (a cost, a size, mana) is no part of it. The card itself where nothing of it asks. One that is of the type itself is that while it is out (`TypedCard`). */
+/** What a clause of the card is run by: its units, the subject of its trigger, and the spells it makes cost less (`cost-reducer.ts`). What else an ability does to the chosen type (a size, mana) is no part of it. The card itself where nothing of it asks. One that is of the type itself is that while it is out (`TypedCard`). */
 function withType(dc: DeckCard, type: string): DeckCard {
   const tags = dc.tags;
   if (becomes(dc)) dc = { ...dc, chosen: type } as TypedCard;
   if (tags?.units === undefined) return dc;
-  const once = !keeps(dc), units = named(tags.units, type, once), triggers = tags.abilities.map((a) => a.trigger), now = named(triggers, type, once);
-  return units === tags.units && now === triggers ? dc : { ...dc, tags: { ...tags, units, abilities: tags.abilities.map((a, i) => (now[i] === a.trigger ? a : { ...a, trigger: now[i] })) } as DeckCard["tags"] };
+  const once = !keeps(dc), units = named(tags.units, type, once), said = tags.abilities.map((a) => [a.trigger, a.effect.kind === "cost-reduction" ? a.effect.subject : undefined] as const), now = named(said, type, once);
+  return units === tags.units && now === said ? dc : { ...dc, tags: { ...tags, units, abilities: tags.abilities.map((a, i) => (now[i] === said[i] ? a : { ...a, trigger: now[i]![0], ...(now[i]![1] === undefined ? {} : { effect: { ...a.effect, subject: now[i]![1] } }) })) } as DeckCard["tags"] };
 }
 const asks = perCard((dc): boolean => withType(dc, "") !== dc);
 /** The card with each type, kept: a plan is kept by the card it is made of. */

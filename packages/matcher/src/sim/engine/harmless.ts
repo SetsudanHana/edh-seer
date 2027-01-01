@@ -55,6 +55,10 @@ const FORMS: readonly (readonly [RegExp, string, true?])[] = ([
   // Gains.
   [`create ${N} (?:tapped )?${KINDS} tokens?`, "it only makes tokens for us"],
   [`create ${N} \\d/1 colorless eldrazi (?:spawn|scion) creature tokens? with "sacrifice this token: add \\{c\\}\\."`, "it only makes tokens for us"],
+  // What replaces something else than a spell of ours (the Crystals).
+  ["if (?:a|an) (?:nontoken )?creature an opponent controls would die, instead exile it and you gain \\d+ life", "it only hits opponents"],
+  ["if an opponent would mill one or more cards, they mill that many cards plus \\w+ instead", "it only hits opponents"],
+  ["if one or more \\+1/\\+1 counters would be put on a creature you control, twice that many \\+1/\\+1 counters are put on that creature instead", "it only helps us"],
   ["activated abilities of [^.]* you control cost \\{\\d+\\} less to activate(?:\\. this effect can't reduce the mana in that cost to less than one mana)?", "it only makes ours cheaper"],
   ["the first [^.]*?spell you cast each turn (?:that mana from a treasure was spent to cast )?has (?:cascade|casualty \\d+)", "it only helps us"],
   ["each planeswalker you control enters with an additional loyalty counter on it", "it only helps us"],
