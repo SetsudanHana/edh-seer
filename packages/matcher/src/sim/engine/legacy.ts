@@ -97,8 +97,8 @@ export const settleCheck = { sure: 0 };
 /** TEST HOOK (#1993, `tokens.ts`): with `on`, every spending of Treasures is asked for again with one less by code of its own, `payableExactly`: after the taps the turn has made (`checked`; one less that pays throws; `skipped`: not read), and with the whole turn tapped anew (`whole`, `unread`; `retap`: one less would have done). As each main phase ends: `spent` Treasures sacrificed for mana, `idle` of them whose mana no payment took; of the turns with one left, `looked` were asked by the same code and `unseen` not, `waiting` leave a card the Treasures would cast (`waits` names them), `leaned` count on one for the mana saved for ramp.
  *  AND EVERY ROW OF TOKENS, each time one is made or leaves and at each step event (`rows`): no number below one, as many there as were made less those that left (`made`, `left`, of the game in progress, counted from the events), none in a zone of cards, and the counts of permanents hold just them. `declined`: the effects that made none, for too many had been made (`TOKEN_RUN`), counted with `on` or without; `most`: the most one priority made and the most that stood. */
 export const tokenCheck = { on: false, rows: 0, made: 0, left: 0, declined: 0, most: { run: 0, board: 0 }, spent: 0, checked: 0, skipped: 0, whole: 0, unread: 0, retap: 0, turns: 0, idle: 0, looked: 0, unseen: 0, waiting: 0, leaned: 0, /** Clues, Foods and Bloods cracked, in the main phase and at the end step before our turn; those whose payment was asked of `payableExactly`; and the spells of X tokens cast. */ cracks: 0, late: 0, paid: 0, xSpells: 0, waits: null as null | ((w: { trial: number; turn: number; cards: string[]; treasures: number }) => void) };
-/** What `castSoon` asks of the turn to come: the mana, one board a land that could be played then, and the rituals. */
-interface NextTurn { boards: readonly (readonly PaySource[])[]; rits: readonly DeckSlot[] }
+/** What `castSoon` asks of the turn to come: the mana, one board a land that could be played then (`drops`, in step; none where no single land makes the board), and the rituals. */
+interface NextTurn { boards: readonly (readonly PaySource[])[]; drops: readonly DeckSlot[]; rits: readonly DeckSlot[] }
 /** One card cycled (`cycleCheck.seen`), as the pilot chose it: the lands of the hand, its other cards (itself among them), the lands on the battlefield, and the cards of the library. */
 export interface Cycled { trial: number; turn: number; /** The turn's land drop is not made. */ drop: boolean; /** Before the turn's land drop and its spells. */ early: boolean; late: boolean; card: string; lands: string[]; spells: string[]; board: string[]; library: number }
 /** TEST HOOK (#1993, `cycling.ts`): with `on`, every card cycled is followed: its cost is paid by one step of the ledger with mana that is there and not kept for an answer (`paid`: asked of `payableExactly` too), it leaves the hand for the graveyard once, and one card is drawn for it. As each main phase ends no land is left that should have been cycled (`left`: the ends asked). */
@@ -1527,8 +1527,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     for (const x of game.library) if (pool.has(x) && ++left === most) break;
     return n + left;
   }, 0);
-  /** AN EMPTY HAND (owner rulings 2026-12-22, item 2, and 2026-12-23, item 2; what it means is a session reading): no nonland card is left in it. A held answer is a card, and so is one that waits for its cost, and one in exile we may still play next turn; a land is not, nor a commander the engine keeps there for the command zone. */
-  const handEmpty = (): boolean => { for (const h of game.hand) if (!onlyLand(h) && !isExtra(h) && !(lent.size !== 0 && (lent.get(h) ?? Infinity) <= game.turn)) return false; return true; };
+  /** AN EMPTY HAND (owner rulings 2026-12-22, item 2, and 2026-12-23, item 2; what it means is a session reading): no nonland card is left in it. A land with a spell on its front is a land here as well. A held answer is a card, and so is one that waits for its cost, and one in exile we may still play next turn; a land is not, nor a commander the engine keeps there for the command zone. */
+  const handEmpty = (): boolean => { for (const h of game.hand) if (!h.isLand && !isExtra(h) && !(lent.size !== 0 && (lent.get(h) ?? Infinity) <= game.turn)) return false; return true; };
   /** May the pilot sacrifice the card `p` for a cost that asks for `f` (a token of `Game.tokens` goes before any, `spareToken`): with `real` a card of `fodder`, that the printed words admit. `src`: the permanent whose ability it pays for; `real` is then the empty hand, for an ability can be used again (owner ruling 2026-12-23, item 2), where a spell is cast once.
    *  CEILING: an ability never sacrifices its own permanent for a word that would admit it (Dockside Chef is a creature): it keeps the ability, an under-claim of one card. */
   const mayGiveUp = (p: Bf, f: SubjectFilter, src: Bf | null, real: boolean): boolean => {
@@ -2809,7 +2809,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** `extraCheck`: the cast of `c`, or its activated clause `d`, is the one the payment was for. */
     const checkExtra = (c: DeckSlot, d?: ClauseDef): void => {
       const x = d === undefined ? fxOf(c).extra : printedExtra(d), p = extraPaid;
-      if (x === undefined ? p !== null : x === null || p === null || p.card !== c || p.cards.length !== (x.discard?.n ?? 0) || (x.discard?.land === true && p.cards.some((q) => !fitsAsCard(LAND_CARD, q))) || p.life !== lifeOf(x) || !victimsRight(p.gone, p.tokens, p.order, x, c) || (d !== undefined && p.gone.some((q) => !slotFacts.get(q.card!)!.token) && game.hand.some((h) => !onlyLand(h) && !isExtra(h) && (lent.get(h) ?? Infinity) > game.turn)))
+      if (x === undefined ? p !== null : x === null || p === null || p.card !== c || p.cards.length !== (x.discard?.n ?? 0) || (x.discard?.land === true && p.cards.some((q) => !fitsAsCard(LAND_CARD, q))) || p.life !== lifeOf(x) || !victimsRight(p.gone, p.tokens, p.order, x, c) || (d !== undefined && p.gone.some((q) => !slotFacts.get(q.card!)!.token) && game.hand.some((h) => !h.isLand && !isExtra(h) && (lent.get(h) ?? Infinity) > game.turn)))
         throw new Error(`legacy: ${c.name} is ${d === undefined ? "cast" : `used (${d.id})`} at T${game.turn} with ${p === null ? "no payment" : `${p.cards.length} card(s) discarded and ${[...p.tokens, ...p.gone.map((q) => q.card?.name)].join(", ") || "nothing"} sacrificed and ${p.life} life paid for ${p.card.name}`}`);
       if (x === undefined) return;
       if (d === undefined) extraCheck.casts++; else extraCheck.acts++;
@@ -6645,8 +6645,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       /** The next turn as a card of the hand is asked about it: its mana (`nextSources`), for each land the hand could play then, and the rituals of the hand. */
       const nextTurn = (hand: readonly DeckSlot[]): NextTurn => {
         const drops = hand.filter((c) => c.isLand), stands = nextStands();
-        return { boards: drops.length === 0 ? [nextSources([], stands)] : drops.map((l) => nextSources([l], stands)), rits: ritsOf(hand) };
+        return { boards: drops.length === 0 ? [nextSources([], stands)] : drops.map((l) => nextSources([l], stands)), drops, rits: ritsOf(hand) };
       };
+      /** The boards of the next turn that may pay for `c`. A CARD DOES NOT PAY FOR ITSELF: one that is a land of the hand and a spell too (Silundi Vision) is not both, so its own land is left out, and with no other land of the hand nothing is played. */
+      const boardsFor = (c: DeckSlot, { boards, drops }: NextTurn): readonly (readonly PaySource[])[] => (!c.isLand || !drops.includes(c) ? boards : drops.length === 1 ? [nextSources([])] : boards.filter((_, i) => drops[i] !== c));
       /** The rituals of `hand` that could be cast. */
       const ritsOf = (hand: readonly DeckSlot[]): readonly DeckSlot[] => (!anyRitual ? NO_SLOTS : hand.filter((c) => { const f = fxOf(c); return f.ritual !== undefined && f.held === undefined && c.cost !== null && (f.extra === undefined || extraReady(c, f.extra)); }));
       /** Does the board `b` of the next turn pay for `pips`, the turn's first payment, with nothing kept?
@@ -6659,13 +6661,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         return ok;
       };
       /** COULD THE SPELL BE CAST this turn, from the mana that is left, or next (`nextTurn`)? A held answer is asked without its own reserve. */
-      const castSoon = (c: DeckSlot, { boards, rits }: NextTurn): boolean => {
-        const f = fxRaw(c);
+      const castSoon = (c: DeckSlot, next: NextTurn): boolean => {
+        const f = fxRaw(c), { rits } = next;
         if (c.cost === null || (f.extra !== undefined && !extraReady(c, f.extra))) return false;
         const cost = f.after === "x" || f.after === "made" ? xCost(c, leastX(c)) : c.cost, pips = infoOf(cost).pips;
         if (f.held !== undefined ? payCheck([...ledgerSteps, { board: plusTokens(ledgerBoard()), pips }], NO_HOLD) : canAfford(c.manaValue, cost)) return true;
-        if (rits.length === 0 || f.held !== undefined) return boards.some((b) => nextPays(b, pips));
-        return paidWith(pips, ledgerSteps, ledgerBoard(), rits, turn, holdArg(heldBoard(ledgerBoard(), true), reserveNow())) || boards.some((b) => paidWith(pips, [], b, rits, turn + 1, NO_HOLD));
+        if (rits.length === 0 || f.held !== undefined) return boardsFor(c, next).some((b) => nextPays(b, pips));
+        return paidWith(pips, ledgerSteps, ledgerBoard(), rits, turn, holdArg(heldBoard(ledgerBoard(), true), reserveNow())) || boardsFor(c, next).some((b) => paidWith(pips, [], b, rits, turn + 1, NO_HOLD));
       };
       elseCast = (self) => look(() => [...inHand(), ...liveCommanders()].some((c) => {
         const f = fxRaw(c), y = yardCast.get(c);
@@ -6675,16 +6677,17 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // CEILING: at our upkeep and draw step that is this turn's, and a card only the turn after could pay for is not one we could cast "this turn or next": then a cheaper one is taken.
       soonOf = (hand) => {
         const open = productionNow !== ZERO, next = nextTurn(hand), said = new Map<string, boolean>();
-        const ask = (c: DeckSlot): boolean => { const f = fxRaw(c); return open ? look(() => castSoon(c, next)) : c.cost !== null && (f.extra === undefined || extraReady(c, f.extra)) && next.boards.some((b) => nextPays(b, infoOf(c.cost!).pips)); };
-        const mana = Math.max(0, ...next.boards.map((b) => b.reduce((n, x) => n + x.mana, 0))), soon = (c: DeckSlot): boolean => { let a = said.get(c.name); if (a === undefined) { a = ask(c); said.set(c.name, a); } return a; };
+        const ask = (c: DeckSlot): boolean => { const f = fxRaw(c); return open ? look(() => castSoon(c, next)) : c.cost !== null && (f.extra === undefined || extraReady(c, f.extra)) && boardsFor(c, next).some((b) => nextPays(b, infoOf(c.cost!).pips)); };
+        // A land of the hand that is a spell too is asked each time: a copy of it that is not in the hand has one land more.
+        const most = (of: NextTurn["boards"]): number => Math.max(0, ...of.map((b) => b.reduce((n, x) => n + x.mana, 0))), mana = most(next.boards), soon = (c: DeckSlot): boolean => { if (c.isLand) return ask(c); let a = said.get(c.name); if (a === undefined) { a = ask(c); said.set(c.name, a); } return a; };
         // A LAND IS OF USE while next turn's mana without it does not pay for the commander, for a spell of the hand or for the card taken instead, each alone: short of mana any land is, short of a colour one that makes it.
         const useful = (from: readonly DeckSlot[], instead: DeckSlot | undefined): readonly DeckSlot[] => {
           if (game.battlefield.some((p) => p.card !== null && likesLands(p.card))) return from;
-          const unpaid = [...liveCommanders(), ...hand, ...(instead === undefined ? [] : [instead])].filter((c) => c.cost !== null && fxRaw(c).extra !== null).map((c) => infoOf(c.cost!).pips).filter((p) => !next.boards.some((b) => nextPays(b, p)));
-          if (unpaid.some((p) => p.length > mana)) return from;
+          const unpaid = [...liveCommanders(), ...hand, ...(instead === undefined ? [] : [instead])].filter((c) => c.cost !== null && fxRaw(c).extra !== null).map((c) => ({ p: infoOf(c.cost!).pips, boards: boardsFor(c, next) })).filter(({ p, boards }) => !boards.some((b) => nextPays(b, p)));
+          if (unpaid.some(({ p, boards }) => p.length > (boards === next.boards ? mana : most(boards)))) return from;
           return from.filter((l) => {
             const colors = policyEnv.nowColors(manaOf(l));
-            return unpaid.some((p) => p.some((q) => q !== "any" && (q & colors) !== 0 && next.boards.every((b) => b.every((x) => (x.colors & q) === 0))) || next.boards.some((b) => nextPays([...b, { key: "taken", mana: 1, colors }], p)));
+            return unpaid.some(({ p, boards }) => p.some((q) => q !== "any" && (q & colors) !== 0 && boards.every((b) => b.every((x) => (x.colors & q) === 0))) || boards.some((b) => nextPays([...b, { key: "taken", mana: 1, colors }], p)));
           });
         };
         const missing = (from: readonly DeckSlot[]): readonly DeckSlot[] => {
@@ -7444,7 +7447,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       /** What the rule asks before the mana: is the hand flooded, or without a land? A card of exile is not cycled (CR 702.29a: from the hand). */
       const mayCycle = (c: DeckSlot, x: Cycler, early: boolean, nLands: number): boolean => !(lent.size !== 0 && lent.has(c)) && (x.finds ? c.isLand || (nLands === 0 && (fxOf(c).held === undefined || dropOpen())) : !early && (!c.isLand || nLands > landsKept(lands.length)));
       /** The next turn with every land of the hand played by then. */
-      const allPlayed = (): NextTurn => { const hand = game.hand.filter((y) => !passing(y)); return { boards: [nextSources(hand.filter((y) => y.isLand))], rits: ritsOf(hand) }; };
+      const allPlayed = (): NextTurn => { const hand = game.hand.filter((y) => !passing(y)); return { boards: [nextSources(hand.filter((y) => y.isLand))], drops: NO_SLOTS, rits: ritsOf(hand) }; };
       /** SPEED (#1993): THE CHOICE, asked in the order it is made, so that no card is asked whose answer could not change it: those that find a land, then the others; of each the cheapest first, of one cost the lands and then the dearest spell. What a card is asked tells the turn nothing (`look`), so the order is free. */
       const cyclePick = (early: boolean): DeckSlot | undefined => {
         const hand = game.hand, nLands = handLands(), most = counts ? Math.max(0, roomNow()) : NEVER;
@@ -7502,15 +7505,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       /** Would this land of the hand, played next turn, cast a card of the hand or a commander that no other land of the hand does, nor the lands out alone? */
       const neededNext = (c: DeckSlot): boolean => {
         const gives = policyEnv.nowColors(manaOf(c)), hand = game.hand;
-        // SPEED (#1993): another land of the hand with its colours does all that it does.
+        // SPEED (#1993): another land of the hand with its colours does all that it does, but for the spell on its own front.
         let need = true, spell = false;
-        for (let k = 0; k < hand.length && need; k++) { const y = hand[k]!; if (y === c || passing(y)) continue; if (!onlyLand(y)) spell = true; if (y.isLand && (gives & ~policyEnv.nowColors(manaOf(y))) === 0) need = false; }
+        for (let k = 0; k < hand.length && need; k++) { const y = hand[k]!; if (y === c || passing(y)) continue; if (!onlyLand(y)) spell = true; else if ((gives & ~policyEnv.nowColors(manaOf(y))) === 0) need = false; }
         need &&= (spell || liveCommanders().length !== 0) && neededWith(c);
         if ((cycleCheck.on || opts.memoCheck) && neededWith(c) !== need) throw new Error(`legacy: ${c.name} is ${need ? "" : "not "}needed for the turn after T${turn}, and asked with every land of the hand it is ${need ? "not" : ""}`);
         return need;
       };
       const neededWith = (c: DeckSlot): boolean => {
-        const rest = game.hand.filter((y) => y !== c && !passing(y)), stands = nextStands(), rits = ritsOf(rest), wth: NextTurn = { boards: [nextSources([c], stands)], rits };
+        const rest = game.hand.filter((y) => y !== c && !passing(y)), stands = nextStands(), rits = ritsOf(rest), wth: NextTurn = { boards: [nextSources([c], stands)], drops: NO_SLOTS, rits };
         let out: NextTurn | undefined;
         const asks = (y: DeckSlot): boolean => castSoon(y, wth) && !castSoon(y, (out ??= nextTurn(rest)));
         return rest.some(asks) || liveCommanders().some(asks);

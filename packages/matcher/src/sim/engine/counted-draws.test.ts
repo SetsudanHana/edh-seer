@@ -211,14 +211,27 @@ describe("cards of the hand for new ones", () => {
     const gone = usesOf(run([...times(10, real("Witch's Mark", { manaCost: "{1}", manaValue: 1 })), ...times(10, real(valakut)), ...times(4, blank(7)), ...times(20, mountain)], { trials: 60, turns: 7 }), "Witch's Mark").flatMap((u) => u.gone), of = (c: string): number => gone.filter((x) => x === c).length;
     expect(of("Bear 7")).toBeGreaterThan(of(valakut) * 1.3);
   });
-  test("it is a card of the hand still, and no mana rock is given up for a card", () => {
+  test("it is a land of the hand all the same: a hand of nothing else is empty, and a mana rock is given up for a card", () => {
     const stone = other("activation-cards", "Mind Stone", { manaCost: "{0}", manaValue: 0 }), used = (over: Record<string, unknown>): number => run([...times(10, stone), ...times(30, real(valakut, over))], { turns: 4 }).filter((e) => e.kind === "step" && e.clause?.startsWith("Mind Stone#") === true && e.hand > 0).length;
-    expect(used({ manaCost: "{9}{R}", manaValue: 10 })).toBe(0);
+    expect(used({ manaCost: "{9}{R}", manaValue: 10 })).toBeGreaterThan(5);
   });
   test("one castable next turn is no hand to throw away", () => {
     const wheel = other("wheel-cards", "Reforge the Soul", { manaCost: "{0}", manaValue: 0 }), first = (c: string): number => casts(run([...times(8, wheel), ...times(8, real(valakut, { manaCost: c })), ...times(24, mountain)], { turns: 1, trials: 60 }), "Reforge the Soul").length;
     // A wheel finds the next: with no spell for next turn in the hand they go on.
     expect(first("{1}{R}") * 4).toBeLessThan(first("{9}{R}"));
+  });
+  test("it does not pay for itself: as the third land it is no spell for next turn, and the wheel is cast", () => {
+    const silundi = "Silundi Vision // Silundi Isle", wheel = other("wheel-cards", "Reforge the Soul", { manaCost: "{0}", manaValue: 0 });
+    // Of each game: two Islands, one Silundi Vision and five creatures that cost nothing in the first eight cards, and the wheel drawn on turn two.
+    const seen = new Map<number, string[]>(), wheels = new Map<number, number>(), note = (t: number, c: string): void => { seen.set(t, [...(seen.get(t) ?? []), c]); };
+    for (const e of run([...times(8, wheel), ...times(4, other("library-take-cards", silundi)), ...times(9, island), ...times(19, blank(0))], { turns: 2, trials: 500, memoCheck: false, sightTrace: (x) => { if (x.how === "seven") note(x.trial, x.card); } })) {
+      if (e.kind !== "emit") continue;
+      if (e.event === EV_CAST && e.card === "Reforge the Soul" && !wheels.has(e.trial)) wheels.set(e.trial, e.turn);
+      if (e.event === EV_DRAW && !wheels.has(e.trial)) note(e.trial, e.card);
+    }
+    const at = [...seen].filter(([, c]) => c.length >= 9 && c[8] === "Reforge the Soul" && c.slice(0, 8).sort().join() === [...times(5, blank(0)), ...times(2, island)].map((d) => d.card.name).concat(silundi).sort().join()).map(([t]) => wheels.get(t));
+    expect(at.length).toBeGreaterThan(1);
+    expect(new Set(at)).toEqual(new Set([2]));
   });
   test("it is no land card to discard for one (CR 712.6a)", () => {
     const insight = other("extra-cost-cards", "Magmatic Insight", { manaCost: "{R}" });
