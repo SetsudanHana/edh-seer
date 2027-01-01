@@ -22,7 +22,7 @@ const FORMS: readonly (readonly [RegExp, string, true?])[] = ([
   [`~ deals (?:x|\\d+) damage to any target(?:\\. you create a treasure token)?`, "it is aimed at an opponent", true],
   ["target player (?:returns each commander they control from the battlefield to the command zone|shuffles their graveyard into their library)", "it is aimed at an opponent", true],
   ["look at target player's hand", "it is aimed at an opponent", true],
-  // CEILING: the card may be one of ours where no opponent has any, and that costs nothing while no clause that runs takes a card out of our graveyard (`more-triggers.ts` counts one, for a creature that is one only below a number: later there, not sooner). Whoever builds a return from the graveyard must judge it again.
+  // CEILING: the card may be one of ours where no opponent has any, and a card that returns one from our graveyard could then not take it. Judged again when that was built (#1993): three opponents have a card there by the fourth turn, and the pilot takes one of theirs. Measured over the 277 decks (400 games of ten turns): in the nine decks with Soul-Guide Lantern and a card that returns one, 29 of its 893 entries come by the third turn with a card of ours there.
   ["exile target card from (?:a|an opponent's) graveyard", "it takes a card nothing of ours uses"],
   // The size of our creatures, and what they may do in a combat there is none of.
   ["(?:~|this creature)'s power is equal to [^.]*", "a creature's power, which is asked of no attack"],

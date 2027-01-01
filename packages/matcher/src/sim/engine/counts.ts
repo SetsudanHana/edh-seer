@@ -53,7 +53,7 @@ export function numberOf(a: ClauseAmount | undefined, f: Readonly<Facts>): numbe
 export const ofBoard = (n: CountName | TypeCount): n is BoardNumber => typeof n !== "string" || !["opponents", "hand", "discarded", "drawn", "most-discarded"].includes(n);
 
 /** What a clause's steps draw, discard and lose, all of them taken, the hand they leave, and the cards a counted search finds at most. */
-export interface Told { draws: number; discards: number; loses: number; hand: number; finds: number; /** The cards of the library it puts into the hand, or a land of it onto the battlefield, with no draw and no search (`ClauseStep.look`): the most, and one for "all". */ takes: number }
+export interface Told { draws: number; discards: number; loses: number; hand: number; finds: number; /** The cards of the library it puts into the hand, or a land of it onto the battlefield, with no draw and no search (`ClauseStep.look`), and those of the graveyard (`ClauseStep.back`): the most, and one for "all". */ takes: number }
 /** TOLD IN ADVANCE: the steps' numbers as they would be asked one after another. The library is not looked at: a clause that would draw more than it holds is told whole. */
 export function tell(steps: readonly ClauseStep[], at: Readonly<Facts> = TYPICAL): Told {
   const f = { ...at }, t: Told = { draws: 0, discards: 0, loses: 0, hand: 0, finds: 0, takes: 0 };
@@ -62,6 +62,7 @@ export function tell(steps: readonly ClauseStep[], at: Readonly<Facts> = TYPICAL
     // Fewer are discarded where the hand holds fewer (CR 609.3).
     else if (s.op === "discard") { const n = numberOf(s.amount, f), out = Math.min(n, f.hand); t.discards += n; f.discarded += out; f.hand -= out; }
     else if (s.look !== undefined) t.takes += s.look.takes.reduce((n, x) => n + (x.orElse === true || x.to === "library" ? 0 : x.n === "all" ? 1 : x.n), 0);
+    else if (s.back !== undefined) t.takes += s.to === "library" ? 0 : s.back.n === "all" ? 1 : s.back.n;
     else if (s.op === "lose-life") t.loses += numberOf(s.amount, f);
     else if (s.op === "search" && s.amount !== undefined && ("count" in s.amount || "x" in s.amount)) t.finds += numberOf(s.amount, f);
   }

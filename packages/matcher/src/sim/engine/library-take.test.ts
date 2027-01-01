@@ -261,7 +261,7 @@ describe("the order of the library", () => {
     let trial = -1, known = false, fetch = false;
     for (const e of ev) {
       if (e.trial !== trial) { trial = e.trial; known = false; fetch = false; }
-      if (e.kind === "look" ? e.event > 1 : e.kind === "to-library") known = true;
+      if (e.kind === "look" ? e.event > 1 : e.kind === "to-library" || (e.kind === "back" && e.event === 2 && e.card !== "")) known = true;
       if (e.kind === "emit" && e.event === EV_SACRIFICE && e.card === "Evolving Wilds") fetch = true;
       if (e.kind === "step" && e.card === "shuffle" && known) { due[trial]! += e.lib - 1; known = false; }
       if (e.kind === "step" && e.card === "put" && e.clause?.startsWith("Mystical Tutor") === true) known = true;
@@ -269,7 +269,7 @@ describe("the order of the library", () => {
     }
     return { asked, due };
   };
-  test.each<[string, () => DeckCard | null, boolean]>([["nothing", () => null, false], ["a look with the rest on the bottom", () => real("Sea Gate Oracle", { manaCost: "{1}" }), true], ["cards of the hand put on top", () => fixture("clause-library-put", "Brainstorm"), true], ["a tutor to the top", () => fixture("clause-library-top", "Mystical Tutor"), true]])("a shuffle draws random numbers only for a library whose order is known: %s", (_, card, some) => {
+  test.each<[string, () => DeckCard | null, boolean]>([["nothing", () => null, false], ["a look with the rest on the bottom", () => real("Sea Gate Oracle", { manaCost: "{1}" }), true], ["cards of the hand put on top", () => fixture("clause-library-put", "Brainstorm"), true], ["a tutor to the top", () => fixture("clause-library-top", "Mystical Tutor"), true], ["a card of the graveyard put on top", () => { const d = fixture("graveyard-take", "Regrowth"); return JSON.parse(JSON.stringify(d).replaceAll('"op":"return","from":"graveyard","to":"hand"', '"op":"put","from":"graveyard","to":"library","position":"top"')) as DeckCard; }, true]])("a shuffle draws random numbers only for a library whose order is known: %s", (_, card, some) => {
     const { asked, due } = numbers(card());
     expect(asked).toEqual(due);
     expect(due.some((n) => n > 0)).toBe(some);
@@ -283,6 +283,15 @@ describe("the card taken (`ChoicePolicy.taken`)", () => {
   const FX = new Map<S, SlotFx<S>>([[ROCK, { ...PLAIN_FX, accel: { kind: "rock" } as never }], [HELD, { ...PLAIN_FX, held: "answer" }], [WAITS, { ...PLAIN_FX, extra: null }]]);
   const policy = makeChoicePolicy<S>({ game: { hand: [], library: [] }, defs: new Map(), fxOf: (c: S) => FX.get(c) ?? PLAIN_FX, commanders: [BOSS], any: { accel: true, fixer: false, drawOrTutor: true }, runStream: false, rand: () => 0.5, shuffled: (x: S[]) => [...x], tiePick: (x: S[]) => x[0]! } as never);
   const ask = (over: Partial<TakeAsk<S>> = {}): TakeAsk<S> => ({ short: false, landOf: (l) => l[0], soon: (c) => c.manaValue <= 4, payoff: (c) => c === ENGINE, mana: 7, useful: (l) => l, missing: () => [], gives: (c) => c === ENGINE || c === ROCK, ...over });
+  test.each<[string, S[], Partial<TakeAsk<S>>, boolean]>([
+    ["a card we could cast this turn or next", [FAR, CHEAP], {}, true],
+    ["none we could, and no land", [FAR, FARTHER], {}, false],
+    ["one whose cost we cannot pay", [WAITS], {}, false],
+    ["a land where a drop would be missed", [FAR, LAND], { short: true }, true],
+    ["a land that is of no use", [FAR, LAND], { short: true, useful: () => [] }, false],
+    ["a land with no drop missed", [LAND], {}, false],
+    ["a land of a colour nothing makes", [LAND, LAND2], { missing: (l) => l.filter((x) => x === LAND2) }, true],
+  ])("is one of them worth taking (`ChoicePolicy.worth`): %s", (_, from, over, is) => { expect(policy.worth(from, ask(over))).toBe(is); });
   test.each<[string, S[], Partial<TakeAsk<S>>, S]>([
     ["a land where a drop would be missed", [DEAR, ENGINE, LAND], { short: true }, LAND],
     ["the card where no land is of use any more", [DEAR, LAND], { short: true, useful: () => [] }, DEAR],

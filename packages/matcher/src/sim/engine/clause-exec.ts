@@ -22,7 +22,8 @@
  *  PROLIFERATE (E5b-F6 T8; CR 701.34a: choose any number of permanents and/or players that have a counter, then give each one an additional counter of each kind it already has) gives one more counter of each kind to every permanent of ours whose counters are all benefits (`PROLIFERATE_KINDS`), and emits `counter-added` once per permanent (`ExecEnv.proliferate`). A permanent with a counter that hurts it (-1/-1, stun, time ...) is not chosen: the choice is a permanent, and it gets every kind it has.
  *  CEILING: a proliferate gives counters to OUR permanents only: an opponent's permanents and the players (poison, energy, experience, rad counters) are not modelled, and the sim tracks counters only on the permanents a clause put them on or that it entered with and pays with (`Permanent.counters`, `ClausePlan.enters`: no other counter a permanent enters with). A proliferate that finds none changes nothing. A kind outside `PROLIFERATE_KINDS` is never chosen. Measured 2026-12-19 over the 277 decks (554 runs x 100 games, flag on): 2,091 proliferates run (Atraxa, Praetors' Voice 1,644; Tezzeret's Gambit 292; Radstorm 89; Contentious Plan 66) and none found a counter on our permanents (the five add-counter cards of the decks are rarely on the board with one when it runs), so no counter was given and no event emitted; Blightbelly Rat is in the census and ran none.
  *  CEILING: a land from the hand runs in a SPELL only, and only a land by its words, one card (no amount, no "up to"); the activated and triggered ones (Llanowar Scout, Walking Atlas, Arboreal Grazer ...) wait for CF3. Measured 2026-12-19 over the 277 decks: 3 cards run it (Growth Spiral 14 slots, Eureka Moment 5, Lessons from Life 1).
- *  CEILING: a `return` step runs only as the put of a search it follows (the found card goes to the hand or the battlefield); a return from the graveyard or the battlefield chooses among cards by a rule the engine has no policy for, so such a clause is not run. */
+ *  A CARD OF OUR GRAVEYARD BACK TO THE HAND (#1993), or to the top of the library, is one step, `ClauseStep.back`: which cards it may take is the step's, which it takes the policy's (`ExecEnv.back`; `ChoicePolicy.taken`). A target is chosen before, as the spell is cast or the ability goes on the stack (CR 601.2c, 602.2b, 603.3d), and a clause none of whose targets is still there does nothing (CR 608.2b): whoever runs the clause sees to both (`legacy.ts`).
+ *  CEILING: any other `return` runs only as the put of a search it follows (the found card goes to the hand or the battlefield); a return from the graveyard to the battlefield, and one from the battlefield, choose among cards by a rule the engine has no policy for, so such a clause is not run. */
 import { BENEFIT_VERBS } from "./unit-gaps.js";
 import { EMITTED_KINDS, EVENT_OF_VERB, EV_SCRY, EV_SHUFFLE, EV_SURVEIL } from "./events.js";
 import { countable, numberOf, type BoardNumber, type Facts } from "./counts.js";
@@ -140,6 +141,10 @@ export function unrunnable(def: ClauseDef): string | undefined {
       if (s.look.takes.some((t) => t.to === "battlefield" && (t.of === undefined || !t.of.every(landOnly)))) return "look: battlefield, not land-only";
       continue;
     }
+    if (s.back !== undefined) {
+      if (searched || def.steps.some((x) => x !== s && x.back !== undefined)) return "step: two choices of cards";
+      continue;
+    }
     if (s.op === "put" && s.from === "library" && s.to === "library") {
       // CR 701.20e, 401.4: the top N cards of your library, looked at and put back in any order: the library as it was (CEILING in the header). No search before it, a count, the top, no class.
       if (searched) return "step: put from library after a search";
@@ -227,6 +232,8 @@ export interface ExecEnv<S> {
   putFromHand(step: ClauseStep): void;
   /** Look at the top of the library and move each card where the step says. Asked only by a clause that looks (`ClauseStep.look`). */
   look?(look: NonNullable<ClauseStep["look"]>): void;
+  /** Move cards of our graveyard to the hand or the top of the library: the targets chosen before, or as many as the step may take. Asked only by a clause that does (`ClauseStep.back`). */
+  back?(step: ClauseStep, src: S | null): void;
   /** Put `n` cards of the hand onto the library, chosen by the cleanup discard's chooser (the cards the hand can best spare); `top` or `bottom` of the library, on top the first chosen goes deepest, so the last chosen is the next card drawn; on the bottom each is pushed under the last, so the last chosen is the deepest (CR 401.4: the owner chooses the order). With fewer than `n` cards in the hand all of them go. */
   putOnLibrary(n: number, top: boolean): void;
   /** What is emitted from `true` to `false` happens at the same time (several cards one put moves, or one discard takes): one batch (CR 603.2c). Absent = nobody asks. */
@@ -279,6 +286,7 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
       case "put": case "return": {
         // A land card from the hand (CR 305.4): the hand is the source, no search found it.
         if (s.look !== undefined) { env.look!(s.look); break; }
+        if (s.back !== undefined) { env.back!(s, src); break; }
         // The top cards put back where they were (CR 701.20e): the library as it was.
         if (s.from === "library") break;
         if (s.from === "hand") { if (s.to === "library") env.putOnLibrary((s.amount as { fixed: number }).fixed, s.position === "top"); else env.putFromHand(s); break; }
