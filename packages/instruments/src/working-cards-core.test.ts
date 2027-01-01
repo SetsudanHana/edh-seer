@@ -40,6 +40,10 @@ describe("which card has a job, and what it waits for", () => {
     expect(one([{ op: "return", from: "graveyard", to: "hand", target: true, back: { n: 1 } }]), "a card of the graveyard").toEqual(hand);
     expect(one([{ op: "put", from: "graveyard", to: "library", position: "top", back: { n: 1 } }]), "and one put on top, as one searched for").toEqual(hand);
     expect(one([{ op: "search", who: "each-opponent" }, { op: "put", who: "each-opponent", to: "hand" }])).toEqual([]);
+    const play = { how: "play", until: "turn" };
+    expect(one([{ op: "exile", from: "library", amount: { fixed: 2 }, exile: play }]), "cards exiled for us to play are a job of their own").toEqual([["toPlay", 1, "a", true]]);
+    expect(one([{ op: "put", from: "library", to: "hand", look: { n: 3, how: "look", takes: [{ n: 1, to: "exile" }, { n: 1 }], rest: "bottom" }, exile: play }])).toEqual([...hand, ["toPlay", 1, "a", true]]);
+    expect(one([{ op: "exile", from: "library" }]), "and one exiled for good is none").toEqual([]);
   });
   test("the class: combat, a death, an opponent, a creature of ours, an aimed sibling of a spell", () => {
     const on = (events: string[], actor: string, text = "Whenever something, draw a card.") => jobsOf(card("On", text, [{ clause: 1, kind: "triggered", trigger: { events, actor }, steps: [draw()], read }]))[0]![2];

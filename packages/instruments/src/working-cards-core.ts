@@ -4,6 +4,7 @@
  *  once such a clause reads, the form decides and its row is an error (`listProblems`), and an unread clause whose half-read form names a job must have a row (class `none` when the job is somebody else's: "its controller draws a card"). Cycling and typecycling are read off the printed keywords.
  *  HOW THE LIST WAS REVIEWED (2026-12-23, 2,232 rows): seeded by a text classifier that agreed with the form on every job of every clause that reads. Read by eye: the rows where only the half-read form saw a job (about 90), the rows seeded `b1`, `b2` or `d` (323), and the `a` rows whose text names an attack, a death, a sacrifice, an opponent or another player (355); 129 rows were corrected, and 10 more after a review: a job made from an object we do not control is `d`, one that waits for the monarch only combat gives us is `c`, and a spell or ability whose pay-off goes to the controller of the creature it kills or damages, and grows with or copies that creature or an X, is `b1` (Nin, Saw in Half); a fixed consolation for a removed permanent (Path to Exile, Pongify) stays `none`. NOT read one by one: the ordinary attack and combat-damage rows (about 340) and the other `a` rows (about 1,100), which stand as the classifier left them.
  *  THE REDUCERS (2027-01-01, 123 rows): every clause of the decks' cards whose form holds such a reduction or whose text says "less to cast" of other spells than the card itself, all read by eye; 5 are none (an ability made cheaper, a cost paid otherwise).
+ *  TO PLAY (2027-01-01, 119 rows): a card of our own library exiled that we may play or cast, for its cost or for nothing; every clause of the decks' cards that exiles from it read by eye. A card of an opponent's library is none, a Junk token (its ability is the token's) has no row, and the two modes of Jeska's Will are one row, of its header.
  *  THE CLASS (`JobClass`) says what the clause waits for in a game with inert opponents: `a` nothing, it can fire; `b1` a creature of ours to sacrifice; `b2` a death or a leave caused elsewhere; `c` combat; `d` an opponent's action, permanent or target. A card's class for a job is the best of its clauses' (a, b1, b2, c, d).
  *  THE STATES of a can-fire card, one of: held (an answer or a protection spell is never cast), declined (the engine can run it, a ruling says the pilot does not), working (the clause runs), refused (a job clause reads, the engine does not run it) or unread. `readable` counts the can-fire cards with a job clause that reads, whatever became of them. */
 import { cyclerOf } from "@edh-seer/matcher/sim-cycling";
@@ -14,7 +15,7 @@ import type { DeckCard } from "@edh-seer/matcher/types";
 import { fnv1a32Utf8 } from "@edh-seer/matcher/sim-entry";
 import { opponentHeader } from "@edh-seer/matcher/sim-clause-plan";
 
-export const JOBS = ["draw", "toHand", "ramp", "treasure", "tokens", "clueFood", "copies", "cycling", "typecycling", "reducer"] as const;
+export const JOBS = ["draw", "toHand", "ramp", "treasure", "tokens", "clueFood", "copies", "cycling", "typecycling", "reducer", "toPlay"] as const;
 export type Job = (typeof JOBS)[number];
 export const CLASSES = ["a", "b1", "b2", "c", "d"] as const;
 export type JobClass = (typeof CLASSES)[number];
@@ -45,6 +46,7 @@ export function formJobs(dc: DeckCard, u: Unit, steps: readonly Step[] = stepsIn
   for (const s of steps) {
     if (s.op === "draw" && (s.who === undefined || s.who === "you" || s.who === "each-player")) out.add("draw");
     if ((s.who === undefined || s.who === "you" || s.who === "each-player") && takesToHand(s, steps)) out.add("toHand");
+    if (s.exile !== undefined) out.add("toPlay");
     if (s.look?.takes.some((t) => t.to === "battlefield" && t.of?.every(isLand) === true)) out.add("ramp");
     const f = filterOf(s.object);
     if (s.op === "search" && (isLand(f) || abilities(s).some((a) => isLand(a.effect?.subject))) && steps.some(toBoard)) out.add("ramp");

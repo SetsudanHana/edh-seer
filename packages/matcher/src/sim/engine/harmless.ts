@@ -89,6 +89,9 @@ const GIVES: ReadonlySet<string> = new Set(["draw", "create", "gain-life", "sear
 /** What a clause is judged by: the card and its clauses, the ones that run, and the ones already left out. */
 export interface HarmlessAsk { card: DeckCard["card"]; segs: readonly Clause[]; units: readonly Unit[]; run: readonly ClauseDef[]; /** Is the clause not run, and proven? */ out: (clause: number) => boolean }
 const said = (why: string): string => `skipped, harmless: ${why}`;
+/** What becomes of the cards exiled to be played this turn that were not (Glimpse the Impossible).
+ *  CEILING: they stay in exile and no Eldrazi Spawn is made, where the real ones go to the graveyard for a token each: an under-claim. Measured over the 277 decks: 1 card, 3 slots. */
+const UNPLAYED = /^at the beginning of the next end step, if any of those cards remain exiled, put them into your graveyard, then create a [^.]* creature token for each card put into your graveyard this way\.(?: those tokens have "[^"]*"\.?)?$/;
 /** WHY this clause costs us nothing, or undefined: it refuses the card. */
 export function harmless(ask: HarmlessAsk, seg: Clause, u: Unit | undefined): string | undefined {
   const { card, segs, run } = ask;
@@ -114,6 +117,7 @@ export function harmless(ask: HarmlessAsk, seg: Clause, u: Unit | undefined): st
   // CR 702.62a: suspend is one more way to begin; a card with no mana cost has no other, and is not cast from the hand (CR 202.1b).
   if (/^suspend \w+—[^ ]+$/.test(effect)) return (card.manaCost ?? "") === "" ? undefined : said("an option we do not take");
   if (spell && RECOLOURS.test(effect)) return said("a creature's colour and keyword for a turn");
+  if (UNPLAYED.test(whole)) return said("what we did not play goes to the graveyard, and makes tokens");
   for (const [re, why, ok] of FORMS) if ((ok === true || !spell) && re.test(effect)) return said(why);
   if (ourHalf(card, u, seg.text)?.steps.every((s) => GIVES.has(s.op)) === true) return said("a gift that helps us too");
   if (spell) return undefined;

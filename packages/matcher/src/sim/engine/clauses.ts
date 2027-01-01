@@ -17,7 +17,7 @@
  *  Pure and browser-safe (imports only the tagger's schema and segmenter). */
 import type { SubjectFilter } from "@edh-seer/tagger";
 import { segment } from "@edh-seer/tagger/segment";
-import type { Ability, Amount, CountName, GraveyardTake, LibraryLook, Op, Payment, Step, Unit, Who, Zone } from "@edh-seer/tagger/schema";
+import type { Ability, Amount, CountName, ExilePlay, GraveyardTake, LibraryLook, Op, Payment, Step, Unit, Who, Zone } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
 import { activationExtra, engineUnits, spellCostOf, type ExtraCost, type SpellCost } from "./extra-cost.js";
 import { TURN_STEPS } from "./events.js";
@@ -58,6 +58,8 @@ export interface ClauseStep {
   share?: "land-type";
   /** THE TOP OF THE LIBRARY, looked at, revealed or milled, and which of the cards go where (`Step.look`): all of it is this one step, a put from the library to the hand. */
   look?: LibraryLook;
+  /** THE TOP CARDS OF THE LIBRARY, EXILED, AND WE MAY PLAY THEM (`Step.exile`); beside `look`, the one of its takes that goes there. */
+  exile?: ExilePlay;
   /** THE CARDS OF OUR GRAVEYARD that come back to the hand, or to the top of the library (`Step.back`). `target`: chosen as the spell is cast, or the ability goes on the stack (`ClauseDef.aims`). */
   back?: GraveyardTake & { /** They share a creature type we choose as we take them (Grave Sifter, Aphetto Dredging): the one that gives most (`bestOfKind`, legacy.ts). */ ofKind?: true };
   may?: true;
@@ -129,6 +131,8 @@ export interface ClauseDef {
   moves?: true;
   /** It draws, or finds lands, by a number of our board: held until that is `LEAST` where it costs mana (`counts.ts`). */
   least?: true;
+  /** A mode of "Choose one. If you control a commander as you cast this spell, you may choose both instead" (Jeska's Will): run only where we control one. The other mode is the card's mana (`compile.ts`). */
+  both?: true;
   /** It has targets, cards of our graveyard (`ClauseStep.back`; CR 115.1). */
   aims?: true;
   /** Its X is the one its spell is cast for, and the cost has this many {X}: the spell is cast last, for as much as is left (`xFor`, `legacy.ts`). */
@@ -190,12 +194,12 @@ function manyOf(def: ClauseDef, modes: readonly ClauseStep[][], wanted: readonly
 /** The kind a `create` of a card read for tokens makes (`tokens.ts`). */
 const tokenOf = (s: Step): TokenKind | undefined => (s as TokenStep).token;
 /** The first of `verbs`, the ones of `list`, that is no op a clause carries. A `create` is one where every one of the list has its kind. */
-const outsideOf = (list: readonly Step[], verbs: readonly string[]): string | undefined => verbs.find((v) => !(CLAUSE_OPS as ReadonlySet<string>).has(v) && !(v === "create" && list.every((s) => s.op !== "create" || tokenOf(s) !== undefined)));
+const outsideOf = (list: readonly Step[], verbs: readonly string[]): string | undefined => verbs.find((v) => !(CLAUSE_OPS as ReadonlySet<string>).has(v) && !(v === "create" && list.every((s) => s.op !== "create" || tokenOf(s) !== undefined)) && v !== "exile-play");
 
 /** One step as a ClauseStep, or the reason it is not carried. */
 function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | string {
   const token = tokenOf(s);
-  if (!CLAUSE_OPS.has(s.op) && token === undefined) return `action: ${stepVerb(s, text, true) ?? s.op}`;
+  if (!CLAUSE_OPS.has(s.op) && token === undefined && s.exile === undefined) return `action: ${stepVerb(s, text, true) ?? s.op}`;
   // CEILING: an add-mana step in a unit that is no mana ability has no colours or amount in the card form (Rapturous Moment's "Add {U}{U}{R}{R}{R}"), so such a unit is refused rather than run as a free spell. Measured 2 clauses over the 31,295 derived cards (2026-12-17).
   if (s.op === "add-mana") return "step: mana unread";
   for (const f of ["who", "chooser", "when", "duration"] as const) if (s[f] !== undefined && !(f === "duration" && s.op === "land-play" && s.duration === "end-of-turn")) return `step: ${f}`;
@@ -215,6 +219,7 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
     if (gap !== undefined) return gap;
     out.look = s.look;
   }
+  if (s.exile !== undefined) out.exile = s.exile;
   if (s.back !== undefined) {
     const of = s.back.of ?? [], ofKind = of.length > 0 && of.every(isOfChosenType), asked = ofKind ? of.map(({ chosenType: _t, chosenKind: _k, ...f }): SubjectFilter => f) : of;
     const gap = asked.flatMap(filterGaps)[0];
@@ -321,6 +326,17 @@ export function subtypesOffered(subtypes: readonly string[], text: string): bool
   return new RegExp(`\\b${any}(?:(?:, or |, | or )(?:an? )?${any}){${subtypes.length - 1}}\\b`, "i").test(text);
 }
 
+type Seg = ReturnType<typeof segment>[number];
+/** Why the ability of a word that is not chosen (`wordOf`) is no clause of the permanent: a row of the not-run list. */
+export const OTHER_WORD = "declined: the other word is chosen as it enters";
+/** THE WORD WE CHOOSE as the permanent enters ("choose Khans or Dragons", Outpost Siege): the one whose ability exiles cards to play, the only kind read. */
+const wordOf = (segs: readonly Seg[], units: readonly Unit[]): Seg | undefined => segs.find((g) => g.kind === "mode" && units.find((x) => x.clause === g.id)?.steps.some((s) => s.exile !== undefined) === true);
+/** WHAT IS READ WITH ANOTHER CLAUSE, and is no clause of its own: the two modes of "choose both", in their header (`SharedUnit.both`); the choice of a word (`wordOf`), and the ability of the other word, which the permanent never has (`OTHER_WORD`). */
+export function elsewhere(segs: readonly Seg[], units: readonly Unit[]): (g: Seg) => boolean {
+  const word = wordOf(segs, units);
+  return (g) => (g.kind === "mode" && (units.find((x) => x.clause === g.parentId) as SharedUnit | undefined)?.both === true) || (word !== undefined && g !== word && (g.id === word.parentId || (g.kind === "mode" && g.parentId === word.parentId)));
+}
+
 /** Compile one card's units (an activated clause the engine can pay and limit carries its `ActivationFacts`): the ClauseDefs, and why each other unit did not become one. Rules clauses only; a keyword or reminder clause and the card-level unit (clause 0) are neither. */
 export function compileClausesDetailed(dc: DeckCard): Compiled {
   const defs: ClauseDef[] = [], skipped: Skipped[] = [];
@@ -329,8 +345,9 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
   const units = engineUnits(dc), spellCost = spellCostOf(dc);
   const name = dc.card.name;
   const segs = segment(dc.card.oracleText ?? "", [...(dc.card.keywords ?? [])], dc.card.typeLine ?? "");
+  const word = wordOf(segs, units), readElsewhere = elsewhere(segs, units);
   for (const seg of segs) {
-    if (!SEGMENT_RULES.has(seg.kind)) continue;
+    if (!SEGMENT_RULES.has(seg.kind) || readElsewhere(seg)) continue;
     const u = units.find((x) => x.clause === seg.id);
     if (u === undefined) continue;
     const text = seg.text;
@@ -347,7 +364,8 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     // E5b-F7 T13 (CR 700.2): a plain "choose one" (a trigger's header, or a modal spell's) is carried; every other modal shape stays `kind: modal`.
     // CEILING: a modal unit is READ as a whole (derive's residue is per unit, not per mode), so one unread mode refuses the card even when another mode could run (The Mightstone and Weakstone: the -5/-5 mode is `op: modify-pt`, its draw mode runs). Measured 2026-12-20 over the 277 decks: 1 card / 3 slots.
     const oneOf = runsModes(u), many = (u as SharedUnit).many === true;
-    if (seg.kind !== "ability" && !(seg.kind === "modal" && (oneOf || (u as SharedUnit).mode !== undefined))) { skip(`kind: ${seg.kind}`); continue; }
+    // The ability of a word chosen as the permanent enters (Outpost Siege), read where it exiles cards to play: no other ability of the card is run beside it.
+    if (seg.kind !== "ability" && !(seg.kind === "modal" && (oneOf || (u as SharedUnit).mode !== undefined)) && !(seg.kind === "mode" && u.steps.some((s) => s.exile !== undefined))) { skip(`kind: ${seg.kind}`); continue; }
     const cuts = u.kind === "static" ? cutOf(dc, u, seg) : undefined;
     if (cuts !== undefined) { defs.push({ id: `${name}#${seg.id}`, card: name, clause: seg.id, kind: "static", cuts, listen: [], self: false, actor: "you", steps: [], may: false }); continue; }
     if (u.kind === "static" || u.kind === "replacement") { skip(`kind: ${u.kind}`); continue; }
@@ -395,6 +413,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     // Before the modes are judged: a mode of an activation is run like any other (`unrunnable`).
     if (u.kind === "activated") def.activation = activationOf(u, typeof paid === "string" ? undefined : paid);
     if ((u as SharedUnit).beside !== undefined) def.leftOut = (u as SharedUnit).beside!.map((v) => ({ clause: seg.id, reason: `unit: ${v}` }));
+    if (seg === word) def.leftOut = segs.filter((g) => g !== word && g.kind === "mode" && g.parentId === word.parentId).map((g) => ({ clause: g.id, reason: OTHER_WORD }));
     if (u.modes === undefined) {
       const r = compileSteps(u.steps);
       if (typeof r === "string") { skip(r); continue; }
@@ -441,6 +460,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     // CEILING: refused, so the card is not used at all, where a player with cards to spare would. Measured 2026-12-22 over the 32,606 tagged cards: 3 abilities, two of them on cards that would run (Bazaar of Baghdad, Magus of the Bazaar), in none of the 277 decks.
     if (def.activation !== undefined) { const n = def.steps.every((x) => (x.op !== "draw" && x.op !== "discard") || countable(x.amount)) ? tell(def.steps) : undefined; if (n !== undefined && n.discards > n.draws && !def.steps.some(throwsHand)) { skip("step: discards more than it draws"); continue; } }
     if (def.activation !== undefined) def.activation.landsPut = landsPutBy(def.steps);
+    if ((u as SharedUnit).both === true) def.both = true;
     if ((u as SharedUnit).x !== undefined) { def.x = (u as SharedUnit).x!; def.counted = true; }
     for (const x of def.steps) {
       if (x.back !== undefined && x.target === true) def.aims = true;

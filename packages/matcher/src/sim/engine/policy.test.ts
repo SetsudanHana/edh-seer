@@ -133,7 +133,7 @@ describe("a creature's characteristics are the def's (CR 208.1, 208.2, 702.90)",
 });
 
 /** A policy over the fixture's deck on the old one-stream scheme ("run": a tie falls to the first), the hand and the library as the test sets them. */
-function policy(d: ReturnType<typeof build>, hand: string[], library: string[], opts: { runStream?: boolean; rands?: number[] } = {}): ChoicePolicy<Slot> {
+function policy(d: ReturnType<typeof build>, hand: string[], library: string[], opts: { runStream?: boolean; rands?: number[]; ends?: Record<string, number> } = {}): ChoicePolicy<Slot> {
   const rands = [...(opts.rands ?? [])];
   const game = { hand: hand.map((n) => d.at(n)), library: library.map((n) => d.at(n)) };
   const all = [...d.fx.values()];
@@ -141,6 +141,7 @@ function policy(d: ReturnType<typeof build>, hand: string[], library: string[], 
     game, defs: d.defs, fxOf: (s) => d.fx.get(s)!, commanders: d.cmd,
     any: { accel: all.some((f) => f.accel !== null), fixer: all.some((f) => f.fixer), drawOrTutor: all.some((f) => f.draw !== undefined || f.tutor !== undefined) },
     runStream: opts.runStream ?? true, rand: () => rands.shift() ?? 0, shuffled: (xs) => xs.slice(), tiePick: (xs) => (xs.length < 2 || (opts.runStream ?? true) ? xs[0]! : xs[Math.floor((rands.shift() ?? 0) * xs.length)]!),
+    ...(opts.ends === undefined ? {} : { ends: (c: Slot) => opts.ends![c.name] ?? Infinity }),
   });
 }
 
@@ -171,6 +172,11 @@ describe("the accelerant is the cheapest first, a held card never", () => {
   test("the accelerant of the hand that is affordable, the first of equal mana value on the one-stream scheme", () => {
     expect(policy(d, ["Serra Angel", "Sol Ring", "Llanowar Elves"], []).chooseAccelerant(() => true)).toBe(1);
     expect(policy(d, ["Serra Angel", "Llanowar Elves", "Sol Ring"], []).chooseAccelerant(() => true)).toBe(1);
+  });
+  test("of equal mana value, the one of exile whose window ends first; a cheaper one goes before it", () => {
+    expect(policy(d, ["Llanowar Elves", "Sol Ring"], [], { ends: { "Sol Ring": 4 } }).chooseAccelerant(() => true)).toBe(1);
+    expect(policy(d, ["Llanowar Elves", "Sol Ring"], [], { ends: { "Sol Ring": 4, "Llanowar Elves": 3 } }).chooseAccelerant(() => true)).toBe(0);
+    expect(policy(d, ["Llanowar Elves", "Serra Angel"], [], { ends: { "Serra Angel": 3 } }).chooseCheapest(() => true)).toBe(0);
   });
   test("the cheaper of two", () => {
     const e = build([], ["Llanowar Elves", "Wurmcoil Engine", "Sol Ring", "Forest"]);

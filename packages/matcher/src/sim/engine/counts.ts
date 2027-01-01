@@ -12,7 +12,7 @@ export const COUNTS: Readonly<Record<CountName, "exact" | "floor" | "assumed">> 
   // The cards really in the hand: no commander that waits there, none the plain step has cast or discarded already, and never the spell itself (`handCount`, `legacy.ts`).
   hand: "exact", discarded: "exact", drawn: "exact",
   // Ours, or an opponent's assumed hand (`opponentHandSize`, the owner's table for Jeska's Will) where that is more.
-  "most-discarded": "assumed",
+  "most-discarded": "assumed", "opponent-hand": "assumed",
   // CEILING: a power is the printed one: no counter, anthem, Aura or Equipment raises it, a star counts as 0, and a creature that may leave or shrink by words the engine does not play counts for less or not at all (`worthOf`, `more-triggers.ts`; `boardNow`, `legacy.ts`). So a card is drawn too few, never too many. Measured 2026-12-25 over the corpus: 8 clauses count a power, 34 slots of the 277 decks.
   "greatest-power": "floor", "greatest-power-nonhuman": "floor", "target-power": "floor", "own-power": "floor",
   // A mana value is the printed one everywhere (CR 202.3); a permanent that may leave by its own words is left out here too.
@@ -45,15 +45,15 @@ export function numberOf(a: ClauseAmount | undefined, f: Readonly<Facts>): numbe
   if (a !== undefined && "fixed" in a) return a.fixed;
   if (a !== undefined && "x" in a && f.x !== undefined) return f.x;
   if (a === undefined || !("count" in a) || (typeof a.count !== "string" && f.board === undefined)) throw new Error(`counts: ${JSON.stringify(a)} is no number a step can move`);
-  const n = a.count === "opponents" ? OPPONENTS : a.count === "hand" ? f.hand : a.count === "discarded" ? f.discarded : a.count === "drawn" ? f.drawn : a.count === "most-discarded" ? Math.max(f.discarded, f.oppHand) : f.board!(a.count);
+  const n = a.count === "opponents" ? OPPONENTS : a.count === "hand" ? f.hand : a.count === "discarded" ? f.discarded : a.count === "drawn" ? f.drawn : a.count === "opponent-hand" ? f.oppHand : a.count === "most-discarded" ? Math.max(f.discarded, f.oppHand) : f.board!(a.count);
   return Math.max(0, n * (a.times ?? 1) + (a.plus ?? 0));
 }
 
 /** Is the count one of our board (and not of the hand, the seats or the steps before)? */
-export const ofBoard = (n: CountName | TypeCount): n is BoardNumber => typeof n !== "string" || !["opponents", "hand", "discarded", "drawn", "most-discarded"].includes(n);
+export const ofBoard = (n: CountName | TypeCount): n is BoardNumber => typeof n !== "string" || !["opponents", "hand", "discarded", "drawn", "most-discarded", "opponent-hand"].includes(n);
 
 /** What a clause's steps draw, discard and lose, all of them taken, the hand they leave, and the cards a counted search finds at most. */
-export interface Told { draws: number; discards: number; loses: number; hand: number; finds: number; /** The cards of the library it puts into the hand, or a land of it onto the battlefield, with no draw and no search (`ClauseStep.look`), and those of the graveyard (`ClauseStep.back`): the most, and one for "all". */ takes: number }
+export interface Told { draws: number; discards: number; loses: number; hand: number; finds: number; /** The cards of the library it puts into the hand, or a land of it onto the battlefield, with no draw and no search (`ClauseStep.look`), those it exiles that we may play (`ClauseStep.exile`), and those of the graveyard (`ClauseStep.back`): the most, and one for "all". */ takes: number }
 /** TOLD IN ADVANCE: the steps' numbers as they would be asked one after another. The library is not looked at: a clause that would draw more than it holds is told whole. */
 export function tell(steps: readonly ClauseStep[], at: Readonly<Facts> = TYPICAL): Told {
   const f = { ...at }, t: Told = { draws: 0, discards: 0, loses: 0, hand: 0, finds: 0, takes: 0 };
@@ -61,6 +61,7 @@ export function tell(steps: readonly ClauseStep[], at: Readonly<Facts> = TYPICAL
     if (s.op === "draw") { const n = numberOf(s.amount, f); t.draws += n; f.drawn += n; f.hand += n; }
     // Fewer are discarded where the hand holds fewer (CR 609.3).
     else if (s.op === "discard") { const n = numberOf(s.amount, f), out = Math.min(n, f.hand); t.discards += n; f.discarded += out; f.hand -= out; }
+    else if (s.op === "exile" && s.exile !== undefined) t.takes += s.exile.choose ?? numberOf(s.amount, f);
     else if (s.look !== undefined) t.takes += s.look.takes.reduce((n, x) => n + (x.orElse === true || x.to === "library" ? 0 : x.n === "all" ? 1 : x.n), 0);
     else if (s.back !== undefined) t.takes += s.to === "library" ? 0 : s.back.n === "all" ? 1 : s.back.n;
     else if (s.op === "lose-life") t.loses += numberOf(s.amount, f);

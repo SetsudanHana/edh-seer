@@ -127,6 +127,14 @@ describe("the swap", () => {
     expect(v.tags!.units![0]!.steps).toEqual([{ op: "put", from: "library", to: "hand", look: { ...look, takes: look.takes.slice(0, 1) } }]);
     expect(isMover(v)).toBe(false);
   });
+  test("cards exiled for us to play are cards at hand: the swap exiles none, and the mana beside them stays", () => {
+    const rows = JSON.parse(readFileSync(new URL("../../matcher/src/sim/engine/__fixtures__/exile-play-cards.json", import.meta.url), "utf8")) as Record<string, DeckCard>;
+    for (const n of ["Light Up the Stage", "Expressive Iteration", "Outpost Siege", "Professional Face-Breaker", "Jeska's Will", "Commune with Lava"]) {
+      const d = rows[n]!, v = vanillaOf(d);
+      expect(isMover(d), n).toBe(true);
+      expect(swapViolations(d, v, [d], [v], answerNames([d]), answerNames([v])), n).toEqual([]);
+    }
+  });
   /** A removal ability on a draw spell, as the derive writes one: an answer by the report's own rule, and a draw. */
   const removal = { kind: "on-cast", effect: { kind: "" }, emits: [{ verb: "leaves", subject: { control: "opp", token: null, type: "creature", scope: "target" } }], repeats: "once" };
   const both = (): DeckCard => { const dc = draw(0); dc.card = { ...dc.card, name: "Dig Out" } as never; dc.tags!.abilities.push(removal as never); return dc; };
@@ -296,6 +304,8 @@ describe("the card as the engine reads it", () => {
     "type-count-cards.json Armorcraft Judge", "type-count-cards.json Inspiring Call", "type-count-cards.json Intelligence Bobblehead",
     // It draws for a gold counter, which a Dragon entering puts there, and the fence has none.
     "counter-cost-cards.json Dragon's Hoard",
+    // It gives up a Treasure, which a creature of ours brings by combat damage: the fence has neither.
+    "exile-play-cards.json Professional Face-Breaker",
     // She draws for each green creature: the fence has none, and the Elf she makes, a source of mana, is no token the engine makes.
     "counter-cost-cards.json Freyalise, Llanowar's Fury",
     // They take a card of our graveyard of a kind there is none of here, or as they die, or beside creatures there are none of, or for a land the pilot does not give up.

@@ -15,6 +15,7 @@ import { segment } from "@edh-seer/tagger/segment";
 import type { Unit } from "@edh-seer/tagger/schema";
 import { classOfUnit, e4aClause, engineReasons, pureEntersTapped, sentenceCount, stepsOf, unitVerbs, unpaidUnit, type Verdict } from "./unit-gaps.js";
 import { countsAsLand } from "../../typeline.js";
+import { elsewhere } from "./clauses.js";
 import { engineUnits } from "./extra-cost.js";
 import { fetchOf, type CardDef } from "./compile.js";
 import { NO_UNIT, planCard, type ClausePlan } from "./clause-plan.js";
@@ -85,10 +86,10 @@ export function clauseTotal(dc: DeckCard): number {
  *  For each rules clause of `segment()` over the printed text, in clause order: its unit (the clause's id) is HANDLED when `read.complete`, no engine reason (`engineReasons`), and the clause engine runs it or a kept path does (`defVerbs`).
  *  A LAND's enters-tapped clause is exempt (`e4aClause`): E4a compiles the tapped replacement from the printed text with `classifyLand`, so the clause is handled when the def exists and the classifier read it (`landTemplate` is not `unclassified`), whatever the unit's reading says of it.
  *  The choice (against overriding CF1's reasons for that shape in derive) keeps the exemption where the engine's own path is, and leaves a land clause with another effect on the normal path (`pureEntersTapped`).
- *  `untapsAt` is the compiled fetch's (`SearchPutEffect`): the sentence it came from is the land path's (`withoutLandUntap`).
+ *  `commander`: does the deck have one? `untapsAt` is the compiled fetch's (`SearchPutEffect`): the sentence it came from is the land path's (`withoutLandUntap`).
  *  A mode clause with no unit of its own is its header's (`Unit.modes`). A rules clause with no unit, and a card with tags but no `units` at all, are rows (`unit: no unit`, `unit: no card form`): never a silent handled.
  *  The card-level unit (clause 0) is no printed clause: each `derive:` reason it holds (`unknownTriggers`, `unclaimed` naming no rules clause) is ONE card-level row (clause -1, empty sentence, class unknown). */
-export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate: string | undefined, plan: ClausePlan, declined?: ReadonlyMap<number, string>, untapsAt?: number): { unhandled: UnhandledRow[]; needsOpponents: UnhandledRow[] } {
+export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate: string | undefined, plan: ClausePlan, declined?: ReadonlyMap<number, string>, untapsAt?: number, commander = true): { unhandled: UnhandledRow[]; needsOpponents: UnhandledRow[] } {
   const unhandled: UnhandledRow[] = [], needsOpponents: UnhandledRow[] = [];
   const tags = dc.tags;
   if (tags === null) return { unhandled, needsOpponents };
@@ -100,8 +101,10 @@ export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate
   // EXTRA COSTS: a card that is never cast makes no mana either, unless it is played as the land on its back.
   const keptVerbs: ReadonlySet<string> = plan.cost?.waits === undefined || countsAsLand(dc.card) ? defVerbs : NO_VERBS;
   const abilities = (tags.abilities ?? []) as readonly { clause?: number; claimsNothing?: string }[];
+  // Read with another clause, and said there: no row, unless the card does not run.
+  const told = plan.run.length === 0 ? () => false : elsewhere(segs, units);
   for (const seg of segs) {
-    if (!RULES_KINDS.has(seg.kind)) continue;
+    if (!RULES_KINDS.has(seg.kind) || told(seg)) continue;
     const sentence = seg.text, count = sentenceCount(sentence);
     const row = (reason: string, cls: Verdict): UnhandledRow => ({ card: name, clause: seg.id, sentence, sentenceCount: count, reason, class: cls });
     const u = units.find((x) => x.clause === seg.id);
@@ -122,6 +125,8 @@ export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate
     if (plan.ran.has(seg.id)) {
       // What of it is not run (`ClauseDef.leftOut`): a mode that is never taken, on the clause that prints it, or what the clause does beside its number, on itself.
       for (const x of plan.run.find((d) => d.clause === seg.id)?.leftOut ?? []) { const mode = segs.find((g) => g.id === x.clause)!; unhandled.push({ card: name, clause: x.clause, sentence: mode.text, sentenceCount: sentenceCount(mode.text), reason: x.reason, class: cls }); }
+      // The second mode of a "choose both" that asks for a commander of ours (`ClauseDef.both`), in a deck with none.
+      if (!commander && plan.run.find((d) => d.clause === seg.id)?.both === true) { const mode = segs.filter((g) => g.kind === "mode" && g.parentId === seg.id).at(-1)!; unhandled.push({ card: name, clause: mode.id, sentence: mode.text, sentenceCount: sentenceCount(mode.text), reason: NO_COMMANDER, class: cls }); }
       // A mode of it this deck has no use for (`ClauseDef.creature`).
       for (const mode of segs) { const no = mode.kind === "mode" && mode.parentId === seg.id ? declined?.get(mode.id) : undefined; if (no !== undefined) unhandled.push({ card: name, clause: mode.id, sentence: mode.text, sentenceCount: sentenceCount(mode.text), reason: no, class: cls }); }
       const why = declined?.get(seg.id); if (why !== undefined) unhandled.push(row(why, cls)); continue; }
@@ -147,6 +152,8 @@ export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate
   return { unhandled, needsOpponents };
 }
 
+/** Why the second mode of Jeska's Will does not run in a deck without a commander. */
+export const NO_COMMANDER = "declined: the deck has no commander to choose both modes with";
 const NO_VERBS: ReadonlySet<string> = new Set();
 /** Code-unit order (never a locale compare), then the clause index. */
 const byCardThenClause = (a: UnhandledRow, b: UnhandledRow): number => (a.card < b.card ? -1 : a.card > b.card ? 1 : a.clause - b.clause);
@@ -165,9 +172,9 @@ export function joinUnhandled(cards: readonly { dc: DeckCard; def: CardDef; /** 
     if (e) { for (const x of verbs) e.verbs.add(x); e.land ??= land; e.untapsAt ??= untapsAt; e.commander &&= commander === true; }
     else verbsOf.set(dc.card.name, { dc, verbs, land, untapsAt, commander: commander === true });
   }
-  const unhandled: UnhandledRow[] = [], needsOpponents: UnhandledRow[] = [];
+  const unhandled: UnhandledRow[] = [], needsOpponents: UnhandledRow[] = [], boss = cards.some((c) => c.commander === true);
   for (const { dc, verbs, land, untapsAt, commander } of verbsOf.values()) {
-    const r = rowsOf(dc, verbs, land, planCard(dc, commander, land, deaths), declined?.get(dc.card.name), untapsAt);
+    const r = rowsOf(dc, verbs, land, planCard(dc, commander, land, deaths), declined?.get(dc.card.name), untapsAt, boss);
     unhandled.push(...r.unhandled); needsOpponents.push(...r.needsOpponents);
   }
   return { unhandled: unhandled.sort(byCardThenClause), needsOpponents: needsOpponents.sort(byCardThenClause) };

@@ -224,6 +224,8 @@ export interface ChoiceEnv<S extends ChoiceSlot> {
   tiePick<T>(xs: readonly T[]): T;
   /** What the cheapest first is asked of, where that is not the mana value: in a deck whose permanents make spells cost less. */
   priceOf?(c: S): number;
+  /** The last turn a card that waits in exile may be played on (`Infinity` for one of the hand), in a deck that has such cards: of two that cost the same the one that goes first. */
+  ends?(c: S): number;
 }
 
 /** WHAT IS ASKED OF THE GAME before a card is taken into the hand (`ChoicePolicy.taken`). */
@@ -294,6 +296,7 @@ export function makeChoicePolicy<S extends ChoiceSlot>(env: ChoiceEnv<S>): Choic
       if (ties.length === 0 || by < 0) ties = [i];
       else if (by === 0) ties.push(i);
     }
+    if (env.ends !== undefined && ties.length > 1) { const first = Math.min(...ties.map((i) => env.ends!(hand[i]!))); ties = ties.filter((i) => env.ends!(hand[i]!) === first); }
     return ties.length === 0 ? -1 : tiePick(ties);
   };
   // The turn's payability is asked of the policy by argument; the `ok` of each step is built once, not per call.
