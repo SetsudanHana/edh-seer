@@ -17,7 +17,7 @@
  *  Pure and browser-safe (imports only the tagger's schema and segmenter). */
 import type { SubjectFilter } from "@edh-seer/tagger";
 import { segment } from "@edh-seer/tagger/segment";
-import type { Ability, Amount, CountName, LibraryLook, Op, Payment, Step, Unit, Who, Zone } from "@edh-seer/tagger/schema";
+import type { Ability, Amount, CountName, GraveyardTake, LibraryLook, Op, Payment, Step, Unit, Who, Zone } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
 import { activationExtra, engineUnits, spellCostOf, type ExtraCost, type SpellCost } from "./extra-cost.js";
 import { TURN_STEPS } from "./events.js";
@@ -57,6 +57,8 @@ export interface ClauseStep {
   share?: "land-type";
   /** THE TOP OF THE LIBRARY, looked at, revealed or milled, and which of the cards go where (`Step.look`): all of it is this one step, a put from the library to the hand. */
   look?: LibraryLook;
+  /** THE CARDS OF OUR GRAVEYARD that come back to the hand, or to the top of the library (`Step.back`). `target`: chosen as the spell is cast, or the ability goes on the stack (`ClauseDef.aims`). */
+  back?: GraveyardTake;
   may?: true;
   /** A discard whose card the game picks at random (CR 701.9b). */
   random?: true;
@@ -124,6 +126,8 @@ export interface ClauseDef {
   moves?: true;
   /** It draws, or finds lands, by a number of our board: held until that is `LEAST` where it costs mana (`counts.ts`). */
   least?: true;
+  /** It has targets, cards of our graveyard (`ClauseStep.back`; CR 115.1). */
+  aims?: true;
   /** Its X is the one its spell is cast for, and the cost has this many {X}: the spell is cast last, for as much as is left (`xFor`, `legacy.ts`). */
   x?: number;
   /** It throws our hand away (`wheels.ts`); `each`: and so does every other player theirs, and draws. */
@@ -207,6 +211,11 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
     const gap = [...(s.look.until ?? []), ...s.look.takes.flatMap((t) => t.of ?? [])].flatMap(filterGaps)[0];
     if (gap !== undefined) return gap;
     out.look = s.look;
+  }
+  if (s.back !== undefined) {
+    const gap = (s.back.of ?? []).flatMap(filterGaps)[0];
+    if (gap !== undefined) return gap;
+    out.back = s.back;
   }
   if (s.may === true) out.may = true;
   if (s.random === true && s.op === "discard") out.random = true;
@@ -428,6 +437,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     if (def.activation !== undefined) def.activation.landsPut = landsPutBy(def.steps);
     if ((u as SharedUnit).x !== undefined) { def.x = (u as SharedUnit).x!; def.counted = true; }
     for (const x of def.steps) {
+      if (x.back !== undefined && x.target === true) def.aims = true;
       if (x.amount === undefined || !("count" in x.amount)) continue;
       def.counted = true;
       if (x.op === "draw" && x.amount.count !== "opponents") def.moves = true;

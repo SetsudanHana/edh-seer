@@ -264,6 +264,8 @@ export interface ChoicePolicy<S> {
   tutored(may: ReadonlySet<S>, production: () => number): S | undefined;
   /** THE CARD TAKEN INTO THE HAND of those a card shows us (#1993; the owner's rule of 2026-12-26: play as a good player would, payoffs first): a land where a land drop of this turn or the next would be missed and the land is still of use (`TakeAsk.useful`), or where it makes a colour we want and have no source of (`missing`), unless the card instead of it can be cast this turn or next and gives cards or mana; else, of the cards we could cast this turn or next, a payoff, an accelerant while the next turn makes less than the commander costs, the dearest, a held answer; else the card the hand gives up last (`discardIndex`: the cheapest spell, then a land). A card that waits for its cost only when nothing else is there. Equals by the ranks of `discardIndex`. Undefined of none. */
   taken(from: readonly S[], ask: TakeAsk<S>): S | undefined;
+  /** IS ONE OF THESE WORTH TAKING: would `taken` take one by more than its last rule, a card we could cast this turn or next or a land it wants? Asks and changes nothing: no rank is drawn. */
+  worth(from: readonly S[], ask: TakeAsk<S>): boolean;
   /** The tie ranks of the plain choice, asked BEFORE its candidates are built: under a per-game stream a uniformly random rank for every candidate index; none under "run" or when there is nothing to break. */
   plainRank(nSpells: number, nRituals: number, nCandidates: number): ((i: number) => number) | undefined;
   /** The set of plain spells and rituals to cast (`plain-choice.ts`). `floor`: a set worth no more is of no use to the caller, and with no ritual it need not be looked for: the answer is then no spell and that total. */
@@ -363,6 +365,13 @@ export function makeChoicePolicy<S extends ChoiceSlot>(env: ChoiceEnv<S>): Choic
       let wantedLands = ask.short && lands.length > 0 ? ask.useful(lands, best) : [];
       if (wantedLands.length === 0 && lands.length > 0 && !(best !== undefined && ask.soon(best) && ask.gives(best))) wantedLands = ask.missing(lands);
       return wantedLands.length > 0 ? ask.landOf(wantedLands) : best ?? ask.landOf(lands) ?? cheapest(spells);
+    },
+    worth(from: readonly S[], ask: TakeAsk<S>): boolean {
+      const open = from.filter((s) => !s.isLand && fxOf(s).extra !== null), lands = from.filter((s) => s.isLand);
+      if (open.some((s) => ask.soon(s))) return true;
+      // With no card to cast soon, a land is asked for beside the card that would be taken instead: the cheapest.
+      const instead = open.reduce<S | undefined>((a, s) => (a === undefined || s.manaValue < a.manaValue ? s : a), undefined);
+      return lands.length > 0 && ((ask.short && ask.useful(lands, instead).length > 0) || ask.missing(lands).length > 0);
     },
     plainRank(nSpells: number, nRituals: number, nCandidates: number): ((i: number) => number) | undefined {
       if (env.runStream || nSpells === 0 || nSpells + nRituals <= 1) return undefined;

@@ -182,8 +182,8 @@ const countsKind = (u: Unit): boolean => u.counted!.steps.some((s) => s.amount !
 /** THE CARD WITH ITS CLAUSES READ FOR ONE SEAT (#1993): each clause derive read for one seat (`Unit.counted`: "each player draws two cards", "target player draws two cards and loses 2 life"; CR 121.2c: each player performs their own draws) and each search for up to N basic lands in words of its own ("that share a land type"), with that reading in place of its steps and of its reasons, made once per card. The stored unit keeps the reasons it had, for any reader that does not ask this. The result still has to go through `trustedCard`: a header is its to read. */
 export function countedCard(dc: DeckCard): DeckCard {
   const units = dc.tags?.units as readonly Unit[] | undefined;
-  // A face that is not the card's own to cast is left as it was: a prepare spell is only ever a copy's (CR 723.3), a back face is what the permanent turns into. The halves of a split card are cast.
-  const ours = (u: Unit): boolean => u.counted !== undefined && ((u.face ?? 0) === 0 || dc.card.layout === "split");
+  // A face that is not the card's own to cast is left as it was: a prepare spell is only ever a copy's (CR 723.3), a back face is what the permanent turns into. The halves of a split card are cast. Nor does a creature do anything as it enters whose card is played as the land on its back (Pinnacle Monk; CR 712.9); an instant or a sorcery of such a card can be cast (Silundi Vision).
+  const ours = (u: Unit): boolean => u.counted !== undefined && (dc.card.layout === "split" || ((u.face ?? 0) === 0 && (u.kind === "spell" || faceInPlay(dc.card) === 0)));
   if (units === undefined || !units.some((u) => ours(u) || paidX(u))) return dc;
   const kept = countedMemo.get(dc);
   if (kept !== undefined && kept.tags === dc.tags && kept.card === dc.card) return kept.out;

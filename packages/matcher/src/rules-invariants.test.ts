@@ -60,6 +60,8 @@ const TESTED: Record<string, string> = {
   "107.3a": "sim/engine/x-paid.test.ts — an X spell that draws cards is cast for the X its caster chooses: all the mana that is left (#1993)",
   "107.3m": "sim/engine/x-paid.test.ts — the creature an X spell becomes finds lands for the X it was cast for (Sporocyst, #1993)",
   "107.1b": "sim/engine/counted-amounts.test.ts — a count that would be negative is zero (#1993)",
+  "115.1": "sim/engine/graveyard-take.test.ts — the card of our graveyard a spell or an ability takes is chosen as it is cast or goes on the stack (#1993)",
+  "608.2b": "sim/engine/graveyard-take.test.ts — an ability whose target has left the graveyard does nothing (#1993)",
   "115.6": "sim/engine/harmless.test.ts — a part whose targets may be none (Illusionist's Stratagem, Jean-Luc Picard) does not refuse its card, for we choose none; one that must have a target does (#1993)",
   "202.1b": "sim/engine/harmless.test.ts — a card with no mana cost is not cast from the hand, so its suspend is no option we may leave (Ancestral Vision); Heroes Remembered has a cost and runs (#1993)",
   "603.3d": "sim/engine/harmless.test.ts — a trigger with no legal target is taken off the stack, so its card runs without it (Soul-Guide Lantern) (#1993)",
