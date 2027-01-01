@@ -175,7 +175,7 @@ export function printedMost(f: TypeCount, cards: readonly DeckCard["card"][]): n
 /** A clause whose X is the one the card is cast for. */
 export const ofItsCast = (u: Unit): boolean => (u.face ?? 0) === 0 && (u.kind === "spell" || (u.kind === "triggered" && (u.header ?? u.trigger)?.self === true && (u.header ?? u.trigger)!.events.join() === "enters"));
 /** X PAID (#1993, owner ruling 2026-12-25): the unit draws as many cards, or finds as many lands, as the X its spell is cast for: a clause of the spell itself, or what the creature it becomes does as it enters (CR 107.3m). The front face alone: a cost is read off that one. An activated ability's X is its own cost's, which the pilot does not choose, and a tutor for "mana value X or less" is not this. */
-const paidX = (u: Unit): boolean => ofItsCast(u) && u.steps.some((s) => (s.op === "draw" || (s.op === "search" && typeof s.object === "object" && "type" in s.object && s.object.type === "land")) && s.amount !== undefined && "x" in s.amount);
+const paidX = (u: Unit): boolean => ofItsCast(u) && u.steps.some((s) => (s.op === "draw" || s.exile !== undefined || (s.op === "search" && typeof s.object === "object" && "type" in s.object && s.object.type === "land")) && s.amount !== undefined && "x" in s.amount);
 /** How many {X} the card's cost has. */
 export const xInCost = (dc: DeckCard): number => (castableManaCost(dc.card) ?? "").split("{X}").length - 1;
 const ALTERNATIVE = "later: alternative-cost", FREE_SPELL = /^You may cast an? [^.]*\bfrom your hand without paying its mana cost\.$/;
@@ -195,9 +195,9 @@ export function countedCard(dc: DeckCard): DeckCard {
   const free = !units.some((u) => u.read.unread.includes(ALTERNATIVE)) ? undefined : new Set(segment(dc.card.oracleText ?? "", [...(dc.card.keywords ?? [])], dc.card.typeLine ?? "").filter((g) => FREE_SPELL.test(g.text.trim())).map((g) => g.id));
   const readOne = (u: Unit): Unit => {
     if (!ours(u)) return free?.has(u.clause) !== true ? u : { ...u, read: { ...u.read, unread: u.read.unread.filter((r) => r !== ALTERNATIVE) } };
-    const { counted, header: _was, ...kept } = u, { steps, header, cost, each, mode } = counted!, unread = u.read.unread.filter((r) => r === HEADER_READ);
+    const { counted, header: _was, ...kept } = u, { steps, header, cost, each, mode, both } = counted!, unread = u.read.unread.filter((r) => r === HEADER_READ);
     const { modes: _modes, ...one } = kept, rest = mode === undefined ? kept : one, beside = countsKind(u) ? u.steps.flatMap((s) => (s.op === "other" && s.verb !== undefined ? [s.verb] : [])) : [];
-    return { ...rest, ...(beside.length === 0 ? {} : { beside }), ...(header === undefined ? {} : { header }), ...(cost === undefined ? {} : { cost }), ...(each === undefined ? {} : { each }), ...(mode === undefined ? {} : { mode }), steps: withOwnPower(dc, steps), read: { complete: unread.length === 0, unread } } as Unit;
+    return { ...rest, ...(beside.length === 0 ? {} : { beside }), ...(header === undefined ? {} : { header }), ...(cost === undefined ? {} : { cost }), ...(each === undefined ? {} : { each }), ...(mode === undefined ? {} : { mode }), ...(both === undefined ? {} : { both: true }), steps: withOwnPower(dc, both === undefined ? steps : steps.slice(both)), read: { complete: unread.length === 0, unread } } as Unit;
   };
   const k = xInCost(dc), next = units.map((was): Unit => { const u = readOne(was); return k > 0 && u.read.complete && paidX(u) ? { ...u, x: k } as Unit : u; });
   const out = { ...dc, tags: { ...dc.tags!, units: next } };

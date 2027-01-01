@@ -48,6 +48,8 @@ export const PROLIFERATE_KINDS: ReadonlySet<string> = new Set(["+1/+1", "loyalty
 
 /** The ops the executor runs. */
 export const RUN_OPS: ReadonlySet<string> = new Set(["draw", "discard", "search", "put", "return", "reveal", "shuffle", "scry", "surveil", "sacrifice", "add-counter", "gain-life", "lose-life", "mill", "land-play", "proliferate"]);
+/** The steps of our turn after its one main phase. */
+const LATER_STEPS: ReadonlySet<string> = new Set(["begin-combat", "second-main", "end-step"]);
 /** Why an op outside `RUN_OPS` is not run: each of E5b's three held-back actions has its own reason. */
 const HELD_BACK: Readonly<Record<string, string>> = { "add-mana": "action: add-mana (E2 pool)", untap: "action: untap", create: "action: create (E7a)" };
 
@@ -92,6 +94,13 @@ export function unrunnable(def: ClauseDef): string | undefined {
   if (def.wheel === true && def.kind !== "activated" && !asItIsCast(def)) return "wheel: a trigger that throws the hand away";
   let searched = false;
   for (const s of def.steps) {
+    if (s.exile !== undefined) {
+      if (searched || def.steps.some((x) => x !== s && x.exile !== undefined)) return "step: two choices of cards";
+      if (s.look === undefined && !countable(s.amount, x)) return "amount: exile";
+      // CEILING: the engine has one main phase, so a card that may be played only this turn and is exiled after it would never be played, where a player has a second main phase (CR 505.1a). Measured over the 277 decks: Cait Sith, Fortune Teller, 2 slots.
+      if (s.exile.until !== "next-turn" && s.exile.until !== "exiled" && def.listen.some((v) => LATER_STEPS.has(v))) return "exile: no second main phase to play it in";
+      if (s.look === undefined) continue;
+    }
     if (!RUN_OPS.has(s.op) && s.token === undefined) return HELD_BACK[s.op] ?? `action: ${s.op}`;
     if (s.may === true && s.op !== "reveal" && !BENEFIT_VERBS.has(s.op) && !(def.wheel === true && def.kind !== "triggered" && throwsHand(s))) return "step: may";
     if (s.op === "land-play") {
@@ -231,7 +240,9 @@ export interface ExecEnv<S> {
   /** Put one land card from the hand onto the battlefield, tapped or not (`step.state`), chosen by the land-drop policy's own pick; nothing when the hand holds no land card (CR 609.3). CR 305.4: this is not a land play, so the turn's land plays are untouched. */
   putFromHand(step: ClauseStep): void;
   /** Look at the top of the library and move each card where the step says. Asked only by a clause that looks (`ClauseStep.look`). */
-  look?(look: NonNullable<ClauseStep["look"]>): void;
+  look?(look: NonNullable<ClauseStep["look"]>, exile?: ClauseStep["exile"]): void;
+  /** Exile the top `n` cards of the library, which we may play as the step says. Asked only by a clause that does (`ClauseStep.exile`). */
+  exile?(play: NonNullable<ClauseStep["exile"]>, n: number): void;
   /** Move cards of our graveyard to the hand or the top of the library: the targets chosen before, or as many as the step may take. Asked only by a clause that does (`ClauseStep.back`). */
   back?(step: ClauseStep, src: S | null): void;
   /** Put `n` cards of the hand onto the library, chosen by the cleanup discard's chooser (the cards the hand can best spare); `top` or `bottom` of the library, on top the first chosen goes deepest, so the last chosen is the next card drawn; on the bottom each is pushed under the last, so the last chosen is the deepest (CR 401.4: the owner chooses the order). With fewer than `n` cards in the hand all of them go. */
@@ -283,9 +294,10 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
         else { const c = env.search(s); found = c === undefined ? (NONE as readonly S[]) : [c]; }
         break;
       }
+      case "exile": env.exile!(s.exile!, ask(s, f, env)); break;
       case "put": case "return": {
         // A land card from the hand (CR 305.4): the hand is the source, no search found it.
-        if (s.look !== undefined) { env.look!(s.look); break; }
+        if (s.look !== undefined) { env.look!(s.look, s.exile); break; }
         if (s.back !== undefined) { env.back!(s, src); break; }
         // The top cards put back where they were (CR 701.20e): the library as it was.
         if (s.from === "library") break;

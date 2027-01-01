@@ -15,6 +15,7 @@ import { segment } from "@edh-seer/tagger/segment";
 import type { Unit } from "@edh-seer/tagger/schema";
 import { classOfUnit, e4aClause, engineReasons, pureEntersTapped, sentenceCount, stepsOf, unitVerbs, unpaidUnit, type Verdict } from "./unit-gaps.js";
 import { countsAsLand } from "../../typeline.js";
+import { elsewhere } from "./clauses.js";
 import { engineUnits } from "./extra-cost.js";
 import { fetchOf, type CardDef } from "./compile.js";
 import { NO_UNIT, planCard, type ClausePlan } from "./clause-plan.js";
@@ -100,8 +101,10 @@ export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate
   // EXTRA COSTS: a card that is never cast makes no mana either, unless it is played as the land on its back.
   const keptVerbs: ReadonlySet<string> = plan.cost?.waits === undefined || countsAsLand(dc.card) ? defVerbs : NO_VERBS;
   const abilities = (tags.abilities ?? []) as readonly { clause?: number; claimsNothing?: string }[];
+  // Read with another clause, and said there: no row, unless the card does not run.
+  const told = plan.run.length === 0 ? () => false : elsewhere(segs, units);
   for (const seg of segs) {
-    if (!RULES_KINDS.has(seg.kind)) continue;
+    if (!RULES_KINDS.has(seg.kind) || told(seg)) continue;
     const sentence = seg.text, count = sentenceCount(sentence);
     const row = (reason: string, cls: Verdict): UnhandledRow => ({ card: name, clause: seg.id, sentence, sentenceCount: count, reason, class: cls });
     const u = units.find((x) => x.clause === seg.id);
