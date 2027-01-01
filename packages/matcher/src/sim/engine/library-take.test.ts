@@ -351,17 +351,18 @@ describe("the card taken (`ChoicePolicy.taken`)", () => {
       expect(Math.min(...seen), seen.join()).toBeGreaterThan(0);
     });
     const ROCK_OF_BLACK = "Talisman of Dominance";
-    /** What the looks at a Swamp beside `card` took, before we had black (`first`) and after: a Swamp seen in the hand or in play, or a card of `also`; `spare` with a Swamp and two lands more in the hand. */
-    const black = (rest: DeckCard[], card: string, also: string[] = [], trials = 40): { first: string[]; later: string[]; spare: string[] } => {
-      const out = { first: [] as string[], later: [] as string[], spare: [] as string[] }, inHand = new Map<string, number>(), count = (t: number, c: string, d: number): void => void inHand.set(`${t} ${c}`, (inHand.get(`${t} ${c}`) ?? 0) + d), has = new Set<number>(), gives = (c: string): boolean => c === "Swamp" || also.includes(c);
+    /** What the looks at a Swamp beside `card` took, before we had black (`first`) and after: a Swamp seen in the hand or in play, or a card of `also`; `spare` with a Swamp and two lands more in the hand, `rock` with a card of `also` and a land more there and no black in play; from turn `least` on. */
+    const black = (rest: DeckCard[], card: string, also: string[] = [], trials = 40, least = 1): { first: string[]; later: string[]; spare: string[]; rock: string[] } => {
+      const out = { first: [] as string[], later: [] as string[], spare: [] as string[], rock: [] as string[] }, inHand = new Map<string, number>(), count = (t: number, c: string, d: number): void => void inHand.set(`${t} ${c}`, (inHand.get(`${t} ${c}`) ?? 0) + d), has = new Set<number>(), made = new Set<number>(), gives = (c: string): boolean => c === "Swamp" || also.includes(c);
       let now = -1;
       const ev: (Trace | { trial: number; card: string; kind: "seven" })[] = [];
       play([...times(12, () => real("Sea Gate Oracle", { manaCost: "{U}", manaValue: 1 })), ...times(26, basic("Island")), ...times(8, basic("Swamp")), ...rest], { trials, turns: 5, alsoPrice: [boss()], sightTrace: (e) => void (e.how === "seven" && ev.push({ trial: e.trial, card: e.card, kind: "seven" })), clauseTrace: (e) => void ev.push(e) });
       ev.forEach((e) => {
-        if (e.kind === "seven" || (e.kind === "emit" && (e.event === EV_DRAW || e.event === EV_ENTERS))) { if (gives(e.card)) has.add(e.trial); count(e.trial, e.card, e.kind === "emit" && e.event === EV_ENTERS ? -1 : 1); return; }
+        if (e.kind === "seven" || (e.kind === "emit" && (e.event === EV_DRAW || e.event === EV_ENTERS))) { if (gives(e.card)) { has.add(e.trial); if (e.kind === "emit" && e.event === EV_ENTERS) made.add(e.trial); } count(e.trial, e.card, e.kind === "emit" && e.event === EV_ENTERS ? -1 : 1); return; }
         if (e.kind !== "look") return;
-        if (e.event >= 0) { now = e.card.includes("Swamp") && e.card.includes(card) ? e.trial : -1; return; }
+        if (e.event >= 0) { now = e.turn >= least && e.card.includes("Swamp") && e.card.includes(card) ? e.trial : -1; return; }
         if (now === e.trial && inHand.get(`${e.trial} Swamp`)! > 0 && (inHand.get(`${e.trial} Island`) ?? 0) > 1) out.spare.push(e.card);
+        if (now === e.trial && !made.has(e.trial) && also.some((c) => inHand.get(`${e.trial} ${c}`)! > 0) && (inHand.get(`${e.trial} Island`) ?? 0) > 0) out.rock.push(e.card);
         if (now === e.trial) out[has.has(e.trial) ? "later" : "first"].push(e.card);
         if (gives(e.card.replace("hand: ", ""))) has.add(e.trial);
         count(e.trial, e.card.replace("hand: ", ""), 1);
@@ -379,6 +380,11 @@ describe("the card taken (`ChoicePolicy.taken`)", () => {
       const t = black([...times(12, blank(4)), ...times(14, () => real(n))], "Creature 4", [n]);
       expect(t.later.length).toBeGreaterThan(2);
       expect(new Set(t.later)).toEqual(new Set(["hand: Creature 4"]));
+    });
+    test("a rock that makes it will do while it waits in the hand for next turn's mana", () => {
+      const t = black([...times(8, blank(4)), ...times(8, () => real(ROCK_OF_BLACK, { manaCost: "{3}", manaValue: 3 }))], "Creature 4", [ROCK_OF_BLACK], 200, 2);
+      expect(t.rock.length).toBeGreaterThan(2);
+      expect(new Set(t.rock)).toEqual(new Set(["hand: Creature 4"]));
     });
     test.each([["cards", "Phyrexian Arena", { manaCost: "{1}{U}{U}" }], ["mana", "Talisman of Curiosity", {}]])("but a card to cast that gives %s goes first: %s", (_, n, over) => {
       const t = black(times(16, () => real(n, over)), n);
