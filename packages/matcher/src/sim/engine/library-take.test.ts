@@ -5,10 +5,10 @@ import type { DeckCard } from "../../types.js";
 import { unrunnable } from "./clause-exec.js";
 import { planCard } from "./clause-plan.js";
 import type { ClauseDef } from "./clauses.js";
-import { tell } from "./counts.js";
-import { EV_CAST, EV_DRAW, EV_ENTERS } from "./events.js";
+import { countCheck, tell } from "./counts.js";
+import { EV_CAST, EV_DRAW, EV_ENTERS, EV_SACRIFICE } from "./events.js";
 import { NOTHING_DIES } from "./half-card.js";
-import { boardCheck, extraCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
+import { boardCheck, extraCheck, gameStreams, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { readCard } from "./more-triggers.js";
 import { makeChoicePolicy, PLAIN_FX, type SlotFx, type TakeAsk } from "./policy.js";
 
@@ -120,6 +120,18 @@ describe("the top of the library", () => {
     expect(d.length).toBeGreaterThan(40);
     for (const x of d) expect(x).toMatchObject({ lib: -1, hand: 1, gy: 0 });
   });
+  test("the cards that go back on top are in the library while their order is chosen (`countCheck`)", () => {
+    // Castle Locthwain's ability counts the hand, and is asked about when a land is among the cards.
+    const castle = (JSON.parse(readFileSync(new URL("./__fixtures__/wheel-cards.json", import.meta.url), "utf8")) as Record<string, DeckCard>)["Castle Locthwain"]!;
+    countCheck.on = true;
+    try { expect(looks(play([...times(10, () => real("Diabolic Vision", { manaCost: "{1}" })), ...times(6, () => structuredClone(castle)), ...times(16, basic("Swamp")), ...times(8, blank(3))], { trials: 20 })).length).toBeGreaterThan(20); } finally { countCheck.on = false; }
+  });
+  test("a fetchland put down tapped finds a land that comes tapped: no mana of it this turn", () => {
+    const deck = [...times(12, () => real("Planar Genesis", { manaCost: "{G}{G}" })), ...times(14, basic("Forest")), ...times(12, () => real("Prismatic Vista"))], pool = new Map<number, number>();
+    const l = play(deck, { turns: 2, trials: 150, observe: (g) => { if (g.turn === 2) pool.set(g.trial, g.pool); } }).filter((e) => e.kind === "look" && e.turn === 2 && e.card === "battlefield: Prismatic Vista");
+    expect(l.length).toBeGreaterThan(5);
+    expect(new Set(l.map((e) => pool.get(e.trial)))).toEqual(new Set([0]));
+  });
   test("what is left goes to the bottom: it is not drawn again", () => {
     const ev = play([...times(8, () => real("Sea Gate Oracle")), ...times(16, basic("Island")), ...Array.from({ length: 30 }, (_, i) => blank(20 + i)())]);
     let left = 0;
@@ -192,6 +204,75 @@ describe("a search we may make", () => {
     seen.length = 0;
     play([...times(12, () => real("Flamekin Harbinger", { manaCost: "{G}" })), ...times(16, basic("Forest")), ...times(6, blank(3, "Creature — Elemental")), ...times(6, blank(4))], see);
     expect(new Set(seen.map((e) => `${e.how} ${e.card}`))).toEqual(new Set(["found-library Creature 3", "found-library Flamekin Harbinger"]));
+  });
+});
+
+describe("what a card is in the library", () => {
+  const SPLIT = "Silundi Vision // Silundi Isle", see = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): Set<string> => { const found = new Set<string>(); play(deck, { sightTrace: (e) => { if (e.how !== "seven") found.add(e.card); }, ...extra }); return found; };
+  // With its own look unread, so that only the card asked about takes one.
+  const SPLITS = (): DeckCard => ({ ...real(SPLIT), tags: null });
+  test("a changeling is every creature type (CR 702.73a), for a look and for a search", () => {
+    const l = looks(play([...times(12, () => real("Karumonix, the Rat King", { manaCost: "{G}{G}" })), ...times(16, basic("Forest")), ...times(6, () => real("Graveshifter")), ...times(6, blank(9))]));
+    const beside = l.filter((x) => x.seen.includes("Graveshifter"));
+    expect(beside.length).toBeGreaterThan(15);
+    for (const x of beside) expect(x.taken.filter((c) => c === "hand: Graveshifter")).toHaveLength(x.seen.filter((c) => c === "Graveshifter").length);
+    expect(l.some((x) => x.taken.includes("hand: Creature 9"))).toBe(false);
+    expect(see([...times(12, () => real("Flamekin Harbinger", { manaCost: "{G}" })), ...times(16, basic("Forest")), ...times(6, () => real("Graveshifter")), ...times(6, blank(4))], { trials: 20 })).toEqual(new Set(["Graveshifter", "Flamekin Harbinger"]));
+  });
+  test("a card with a land on its back is no land card there (CR 712.6a), and is played from the hand as one", () => {
+    const l = looks(play([...times(12, () => real("Satyr Wayfinder", { manaCost: "{G}" })), ...times(12, basic("Forest")), ...times(16, SPLITS)]));
+    expect(l.filter((x) => x.seen.includes(SPLIT) && !x.seen.includes("Forest")).length).toBeGreaterThan(5);
+    for (const x of l) expect(x.taken).toEqual(x.seen.includes("Forest") ? ["hand: Forest"] : []);
+    const deck = [...times(12, () => real("Sylvan Scrying", { manaCost: "{G}" })), ...times(12, basic("Forest")), ...times(16, SPLITS)];
+    expect(see(deck)).toEqual(new Set(["Forest"]));
+    expect(play(deck, { trials: 20 }).some((e) => e.kind === "emit" && e.event === EV_ENTERS && e.card === SPLIT)).toBe(true);
+  });
+});
+
+describe("the order of the library", () => {
+  /** After each look that leaves cards on top: how many of them the next draws take in a row. */
+  const kept = (deck: DeckCard[], past: (e: Trace) => boolean, trials = 80): { kept: number; all: number } => {
+    const ev = play(deck, { trials, turns: 6 }), n = { kept: 0, all: 0 };
+    ev.forEach((e, i) => {
+      if (e.kind !== "look" || e.event !== 5) return;
+      const own = ev.slice(i + 1).filter((x) => x.trial === e.trial), end = own.findIndex((x) => x.kind === "look"), next = own.findIndex((x, k) => k > end && x.kind === "look"), till = next < 0 ? own : own.slice(0, next), left = e.card.split(" | ");
+      left.splice(left.indexOf(own[end]!.card.replace("hand: ", "")), 1);
+      const from = till.findIndex((x, k) => k > end && past(x)), draws = (xs: Trace[]): string[] => xs.filter((x) => x.kind === "emit" && x.event === EV_DRAW).map((x) => x.card);
+      if (from < 0) return;
+      for (const c of draws(till.slice(0, from))) left.splice(left.indexOf(c), 1);
+      const then = draws(till.slice(from))[0];
+      if (then === undefined || left.length === 0) return;
+      n.all++;
+      if (left.includes(then)) n.kept++;
+    });
+    return n;
+  };
+  const vision = (): DeckCard => real("Diabolic Vision", { manaCost: "{U}", manaValue: 1 }), other = Array.from({ length: 14 }, (_, i) => blank(20 + i)());
+  test.each([["Evolving Wilds", {}], ["Sylvan Scrying", { manaCost: "{U}" }]])("a search shuffles away what a look left on top (CR 701.24a): %s", (n, over) => {
+    const k = kept([...times(8, vision), ...times(8, () => real(n, over)), ...times(14, basic("Island")), ...other], (e) => (e.kind === "step" && e.card === "shuffle") || (e.kind === "emit" && e.event === EV_ENTERS && e.card === n));
+    expect(k.all).toBeGreaterThan(20);
+    expect(k.kept / k.all).toBeLessThan(0.5);
+  });
+  const fixture = (file: string, n: string): DeckCard => { const d = structuredClone((JSON.parse(readFileSync(new URL(`./__fixtures__/${file}-cards.json`, import.meta.url), "utf8")) as Record<string, DeckCard>)[n]!); d.card = { ...d.card, manaCost: "{1}", manaValue: 1 } as never; return d; };
+  /** The random numbers the game stream gave in each game after the first shuffle, and those a shuffle of each library whose order was known takes: one that a card of `arranges` was played in, until it is shuffled. */
+  const numbers = (arranges: DeckCard | null): { asked: number[]; due: number[] } => {
+    const deck = [...(arranges === null ? [] : times(10, () => structuredClone(arranges))), ...times(10, () => real("Evolving Wilds")), ...times(20, basic("Forest")), ...times(4, blank(12, "Sorcery"))], asked: number[] = [], due: number[] = [];
+    const ev = play(deck, { trials: 30, streamsFor: (s, t) => { const g = gameStreams(s, t); asked[t] = 1 - deck.length; due[t] = 0; return { ...g, game: () => { asked[t]!++; return g.game(); } }; } });
+    let trial = -1, known = false, fetch = false;
+    for (const e of ev) {
+      if (e.trial !== trial) { trial = e.trial; known = false; fetch = false; }
+      if (e.kind === "look" ? e.event > 1 : e.kind === "to-library") known = true;
+      if (e.kind === "emit" && e.event === EV_SACRIFICE && e.card === "Evolving Wilds") fetch = true;
+      if (e.kind === "step" && e.card === "shuffle" && known) { due[trial]! += e.lib - 1; known = false; }
+      if (e.kind === "step" && e.card === "put" && e.clause?.startsWith("Mystical Tutor") === true) known = true;
+      if (fetch && e.kind === "emit" && e.event === EV_ENTERS) { fetch = false; if (known) { due[trial]! += e.lib - 1; known = false; } }
+    }
+    return { asked, due };
+  };
+  test.each<[string, () => DeckCard | null, boolean]>([["nothing", () => null, false], ["a look with the rest on the bottom", () => real("Sea Gate Oracle", { manaCost: "{1}" }), true], ["cards of the hand put on top", () => fixture("clause-library-put", "Brainstorm"), true], ["a tutor to the top", () => fixture("clause-library-top", "Mystical Tutor"), true]])("a shuffle draws random numbers only for a library whose order is known: %s", (_, card, some) => {
+    const { asked, due } = numbers(card());
+    expect(asked).toEqual(due);
+    expect(due.some((n) => n > 0)).toBe(some);
   });
 });
 

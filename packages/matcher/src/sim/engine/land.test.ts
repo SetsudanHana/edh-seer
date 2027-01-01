@@ -134,8 +134,11 @@ describe("a fetchland is an activated ability (CR 701.21, 701.23)", () => {
     const s = setup(deck("Polluted Delta"));
     s.g.hand.push(s.at("Polluted Delta"));
     const p = playLand(s.g, 0, s.rules, null)!;
-    const found = activateFetch(s.g, p, fetchOf(s.defs.of.get(s.at("Polluted Delta"))!)!, s.rules, { chooseFetched: () => ({ bf: undefined, hand: [] }) });
+    let mixed = 0;
+    const found = activateFetch(s.g, p, fetchOf(s.defs.of.get(s.at("Polluted Delta"))!)!, { ...s.rules, shuffle: () => void mixed++ }, { chooseFetched: () => ({ bf: undefined, hand: [] }) });
     expect(found).toBeNull();
+    // It was searched all the same, so it is shuffled (CR 701.24a).
+    expect(mixed).toBe(1);
     expect(s.g.graveyard).toEqual([s.at("Polluted Delta")]);
     expect(s.g.battlefield).toEqual([]);
   });

@@ -13,6 +13,8 @@ export interface LandRules<C, P extends Permanent<C>> {
   landsOnBoard(): number;
   /** E5b T3: the caller's own SACRIFICE of `p` (it leaves its views, the sacrifice and leave events are emitted, its subscriptions go). The caller pays the cost itself with it, as the ability is activated, and passes `costPaid` to `activateFetch`. */
   sacrifice?(p: P): void;
+  /** The library is shuffled once the search is over, found or not (CR 701.24a). */
+  shuffle?(): void;
 }
 
 /** The part of the policy a fetch activation asks: the one land to put onto the battlefield (`bf`), chosen from the library's lands that are in `names`. */
@@ -40,10 +42,11 @@ export function sacrificePermanent<C, P extends Permanent<C>>(g: Game<C, P>, p: 
 export function activateFetch<C, P extends Permanent<C>>(g: Game<C, P>, p: P, a: FetchActivation, rules: LandRules<C, P>, policy: FetchChooser<C>, costPaid?: true): P | null {
   if (costPaid !== true) sacrificePermanent(g, p);
   const f = policy.chooseFetched(a.effect.names, 0).bf;
-  if (f === undefined) return null;
+  if (f === undefined) { rules.shuffle?.(); return null; }
   g.library.splice(g.library.indexOf(f), 1);
   const effectTapped = a.effect.tapped && !(a.effect.untapsAt !== undefined && rules.landsOnBoard() >= a.effect.untapsAt);
   const found = rules.make(f, effectTapped, true);
   rules.enter(found);
+  rules.shuffle?.();
   return found;
 }

@@ -833,6 +833,19 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   /** THE CARDS AS THEY STAND ON OUR BOARD (`standing`), each read when it is first asked: "each creature we control" is what is a creature now, and a changeling is each kind of one (#2127). A token is what it was made as (`tokenFacts`), so `fits` answers for it. */
   const standOf = new Map<DeckSlot, ReturnType<typeof standing>>(), dcOf = new Map<DeckSlot, DeckCard>([...deck.map((dc, i) => [slots[i]!, dc] as const), ...(alsoPrice ?? []).map((dc, i) => [extras[i]!, dc] as const)]);
   const standOfCard = (c: DeckSlot): ReturnType<typeof standing> => { let s = standOf.get(c); if (s === undefined) standOf.set(c, (s = standing(dcOf.get(c)!, slotFacts.get(c)!))); return s; };
+  /** IS THE CARD ONE OF THESE WHILE IT LIES IN THE LIBRARY, for a search or a look? There it is its front face alone (CR 712.6a: one with a land on its back is no land card, though it is played as that land) and a changeling is every creature type (CR 702.73a): `cardFacts`, read when first asked. Nothing of it changes in a run, so the answer is kept. */
+  const libraryFacts = new Map<DeckSlot, ObjectFacts>(), libraryFits = new Map<SubjectFilter, Map<DeckSlot, boolean>>();
+  const fitsInLibrary = (f: SubjectFilter, c: DeckSlot): boolean => {
+    let m = libraryFits.get(f);
+    if (m === undefined) libraryFits.set(f, (m = new Map()));
+    let yes = m.get(c);
+    if (yes === undefined) {
+      let facts = libraryFacts.get(c);
+      if (facts === undefined) libraryFacts.set(c, (facts = cardFacts(dcOf.get(c)!)));
+      m.set(c, (yes = objectSatisfies(f, facts)));
+    }
+    return yes;
+  };
   /** The cards that are a creature only after some spells of ours, and for each the spells cast since it last entered. */
   const slow = new Set([...dcOf].filter(([, dc]) => "casts" in (creatureWhile(dc) ?? {})).map(([c]) => c)), castSince = new Map<DeckSlot, number>();
   const nowOf = new Map<SubjectFilter, Map<ObjectFacts, boolean>>();
@@ -902,7 +915,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // A LAND A SEARCH FINDS TAPS FOR MANA EVERY TURN (`landRules.make`), and a fetchland makes none: a search whose spell or ability has a cost beside mana, or whose put repeats its search's words (`UnitRead.foundPut`), finds another land. One with a mana ability of its own (Flagstones of Trokair, Shattered Landscape) is found.
         // CEILING: any other search may find a fetchland, which then taps for mana every turn.
         const real = landsPutBy(d.steps) > 0 && (pl!.cost !== undefined || d.activation?.extra !== undefined || dc.tags!.units!.some((u) => u.clause === d.clause && u.read.foundPut === true));
-        deck.forEach((o, j) => { if (j !== i && !(real && deckDefs.of.get(slots[j]!)!.activated.length > 0 && o.tags?.units?.some((u) => u.mana === true) !== true) && objectSatisfies(st.object as SubjectFilter, slotFacts.get(slots[j]!)!)) pool.add(slots[j]!); });
+        deck.forEach((o, j) => { if (j !== i && !(real && deckDefs.of.get(slots[j]!)!.activated.length > 0 && o.tags?.units?.some((u) => u.mana === true) !== true) && fitsInLibrary(st.object as SubjectFilter, slots[j]!)) pool.add(slots[j]!); });
         searchPools.set(st, { pool, names: new Set([...pool].map((x) => x.name)) });
       }
     }
@@ -1168,7 +1181,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const cyclers = new Map<DeckSlot, Cycler>();
   readIn.forEach((dc, i) => { const x = cyclerOf(dc); if (x !== undefined && (x.finds || marksOf.get(slots[i]!)!.held === undefined)) { cyclers.set(slots[i]!, x); readOf(slots[i]!).cycler = x; } });
   // What one that searches may find, as for a clause's own search (`searchPools`): the step names no zone, so the land is the land policy's choice, asked for the colours we miss (`landCycled`).
-  for (const { finds, def } of cyclers.values()) if (finds) { const pool = new Set(slots.filter((x) => objectSatisfies(def.steps[0]!.object as SubjectFilter, slotFacts.get(x)!))); searchPools.set(def.steps[0]!, { pool, names: new Set([...pool].map((x) => x.name)) }); }
+  for (const { finds, def } of cyclers.values()) if (finds) { const pool = new Set(slots.filter((x) => fitsInLibrary(def.steps[0]!.object as SubjectFilter, x))); searchPools.set(def.steps[0]!, { pool, names: new Set([...pool].map((x) => x.name)) }); }
   /** The searches of their landcycling (`landCycled`). */
   const landFinds = new Set([...cyclers.values()].filter((x) => x.finds).map((x) => x.def.steps[0]!));
   const cyclesOn = cyclers.size > 0;
@@ -1484,14 +1497,21 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     : slots.length;
   // THE CHEAPEST COMMANDER, for the keep rule's "a play by turn 3".
   const commanderMv = Math.min(Infinity, ...extras.filter((e) => !waiting(e)).map((e) => e.manaValue));
+  /** DOES A CARD OF THE LIBRARY LIE WHERE A LOOK OR A PUT LEFT IT, on top or on the bottom? Only then does a shuffle change what is known of the order, and only then does it move a card or draw a random number (`reshuffle`; CR 701.24a). */
+  let stacked = false;
+  const mixAll = (library: DeckSlot[]): void => {
+    for (let i = library.length - 1; i > 0; i--) {
+      const j = Math.floor(gameRand() * (i + 1));
+      [library[i], library[j]] = [library[j]!, library[i]!];
+    }
+  };
+  const reshuffle = (): void => { if (stacked) { stacked = false; mixAll(game.library); } };
   const shuffled = (): DeckSlot[] => {
     const library = [...slots];
+    stacked = false;
     if (prefixK >= library.length) {
       // Fisher-Yates against the seeded generator, so a run is reproducible card-for-card.
-      for (let i = library.length - 1; i > 0; i--) {
-        const j = Math.floor(gameRand() * (i + 1));
-        [library[i], library[j]] = [library[j], library[i]];
-      }
+      mixAll(library);
     } else {
       for (let i = 0; i < prefixK; i++) {
         const j = i + Math.floor(gameRand() * (library.length - i));
@@ -2351,6 +2371,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       },
       enter,
       landsOnBoard: () => lands.length,
+      shuffle: reshuffle,
     };
     if (sight !== undefined) { const make = landRules.make; landRules.make = (card, tapped, fetched) => { if (fetched) sight({ trial: t, turn: game.turn, how: "found-battlefield", card: card.name }); return make(card, tapped, fetched); }; }
     // E5b T3: a fetchland's sacrifice is a real leave (events, views, subscriptions), paid at activation.
@@ -2649,7 +2670,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (pool.length === 0) return;
           const out = pool[choices.discardIndex(pool)]!;
           if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "to-library", event: (top ? 1 : 0) + (plainGone !== null ? 2 : 0), card: out.name, hand: game.hand.length });
-          const move = (): void => { if (top) game.library.unshift(out); else game.library.push(out); };
+          const move = (): void => { stacked = true; if (top) game.library.unshift(out); else game.library.push(out); };
           if (plainGone !== null) { plainGone.add(out); if (countCheck.on) { castSeen.add(out); plainLater.push(() => { castSeen.delete(out); }); } plainLater.push(move); } else { game.hand.splice(game.hand.indexOf(out), 1); move(); }
         }
       },
@@ -2657,7 +2678,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       oppHand: () => opponentHandSize(game.turn),
       board: boardNow,
       x: () => xNow,
-      // A spell is put into the graveyard before its clauses run here; with the library shuffled no place in it is known, so one at random is as good as a shuffle.
+      shuffle: reshuffle,
+      // A spell is put into the graveyard before its clauses run here; in a library in random order no place is known, so one at random is as good as a shuffle (`runClause` asks for that beside it).
       shuffleIn: (card) => { const at = game.graveyard.lastIndexOf(card); if (at < 0) return; game.graveyard.splice(at, 1); game.library.splice(Math.floor(gameRand() * (game.library.length + 1)), 0, card); if (countCheck.on) castSeen.delete(card); },
       // Every card at once (CR 701.9a). Never in the plain step, whose spells are still to be cast from the hand: no clause that throws it away is run there (`castAfter`, `unrunnable`).
       discardHand: (): void => {
@@ -2695,15 +2717,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       put: (card, step) => {
         game.library.splice(game.library.indexOf(card), 1);
         if (step.to === "hand") { take(card); return; }
-        // E5b-F5 T4a (CR 701.24b, CR 701.24g): the found card goes back on top, after the shuffle (which leaves the library as it is, `shuffle` CEILING), so the next draw takes it.
-        if (step.to === "library") { game.library.unshift(card); return; }
+        // E5b-F5 T4a (CR 701.24b, CR 701.24g): the found card goes back on top, after the shuffle, so the next draw takes it.
+        if (step.to === "library") { game.library.unshift(card); stacked = true; return; }
         const bf = landRules.make(card, step.state?.tapped === true && opts.landsUntapped !== true, true);
         enter(bf);
         if (!bf.tapped) addPool(1);
       },
       // The cards stay in the library until each is moved: the takes in printed order, then the rest, which are the top of it, all together.
       look: (at): void => {
-        const lib = game.library, fits = (of: readonly SubjectFilter[], c: DeckSlot): boolean => of.some((f) => objectSatisfies(f, slotFacts.get(c)!));
+        const lib = game.library, fits = (of: readonly SubjectFilter[], c: DeckSlot): boolean => of.some((f) => fitsInLibrary(f, c));
         let k = at.n ?? 0;
         if (at.until !== undefined) { while (k < lib.length && !fits(at.until, lib[k]!)) k++; k++; }
         const left = lib.slice(0, k), top: DeckSlot[] = [], fetches: { p: Bf; tapped: boolean }[] = [];
@@ -2717,7 +2739,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             // With no more of them than it may take there is nothing to choose.
             const c = may.length === n - got ? may[0]! : x.to === "battlefield" ? landOf(may)! : choices.taken(may, takeAsk())!;
             if (clauseTraceOn) taken.push(`${x.to ?? "hand"}: ${c.name}`);
-            may.splice(may.indexOf(c), 1); left.splice(left.indexOf(c), 1); lib.splice(lib.indexOf(c), 1);
+            may.splice(may.indexOf(c), 1); left.splice(left.indexOf(c), 1);
+            if (x.to !== "library") lib.splice(lib.indexOf(c), 1);
             if (x.to === undefined) { sight?.({ trial: t, turn: game.turn, how: "found-hand", card: c.name }); take(c); }
             else if (x.to === "library") { sight?.({ trial: t, turn: game.turn, how: "found-library", card: c.name }); top.push(c); }
             else {
@@ -2728,12 +2751,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           }
         }
         // The rest, where the words say. In a random order, or in any: the library was shuffled and which card was taken did not depend on where it lay, so the order they lie in is a random one as it is.
-        const rest = lib.splice(0, left.length);
-        if (at.rest === "graveyard") game.graveyard.push(...rest);
-        else if (at.rest === "bottom") lib.push(...rest);
-        // Back on top in the order they are wanted.
-        else while (rest.length > 0) { const c = rest.length === 1 ? rest[0]! : choices.taken(rest, takeAsk())!; rest.splice(rest.indexOf(c), 1); top.push(c); }
+        // Back on top in the order they are wanted, chosen while they all still lie in the library (`handNow` counts every zone).
+        if (at.rest === "top") while (left.length > 0) { const c = left.length === 1 ? left[0]! : choices.taken(left, takeAsk())!; left.splice(left.indexOf(c), 1); top.push(c); }
+        lib.splice(0, left.length + top.length);
+        if (at.rest === "graveyard") game.graveyard.push(...left); else lib.push(...left);
         lib.unshift(...top);
+        if (top.length > 0 || (at.rest === "bottom" && left.length > 0)) stacked = true;
         if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: lib.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "look", event: -1, card: taken.join(" | "), hand: game.hand.length });
         // A FETCHLAND goes for its land once the look is done, as one that is played does. CEILING: with no priority between, so what its coming sets off waits until the land is found; and one put down tapped, which could not be used before our next turn, goes at once and its land comes tapped. Measured 2026-12-31 over the 277 decks, 400 games in both plays: 354 fetchlands of 29,182 cards taken.
         for (const { p, tapped } of fetches) {
