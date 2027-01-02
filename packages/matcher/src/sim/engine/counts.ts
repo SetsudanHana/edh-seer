@@ -36,7 +36,8 @@ export const LEAST = 3;
 /** What a clause that counts an assumed number says of it. */
 export const ASSUMES_HANDS = "assumes the opponents' hands: 7 cards on turns 1 and 2, then 9 less the turn, never under 3";
 /** THE MANA VALUE OF THE CARD ON TOP OF AN OPPONENT'S LIBRARY (Keen Duelist): more than that of an average card, lands counted, so what it costs us is never too little over a game.
- *  CEILING: the same number each time, where the real one is anything from a land's 0 to the dearest card of the deck. Measured 2027-01-02 over the 277 decks: a card of them is worth 2.22 on average; 1 card, 7 slots. */
+ *  CEILING: the same number each time, where the real one is anything from a land's 0 to the dearest card of the deck. Measured 2027-01-02 over the 277 decks: a card of them is worth 2.22 on average; 1 card, 7 slots.
+ *  And no life total stops her: she is cast at any, and what she costs us has no floor, as the life an effect takes has none (Night's Whisper, Phyrexian Arena), where a payment of life has one (`LIFE_FLOOR`, `legacy.ts`). Measured 2027-01-02, 1,000 greedy games of deadpool-group-hug-slug: 272 casts, 15 of them at 10 life or less. */
 export const OPPONENT_TOP = 3;
 /** What a clause that reads it says. */
 export const ASSUMES_TOP = `assumes the mana value of the card on top of an opponent's library: ${OPPONENT_TOP}`;

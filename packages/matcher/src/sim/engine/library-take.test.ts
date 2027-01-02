@@ -153,6 +153,20 @@ describe("the top of the library", () => {
     for (const e of ev) if (e.kind === "look" && !first.has(e.trial)) first.set(e.trial, e.gy);
     expect(new Set(first.values())).toEqual(new Set([0]));
   });
+  test("Genesis Ultimatum's lands come at the same time: a trigger on one or more lands hears them once (CR 603.2c)", () => {
+    // No card of ours that the engine runs prints this trigger: a made-up one, with the header Marneus Calgar's "one or more tokens you control enter" is read with.
+    const hearer = (): DeckCard => ({
+      card: { name: "Hearer", typeLine: "Enchantment", oracleText: "Whenever one or more lands you control enter, draw a card.", keywords: [], colors: [], colorIdentity: [], manaValue: 1, manaCost: "{1}", layout: "normal" },
+      tags: { ...real("Genesis Ultimatum").tags, characteristics: { types: ["enchantment"], subtypes: [], colors: [], identity: [], cmc: 1, token: false, keywords: [] },
+        units: [{ clause: 1, kind: "triggered", trigger: { events: ["enters"], actor: "you" }, header: { events: ["enters"], subject: { control: "you", token: null, type: "land" }, batch: true }, steps: [{ op: "draw", amount: { fixed: 1 }, abilities: [0] }], read: { complete: false, unread: ["cond: trigger", "later: counted amount"] } }],
+        abilities: [{ kind: "triggered", effect: { kind: "draw-card", subject: { control: "you", token: null } }, trigger: { verbs: ["enters"], subject: { control: "you", token: null, type: "land", scope: "all" }, batched: true }, amount: "1", emits: [{ verb: "draw", subject: { control: "you", token: null } }], clause: 1, repeats: "repeatable", count: { floor: 1, ceiling: 1 } }] },
+    }) as unknown as DeckCard;
+    // One Hearer alone, so that what fires is not several of them.
+    const l = looks(play([hearer(), ...times(14, () => real("Genesis Ultimatum", { manaCost: "{3}", manaValue: 3 })), ...times(20, basic("Forest"))], { trials: 60, turns: 5 }));
+    const heard = l.map((x) => [x.taken.filter((c) => c === "battlefield: Forest").length, x.during.filter((e) => e.kind === "fire" && e.clause === "Hearer#1").length] as const).filter(([n, f]) => n > 1 && f > 0);
+    expect(heard.length).toBeGreaterThan(5);
+    for (const [, fired] of heard) expect(fired).toBe(1);
+  });
   test("Telling Time and Diabolic Vision leave the next best card on top", () => {
     const l = looks(play([...times(12, () => real("Telling Time")), ...times(16, basic("Island")), ...times(12, blank(2))]));
     expect(l.length).toBeGreaterThan(50);

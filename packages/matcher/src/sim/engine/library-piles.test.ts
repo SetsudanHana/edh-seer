@@ -75,6 +75,12 @@ describe("two piles", () => {
     const end = ev.findIndex((e) => e.kind === "look" && e.event < 0), was = ev[end]!;
     expect(ev.slice(end).find((e) => e.trial === was.trial && e.life !== was.life)?.life).toBe(was.life - 3);
   });
+  test.each([[5, 2], [4, 1]])("Hostile Negotiations with %i cards left: a pile of three and a smaller one of %i, which they give us", (left, ours) => {
+    // Seven in hand and one drawn on turn 1: the library then holds `left`.
+    const l = looks(play([...times(5, () => real("Hostile Negotiations", { manaCost: "{U}", manaValue: 1 })), ...times(left + 3, island)], { turns: 1 }));
+    expect(l.length).toBeGreaterThan(25);
+    for (const x of l) { expect(x.seen).toHaveLength(left); expect(x).toMatchObject({ hand: ours, gy: left - ours, lib: 0 - left, drew: 0 }); }
+  });
 });
 
 describe("Keen Duelist", () => {
