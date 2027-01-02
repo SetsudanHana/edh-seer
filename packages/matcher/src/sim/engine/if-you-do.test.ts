@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { countCheck, leavesFree } from "./counts.js";
-import { EV_CAST, EV_COUNTER_ADDED, EV_CREATE_TOKEN, EV_DRAW, EV_ENTERS, EV_LOSE_LIFE, EV_UPKEEP } from "./events.js";
+import { EV_CAST, EV_COUNTER_ADDED, EV_CREATE_TOKEN, EV_DISCARD, EV_DRAW, EV_ENTERS, EV_LOSE_LIFE, EV_SACRIFICE, EV_UPKEEP } from "./events.js";
 import { boardCheck, cycleCheck, extraCheck, simulateLegacy, tokenCheck, zoneCheck, type LegacyOptions } from "./legacy.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/if-you-do-cards.json", import.meta.url), "utf8")) as Record<string, DeckCard>;
@@ -366,5 +366,61 @@ describe("k: the top card, by what it is", () => {
     expect(f.filter((x) => DRAW(x) === 1).length).toBeGreaterThan(5);
     expect(f.filter((x) => DRAW(x) === 0).length).toBeGreaterThan(5);
     for (const x of f) if (DRAW(x) === 1) expect(of(x, "emit", EV_DRAW)[0]!.card.startsWith("Zed")).toBe(true);
+  });
+});
+
+describe("l: if you do", () => {
+  const bear = (i: number): DeckCard => spell(1, `Cub ${i}`);
+  /** The cards a run discarded. */
+  const threw = (r: Trace[]): number => of(r, "emit", EV_DISCARD).length;
+  test("Titan of Littjara: a card for each other creature of the type, and then one card of the hand; none alone", () => {
+    const { ev } = play([...times(4, () => cheap("Titan of Littjara", 2)), ...times(20, () => land("Island")), ...times(8, bear), ...times(8, idle)], { turns: 8 }), id = "Titan of Littjara#3", r = runs(ev, id);
+    for (const x of r) {
+      const others = outOf(ev, x[0]!, (c) => c.startsWith("Cub") || c === "Titan of Littjara") - 1;
+      expect(DRAW(x)).toBe(others);
+      expect(threw(x)).toBe(others > 0 ? 1 : 0);
+      expect(of(x, "step").map((e) => e.card)).toEqual(others > 0 ? ["draw", "discard"] : ["draw"]);
+    }
+    expect(r.filter((x) => DRAW(x) >= 2).length).toBeGreaterThan(3);
+    expect(r.filter((x) => DRAW(x) === 0).length).toBeGreaterThan(0);
+  });
+  test("Ashling: a card for another as she enters, the one of the hand before the one it brings (which card, `trigger-pay.test.ts` asks)", () => {
+    const id = "Ashling, Rekindled // Ashling, Rimebound#1", games = (rest: DeckCard[]): Trace[] => play([...times(6, () => cheap("Ashling, Rekindled // Ashling, Rimebound")), ...rest], { turns: 6 }).ev;
+    const ev = games([...times(20, () => land("Mountain")), ...times(14, idle)]), r = runs(ev, id);
+    expect(r.length).toBeGreaterThan(5);
+    for (const x of r) expect(DRAW(x)).toBe(1);
+    // The card goes before the one it brings.
+    for (const x of r) { const at = ev.indexOf(x[0]!); expect(ev.slice(at - 2, at).map((e) => e.kind)).toEqual(["emit", "pay"]); expect(ev[at - 2]!.event).toBe(EV_DISCARD); }
+  });
+  test("Thrilling Discovery: two cards we can spare for three, or it is not cast", () => {
+    const id = "Thrilling Discovery#1", deck = (rest: DeckCard[]): DeckCard[] => [...times(10, () => cheap("Thrilling Discovery")), ...times(20, () => land("Plains")), ...rest], ev = play(deck(times(14, idle))).ev, r = runs(ev, id);
+    expect(r.length).toBeGreaterThan(10);
+    for (const x of r) { expect(threw(x)).toBe(2); expect(DRAW(x)).toBe(3); expect(of(x, "step").map((e) => e.card)).toEqual(["gain-life", "discard", "draw"]); }
+    // Every card of the other deck is soon cast, so only lands are spare.
+    const tight = play(deck(times(30, (i) => spell(2, `Cub ${i}`)))).ev;
+    for (const x of runs(tight, id)) { expect(threw(x)).toBe(2); expect(of(x, "emit", EV_DISCARD).every((e) => e.card === "Plains")).toBe(true); }
+    expect(runs(tight, id).length).toBeLessThan(r.length / 2);
+  });
+  const token = (kind: string, i: number): DeckCard => { const d = made(`${kind} Box ${i}`, "Sorcery", `Create a ${kind} token.`, { kind: "spell", steps: [{ op: "create", amount: { fixed: 1 }, abilities: [0] }] }); (d.tags as { abilities: unknown[] }).abilities = [{ kind: "spell", effect: { kind: "token" }, emits: [{ verb: "create-token", subject: { control: "you", token: true, type: "artifact", subtype: kind.toLowerCase() } }] }]; return d; };
+  const CH = "Chandra, Spark Hunter";
+  const spark = (rest: DeckCard[]): { r: Trace[][]; ev: Trace[] } => { const { ev } = play([...times(24, () => land("Mountain")), ...rest], { alsoPrice: [cheap(CH)], turns: 9 }); return { ev, r: runs(ev, `${CH}#2`) }; };
+  test("Chandra: a token that is an artifact for a card, before a card of the hand; never a Treasure, and never an artifact card", () => {
+    const { r } = spark([...times(10, (i) => token("Food", i)), ...times(10, idle)]), fed = r.filter((x) => of(x, "emit", EV_SACRIFICE).length > 0), rest = r.filter((x) => !fed.includes(x));
+    expect(fed.length).toBeGreaterThan(8);
+    for (const x of fed) { expect(of(x, "emit", EV_SACRIFICE).map((e) => e.card)).toEqual(["Food Token"]); expect(threw(x)).toBe(0); expect(DRAW(x)).toBe(1); }
+    expect(rest.filter((x) => threw(x) === 1).length).toBeGreaterThan(5);
+    for (const x of rest) expect(DRAW(x)).toBe(threw(x));
+    const rich = spark([...times(10, (i) => token("Treasure", i)), ...times(6, (i) => spell(1, `Bauble ${i}`, "Artifact")), ...times(6, idle)]);
+    expect(of(rich.ev, "emit", EV_CREATE_TOKEN, "Treasure Token").length).toBeGreaterThan(5);
+    expect(rich.r.length).toBeGreaterThan(8);
+    for (const x of rich.r) expect(of(x, "emit", EV_SACRIFICE)).toEqual([]);
+  });
+  test("Quintorius: two cards for one, and then a card milled; nothing for an empty hand", () => {
+    const Q = "Quintorius, History Chaser", use = (rest: DeckCard[]): Trace[][] => runs(play([...times(24, () => land("Plains")), ...rest], { alsoPrice: [cheap(Q)], turns: 10 }).ev, `${Q}#2`), r = use(times(14, idle));
+    expect(r.length).toBeGreaterThan(20);
+    for (const x of r) { expect(threw(x.slice(0, x.findIndex((e) => e.kind === "emit" && e.event === EV_DRAW)))).toBe(1); expect(DRAW(x)).toBe(2); expect(of(x, "step").map((e) => e.card)).toEqual(["discard", "draw", "mill"]); }
+    const bare = use(times(40, bear)).filter((x) => DRAW(x) === 0);
+    expect(bare.length).toBeGreaterThan(0);
+    for (const x of bare) expect(of(x, "step").map((e) => e.card)).toEqual(["discard", "draw"]);
   });
 });

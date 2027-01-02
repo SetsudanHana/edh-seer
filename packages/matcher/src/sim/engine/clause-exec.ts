@@ -232,8 +232,10 @@ export interface ExecEnv<S> {
   /** The spell that is resolving goes into our library; the shuffle is asked for beside it. */
   shuffleIn?(card: S): void;
   discardHand(): void;
-  /** GIVE CARDS OF THE HAND FOR NEW ONES: up to `most`, those worth less than the cards they bring (`each` for each), discarded or put on the bottom of the library. Asked only by a clause that gives (`givesCards`). */
-  give?(most: number, each: number, to: "graveyard" | "library"): void;
+  /** GIVE CARDS OF THE HAND FOR NEW ONES: up to `most`, those worth less than the cards they bring (`each` for each; `whole`: all `most` or none), discarded or put on the bottom of the library. Asked only by a clause that gives (`givesCards`). */
+  give?(most: number, each: number, to: "graveyard" | "library", whole?: boolean): void;
+  /** Sacrifice a permanent of this kind in place of a card of the hand, where there is one to spare: was one? Asked only by a clause that may (`ClauseStep.or`). */
+  giveUp?(of: SubjectFilter): boolean;
   /** Discard `n` cards, or one that satisfies one of `of` in their place. Asked only by a clause that may (`ClauseStep.instead`). */
   discardUnless?(n: number, of: readonly SubjectFilter[]): void;
   /** Up to `n` of our lands that were tapped for mana this turn are untapped. Asked only by a spell that untaps. */
@@ -305,14 +307,15 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
     // "Draw a card. If ..., draw three cards instead": one question, answered once, for both steps (CR 608.2h).
     if (s.on !== undefined) {
       const on = s.on.if;
-      let is = answered?.get(on.text);
+      // What the clause did is its own to say: a card given, or a card drawn (CR 118.12).
+      let is = on.kind === "did" ? f!.discarded + f!.drawn > 0 : answered?.get(on.text);
       if (is === undefined) (answered ??= new Map()).set(on.text, (is = env.holds!(on, src)));
       if (is === (s.on.not === true)) continue;
     }
     env.step(def, s);
     switch (s.op) {
       case "draw": for (let k = ask(s, f, env); k > 0; k--) env.draw(); if (f !== undefined) f.drawn += env.hand() - f.hand; break;
-      case "discard": env.together?.(true); if (throwsHand(s)) { ask(s, f, env); env.discardHand(); } else if (givesCards(s)) env.give!(ask(s, f, env), eachGives(def.steps), "graveyard"); else if (s.instead !== undefined) env.discardUnless!(ask(s, f, env), s.instead); else for (let k = ask(s, f, env); k > 0; k--) { if (s.random === true) env.discardRandom(); else env.discard(); } env.together?.(false); if (f !== undefined) f.discarded += f.hand - env.hand(); break;
+      case "discard": env.together?.(true); if (throwsHand(s)) { ask(s, f, env); env.discardHand(); } else if (givesCards(s)) { const n = ask(s, f, env); if (s.or !== undefined && env.giveUp!(s.or)) f!.discarded++; else env.give!(n, eachGives(def.steps), "graveyard", s.whole); } else if (s.instead !== undefined) env.discardUnless!(ask(s, f, env), s.instead); else for (let k = ask(s, f, env); k > 0; k--) { if (s.random === true) env.discardRandom(); else env.discard(); } env.together?.(false); if (f !== undefined) f.discarded += f.hand - env.hand(); break;
       case "search": {
         splitAt = isSplitPut(s, def.steps.slice(i + 1).filter((x) => x.op === "put" || x.op === "return")) ? i : -1;
         const n = s.amount === undefined ? 1 : ask(s, f, env);

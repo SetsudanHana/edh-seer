@@ -2105,7 +2105,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** The rough mana count (`observe`) of a spell cast: its mana value, and the mana paid for its X. */
     const spent = (c: DeckSlot, x = 1): number => cutOn && c.cost !== null ? (xCount.has(c) ? xCost(c, x) : c.cost).total : c.manaValue + (xCount.size === 0 ? 0 : (xCount.get(c) ?? 0) * x);
     /** What a count is asked of now, with `hand` cards in ours. */
-    const factsNow = (hand: number, oppHand = opponentHandSize(game.turn)): Facts => ({ hand, oppHand, discarded: 0, drawn: 0, board: boardNow, x: xNow, spent: spentNow, yard: yardCreatures, paid: paidNow, gives: (most, each) => cardsGiven(most, each).length, holds: (on) => (on.kind === "shown" ? undefined : stepHolds(on, asker)) });
+    const factsNow = (hand: number, oppHand = opponentHandSize(game.turn)): Facts => ({ hand, oppHand, discarded: 0, drawn: 0, board: boardNow, x: xNow, spent: spentNow, yard: yardCreatures, paid: paidNow, gives: (most, each, whole) => cardsGiven(most, each, whole).length, givesUp: (of) => (spareArtifact(of) === undefined ? 0 : 1), holds: (on) => (on.kind === "shown" ? undefined : stepHolds(on, asker)) });
     /** What the trigger that is resolving was paid with (`ClauseDef.pay`, "gained"), 0 for any other, and the life the last gain or loss moved. */
     let paidNow = 0, lifeMoved = 0;
     /** The mana already promised as our first main phase begins (`takePaid`): the first payment of the turn's ledger. */
@@ -2119,7 +2119,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** Does it cost more than `SOON` above the mana we have, by its printed cost and its own words, or more life than we can spare? */
     const isFar = (c: DeckSlot): boolean => !c.isLand && ((c.cost !== null && costOf(c.manaValue, c.cost).total > lands.length + rocks.length + dorks.length + SOON && !costsLess(c)) || (lossOn && lifeWaits(c)));
     /** THE CARDS OF THE HAND GIVEN FOR NEW ONES, up to `most` (the owner's rule: play as a good player would): those worth less than an unknown card. That is an extra land, one more than the land drops still open and the last of the hand (or than those alone, with `MANA_ENOUGH`), and a card that costs more than `SOON` above the mana we have; never a held answer or a payoff soon cast (`keptPayoff`). Where each brings more than one card (`each`) and none is so, the card of least use all the same. */
-    const cardsGiven = (most: number, each: number): DeckSlot[] => {
+    const cardsGiven = (most: number, each: number, whole = false): DeckSlot[] => {
       let pool = game.hand.filter((c) => c !== asker && !outside(c) && plainProtect?.has(c) !== true && plainGone?.has(c) !== true && !(heldMode && heldInstants.has(c)) && !keptPayoff(c));
       const out: DeckSlot[] = [], open = Math.max(0, game.landsAllowed - game.landsPlayed), mana = lands.length + rocks.length + dorks.length;
       // With mana for a whole turn, and for everything we hold, the next land is one more than we need too.
@@ -2131,8 +2131,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         out.push(c); pool = pool.filter((x) => x !== c);
       }
       if (out.length === 0 && each > 1 && most > 0 && pool.length > 0) out.push(leastUseful(pool));
-      return out;
+      // All of them or none ("you may discard two cards. If you do, ..."): with fewer to spare none goes.
+      return whole && out.length < most ? [] : out;
     };
+    /** The token given up in place of a card of the hand (Chandra, Spark Hunter: "sacrifice an artifact or discard a card"; owner ruling 2026-12-22, tokens first), or undefined: the card goes. A Treasure is a mana and stays, and so does a card, for a card we can spare costs us less. */
+    const spareArtifact = (of: SubjectFilter): TokenRow | undefined => { const r = spareTokens(of, 1)[0]; return r === undefined || MANA_KINDS.has(r.kind) ? undefined : r; };
     /** What the clause would do now, with `more` cards in the hand by then. */
     const tellNow = (d: ClauseDef, more = 0, by = asker): Told => { if (d.counted !== true) return tell(d.steps); const was = asker; asker = by; const t = tell(d.steps, factsNow(handNow() + more)); asker = was; return t; };
     /** What these clauses of `c` take, counted now; `c` itself among our permanents where it is one that is not cast yet, and no card of our hand then. */
@@ -3168,8 +3171,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         }
       },
       // The cards are chosen together, before any moves (CR 608.2c). No spell that puts them in the library is cast in the plain step (`slotFx`: a draw card).
-      give: (most, each, to): void => {
-        for (const c of cardsGiven(most, each)) {
+      giveUp: (of): boolean => { const r = spareArtifact(of); if (r !== undefined) giveToken(r); return r !== undefined; },
+      give: (most, each, to, whole): void => {
+        for (const c of cardsGiven(most, each, whole)) {
           if (to === "graveyard") { discardCard(c, plainProtect !== null ? 1 : 0); continue; }
           if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "to-library", event: 0, card: c.name, hand: game.hand.length });
           game.hand.splice(game.hand.indexOf(c), 1); game.library.push(c); stacked = true;

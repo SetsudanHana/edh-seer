@@ -56,6 +56,9 @@ export interface ClauseStep {
   state?: { tapped?: true };
   target?: true;
   upTo?: true;
+  /** Of a step that gives cards of the hand: all it asks or none (`Step.whole`), and what may be sacrificed in place of the card (`Step.or`). */
+  whole?: true;
+  or?: SubjectFilter;
   /** What the cards a search finds have in common (`Step.share`). */
   share?: "land-type";
   /** What each card a search finds has to be, one card for each (`Step.each`). */
@@ -214,7 +217,7 @@ const tokenOf = (s: Step): TokenKind | undefined => (s as TokenStep).token;
 const outsideOf = (list: readonly Step[], verbs: readonly string[]): string | undefined => verbs.find((v) => !(CLAUSE_OPS as ReadonlySet<string>).has(v) && !(v === "create" && list.every((s) => s.op !== "create" || tokenOf(s) !== undefined)) && v !== "exile-play");
 
 /** The conditions a step may hang on that the run answers as it reaches it (`ExecEnv.holds`). */
-const STEP_IFS: ReadonlySet<string> = new Set(["control", "yard", "blessing", "counters", "shown"]);
+const STEP_IFS: ReadonlySet<string> = new Set(["control", "yard", "blessing", "counters", "shown", "did"]);
 /** One step as a ClauseStep, or the reason it is not carried. */
 function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | string {
   const token = tokenOf(s);
@@ -223,7 +226,7 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
   if (s.op === "add-mana") return "step: mana unread";
   for (const f of ["who", "chooser", "when", "duration"] as const) if (s[f] !== undefined && !(f === "duration" && s.op === "land-play" && s.duration === "end-of-turn")) return `step: ${f}`;
   if (s.unread !== undefined && s.unread.length > 0) return `step: unread ${s.unread[0]}`;
-  if ((s.on !== undefined && !STEP_IFS.has(s.on.if.kind)) || s.whole === true || s.or !== undefined) return "step: a condition of its own";
+  if (s.on !== undefined && !STEP_IFS.has(s.on.if.kind)) return "step: a condition of its own";
   const out: ClauseStep = { op: s.op };
   if (s.on !== undefined) { const gap = s.on.if.kind === "shown" ? s.on.if.of.flatMap(filterGaps)[0] : undefined; if (gap !== undefined) return gap; out.on = s.on; }
   if (token !== undefined) out.token = token;
@@ -234,6 +237,8 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
   if (s.state !== undefined) out.state = s.state;
   if (s.target === true) out.target = true;
   if (s.upTo === true) out.upTo = true;
+  if (s.whole === true) out.whole = true;
+  if (s.or !== undefined) { const gap = filterGaps(s.or)[0]; if (gap !== undefined) return gap; out.or = s.or; }
   if (s.share !== undefined) out.share = s.share;
   if (s.each !== undefined) { const gap = s.each.flatMap(filterGaps)[0]; if (gap !== undefined) return gap; out.each = s.each; }
   if (s.look !== undefined) {
@@ -501,7 +506,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     const brings = def.steps.find((x) => x.op === "draw" && x.on?.if.kind === "shown" && x.on.not !== true)?.on!.if;
     for (const x of def.steps) {
       if (x.back !== undefined && brings?.kind === "shown") x.back = { ...x.back, first: brings.of };
-      if (x.on !== undefined) { def.counted = true; if (x.op === "draw") def.moves = true; }
+      if (x.on !== undefined) { def.counted = true; if (x.op === "draw") { def.moves = true; if (x.on.if.kind === "did" && def.steps.some(givesCards)) def.least = true; } }
       if (x.back !== undefined && x.target === true) def.aims = true;
       if (x.look?.split !== undefined) def.assumes = ASSUMES_PILES;
       if (x.amount === undefined || !("count" in x.amount)) continue;
