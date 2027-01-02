@@ -6687,7 +6687,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const more = tokenMana + 1 + (game.hand.some((x) => x.isLand) ? 1 : 0);
         return canPayNow(infoOf(c.cost).pips, own.concat(Array.from({ length: more }, (_, i) => ({ key: `zone${i}`, mana: 1, colors: COLORLESS - 1 }))));
       };
-      /** IS THE MANA NEEDED BY THIS TURN'S BEST PLAY, asked as our first main phase begins, before the land drop and before any plan can be made (owner's rule: spare mana only)? The mana there will be: what stands, a land of the hand, and with and without the Treasures; what may want it: every card of the hand and commander that can be cast, a held answer where the arm keeps one up, and each ability out, once.
+      /** IS THE MANA NEEDED BY THIS TURN'S BEST PLAY, asked as our first main phase begins, before the land drop and before any plan can be made (owner's rule: spare mana only)? The mana there will be: what stands, a land of the hand that enters untapped as the board is, and with and without the Treasures; what may want it: every card of the hand and commander that can be cast, a held answer where the arm keeps one up, and each ability out, once.
        *  CEILING: amounts alone, no colours: a spell that two colours keep in the hand still asks for its mana (the {1} is then not paid), and one whose colour the {1} itself takes is the ledger's to see. A land is one mana, and a rock cast this turn adds none. Measured 2027-01-02 over the 277 decks: 1 card, 5 slots. */
       const manaFree = (n: number): boolean => {
         const wasTurn = turn;
@@ -6695,7 +6695,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const board = buildBoard();
         turn = wasTurn;
         // It is paid now, so from what is out.
-        const out = board.reduce((k, x) => k + (isFloating(x) ? 0 : x.mana), 0) - dueMana, all = out + (game.hand.some((c) => c.isLand) ? 1 : 0);
+        const out = board.reduce((k, x) => k + (isFloating(x) ? 0 : x.mana), 0) - dueMana, all = out + (game.hand.some((c) => c.isLand && !entersTappedBy(deckDefs.of.get(c)!, landsBoard())) ? 1 : 0);
         if (out < n) return false;
         const costs: number[] = [];
         for (const c of [...game.hand.filter((x) => !isExtra(x)), ...liveCommanders()]) {

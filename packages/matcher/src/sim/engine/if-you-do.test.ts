@@ -203,6 +203,16 @@ describe("i: pay for what was gained, or for a card of those milled", () => {
     expect(r.some((x) => x[0]!.lib < 9 && DRAW(x) === x[0]!.lib)).toBe(true);
     for (const x of r) expect(DRAW(x)).toBeLessThanOrEqual(x[0]!.lib);
   });
+  test("two gains of different size: each payment is for the one that set it off", () => {
+    const some = (a: number, b: number): DeckCard[] => [...times(6, (i) => gains(a, i)), ...times(6, (i) => gains(b, i))], last = (ev: Trace[], r: Trace[]): number => Number(/^Balm (\d)/.exec(ev.slice(0, ev.indexOf(r[0]!)).filter((e) => e.kind === "emit" && e.event === EV_CAST).at(-1)!.card)![1]);
+    const sizes = (ev: Trace[], clause: string): [number, number, string][] => runs(ev, clause).map((r) => [last(ev, r), DRAW(r), `${r[0]!.trial}`]);
+    const niv = sizes(play([...times(4, () => cheap("Niv-Mizzet, Ghost Counsel")), ...some(2, 5), ...times(20, () => land("Plains"))], { turns: 9, trials: 16 }).ev, NIV), well = sizes(play([...times(4, () => cheap("Well of Lost Dreams")), ...some(1, 4), ...times(24, () => land("Plains")), ...times(6, idle)], { turns: 9, trials: 16 }).ev, WELL);
+    for (const [gained, drew] of niv) expect(drew).toBe(gained);
+    for (const [gained, drew] of well) expect(drew).toBeLessThanOrEqual(gained);
+    // In one game, both sizes, the smaller after the larger and the other way round.
+    for (const [l, a, b] of [[niv, 2, 5], [well, 1, 4]] as const) for (const [x, y] of [[a, b], [b, a]]) expect(l.filter((r, i) => r[0] === y && l.slice(0, i).some((p) => p[0] === x && p[2] === r[2])).length).toBeGreaterThan(2);
+    expect(well.filter((r) => r[0] === 4 && r[1] > 1).length).toBeGreaterThan(2);
+  });
   const NIV = "Niv-Mizzet, Ghost Counsel#2";
   test("Niv-Mizzet, Ghost Counsel: the life back for as many cards, while ten are left", () => {
     const deck = [...times(4, () => cheap("Niv-Mizzet, Ghost Counsel")), ...times(10, (i) => gains(3, i)), ...times(4, (i) => leak(6, i)), ...times(20, () => land("Plains"))], { ev } = play(deck, { turns: 10, trials: 16 });
@@ -263,7 +273,7 @@ describe("i: pay for what was gained, or for a card of those milled", () => {
     for (const x of ev.slice(0, ev.indexOf(e))) if (x.kind === "look" && x.event === -1 && key(x) === key(e) && x.card !== "") out.push(x.card.replace(/^hand: /, ""));
     return out.length === e.hand ? out : undefined;
   };
-  const seen = { yes: 0, no: 0, two: 0, rich: 0 };
+  const seen = { yes: 0, no: 0, two: 0, rich: 0, slow: 0 };
   /** Every payment of a deck, asked again of the hand, the commander and the Treasures; counted in `seen`. */
   const ask = (deck: DeckCard[], lead: DeckCard[], extra: Partial<LegacyOptions> = {}): void => {
     const hands = new Map<string, readonly string[]>(), { ev } = play(deck, { turns: 7, trials: 10, alsoPrice: lead, observe: (v) => { hands.set(`${v.trial}:${v.turn}`, v.hand.map((c) => c.name).filter((n) => !lead.some((c) => c.card.name === n))); }, ...extra });
@@ -272,12 +282,12 @@ describe("i: pay for what was gained, or for a card of those milled", () => {
     for (const e of of(ev, "pay")) {
       const game = games.get(e.trial)!, hand = handAt(hands, game, e), past = game.slice(0, game.indexOf(e));
       if (hand === undefined || (e.event === 0 && e.card !== "a play needs the mana")) continue;
-      const due = of(past, "pay", 1).filter((x) => x.turn === e.turn).length, gold = of(past, "emit", EV_CREATE_TOKEN, "Treasure Token").length - of(past, "emit", EV_LEAVES, "Treasure Token").length, out = of(past, "emit", EV_ENTERS, "Swamp").length - due;
-      const wants = [...hand.filter((n) => n !== "Swamp" && !(extra.holdUp === undefined && n === "No")), ...lead.map((c) => c.card.name).filter((n) => of(past, "emit", EV_CAST, n).length === 0)];
+      const due = of(past, "pay", 1).filter((x) => x.turn === e.turn).length, gold = of(past, "emit", EV_CREATE_TOKEN, "Treasure Token").length - of(past, "emit", EV_LEAVES, "Treasure Token").length, out = of(past, "emit", EV_ENTERS).filter((x) => x.card === "Swamp" || x.card === "Salt Marsh").length - due;
+      const wants = [...hand.filter((n) => n !== "Swamp" && n !== "Salt Marsh" && !(extra.holdUp === undefined && n === "No")), ...lead.map((c) => c.card.name).filter((n) => of(past, "emit", EV_CAST, n).length === 0)];
       const all = out + (hand.includes("Swamp") ? 1 : 0), list = wants.map((n) => costs.get(n)!), x = wants.includes("Finale of Glory") && all >= 3;
       const free = out >= 1 && !x && leavesFree(list, all, 1) && leavesFree(list, all + gold, 1);
       expect(e.event === 1, `${key(e)} ${hand.join()} of ${out}, ${all}, ${gold}`).toBe(free);
-      seen[free ? "yes" : "no"]++; if (due > 0) seen.two++; if (gold > 0) seen.rich++;
+      seen[free ? "yes" : "no"]++; if (due > 0) seen.two++; if (!free && out >= 1 && !hand.includes("Swamp") && hand.includes("Salt Marsh") && !x && leavesFree(list, all + 1, 1)) seen.slow++; if (gold > 0) seen.rich++;
     }
   };
   const some = (n: number, mv: number): DeckCard[] => times(n, (i) => spell(mv, `Ghoul ${mv}${i}`)), ripples = (n: number): DeckCard[] => times(n, () => cheap("Ripples of Undeath")), swamps = (n: number): DeckCard[] => times(n, () => land("Swamp"));
@@ -290,6 +300,10 @@ describe("i: pay for what was gained, or for a card of those milled", () => {
     ask(wary, [], { answers });
     ask(wary, [], { answers, holdUp: "held" });
     for (const k of ["yes", "no", "two"] as const) expect(seen[k], k).toBeGreaterThan(5);
+  });
+  test("Ripples of Undeath: a land that enters tapped is no mana this turn, and the {1} is not paid on its account", () => {
+    ask([...ripples(8), ...swamps(8), ...times(14, () => real("Salt Marsh")), ...some(8, 2), ...some(8, 3), ...some(8, 4)], [], { trials: 20 });
+    expect(seen.slow).toBeGreaterThan(5);
   });
   test("Ripples of Undeath: the {1} is not paid where the Treasures would cast a card with it", () => {
     ask([...ripples(6), ...swamps(16), ...some(6, 5), ...some(8, 7), ...times(16, (i) => token("Treasure", i))], [spell(8, "Old Ghoul", "Legendary Creature — Zombie")], { trials: 24, turns: 8 });
