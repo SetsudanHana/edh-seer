@@ -2148,7 +2148,7 @@ export type Op = (typeof OPS)[number];
 /** A NUMBER THE GAME IS ASKED FOR, by name: a closed list, each a printed phrase a reader of derive holds (`our-share.ts`). `opponents`: "the number of opponents you have". `hand`: the cards in our hand, all of them for a discard ("discard your hand"). `discarded`, `drawn`: the cards we discarded, or drew, "this way", by the steps before. `most-discarded`: "the greatest number of cards a player discarded this way".
  *  `hand-behind`: the cards an opponent's hand has more than ours; `colors-spent`: the colours of mana spent to cast the spell; `graveyard-creatures`: the creature cards of our graveyard (`derive/counted-draws.ts`).
  *  The rest are read off our board (`BoardCount`). How true each is, is said where it is counted (matcher `sim/engine/counts.ts`). */
-export type CountName = "opponents" | "hand" | "discarded" | "drawn" | "most-discarded" | "opponent-hand" | "hand-behind" | "colors-spent" | "graveyard-creatures" | "opponent-top" | BoardCount;
+export type CountName = "opponents" | "hand" | "discarded" | "drawn" | "most-discarded" | "opponent-hand" | "hand-behind" | "colors-spent" | "graveyard-creatures" | "opponent-top" | "to-seven" | BoardCount;
 /** A NUMBER READ OFF WHAT WE CONTROL: the greatest power among our creatures (all of them, or the non-Human ones), the power of one target creature of ours, the power of the creature whose ability it is, the greatest mana value among our permanents (all, the artifacts, the historic ones), the Islands we control, and the mana value of a commander of ours on the battlefield or in the command zone. */
 export type BoardCount = "greatest-power" | "greatest-power-nonhuman" | "target-power" | "own-power" | "greatest-mana-value" | "greatest-mana-value-artifact" | "greatest-mana-value-historic" | "islands" | "commander-mana-value";
 /** The amount a step moves, counts or sets (spec 2.9). `count` is read over the seats; from O2 only seats still in the game count an `opponents`. A `count` that is a filter is how many permanents we control satisfy it (`derive/type-count.ts`; written only in a `CountedReading`); `times`: that many for each of them ("4 life for each ..."). */
@@ -2215,6 +2215,8 @@ export interface UnitLimits {
   perTurn?: number; loyalty?: true; if?: Gate; doOnce?: true;
   /** #1993: "Activate only if you created a token this turn". */
   tokenMade?: true;
+  /** #1993: the condition of "Activate only if ..." where `if` cannot hold it, for a reader that asks (the simulator): `derive/condition.ts`. */
+  on?: HeaderIf;
 }
 /** CF3a (spec 2.9 `FaceForm`, keywords only): the keywords a face PRINTS, read from the card's keyword lines (segment kind `keyword`), never from the source's `keywords` list. CR 702.8a: Flash is a static ability that lets you cast the card any time you could cast an instant.
  *  A flash GRANT ("You may cast spells as though they had flash") is a static of its own and marks no face. Written only for a face that prints one of the table's. CEILING: Flash and cycling are the only keywords of the table so far (CF3c carries the rest). Flash is read by the engine's end-step spend (`castAtInstantSpeed`, `sim/engine/policy.ts`). */
@@ -2228,12 +2230,23 @@ export interface UnitRead {
   /** #1993: a put of the unit repeats the words of the search right before it where the text prints "them", and is read as the put of the cards found (Harrow, Skyshroud Claim). Written only where `filter: no object` would be a reason without that reading. */
   foundPut?: true;
 }
-/** The condition right after a trigger's event (CR 603.4: checked as the ability triggers and again as it resolves): `control`: we control `need` permanents of one of the kinds (`nouns`: card types and subtypes, lower case), each of power `minPower` or more; `commander`: we control a commander of ours; `untapped`: the permanent itself is untapped (Howling Mine); `cast`: we have cast `need` spells of the kind this turn. */
+/** The condition right after a trigger's event (CR 603.4: checked as the ability triggers and again as it resolves): `control`: we control `need` permanents of one of the kinds (`nouns`: card types and subtypes, lower case), each of power `minPower` or more; `commander`: we control a commander of ours; `untapped`: the permanent itself is untapped (Howling Mine); `cast`: we have cast `need` spells of the kind this turn.
+ *  Since "conditions on a trigger or an ability" (`derive/condition.ts`), and there for "Activate only if ..." too (`UnitLimits.on`): a `control` of a toughness, of a `counter` the permanent has, of `other` ones than the card itself, of a `keyword`, or of `none` at all; `same-name`, `names`: `need` lands with one name, or with that many different ones; `hand`: `need` cards or more in our hand, or `most` at most; `life`: that much `over` the life we started with; `gained`: `need` life or more gained this turn; `blessing`: the city's blessing (CR 702.131);
+ *  `yard`: `need` cards in our graveyard, of one of the `types`, or that many card types among them (`kinds`); `happened`: this turn, one of the `nouns` entered or died under our control, we created a token, a card left our graveyard, or we put a counter on one of the `nouns`; `unique`: the creature that entered shares its name with no other creature of ours and no creature card of our graveyard (Guardian Project). */
 export type HeaderIf =
-  | { kind: "control"; need: number; nouns: string[]; minPower?: number; text: string }
+  | { kind: "control"; need: number; nouns: string[]; minPower?: number; minToughness?: number; none?: true; other?: true; counter?: string; keyword?: string; text: string }
   | { kind: "commander"; text: string }
   | { kind: "untapped"; text: string }
-  | { kind: "cast"; need: number; subject: SubjectFilter; text: string };
+  | { kind: "cast"; need: number; subject: SubjectFilter; text: string }
+  | { kind: "same-name"; need: number; text: string }
+  | { kind: "names"; need: number; text: string }
+  | { kind: "hand"; need?: number; most?: number; text: string }
+  | { kind: "life"; over: number; text: string }
+  | { kind: "gained"; need: number; text: string }
+  | { kind: "blessing"; text: string }
+  | { kind: "yard"; need: number; types?: string[]; kinds?: true; text: string }
+  | { kind: "happened"; what: "entered" | "died" | "token" | "left-graveyard" | "counter"; nouns?: string[]; other?: true; text: string }
+  | { kind: "unique"; text: string };
 /** #1993: a trigger of ours read whole where `Unit.trigger` cannot hold it (`derive/trigger-form.ts`). `events` are trigger verbs, or a step of our turn that is no verb: `first-main`, `second-main` (both for "each of your main phases"), `draw-step`, `begin-combat`. `self`: the card's own event; else `subject`, absent when the event names no object.
  *  `nth`: the Nth such spell or card of a turn. `batch`: "one or more", one trigger for what happens at the same time (CR 603.2c). `counter`: the kind of counter put on the card. The limits stay where they were (`trigger.oncePerTurn`, `trigger.firstEachTurn`, `limits.doOnce`). */
 export interface TriggerHeader { events: string[]; self?: true; subject?: SubjectFilter; nth?: number; batch?: true; counter?: string; if?: HeaderIf }
@@ -2247,6 +2260,8 @@ export interface CountedReading {
   exiled?: true;
   /** The ability is used from the hand: its cost is mana and the card itself, discarded (`derive/from-hand.ts`; CR 113.6j). No reader of the battlefield's abilities may take it for one. */
   from?: "hand";
+  /** "Skip your draw step." (CR 614.10): the clause is that and has no step. */
+  skips?: "draw-step";
   /** Its cost is {1} less for each of these we control (CR 601.2f, 118.7a). */
   less?: SubjectFilter;
   steps: Step[]; header?: TriggerHeader; cost?: Payment; each?: true; mode?: number }

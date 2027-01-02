@@ -1,18 +1,18 @@
 {
  "format": 1,
- "deriveVersion": 656,
+ "deriveVersion": 657,
  "corpus": {
   "all": {
    "cards": 33133,
-   "cardsComplete": 2323,
+   "cardsComplete": 2337,
    "units": 53203,
-   "complete": 6950
+   "complete": 6970
   },
   "grammar": {
    "cards": 26087,
-   "cardsComplete": 2243,
+   "cardsComplete": 2257,
    "units": 40016,
-   "complete": 6152
+   "complete": 6172
   },
   "model": {
    "cards": 7046,
@@ -24,15 +24,15 @@
  "decks": {
   "all": {
    "cards": 23483,
-   "cardsComplete": 3516,
+   "cardsComplete": 3525,
    "units": 41321,
-   "complete": 10619
+   "complete": 10634
   },
   "grammar": {
    "cards": 18442,
-   "cardsComplete": 3272,
+   "cardsComplete": 3281,
    "units": 31002,
-   "complete": 9050
+   "complete": 9065
   },
   "model": {
    "cards": 5041,
@@ -128,9 +128,9 @@
   },
   "calibration/colorless-honest-magic": {
    "cards": 97,
-   "cardsComplete": 21,
+   "cardsComplete": 22,
    "units": 209,
-   "complete": 84
+   "complete": 86
   },
   "calibration/colorless-spellslinger": {
    "cards": 97,
@@ -256,7 +256,7 @@
    "cards": 83,
    "cardsComplete": 16,
    "units": 146,
-   "complete": 40
+   "complete": 41
   },
   "calibration/judith-tokens-connoiseur": {
    "cards": 91,
@@ -494,9 +494,9 @@
   },
   "precon/AngelsTheyReJustLikeUsButCoolerAndWithWings_SLD": {
    "cards": 71,
-   "cardsComplete": 7,
+   "cardsComplete": 8,
    "units": 130,
-   "complete": 21
+   "complete": 23
   },
   "precon/AnimatedArmy_BLC": {
    "cards": 84,
@@ -620,15 +620,15 @@
   },
   "precon/CallingAllAngels_FDC": {
    "cards": 69,
-   "cardsComplete": 11,
+   "cardsComplete": 12,
    "units": 107,
-   "complete": 23
+   "complete": 24
   },
   "precon/CavalryCharge_MOC": {
    "cards": 84,
-   "cardsComplete": 14,
+   "cardsComplete": 15,
    "units": 143,
-   "complete": 37
+   "complete": 38
   },
   "precon/ChaosIncarnate_SCD": {
    "cards": 73,
@@ -788,9 +788,9 @@
   },
   "precon/EldraziUnbound_CMM": {
    "cards": 86,
-   "cardsComplete": 18,
+   "cardsComplete": 19,
    "units": 169,
-   "complete": 56
+   "complete": 58
   },
   "precon/ElvenCouncil_LTC": {
    "cards": 76,
@@ -1004,9 +1004,9 @@
   },
   "precon/HatsuneMiku_SLD": {
    "cards": 88,
-   "cardsComplete": 15,
+   "cardsComplete": 16,
    "units": 154,
-   "complete": 46
+   "complete": 47
   },
   "precon/HeadsIWinTailsYouLose_SLD": {
    "cards": 87,
@@ -1276,7 +1276,7 @@
    "cards": 75,
    "cardsComplete": 11,
    "units": 139,
-   "complete": 30
+   "complete": 31
   },
   "precon/PlaneswalkerParty_CMM": {
    "cards": 85,
@@ -1316,9 +1316,9 @@
   },
   "precon/PrismariArtistry_SOC": {
    "cards": 87,
-   "cardsComplete": 10,
+   "cardsComplete": 11,
    "units": 146,
-   "complete": 33
+   "complete": 34
   },
   "precon/PrismariPerformance_C21": {
    "cards": 83,
@@ -1514,15 +1514,15 @@
   },
   "precon/TheFantasticFourCollectorSEdition_MSC": {
    "cards": 87,
-   "cardsComplete": 9,
+   "cardsComplete": 10,
    "units": 143,
-   "complete": 25
+   "complete": 26
   },
   "precon/TheFantasticFour_MSC": {
    "cards": 87,
-   "cardsComplete": 9,
+   "cardsComplete": 10,
    "units": 143,
-   "complete": 25
+   "complete": 26
   },
   "precon/TheHostsOfMordor_LTC": {
    "cards": 84,
@@ -1636,7 +1636,7 @@
    "cards": 87,
    "cardsComplete": 11,
    "units": 145,
-   "complete": 34
+   "complete": 35
   },
   "precon/VirtueAndValor_WOC": {
    "cards": 73,
@@ -1747,7 +1747,7 @@
    "later: token-definition": 1003,
    "later: untap-denial": 372,
    "limits: activator": 12,
-   "limits: condition": 154,
+   "limits: condition": 119,
    "limits: timing unread": 60,
    "link: for-each": 1707,
    "link: if-did": 1625,
@@ -1810,7 +1810,7 @@
    "later: token-definition": 872,
    "later: untap-denial": 39,
    "limits: activator": 3,
-   "limits: condition": 67,
+   "limits: condition": 46,
    "limits: timing unread": 5,
    "link: for-each": 1450,
    "link: if-did": 1280,

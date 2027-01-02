@@ -57,6 +57,7 @@ const TESTED: Record<string, string> = {
   "113.6d": "derive/units.test.ts — an own-cost modifier (\"This spell costs {1} less\") functions on the stack: its unit carries functionsIn [stack] with stack \"cost\" (CF1)",
   "113.6k": "derive/units.test.ts — a trigger on casting the card itself cannot trigger from the battlefield: its unit carries functionsIn [stack] with stack \"cast\" (CF1)",
   "113.6j": "from-hand.test.ts — an activated ability whose cost is the card itself, discarded, functions from the hand: `CountedReading.from` (Takenuma, Visionary's Dance; #1993)",
+  "614.10": "condition.test.ts — \"Skip your draw step.\" is a whole ability of ours: `CountedReading.skips` (Damia; #1993)",
   "113.6": "derive.test.ts — a card whose own static says it isn't a creature under a condition is marked creatureOnlyIf (#797)",
   "608.2c": "derive.test.ts — an unnamed draw is yours; a named one is the player it names (#697)",
   "508.1a": "derive/intervening-if.test.ts — only a creature attacks, so \"if you attacked this turn\" cares about attacks:creature (#1088)",

@@ -5,6 +5,7 @@
  *  THE FILTER (T3): what the header asks for is rewritten in words the object test reads (`askable`: "a historic spell", "an Aura, Equipment, or Vehicle spell", "a colorless spell"), and which cards each clause hears is worked out once per run (`hearing`): a cast asks the spell, a discard the card, any other event the permanent.
  *  THE PAYMENT (T2): a trigger that says "you may pay {1}. If you do, ..." or "you may discard a card. If you do, ..." is read by `paidUnit`; when it is paid is the turn's to answer (`payFor`, `legacy.ts`).
  *  THE STEPS, COUNTS, BATCHES, CONDITIONS AND LIMITS (T4, T5): a header derive reads whole but `Unit.trigger` cannot hold (`Unit.header`) is made the unit's trigger, and what it asks beside its event is on the unit as `asks` (`TriggerAsks`), answered as it triggers and as it resolves (`legacy.ts`). */
+import { CARD_TYPES } from "./conditions.js";
 import type { SubjectFilter } from "@edh-seer/tagger";
 import { HEADER_READ } from "@edh-seer/tagger/census-shared";
 import type { BoardCount, HeaderIf, Step, Unit } from "@edh-seer/tagger/schema";
@@ -196,9 +197,9 @@ export function countedCard(dc: DeckCard): DeckCard {
   const free = !units.some((u) => u.read.unread.includes(ALTERNATIVE)) ? undefined : new Set(segment(dc.card.oracleText ?? "", [...(dc.card.keywords ?? [])], dc.card.typeLine ?? "").filter((g) => FREE_SPELL.test(g.text.trim())).map((g) => g.id));
   const readOne = (u: Unit): Unit => {
     if (!ours(u)) return free?.has(u.clause) !== true ? u : { ...u, read: { ...u.read, unread: u.read.unread.filter((r) => r !== ALTERNATIVE) } };
-    const { counted, header: _was, ...kept } = u, { steps, header, cost, each, mode, both, beside: more, exiled } = counted!, unread = u.read.unread.filter((r) => r === HEADER_READ);
+    const { counted, header: _was, ...kept } = u, { steps, header, cost, each, mode, both, beside: more, exiled, skips } = counted!, unread = u.read.unread.filter((r) => r === HEADER_READ);
     const { modes: _modes, ...one } = kept, rest = mode === undefined ? kept : one, beside = more !== undefined ? more : countsKind(u) ? u.steps.flatMap((s) => (s.op === "other" && s.verb !== undefined ? [s.verb] : [])) : [];
-    return { ...rest, ...(beside.length === 0 ? {} : { beside }), ...(header === undefined ? {} : { header }), ...(cost === undefined ? {} : { cost }), ...(each === undefined ? {} : { each }), ...(mode === undefined ? {} : { mode }), ...(both === undefined ? {} : { both: true }), ...(exiled === undefined ? {} : { exiled }), steps: withOwnPower(dc, both === undefined ? steps : steps.slice(both)), read: { complete: unread.length === 0, unread } } as Unit;
+    return { ...rest, ...(beside.length === 0 ? {} : { beside }), ...(header === undefined ? {} : { header }), ...(cost === undefined ? {} : { cost }), ...(each === undefined ? {} : { each }), ...(mode === undefined ? {} : { mode }), ...(both === undefined ? {} : { both: true }), ...(exiled === undefined ? {} : { exiled }), ...(skips === undefined ? {} : { skips }), steps: withOwnPower(dc, both === undefined ? steps : steps.slice(both)), read: { complete: unread.length === 0, unread } } as Unit;
   };
   const k = xInCost(dc), next = units.map((was): Unit => { const u = readOne(was); return k > 0 && u.read.complete && paidX(u) ? { ...u, x: k } as Unit : u; });
   const out = { ...dc, tags: { ...dc.tags!, units: next } };
@@ -310,19 +311,30 @@ const standsAs = (dc: DeckCard): ObjectFacts[] => (dc.card.layout === "split" ? 
 const asSpell = perCard((dc) => spellFacts(dc)), asCard = perCard((dc) => [cardFacts(dc)]), asPermanent = perCard(standsAs);
 /** WHAT A CLAUSE'S COUNT AND CONDITION ASK OF EACH CARD, worked out once per run like `hearing`.
  *  `unsure`: the spells that may or may not be of the kind a clause counts ("your first instant spell": a split card of an instant and a sorcery half). With one of them cast the count of that turn is not known, and the clause triggers no more in it.
- *  `cond`: for "you control ...", the permanents that count (none of `leavers`: they may be gone by their own text, `own-text.ts`) and the power each prints (`Infinity` where no power is asked); for "you've cast ... this turn", the spells that surely are of the kind. */
-export interface Asked<S> { unsure?: ReadonlySet<S>; cond?: ReadonlyMap<S, number> }
+ *  `cond`: for "you control ...", the permanents that count (none of `leavers`: they may be gone by their own text, `own-text.ts`) and the power or the toughness each prints (`Infinity` where neither is asked); for "you control no ..." every permanent that may count, a leaver too; for "you've cast ... this turn", the spells that surely are of the kind; the lands, for their names; the cards of a graveyard of the types asked for; the permanents of what happened this turn; the creatures, for a name.
+ *  `types`: the card types each card has in a graveyard, where those are counted; the creature cards, for a name. */
+export interface Asked<S> { unsure?: ReadonlySet<S>; cond?: ReadonlyMap<S, number>; types?: ReadonlyMap<S, readonly string[]> }
 export function askedOf<S>(d: ClauseDef, cards: readonly (readonly [S, DeckCard])[], leavers: ReadonlySet<S>): Asked<S> {
-  const out: Asked<S> = {}, on = d.asks?.if;
+  const out: Asked<S> = {}, on = d.asks?.if ?? d.activation?.on;
+  const each = (is: (dc: DeckCard) => boolean): ReadonlyMap<S, number> => new Map(cards.filter(([, dc]) => is(dc)).map(([s]) => [s, Infinity]));
+  const noun = (f: ObjectFacts, nouns: readonly string[]): boolean => nouns.some((n) => n === "permanent" || f.types.includes(n) || f.subtypes.includes(n));
   if (d.asks?.nth !== undefined && d.filter !== undefined && d.listen[0] === "cast") {
     const f = d.filter;
     out.unsure = new Set(cards.filter(([, dc]) => { const is = asSpell(dc).map((x) => objectSatisfies(f, x)); return is.includes(true) && is.includes(false); }).map(([s]) => s));
   }
   if (on?.kind === "cast") out.cond = new Map(cards.filter(([, dc]) => asSpell(dc).every((f) => objectSatisfies(on.subject, f))).map(([s]) => [s, Infinity]));
   if (on?.kind === "control") {
-    const is = (f: ObjectFacts): boolean => on.nouns.some((n) => n === "permanent" || f.types.includes(n) || f.subtypes.includes(n)) && (on.minPower === undefined || f.power !== undefined);
-    out.cond = new Map(cards.filter(([s]) => !leavers.has(s)).flatMap(([s, dc]) => { const fs = asPermanent(dc); return fs.every(is) ? [[s, on.minPower === undefined ? Infinity : Math.min(...fs.map((f) => f.power!))] as const] : []; }));
+    const size = (f: ObjectFacts): number | undefined => (on.minPower !== undefined ? f.power : on.minToughness !== undefined ? f.toughness : Infinity), is = (f: ObjectFacts): boolean => noun(f, on.nouns) && size(f) !== undefined;
+    const word = (dc: DeckCard): boolean => on.keyword === undefined || (dc.card.keywords ?? []).some((k) => k.toLowerCase() === on.keyword);
+    // "You control no Snakes": one that may be a Snake, or that may be gone by its own text, is one.
+    if (on.none === true) out.cond = each((dc) => word(dc) && [...asPermanent(dc), ...asCard(dc)].some(is));
+    else out.cond = new Map(cards.filter(([s, dc]) => !leavers.has(s) && word(dc)).flatMap(([s, dc]) => { const fs = asPermanent(dc); return fs.every(is) ? [[s, Math.min(...fs.map((f) => size(f)!))] as const] : []; }));
   }
+  if (on?.kind === "same-name" || on?.kind === "names") out.cond = each((dc) => asPermanent(dc).every((f) => f.types.includes("land")));
+  if (on?.kind === "happened" && on.nouns !== undefined) { const nouns = on.nouns; out.cond = each((dc) => asPermanent(dc).every((f) => noun(f, nouns))); }
+  if (on?.kind === "unique") out.cond = each((dc) => asPermanent(dc).some((f) => f.types.includes("creature")));
+  if (on?.kind === "yard" && on.types !== undefined) { const types = on.types; out.cond = each((dc) => asCard(dc).every((f) => types.some((t) => f.types.includes(t)))); }
+  if ((on?.kind === "yard" && on.kinds === true) || on?.kind === "unique") out.types = new Map(cards.flatMap(([s, dc]) => { const types = asCard(dc)[0]!.types.filter((t) => CARD_TYPES.has(t)); return on.kind === "unique" && !types.includes("creature") ? [] : [[s, types] as const]; }));
   return out;
 }
 /** Does a filter that names no type leave it a creature: it names no subtype, or one a creature has? */

@@ -7,6 +7,7 @@
  *   - `limits.loyalty` a planeswalker's loyalty cost (CR 606.3): from `Unit.cost.loyalty`, never from words.
  *   - `limits.if`      the condition of "Activate only if ...", read by the EXISTING gate parse (`parseGate`, the board / graveyard / counter / turn-event kinds the mana lines already carry); a condition outside it stays unread (`limits: condition`).
  *   - `limits.tokenMade` "only if you created a token this turn" (Idol of Oblivion): asked of the turn and of no board, so it is no `Gate`; the words whole and no others.
+ *   - `limits.on`      the condition where `parseGate` has no kind for it (`condition.ts`: "you have the city's blessing", "you have no cards in hand", "you've cast two or more spells this turn"). Its own field: the readers of `if` take what they read there for a gate of the board.
  *   - `limits.doOnce`  CR 603.2h's "Do this only once each turn" (a triggered ability's instruction, not the trigger).
  *   - `trigger.oncePerTurn`   "This ability triggers only once each turn": the TRIGGER fires at most once a turn.
  *   - `trigger.firstEachTurn` "... for the first time each turn": part of the trigger EVENT (the grammar's `TriggerReading.oncePerTurn`), read off the header.
@@ -21,7 +22,7 @@
  *  The ENGINE honours an activation's `sorcery` and `your-turn` timing, its count a turn and a condition that is a board count; a unit carrying any other limit is refused by name (matcher `unit-gaps.ts`, `activationReasons` and `limitReasons`).
  *  CEILING: a unit with two timings or two frequencies (conflicting, or a restatement) writes none of that field and says `limits: timing unread`; a unit with two conditions writes the first and says `limits: condition`. Pure; no model. */
 import { parseRestriction, isTriggerZoneRider } from "../grammar/restriction.js";
-import type { Gate, UnitKind, UnitLimits } from "../schema.js";
+import type { Gate, HeaderIf, UnitKind, UnitLimits } from "../schema.js";
 import { parseGate } from "./gate.js";
 
 const COUNTS: Readonly<Record<string, number>> = { once: 1, twice: 2, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
@@ -54,8 +55,9 @@ const JOINED = /\b(?:or|and)(?: only)? if\b/;
 const UNREAD_ORDER = ["limits: condition", "limits: activator", "limits: per-combat", "limits: timing unread"] as const;
 
 /** Read the restriction sentences of one unit's printed clause texts (a modal header and its modes are several). `canTrigger`: the unit holds a trigger the riders of a triggered ability may be written on. */
-export function readLimits(texts: readonly string[], kind: UnitKind, canTrigger: boolean): LimitsRead {
+export function readLimits(texts: readonly string[], kind: UnitKind, canTrigger: boolean, onOf: (text: string) => HeaderIf | undefined = () => undefined): LimitsRead {
   const timings: NonNullable<UnitLimits["timing"]>[] = [], freqs: number[] = [], conds: (Gate | null)[] = [];
+  const ons: HeaderIf[] = [];
   let tokenMade = false, doOnce = false, oncePerTurn = false, timingUnread = false, activator = false, perCombat = false;
   const out: string[] = [];
   for (const text of texts) {
@@ -66,7 +68,8 @@ export function readLimits(texts: readonly string[], kind: UnitKind, canTrigger:
       const fits = r !== null && r.plain && ((r.head === "activate" || r.head === "activator") ? kind === "activated" : kind === "triggered" && canTrigger);
       if (!fits) { kept.push(sentence); continue; }
       if (r.head === "activator") activator = true;
-      for (const l of r.limits.map((x) => x.toLowerCase())) {
+      for (const printed of r.limits) {
+        const l = printed.toLowerCase();
         const once = ONCE_EACH_TURN.exec(l), nmt = NO_MORE_THAN.exec(l), yours = DURING_YOUR.exec(l), cond = ONLY_IF.exec(l);
         if (PER_COMBAT.test(l)) perCombat = true;
         else if (once || nmt) {
@@ -83,7 +86,10 @@ export function readLimits(texts: readonly string[], kind: UnitKind, canTrigger:
         else if (l === TOKEN_MADE) tokenMade = true;
         else if (l === "only during your turn") timings.push("your-turn");
         else if (yours && STEP_WORDS[yours[1]!] !== undefined) timings.push(STEP_WORDS[yours[1]!]!);
-        else if (cond) { const g = JOINED.test(cond[1]!) ? null : parseGate(cond[1]!); conds.push(g === null || g.kind === "unknown" ? null : g); }
+        else if (cond) {
+          const g = JOINED.test(cond[1]!) ? null : parseGate(cond[1]!), on = g?.kind === "unknown" ? onOf(printed.slice("only if ".length)) : undefined;
+          if (on !== undefined) ons.push(on); else conds.push(g === null || g.kind === "unknown" ? null : g);
+        }
         else timingUnread = true;
       }
     }
@@ -95,9 +101,12 @@ export function readLimits(texts: readonly string[], kind: UnitKind, canTrigger:
   const gate = conds.find((g): g is Gate => g !== null);
   if (gate !== undefined) limits.if = gate;
   if (tokenMade) limits.tokenMade = true;
+  // One condition, and whole: a second of any kind, or one unread, leaves it out, and the unit says so.
+  const alone = ons.length === 1 && conds.length === 0 && !tokenMade && timings.every((x) => x === "sorcery");
+  if (alone) limits.on = ons[0]!;
   if (doOnce) limits.doOnce = true;
   const unread = new Set<string>();
-  if (conds.some((g) => g === null) || conds.filter((g) => g !== null).length > 1) unread.add("limits: condition");
+  if (conds.some((g) => g === null) || conds.filter((g) => g !== null).length > 1 || (ons.length > 0 && !alone)) unread.add("limits: condition");
   if (activator) unread.add("limits: activator");
   if (perCombat) unread.add("limits: per-combat");
   if (timingUnread) unread.add("limits: timing unread");

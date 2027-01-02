@@ -48,7 +48,7 @@ export function usesOf(of: Users, unborn = false, low = Infinity): (kind: TokenK
     let most = 0, power: number | undefined;
     for (const x of takes) if (x.n > most && objectSatisfies(x.filter, tokenFacts(kind))) most = x.n;
     for (const d of of.run) {
-      if (d.asks?.if?.kind === "control" && (askedOf(d, pair, new Set<TokenKind>()).cond!.get(kind) ?? -Infinity) >= (d.asks.if.minPower ?? 0) && low >= (d.asks.if.minPower ?? -Infinity)) most = Math.max(most, 1);
+      if (d.asks?.if?.kind === "control" && d.asks.if.none !== true && (askedOf(d, pair, new Set<TokenKind>()).cond!.get(kind) ?? -Infinity) >= (d.asks.if.minPower ?? d.asks.if.minToughness ?? 0) && low >= (d.asks.if.minPower ?? -Infinity)) most = Math.max(most, 1);
       for (const s of d.steps) {
         const n = s.amount !== undefined && "count" in s.amount ? s.amount.count : undefined;
         if (n === undefined || !ofBoard(n)) continue;

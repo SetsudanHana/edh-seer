@@ -5,6 +5,7 @@ import type { HeaderIf, SubjectFilter, TriggerHeader, Unit } from "../schema.js"
 import { printedPreamble, withoutAbilityWord } from "../grammar/preamble.js";
 import { parseTrigger, type TriggerReading } from "../grammar/trigger.js";
 import { withoutFirstEachTurn } from "./limits.js";
+import { conditionOf } from "./condition.js";
 import { parseGate } from "./gate.js";
 import { interveningIfOf } from "./intervening-if.js";
 import { SUBTYPES } from "./subtypes.js";
@@ -105,9 +106,10 @@ function baseOf(header: string, trigger: Unit["trigger"], stored: readonly Store
 }
 
 const CAST = /^you(?:['’]ve| have)? cast (an?|[a-z]+ or more) (.{0,60}?)spells? this turn$/i;
-/** THE CONDITION AFTER THE EVENT, or undefined. A count of our own permanents by `parseGate` (each noun a card type or a subtype), a commander of ours, and the spells of a kind we have cast this turn. */
-function ifOf(text: string, verbOf: VerbOf): HeaderIf | undefined {
-  const t = text.trim();
+/** THE CONDITION AFTER THE EVENT, or undefined. A count of our own permanents by `parseGate` (each noun a card type or a subtype), a commander of ours, the spells of a kind we have cast this turn, and the list of `condition.ts`. */
+export function ifOf(text: string, verbOf: VerbOf): HeaderIf | undefined {
+  const t = text.trim(), on = conditionOf(t);
+  if (on !== undefined) return on;
   // CR 903.3d: to control a commander is to control a permanent that is one.
   if (/^you control (?:your|a) commander$/i.test(t)) return { kind: "commander", text: t };
   const cast = CAST.exec(t);

@@ -136,8 +136,8 @@ describe("the same list elsewhere", () => {
     const names = ["Wayfarer's Bauble", "Sakura-Tribe Elder", "Spectral Sailor", "Bonders' Enclave", "Evolving Wilds", "War Room", "Greed", "Endless Atlas", "Augur il-Vec", "Urza's Blueprints"];
     const { r } = play([...names.map(real), ...forests(30)], { reportUnhandled: true, trials: 1, turns: 1 });
     const rows = r.unhandled!.map((u) => [u.card, u.reason]);
-    for (const n of [...names.slice(0, 5), "Greed"]) expect(rows.filter((x) => x[0] === n), n).toEqual([]);
-    expect(rows.filter((x) => names.includes(x[0]!))).toEqual(expect.arrayContaining([["War Room", "action: pay other"], ["Endless Atlas", "limits: if same-name (engine)"], ["Augur il-Vec", "limits: timing upkeep (engine)"]]));
+    for (const n of [...names.slice(0, 5), "Greed", "Endless Atlas"]) expect(rows.filter((x) => x[0] === n), n).toEqual([]);
+    expect(rows.filter((x) => names.includes(x[0]!))).toEqual(expect.arrayContaining([["War Room", "action: pay other"], ["Augur il-Vec", "limits: timing upkeep (engine)"]]));
     expect(rows.some((x) => x[0] === "Urza's Blueprints")).toBe(true);
   });
   test("an activation the engine can run no longer refuses the card's other clauses, though the pilot always declines it: SYNTHETIC, Bottle Gnomes with an enters trigger", () => {

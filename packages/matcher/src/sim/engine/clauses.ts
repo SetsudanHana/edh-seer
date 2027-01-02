@@ -17,13 +17,15 @@
  *  Pure and browser-safe (imports only the tagger's schema and segmenter). */
 import type { SubjectFilter } from "@edh-seer/tagger";
 import { segment } from "@edh-seer/tagger/segment";
-import type { Ability, Amount, CountName, ExilePlay, GraveyardTake, LibraryLook, Op, Payment, Step, Unit, Who, Zone } from "@edh-seer/tagger/schema";
+import type { Ability, Amount, CountName, ExilePlay, GraveyardTake, HeaderIf, LibraryLook, Op, Payment, Step, Unit, Who, Zone } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
 import { activationExtra, engineUnits, spellCostOf, type ExtraCost, type SpellCost } from "./extra-cost.js";
 import { TURN_STEPS } from "./events.js";
 import { E5B_TRIGGER_VERBS, asksOf, counterCostOf, type CounterCost, type SharedUnit, type TriggerAsks, engineReasons, runsModes, stepVerb, stepsOf } from "./unit-gaps.js";
 import { MODE_OPS, chooseMode, landsPutBy, unrunnable } from "./clause-exec.js";
+import { askable } from "./more-triggers.js";
 import { boardGateOf, type BoardGate } from "../../gate.js";
+import { limitOn } from "./conditions.js";
 import { filterGaps, isOfChosenType } from "./object.js";
 import { ASSUMES_HANDS, ASSUMES_PILES, ASSUMES_TOP, COUNTS, countable, givesCards, kindOnly, OPPONENT_TOP, ofBoard, tell } from "./counts.js";
 import { throwsHand } from "./wheels.js";
@@ -101,6 +103,8 @@ export interface ActivationFacts {
   gate?: BoardGate;
   /** "Activate only if you created a token this turn" (of a run that makes tokens alone). */
   tokenMade?: true;
+  /** ... any other condition the game answers (`condHolds`, legacy.ts). */
+  on?: HeaderIf;
 }
 export interface ClauseDef {
   /** `<card>#<clause>` */
@@ -111,6 +115,8 @@ export interface ClauseDef {
   kind: "spell" | "triggered" | "activated" | "static";
   /** A static line that makes our spells cost less (`cost-reducer.ts`), the one thing a `static` clause is run for: it has no step. */
   cuts?: CostCut;
+  /** "Skip your draw step." (CR 614.10): a static line that is run for that, beside a trigger of our upkeep that brings the cards instead (Damia, Sage of Stone); of any other card it is not run, and the card is judged as before. */
+  skips?: "draw-step";
   /** The events the clause listens for (a triggered clause); empty otherwise. */
   listen: string[];
   /** The trigger watches the card itself. With a `filter` as well it is a UNION: the card's own event OR that of another object satisfying the filter (CR 603.2), one firing per event (CR 603.2c). */
@@ -325,6 +331,8 @@ function activationOf(u: Unit, extra: ExtraCost | undefined): ActivationFacts {
   const gate = u.limits?.if === undefined ? null : boardGateOf(u.limits.if);
   if (gate !== null) out.gate = gate;
   if (u.limits?.tokenMade === true) out.tokenMade = true;
+  const on = limitOn(u.limits);
+  if (on !== undefined) out.on = on.kind === "cast" ? { ...on, subject: askable(["cast"], on.subject) } : on;
   return out;
 }
 
@@ -382,6 +390,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     if (seg.kind !== "ability" && !(seg.kind === "modal" && (oneOf || (u as SharedUnit).mode !== undefined)) && !(seg.kind === "mode" && u.steps.some((s) => s.exile !== undefined))) { skip(`kind: ${seg.kind}`); continue; }
     const cuts = u.kind === "static" ? cutOf(dc, u, seg) : undefined;
     if (cuts !== undefined) { defs.push({ id: `${name}#${seg.id}`, card: name, clause: seg.id, kind: "static", cuts, listen: [], self: false, actor: "you", steps: [], may: false }); continue; }
+    if ((u as SharedUnit).skips !== undefined) { defs.push({ id: `${name}#${seg.id}`, card: name, clause: seg.id, kind: "static", skips: "draw-step", listen: [], self: false, actor: "you", steps: [], may: false }); continue; }
     if (u.kind === "static" || u.kind === "replacement") { skip(`kind: ${u.kind}`); continue; }
     if (u.modes !== undefined && !oneOf) { skip("kind: modal"); continue; }
     if ((u.mana === true || (verbs.length > 0 && verbs.every((v) => v === "add-mana")))) { skip("mana: mana line", "mana"); continue; }
@@ -490,6 +499,13 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
       if (throwsHand(x)) { def.wheel = true; if ((u as SharedUnit).each === true) def.each = true; }
     }
     defs.push(def);
+  }
+  // A skipped draw step with no card in its place is a drawback the pilot has no measure of.
+  const skipAt = defs.findIndex((d) => d.skips !== undefined);
+  if (skipAt >= 0 && !defs.some((d) => d.listen.includes("upkeep") && !d.self && d.pay === undefined && (tell(d.steps).draws + tell(d.steps).takes) > 0)) {
+    const [d] = defs.splice(skipAt, 1);
+    skipped.push({ card: name, clause: d!.clause, reason: "kind: static", all: ["kind: static"], class: "unhandled", verbs: [] });
+    skipped.sort((a, b) => a.clause - b.clause);
   }
   // AN ADDITIONAL OR ALTERNATIVE COST IS A SIBLING CLAUSE ("As an additional cost to cast this spell, discard a card." is clause 1, the effect clause 2): the unit that prints the cost cannot compile (`later: additional-cost`), and the
   // effect clause on its own is a FREE spell, not what the card does. Every other clause of such a card is refused too.

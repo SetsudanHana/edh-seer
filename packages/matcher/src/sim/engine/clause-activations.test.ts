@@ -57,7 +57,6 @@ describe("an activation the engine can pay, limit and run is in the plan", () =>
 describe("everything else is refused, each with its own reason", () => {
   test.each([
     ["War Room", 2, "action: pay other"],
-    ["Endless Atlas", 1, "limits: if same-name (engine)"],
     ["Augur il-Vec", 2, "limits: timing upkeep (engine)"],
   ])("%s clause %i: %s", (n, clause, reason) => {
     const p = plan(real(n));
@@ -95,7 +94,7 @@ describe("everything else is refused, each with its own reason", () => {
   test("SYNTHETIC: vanishing is refused like fading; the keyword alone, on a card with no activation in the plan, says nothing", () => {
     const keyed = (n: string): DeckCard => { const d = real(n); return { ...d, card: { ...d.card, keywords: ["Vanishing"] } } as DeckCard; };
     expect(plan(keyed("Merfolk Looter")).refusal).toBe("keyword: vanishing");
-    expect([...plan(keyed("Endless Atlas")).reasons.values()].some((r) => r.startsWith("keyword:"))).toBe(false);
+    expect([...plan(keyed("War Room")).reasons.values()].some((r) => r.startsWith("keyword:"))).toBe(false);
   });
   test("Radioactive Spider: 'a Spider Hero card' is one card with both subtypes, and the filter reads its list as either; refused. A Panorama's list is joined with commas and 'or', and runs", () => {
     const p = plan(real("Radioactive Spider"));
