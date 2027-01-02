@@ -134,7 +134,7 @@ export interface ClauseDef {
   /** Some step is optional ("you may"). */
   may: boolean;
   /** A TRIGGERED clause that asks for a payment as it resolves (`more-triggers.ts`: "you may pay {1}. If you do, ...", "you may discard a card. If you do, ..."): `steps` are what the payment buys, and none of them runs without it. One of the two. */
-  pay?: { mana: string } | { discard: 1 } | { sacrifice: SubjectFilter };
+  pay?: { mana: string } | { discard: 1 } | { sacrifice: SubjectFilter } | { /** As much as the life that was gained, or any part of it as mana ("you may pay {X}, where X is less than or equal to the amount of life you gained"): the steps count what was paid. */ gained: "mana" | "life" };
   /** What the trigger asks beside its event and its filter (`more-triggers.ts`): a count, a batch, a condition, a limit. Absent when nothing. */
   asks?: TriggerAsks;
   /** #1993: some step moves a counted number (`counts.ts`). */
@@ -223,7 +223,7 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
   if (s.op === "add-mana") return "step: mana unread";
   for (const f of ["who", "chooser", "when", "duration"] as const) if (s[f] !== undefined && !(f === "duration" && s.op === "land-play" && s.duration === "end-of-turn")) return `step: ${f}`;
   if (s.unread !== undefined && s.unread.length > 0) return `step: unread ${s.unread[0]}`;
-  if ((s.on !== undefined && !STEP_IFS.has(s.on.if.kind)) || s.whole === true || s.or !== undefined || s.look?.may === true || s.look?.takes.some((t) => t.pay !== undefined) || (s.amount !== undefined && "count" in s.amount && s.amount.count === "paid")) return "step: a condition of its own";
+  if ((s.on !== undefined && !STEP_IFS.has(s.on.if.kind)) || s.whole === true || s.or !== undefined || s.look?.may === true) return "step: a condition of its own";
   const out: ClauseStep = { op: s.op };
   if (s.on !== undefined) out.on = s.on;
   if (token !== undefined) out.token = token;
@@ -439,6 +439,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     if (u.cost !== undefined) def.cost = u.cost;
     // Only `trustedCard` and `countedCard` write a cost on a trigger: no stored triggered unit has one.
     if (u.kind === "triggered" && u.cost !== undefined) def.pay = u.cost.mana !== undefined ? { mana: u.cost.mana } : u.cost.sacrifice !== undefined ? { sacrifice: u.cost.sacrifice[0]!.subject as SubjectFilter } : { discard: 1 };
+    if ((u as SharedUnit).gained !== undefined) def.pay = { gained: (u as SharedUnit).gained! };
     const asks = asksOf(u);
     if (asks !== undefined && Object.keys(asks).length > 0) def.asks = asks;
     // Before the modes are judged: a mode of an activation is run like any other (`unrunnable`).

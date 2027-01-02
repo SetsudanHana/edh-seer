@@ -150,6 +150,8 @@ export function unrunnable(def: ClauseDef): string | undefined {
     if (s.look !== undefined) {
       if (searched) return "step: put from library after a search";
       // As for a search: only a land goes onto the battlefield without being cast.
+      // Paid for as it resolves: only as our first main phase begins does the run say what the mana is for (`takePaid`, legacy.ts).
+      if (s.look.takes.some((t) => t.pay !== undefined) && def.listen.join() !== "first-main") return "look: a payment at another time";
       if (s.look.takes.some((t) => t.to === "battlefield" && (t.of === undefined || !t.of.every(landOnly)))) return "look: battlefield, not land-only";
       continue;
     }
@@ -239,6 +241,8 @@ export interface ExecEnv<S> {
   /** The colours of mana the spell that is resolving was paid with, and the creature cards of our graveyard. */
   spent?(): number;
   yard?(): number;
+  /** What the clause that is resolving was paid with (`ClauseDef.pay`, "gained"). */
+  paid?(): number;
   /** DISCARD AT RANDOM (CR 701.9b): the game's RNG picks the card, not the discarder: one of the cards of the hand the plain step does not need, drawn from the game stream; emits `discard`. Nothing when the hand has no card to give. */
   discardRandom(): void;
   /** Choose the card a search finds, or undefined (CR 701.23b: it may find nothing). Moves nothing. */
@@ -286,7 +290,7 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
   let splitAt = -1;
   let skipping = false, answered: Map<string, boolean> | undefined;
   /** What the counted numbers are asked of (CR 608.2h: each once, as its step is applied, by `ask`), and what the steps so far did to the hand. Only a counted clause looks. */
-  const f: Facts | undefined = def.counted === true ? { hand: 0, oppHand: env.oppHand(), discarded: 0, drawn: 0, ...(env.board === undefined ? {} : { board: env.board }), ...(env.x === undefined ? {} : { x: env.x() }), ...(env.spent === undefined ? {} : { spent: env.spent() }), ...(env.yard === undefined ? {} : { yard: env.yard }) } : undefined;
+  const f: Facts | undefined = def.counted === true ? { hand: 0, oppHand: env.oppHand(), discarded: 0, drawn: 0, ...(env.board === undefined ? {} : { board: env.board }), ...(env.x === undefined ? {} : { x: env.x() }), ...(env.spent === undefined ? {} : { spent: env.spent() }), ...(env.yard === undefined ? {} : { yard: env.yard }), ...(env.paid === undefined ? {} : { paid: env.paid() }) } : undefined;
   for (let i = 0; i < def.steps.length; i++) {
     const s = def.steps[i]!;
     if (s.may === true && (i === 0 || def.steps[i - 1]!.may !== true)) {

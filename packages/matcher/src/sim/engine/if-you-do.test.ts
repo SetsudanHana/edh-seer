@@ -2,8 +2,8 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import type { DeckCard } from "../../types.js";
-import { countCheck } from "./counts.js";
-import { EV_CAST, EV_CREATE_TOKEN, EV_DRAW, EV_ENTERS } from "./events.js";
+import { countCheck, leavesFree } from "./counts.js";
+import { EV_CAST, EV_CREATE_TOKEN, EV_DRAW, EV_ENTERS, EV_LOSE_LIFE } from "./events.js";
 import { boardCheck, cycleCheck, extraCheck, simulateLegacy, tokenCheck, zoneCheck, type LegacyOptions } from "./legacy.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/if-you-do-cards.json", import.meta.url), "utf8")) as Record<string, DeckCard>;
@@ -108,5 +108,115 @@ describe("h: instead, unless, beside a token", () => {
     const brew = runs(play([...times(8, () => cheap("Sazacap's Brew")), ...times(20, () => land("Mountain")), ...times(6, idle)]).ev, "Sazacap's Brew#3");
     expect(brew.length).toBeGreaterThan(8);
     for (const r of brew) expect(DRAW(r)).toBe(2);
+  });
+});
+
+/** The mana of the cards cast in a turn. */
+const castMana = (ev: Trace[], of_: ReadonlyMap<string, number>, k: string): number => of(ev, "emit", EV_CAST).filter((e) => key(e) === k).reduce((n, e) => n + (of_.get(e.card) ?? 0), 0);
+/** The lands out as the turn ends, for a deck of basic lands. */
+const landsAt = (ev: Trace[], e: Trace, name: string): number => of(ev, "emit", EV_ENTERS, name).filter((x) => x.trial === e.trial && x.turn <= e.turn).length;
+/** Loses so much life at each of our upkeeps. */
+const leak = (n: number, i = 0): DeckCard => made(`Leak ${i}`, "Enchantment", `At the beginning of your upkeep, you lose ${n} life.`, { kind: "triggered", trigger: { events: ["upkeep"], actor: "you" }, steps: [{ op: "lose-life", amount: { fixed: n } }] });
+
+describe("i: pay for what was gained, or for a card of those milled", () => {
+  test("the {1} is free where the best play takes no more without it", () => {
+    expect(leavesFree([2, 3], 4, 1)).toBe(true);
+    expect(leavesFree([2, 3], 5, 1)).toBe(false);
+    expect(leavesFree([], 1, 1)).toBe(true);
+    expect(leavesFree([], 0, 1)).toBe(false);
+    expect(leavesFree([1, 1, 1], 3, 1)).toBe(false);
+    expect(leavesFree([6], 5, 1)).toBe(true);
+    expect(leavesFree([4], 5, 2)).toBe(false);
+  });
+  const WELL = "Well of Lost Dreams#1";
+  test("Well of Lost Dreams: as many cards as life was gained and mana is to spare, and never more", () => {
+    const deck = [...times(4, () => cheap("Well of Lost Dreams")), ...times(8, (i) => gains(4, i)), ...times(20, () => land("Plains")), ...times(10, idle)], mv = new Map([["Well of Lost Dreams", 1], ...times(8, (i) => gains(4, i)).map((c) => [c.card.name, 1] as const)]);
+    const { ev } = play(deck, { turns: 8 }), r = runs(ev, WELL), by = new Map<string, number>();
+    for (const x of r) { const n = DRAW(x); expect(n).toBeGreaterThan(0); expect(n).toBeLessThanOrEqual(4); by.set(key(x[0]!), (by.get(key(x[0]!)) ?? 0) + n); }
+    const drew = r.map(DRAW);
+    for (const n of [1, 2, 4]) expect(drew.filter((x) => x === n).length, `${n}`).toBeGreaterThan(0);
+    let all = 0;
+    for (const [k, n] of by) {
+      const e = ev.find((x) => key(x) === k)!, lands = landsAt(ev, e, "Plains"), spent = castMana(ev, mv, k);
+      expect(spent + n, k).toBeLessThanOrEqual(lands);
+      if (spent + n === lands) all++;
+    }
+    expect(all).toBeGreaterThan(by.size / 2);
+  });
+  test("Well of Lost Dreams: a spell still to cast keeps its mana", () => {
+    // Two lands at most, a Balm for {1} and a Bear for {1}: nothing is left.
+    const deck = [...times(8, () => cheap("Well of Lost Dreams")), ...times(14, (i) => gains(4, i)), ...times(7, () => land("Plains")), ...times(20, () => spell(1))], { ev } = play(deck, { turns: 8 });
+    const no = of(ev, "pay", 0).filter((e) => e.clause === WELL);
+    expect(no.filter((e) => e.card === "a planned spell needs the mana" || e.card === "no mana for it").length).toBeGreaterThan(5);
+    // What the turn still planned as it paid is cast after it.
+    const yes = of(ev, "pay", 1).filter((e) => e.clause === WELL && e.card !== "");
+    expect(yes.length).toBeGreaterThan(0);
+    for (const e of yes) { const after = of(ev.slice(ev.indexOf(e)), "emit", EV_CAST).filter((x) => key(x) === key(e)).map((x) => x.card); for (const c of e.card.split(" | ")) { expect(after).toContain(c); after.splice(after.indexOf(c), 1); } }
+  });
+  test("Well of Lost Dreams: no more cards than the library holds", () => {
+    const deck = [...times(4, () => cheap("Well of Lost Dreams")), ...times(8, (i) => gains(9, i)), ...times(14, () => land("Plains"))], r = runs(play(deck, { turns: 12 }).ev, WELL);
+    expect(r.some((x) => x[0]!.lib < 9 && DRAW(x) === x[0]!.lib)).toBe(true);
+    for (const x of r) expect(DRAW(x)).toBeLessThanOrEqual(x[0]!.lib);
+  });
+  const NIV = "Niv-Mizzet, Ghost Counsel#2";
+  test("Niv-Mizzet, Ghost Counsel: the life back for as many cards, while ten are left", () => {
+    const deck = [...times(4, () => cheap("Niv-Mizzet, Ghost Counsel")), ...times(10, (i) => gains(3, i)), ...times(4, (i) => leak(6, i)), ...times(20, () => land("Plains"))], { ev } = play(deck, { turns: 10, trials: 16 });
+    const r = runs(ev, NIV), paid = of(ev, "pay", 1).filter((e) => e.clause === NIV), no = of(ev, "pay", 0).filter((e) => e.clause === NIV);
+    expect(r.length).toBeGreaterThan(10);
+    expect(r.length).toBe(paid.length);
+    for (const x of r) expect(DRAW(x)).toBe(3);
+    for (const e of paid) expect(e.life).toBeGreaterThanOrEqual(10);
+    expect(no.filter((e) => e.card === "the life is needed").length).toBeGreaterThan(0);
+    for (const e of no) if (e.card === "the life is needed") expect(e.life - 3).toBeLessThan(10);
+    // It is no mana: paid at our upkeep too, and as the payment of life it is heard as a loss.
+    expect(of(ev, "emit", EV_LOSE_LIFE, "Niv-Mizzet, Ghost Counsel").length).toBe(paid.length);
+  });
+  test("Niv-Mizzet, Ghost Counsel: life gained at our upkeep is paid too; not more cards than the library holds", () => {
+    const fount = made("Fount", "Enchantment", "At the beginning of your upkeep, you gain 2 life.", { kind: "triggered", trigger: { events: ["upkeep"], actor: "you" }, steps: [{ op: "gain-life", amount: { fixed: 2 } }] });
+    const { ev } = play([...times(4, () => cheap("Niv-Mizzet, Ghost Counsel")), ...times(6, () => fount), ...times(14, () => land("Plains"))], { turns: 12 });
+    const r = runs(ev, NIV);
+    expect(r.length).toBeGreaterThan(10);
+    expect(of(ev, "pay", 0).filter((e) => e.clause === NIV && e.card === "the library is too small").length).toBeGreaterThan(0);
+    for (const x of r) expect(DRAW(x)).toBe(2);
+  });
+  const RIP = "Ripples of Undeath#1";
+  const looks = (ev: Trace[]): { at: Trace; took: string; paid: boolean }[] => ev.flatMap((e, i) => (e.kind !== "look" || e.event === -1 ? [] : (() => { const end = ev.slice(i).find((x) => x.kind === "look" && x.event === -1)!; return [{ at: e, took: end.card, paid: end.card !== "" }]; })()));
+  test("Ripples of Undeath: three cards milled each turn, one of them back for {1} and 3 life, while it costs no play", () => {
+    const deck = [...times(3, () => cheap("Ripples of Undeath")), ...times(24, () => land("Swamp")), ...times(20, (i) => spell(3, `Ghoul ${i}`))], { ev } = play(deck, { turns: 9, trials: 16 }), l = looks(ev), mv = new Map<string, number>([["Ripples of Undeath", 1], ...Array.from({ length: 20 }, (_, i) => [`Ghoul ${i}`, 3] as const)]);
+    expect(l.length).toBeGreaterThan(40);
+    const yes = l.filter((x) => x.paid), no = l.filter((x) => !x.paid);
+    expect(yes.length).toBeGreaterThan(10);
+    expect(no.length).toBeGreaterThan(10);
+    for (const x of yes) {
+      const after = ev.slice(ev.indexOf(x.at)), next = after.find((e) => e.kind === "resolve-end")!;
+      expect(next.life).toBe(x.at.life - 3);
+      expect(next.hand).toBe(x.at.hand + 1);
+      expect(next.gy).toBe(x.at.gy + Math.min(3, x.at.lib) - 1);
+    }
+    for (const x of no) { const next = ev.slice(ev.indexOf(x.at)).find((e) => e.kind === "resolve-end")!; expect([next.life, next.hand, next.gy]).toEqual([x.at.life, x.at.hand, x.at.gy + Math.min(3, x.at.lib)]); }
+    // The mana is really gone: the turn casts what is left of it.
+    let least = 9;
+    for (const x of yes) { const n = yes.filter((y) => key(y.at) === key(x.at)).length, left = landsAt(ev, x.at, "Swamp") - n - castMana(ev, mv, key(x.at)); expect(left, key(x.at)).toBeGreaterThanOrEqual(0); least = Math.min(least, left); }
+    expect(least).toBe(0);
+  });
+  test("Ripples of Undeath: a hand that wants all the mana pays nothing; nor does one with too little life, or with no source out", () => {
+    const full = play([...times(3, () => cheap("Ripples of Undeath")), ...times(8, () => land("Swamp")), ...times(40, () => spell(1))], { turns: 6 }).ev, busy = looks(full), lands = (x: { at: Trace }): number => landsAt(full, { ...x.at, turn: x.at.turn - 1 }, "Swamp");
+    // Each card of the hand but the land of the turn is a Bear for {1}.
+    expect(busy.filter((x) => lands(x) > 0 && x.at.hand - 1 > lands(x)).length).toBeGreaterThan(8);
+    for (const x of busy) if (x.paid) expect(x.at.hand).toBeLessThanOrEqual(lands(x));
+    const low = play([...times(3, () => cheap("Ripples of Undeath")), ...times(24, () => land("Swamp")), ...times(4, (i) => leak(5, i)), ...times(20, (i) => spell(3, `Ghoul ${i}`))], { turns: 11, trials: 20 }).ev, l = looks(low);
+    expect(l.filter((x) => x.paid && x.at.life < 20).length).toBeGreaterThan(0);
+    for (const x of l) if (x.paid) expect(x.at.life).toBeGreaterThanOrEqual(13);
+    expect(l.filter((x) => x.at.life < 13).length).toBeGreaterThan(5);
+    const bare = play([...times(4, () => real("Ripples of Undeath", { manaCost: "{0}", manaValue: 0 })), ...times(4, () => land("Swamp")), ...times(40, (i) => spell(3, `Ghoul ${i}`))], { turns: 5, trials: 20 }).ev;
+    const none = looks(bare).filter((x) => landsAt(bare, { ...x.at, turn: x.at.turn - 1 }, "Swamp") === 0);
+    expect(none.length).toBeGreaterThan(5);
+    expect(none.filter((x) => x.paid).length).toBe(0);
+  });
+  test("Ripples of Undeath: nothing is paid for a card we have no use for", () => {
+    const l = looks(play([...times(3, () => cheap("Ripples of Undeath")), ...times(12, () => land("Swamp")), ...times(40, idle)], { turns: 9 }).ev);
+    const dead = l.filter((x) => x.at.card.split(" | ").every((c) => c === "Far Rite"));
+    expect(dead.length).toBeGreaterThan(8);
+    expect(dead.filter((x) => x.paid).length).toBe(0);
   });
 });

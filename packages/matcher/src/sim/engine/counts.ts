@@ -55,7 +55,7 @@ export function pileOf(split: NonNullable<LibraryLook["split"]>, n: number, full
 /** WHAT A COUNT IS ASKED OF: our hand and an opponent's as they are now, and what the steps of the clause before this one discarded and drew. */
 export interface Facts { hand: number; oppHand: number; discarded: number; drawn: number; /** A number of our board, now; absent where nobody has one. */ board?: (n: BoardNumber) => number; /** The X the spell was cast for (CR 107.3a), 0 where it was not cast (CR 107.3m). */ x?: number; /** The colours of mana the spell was paid with. */ spent?: number; /** What was paid for the ability as it resolves (`ClauseDef.pay`). */ paid?: number; /** Is a condition of a step true now (`ClauseStep.on`)? Undefined: nobody knows before the step is reached. */ holds?: (on: HeaderIf) => boolean | undefined; /** The creature cards of our graveyard. */ yard?: () => number; /** How many cards of the hand are given for new ones, of `most` we may ("discard any number of cards"), each of which brings `each`. */ gives?: (most: number, each: number) => number }
 /** A hand in the middle of a game, for what is asked of a card before there is one: does it draw more than it discards? */
-export const TYPICAL: Readonly<Facts> = { hand: 4, oppHand: 4, discarded: 0, drawn: 0, board: () => LEAST, x: LEAST, spent: LEAST, yard: () => LEAST, gives: (most) => Math.min(most, 2), holds: (on) => on.kind === "control" && on.need <= 1 };
+export const TYPICAL: Readonly<Facts> = { hand: 4, oppHand: 4, discarded: 0, drawn: 0, board: () => LEAST, x: LEAST, spent: LEAST, paid: 1, yard: () => LEAST, gives: (most) => Math.min(most, 2), holds: (on) => on.kind === "control" && on.need <= 1 };
 /** The opponents of a game of four. */
 export const OPPONENTS = 3;
 
@@ -74,6 +74,14 @@ export function numberOf(a: ClauseAmount | undefined, f: Readonly<Facts>): numbe
 export const ofBoard = (n: CountName | TypeCount): n is BoardNumber => typeof n !== "string" || !["opponents", "hand", "to-seven", "discarded", "drawn", "most-discarded", "opponent-hand", "hand-behind", "colors-spent", "graveyard-creatures", "opponent-top"].includes(n);
 /** What each card given brings, by the draw after it. */
 export const eachGives = (steps: readonly ClauseStep[]): number => { const a = steps.find((s) => s.op === "draw")?.amount; return a !== undefined && "count" in a ? a.times ?? 1 : 1; };
+/** IS `n` OF `mana` TO SPARE: do the cards and abilities of these costs, each once, take no more of it than they would of the rest? (A subset sum: the most of each that can be spent at once.) */
+export function leavesFree(costs: readonly number[], mana: number, n: number): boolean {
+  if (mana < n) return false;
+  const can = new Array<boolean>(mana + 1).fill(false);
+  can[0] = true;
+  for (const c of costs) for (let k = mana; k >= c; k--) if (can[k - c] === true) can[k] = true;
+  return can.lastIndexOf(true) <= mana - n;
+}
 /** Cards of the hand given for new ones, as many as we like up to a number. */
 export const givesCards = (s: ClauseStep): boolean => s.upTo === true && (s.op === "discard" || (s.op === "put" && s.from === "hand" && s.to === "library"));
 /** ... and a land with such a spell on its front is cast for one card given and the one more it brings: as a land it gives no card at all. */
