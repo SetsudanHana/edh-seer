@@ -997,7 +997,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // A card thrown away before the draw is the same trade ("+1: Discard a card, then draw a card"), and the effect asks for no spare one.
       const thrown = a.counters !== undefined && d.wheel !== true && !d.steps.some(givesCards) && draws > 0 && d.steps.findIndex((x) => x.op === "discard") >= 0 && d.steps.findIndex((x) => x.op === "discard") < d.steps.findIndex((x) => x.op === "draw");
       const last = rock || thrown || (!source && a.sacrificeSelf && a.extra?.discard !== undefined && gives <= a.extra.discard.n);
-      // A LAND THAT DRAWS BY WHAT WE CONTROL (Roadside Reliquary: a card for an artifact, one for an enchantment) goes for both of its cards, or for one out of a dead hand (`landDraws`; decided 2027-01-02, and the exception to the ruling above).
+      // A LAND THAT DRAWS BY WHAT WE CONTROL (Roadside Reliquary: a card for an artifact, one for an enchantment) goes for both of its cards, or for one out of a dead hand (`ActSpec.full`; the exception to the ruling above).
       const full = source && a.sacrificeSelf && countsAsLand(dc.card) && d.steps.length > 1 && d.steps.every((x) => x.op === "draw" && x.on?.if.kind === "control") ? d.steps.length : undefined;
       if (source && a.sacrificeSelf && a.landsPut < 1 && !last && full === undefined) { decline(dc, d, DECLINED_SOURCE); continue; }
       // AN INVESTING SOURCE'S PUT IS THE INVESTMENT STEP'S (`ManaOutput.estimated.invest`), never an activation as well. It is played there, so it is not declined.
@@ -2780,8 +2780,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const livesWith = (c: DeckSlot, plus: number, minus: number): boolean => { const f = slotFacts.get(c)!; return !f.types.includes("creature") || (f.toughness !== undefined && f.toughness + plus - minus > 0); };
     /** Can a lesser loyalty ability of `p` add loyalty now? `ready` is asked without its counters, whose question asks this one. */
     const addsLoyalty = (p: Bf): boolean => acts.some((b) => { const k = b.spec.counters; return b.bf === p && k?.loyalty === true && k.change > 0 && b.spec.cls === "minor" && !k.makes && b.spec.aims <= lands.length && (k.loses === 0 || game.life - k.loses >= LIFE_FLOOR) && ready(b, true); });
-    /** The place of a loyalty ability among those of its permanent (`loyalOrder`), one that costs no loyalty and draws two cards or more now by a condition (Tezzeret, Artifice Master with three artifacts) before them all: the payoff first. */
-    const loyalRank = (a: Act): number => { const k = a.spec.counters!; return k.change >= 0 && a.spec.counted && a.spec.def.steps.some((x) => x.op === "draw" && x.on !== undefined) && tellNow(a.spec.def, 0, a.bf.card).draws > 1 ? -Infinity : k.order; };
+    /** The place of a loyalty ability among those of its permanent (`loyalOrder`), one that draws two cards or more now by a condition (Tezzeret, Artifice Master with three artifacts) before them all: the payoff first. */
+    const loyalRank = (a: Act): number => { const k = a.spec.counters!; return a.spec.counted && a.spec.def.steps.some((x) => x.op === "draw" && x.on !== undefined) && tellNow(a.spec.def, 0, a.bf.card).draws > 1 ? -Infinity : k.order; };
     /** CAN THE COUNTERS IT COSTS BE PAID, as they are on the permanent now (CR 118.3, 606.6), and should they be? One loyalty ability a turn of each permanent (CR 606.3), the first of `loyalOrder` that can be used. */
     const counterReady = (a: Act, k: NonNullable<ActSpec["counters"]>): boolean => {
       const p = a.bf, cs = p.counters;
@@ -2800,9 +2800,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const ready = (a: Act, asideCounters = false): boolean => {
       const s = a.spec, p = a.bf, d = s.def.activation!, turn = game.turn;
       if (s.last && !handEmpty()) return false;
-      // It would show the card it left there, and not take it.
-      if (keptTop !== null && s.looks && game.library[0] === keptTop && s.def.steps.some((x) => x.look?.may === true && !x.look.takes.some((k) => k.of === undefined || k.of.some((f) => fitsAsCard(f, keptTop!))))) return false;
-      if (s.full !== undefined) { const n = tellNow(s.def, 0, p.card).draws; if (n < s.full && (n === 0 || !handEmpty())) return false; }
+      // It would show the card it left there and did not take.
+      if (keptTop !== null && s.looks && game.library[0] === keptTop && s.def.steps.some((x) => x.look?.may === true)) return false;
+      if (s.full !== undefined) { const n = tellNow(s.def, 0, p.card).draws; if (n < s.full && !handEmpty()) return false; }
       // The end-step spend is on another player's turn: a use there does not count against this turn's, but it is still our turn `turn` for summoning sickness (CR 302.6: since OUR most recent turn began).
       if (d.tap && (p.tapped || (s.creature && p.enteredTurn >= turn))) return false;
       if (d.perTurn !== undefined && a.usedTurn === (stubOn ? turn + 0.5 : turn) && a.used >= d.perTurn) return false;
@@ -6820,7 +6820,6 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         }
         return 0;
       });
-      /** Pay what `d` asks for, or say why not. */
       /** AS MUCH OF THE LIFE GAINED AS THERE IS MANA TO SPARE FOR ("you may pay {X}, where X is less than or equal to the amount of life you gained"): the most that `payNow` lets be paid, a card each. */
       const payPart = (sub: Sub<DeckSlot>): string | null => {
         let why: string | null = "the library is too small";
@@ -6836,6 +6835,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         paidNow = n; payAhead = [];
         return null;
       };
+      /** Pay what `d` asks for, or say why not. */
       const payNow = (d: ClauseDef, part?: Cost): string | null => {
         if ("sacrifice" in d.pay!) return payLand(d, d.pay.sacrifice);
         const cost = part ?? payCosts.get(d)!;
@@ -7966,7 +7966,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           openLedger(); payAt = PAY_EARLY; pool = 0;
           // What was promised as the phase began (`takePaid`), from what is out before the land drop.
           if (dueMana > 0) {
+            // A held answer keeps its mana out of what the land adds (`manaFree`), so this payment is asked nothing for it.
+            stampR = NO_RESERVE;
             pool -= dueMana; plays++; paidCost(dueMana, genericOf(dueMana)); dueMana = 0;
+            stampR = null;
             if (extraCheck.on) { extraCheck.trig++; if (ledgerSteps.length !== 1 || !payCheck(ledgerSteps, { board: [], mana: 0 })) throw new Error(`legacy: a card was taken for mana at T${turn} that cannot be paid`); }
           }
         }

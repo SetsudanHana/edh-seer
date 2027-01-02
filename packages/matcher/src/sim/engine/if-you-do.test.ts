@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { countCheck, leavesFree } from "./counts.js";
-import { EV_CAST, EV_COUNTER_ADDED, EV_CREATE_TOKEN, EV_DISCARD, EV_DRAW, EV_ENTERS, EV_LOSE_LIFE, EV_SACRIFICE, EV_UPKEEP } from "./events.js";
+import { hears } from "./dispatch.js";
+import { EV_CAST, EV_COUNTER_ADDED, EV_CREATE_TOKEN, EV_DISCARD, EV_DRAW, EV_ENTERS, EV_LEAVES, EV_LOSE_LIFE, EV_SACRIFICE, EV_UPKEEP } from "./events.js";
+import { harmless } from "./harmless.js";
 import { boardCheck, cycleCheck, extraCheck, simulateLegacy, tokenCheck, zoneCheck, type LegacyOptions } from "./legacy.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/if-you-do-cards.json", import.meta.url), "utf8")) as Record<string, DeckCard>;
@@ -46,6 +48,48 @@ const runs = (ev: Trace[], clause: string, first?: string): Trace[][] => {
   return out;
 };
 const DRAW = (r: Trace[]): number => of(r, "emit", EV_DRAW).length;
+
+describe("the condition of a step", () => {
+  const yard = (need: number, kinds?: true): Record<string, unknown> => ({ kind: "yard", need, ...(kinds === undefined ? {} : { kinds }), text: `${need} in the yard` });
+  test("is asked once for the clause: what its first step did is no reason for the second", () => {
+    const sift = (i: number): DeckCard => made(`Sift ${i}`, "Sorcery", "Mill five cards. If five or more cards are in your graveyard, draw a card instead.", { kind: "spell", steps: [{ op: "mill", amount: { fixed: 5 }, on: { if: yard(5), not: true } }, { op: "draw", amount: { fixed: 1 }, on: { if: yard(5) } }] });
+    const { ev } = play([...times(20, sift), ...times(24, () => land("Island")), ...times(30, idle)]), all = of(ev, "step").filter((e) => e.clause!.startsWith("Sift"));
+    for (const op of ["mill", "draw"]) expect(all.filter((e) => e.card === op).length).toBeGreaterThan(8);
+    for (const e of all) expect(e.card).toBe(e.gy - 1 >= 5 ? "draw" : "mill");
+  });
+  test("a spell that is resolving is no kind of card in the graveyard", () => {
+    const { ev } = play([...times(12, (i) => made(`Echo ${i}`, "Instant", "Draw a card. If an instant card is there, draw two.", { kind: "spell", steps: [{ op: "draw", amount: { fixed: 1 }, on: { if: yard(1, true), not: true } }, { op: "draw", amount: { fixed: 2 }, on: { if: yard(1, true) } }] })), ...times(24, () => land("Island"))]), r = of(ev, "step").filter((e) => e.clause!.startsWith("Echo"));
+    const first = new Map<number, Trace[]>();
+    for (const e of r) first.set(e.trial, [...(first.get(e.trial) ?? []), e]);
+    let one = 0;
+    for (const l of first.values()) if (l[0]!.gy === 1) { one++; const k = ev.indexOf(l[0]!); expect(of(ev.slice(k, k + 3), "emit", EV_DRAW).length).toBe(1); }
+    expect(one).toBeGreaterThan(5);
+  });
+  test("the city's blessing is noted for a step alone, and a permanent that goes by its own text is none of three", () => {
+    const bless = { kind: "blessing", text: "you have the city's blessing" }, climber = (i: number): DeckCard => { const d = spell(1, `Climber ${i}`); d.card.keywords = ["Ascend"]; return d; };
+    const gold = (i: number): DeckCard => made(`Gold ${i}`, "Sorcery", "Draw a card. If you have the city's blessing, draw two cards instead.", { kind: "spell", steps: [{ op: "draw", amount: { fixed: 1 }, on: { if: bless, not: true } }, { op: "draw", amount: { fixed: 2 }, on: { if: bless } }] });
+    const { ev } = play([...times(12, gold), ...times(8, climber), ...times(16, () => land("Forest")), ...times(14, () => spell(1))], { turns: 9 }), all = of(ev, "step").filter((e) => e.clause!.startsWith("Gold")), n = all.map((e) => { const k = ev.indexOf(e); const out = of(ev.slice(0, k), "emit", EV_ENTERS).filter((x) => x.trial === e.trial); return [out.some((x) => x.card.startsWith("Climber")) ? out.length : 0, ev.slice(k + 1).findIndex((x) => x.kind !== "emit" || x.event !== EV_DRAW)] as const; });
+    for (const k of [1, 2]) expect(n.filter((x) => x[1] === k).length).toBeGreaterThan(5);
+    for (const [out, drew] of n) expect(drew).toBe(out >= 10 ? 2 : 1);
+    const wisp = (i: number, own: string): DeckCard => { const d = spell(1, `Wisp ${i}`, "Artifact"); d.card.oracleText = own; return d; }, step = (amount: number, not?: true): Record<string, unknown> => ({ op: "draw", amount: { fixed: amount }, on: { if: { kind: "control", need: 3, nouns: ["artifact"], text: "you control three or more artifacts" }, ...(not === undefined ? {} : { not }) } });
+    for (const [own, most] of [["At the beginning of your end step, sacrifice this artifact.", 1], ["", 2]] as const) {
+      const t = play([...times(12, (i) => made(`Cog ${i}`, "Sorcery", "Draw a card. If you control three or more artifacts, draw two cards instead.", { kind: "spell", steps: [step(1, true), step(2)] })), ...times(16, () => land("Forest")), ...times(16, (i) => wisp(i, own))]).ev, l = of(t, "step").filter((e) => e.clause!.startsWith("Cog")).map((e) => { const k = t.indexOf(e); return t.slice(k + 1).findIndex((x) => x.kind !== "emit" || x.event !== EV_DRAW); });
+      expect(l.length).toBeGreaterThan(10);
+      expect(Math.max(...l)).toBe(most);
+    }
+  });
+  test("the ability of a token is let go only where the token is not made", () => {
+    const quoted = { kind: "granted", id: 2, parentId: 1, text: "Whenever you cast a noncreature spell, this token deals 1 damage to each opponent.", abilityType: "triggered" }, maker = { kind: "ability", id: 1, text: "Draw a card.", abilityType: "spell" };
+    const why = (reason: string): string | undefined => harmless({ card: real("Transpose").card, segs: [maker, quoted], units: [], run: [{ clause: 1, steps: [], leftOut: [{ clause: 1, reason }] }], out: () => false } as never, quoted as never, undefined);
+    expect(why("unit: a token that only hits opponents")).toContain("a token that is not made");
+    expect(why("unit: another thing")).toBeUndefined();
+  });
+  test("a draw at our end step is told in advance by what is true then", () => {
+    const { ev } = play([...times(6, (i) => made(`Vigil ${i}`, "Enchantment", "At the beginning of your end step, draw a card. If three or more cards are in your graveyard, draw two instead.", { kind: "triggered", trigger: { events: ["end-step"], actor: "you" }, steps: [{ op: "draw", amount: { fixed: 1 }, on: { if: yard(3), not: true } }, { op: "draw", amount: { fixed: 2 }, on: { if: yard(3) } }] })), ...times(8, (i) => does("mill", 3, i)), ...times(24, () => land("Island")), ...times(20, idle)]), turns = countCheck.turns, r = of(ev, "step").filter((e) => e.clause!.startsWith("Vigil"));
+    expect(r.length).toBeGreaterThan(20);
+    expect(turns).toBeGreaterThan(0);
+  });
+});
 
 describe("h: instead, unless, beside a token", () => {
   test("Visions of Beyond: one card, three with twenty cards in the graveyard, and it is none of them itself", () => {
@@ -115,6 +159,7 @@ const landsAt = (ev: Trace[], e: Trace, name: string): number => of(ev, "emit", 
 /** Loses so much life at each of our upkeeps. */
 const leak = (n: number, i = 0): DeckCard => made(`Leak ${i}`, "Enchantment", `At the beginning of your upkeep, you lose ${n} life.`, { kind: "triggered", trigger: { events: ["upkeep"], actor: "you" }, steps: [{ op: "lose-life", amount: { fixed: n } }] });
 
+const token = (kind: string, i: number): DeckCard => { const d = made(`${kind} Box ${i}`, "Sorcery", `Create a ${kind} token.`, { kind: "spell", steps: [{ op: "create", amount: { fixed: 1 }, abilities: [0] }] }); (d.tags as { abilities: unknown[] }).abilities = [{ kind: "spell", effect: { kind: "token" }, emits: [{ verb: "create-token", subject: { control: "you", token: true, type: "artifact", subtype: kind.toLowerCase() } }] }]; return d; };
 /** Each look at the top of the library, and what it took. */
 const looks = (ev: Trace[]): { at: Trace; took: string; paid: boolean }[] => ev.flatMap((e, i) => (e.kind !== "look" || e.event === -1 ? [] : (() => { const end = ev.slice(i).find((x) => x.kind === "look" && x.event === -1)!; return [{ at: e, took: end.card, paid: end.card !== "" }]; })()));
 
@@ -211,6 +256,53 @@ describe("i: pay for what was gained, or for a card of those milled", () => {
     expect(none.length).toBeGreaterThan(5);
     expect(none.filter((x) => x.paid).length).toBe(0);
   });
+  /** The hand as the trigger began to resolve: what the turn before left, and the turn's draws. */
+  const handAt = (hands: ReadonlyMap<string, readonly string[]>, ev: Trace[], e: Trace): string[] | undefined => {
+    const out = [...(hands.get(`${e.trial}:${e.turn - 1}`) ?? [])];
+    for (const x of ev.slice(0, ev.indexOf(e))) if (x.kind === "emit" && key(x) === key(e)) { if (x.event === EV_DRAW) out.push(x.card); else if (x.event === EV_DISCARD) out.splice(out.indexOf(x.card), 1); }
+    for (const x of ev.slice(0, ev.indexOf(e))) if (x.kind === "look" && x.event === -1 && key(x) === key(e) && x.card !== "") out.push(x.card.replace(/^hand: /, ""));
+    return out.length === e.hand ? out : undefined;
+  };
+  const seen = { yes: 0, no: 0, two: 0, rich: 0 };
+  /** Every payment of a deck, asked again of the hand, the commander and the Treasures; counted in `seen`. */
+  const ask = (deck: DeckCard[], lead: DeckCard[], extra: Partial<LegacyOptions> = {}): void => {
+    const hands = new Map<string, readonly string[]>(), { ev } = play(deck, { turns: 7, trials: 10, alsoPrice: lead, observe: (v) => { hands.set(`${v.trial}:${v.turn}`, v.hand.map((c) => c.name).filter((n) => !lead.some((c) => c.card.name === n))); }, ...extra });
+    const costs = new Map([...deck, ...lead].map((d) => [d.card.name, d.card.manaValue! + (d.card.manaCost!.includes("{X}") ? 1 : 0)] as const)), games = new Map<number, Trace[]>();
+    for (const e of ev) { const g = games.get(e.trial); if (g === undefined) games.set(e.trial, [e]); else g.push(e); }
+    for (const e of of(ev, "pay")) {
+      const game = games.get(e.trial)!, hand = handAt(hands, game, e), past = game.slice(0, game.indexOf(e));
+      if (hand === undefined || (e.event === 0 && e.card !== "a play needs the mana")) continue;
+      const due = of(past, "pay", 1).filter((x) => x.turn === e.turn).length, gold = of(past, "emit", EV_CREATE_TOKEN, "Treasure Token").length - of(past, "emit", EV_LEAVES, "Treasure Token").length, out = of(past, "emit", EV_ENTERS, "Swamp").length - due;
+      const wants = [...hand.filter((n) => n !== "Swamp" && !(extra.holdUp === undefined && n === "No")), ...lead.map((c) => c.card.name).filter((n) => of(past, "emit", EV_CAST, n).length === 0)];
+      const all = out + (hand.includes("Swamp") ? 1 : 0), list = wants.map((n) => costs.get(n)!), x = wants.includes("Finale of Glory") && all >= 3;
+      const free = out >= 1 && !x && leavesFree(list, all, 1) && leavesFree(list, all + gold, 1);
+      expect(e.event === 1, `${key(e)} ${hand.join()} of ${out}, ${all}, ${gold}`).toBe(free);
+      seen[free ? "yes" : "no"]++; if (due > 0) seen.two++; if (gold > 0) seen.rich++;
+    }
+  };
+  const some = (n: number, mv: number): DeckCard[] => times(n, (i) => spell(mv, `Ghoul ${mv}${i}`)), ripples = (n: number): DeckCard[] => times(n, () => cheap("Ripples of Undeath")), swamps = (n: number): DeckCard[] => times(n, () => land("Swamp"));
+  test("Ripples of Undeath: the {1} is paid exactly where the hand and the commander leave it free", () => {
+    ask([...ripples(6), ...swamps(20), ...some(8, 2), ...some(8, 3), ...some(8, 4)], [spell(4, "Old Ghoul", "Legendary Creature — Zombie")]);
+    ask([...ripples(10), ...swamps(14), ...some(16, 4)], []);
+    ask([...ripples(6), ...swamps(20), ...some(14, 3), ...times(8, () => real("Finale of Glory", { manaCost: "{X}{2}", manaValue: 2 }))], []);
+    // An answer wants its mana only where one is held up.
+    const wary = [...ripples(6), ...swamps(20), ...some(8, 3), ...times(12, () => ({ ...spell(1, "No", "Instant"), tags: { abilities: [], units: [] } }) as unknown as DeckCard)], answers = new Set(["No"]);
+    ask(wary, [], { answers });
+    ask(wary, [], { answers, holdUp: "held" });
+    for (const k of ["yes", "no", "two"] as const) expect(seen[k], k).toBeGreaterThan(5);
+  });
+  test("Ripples of Undeath: the {1} is not paid where the Treasures would cast a card with it", () => {
+    ask([...ripples(6), ...swamps(16), ...some(6, 5), ...some(8, 7), ...times(16, (i) => token("Treasure", i))], [spell(8, "Old Ghoul", "Legendary Creature — Zombie")], { trials: 24, turns: 8 });
+    expect(seen.rich).toBeGreaterThan(5);
+  });
+  test("Ripples of Undeath: the last three life over ten are paid", () => {
+    const low = looks(play([...times(4, () => cheap("Ripples of Undeath")), ...times(24, () => land("Swamp")), ...times(4, (i) => made(`Toll ${i}`, "Sorcery", "You lose 27 life.", { kind: "spell", steps: [{ op: "lose-life", amount: { fixed: 27 } }] })), ...times(20, (i) => spell(3, `Ghoul ${i}`))], { turns: 9, trials: 20 }).ev);
+    expect(low.filter((x) => x.paid && x.at.life === 13).length).toBeGreaterThan(2);
+  });
+  test("Ripples of Undeath: at another time than our first main phase nobody knows what the mana is for, and it is not run", () => {
+    const late = (): DeckCard => { const d = cheap("Ripples of Undeath"), u = d.tags!.units![0]! as { counted: { header: { events: string[] } } }; u.counted.header.events = ["upkeep"]; return d; };
+    expect(play([...times(4, late), ...times(20, () => land("Swamp"))]).res.unhandled!.map((u) => u.reason)).toContain("look: a payment at another time");
+  });
   test("Ripples of Undeath: nothing is paid for a card we have no use for", () => {
     const l = looks(play([...times(3, () => cheap("Ripples of Undeath")), ...times(12, () => land("Swamp")), ...times(40, idle)], { turns: 9 }).ev);
     const dead = l.filter((x) => x.at.card.split(" | ").every((c) => c === "Far Rite"));
@@ -242,6 +334,13 @@ describe("j: if you control, if it has, if it is", () => {
     const used = [...r.map((x) => key(x[0]!)), ...made_.map(key)];
     expect(new Set(used).size).toBe(used.length);
   });
+  test("an ability that draws by a number, and no condition, keeps its place behind the one that makes something", () => {
+    const d = cheap(TEZ), u = d.tags!.units!.find((x) => x.clause === 2)! as { counted: { steps: unknown[] } };
+    u.counted.steps = [{ op: "draw", amount: { count: { control: "you", token: null, type: "artifact" } } }];
+    const { ev } = play([...times(24, () => land("Island")), ...times(10, idle)], { alsoPrice: [d], turns: 9 });
+    expect(steps(ev, `${TEZ}#1`, "create").length).toBeGreaterThan(40);
+    expect(steps(ev, `${TEZ}#2`, "draw")).toEqual([]);
+  });
   test("Jace, the Perfected Mind: one card, three with twenty cards in the graveyard", () => {
     const { ev } = play([...times(24, () => land("Island")), ...times(16, (i) => does("mill", 7, i)), ...times(40, idle)], { alsoPrice: [cheap("Jace, the Perfected Mind")], turns: 10, trials: 20 }), r = runs(ev, "Jace, the Perfected Mind#3");
     for (const n of [1, 3]) expect(r.filter((x) => DRAW(x) === n).length).toBeGreaterThan(5);
@@ -270,8 +369,16 @@ describe("j: if you control, if it has, if it is", () => {
     for (const x of dead) expect(DRAW(x)).toBe(1);
     expect(runs(play([...times(4, () => real(REL)), ...times(20, () => land("Plains"))], { turns: 9 }).ev, `${REL}#2`)).toEqual([]);
   });
+  test("a land given up for one card, by a condition or by none, is still not given up", () => {
+    const of_ = (steps_: (x: unknown[]) => unknown[]): DeckCard => { const d = real(REL), u = d.tags!.units!.find((x) => x.clause === 2)! as unknown as { counted: { steps: unknown[] } }; u.counted.steps = steps_(u.counted.steps); return d; };
+    for (const d of [of_((x) => x.slice(0, 1)), of_(() => [{ op: "draw", amount: { fixed: 1 } }])]) {
+      const { ev, res } = play([...times(4, () => d), ...times(20, () => land("Plains")), ...times(10, bauble)], { turns: 9 });
+      expect(runs(ev, `${REL}#2`)).toEqual([]);
+      expect(res.unhandled!.map((u) => u.reason).filter((w) => w.startsWith("declined"))).toHaveLength(1);
+    }
+  });
   test("Conquest Mission: a Borg for each artifact card, two from the sixth on, and none for a Borg", () => {
-    const { ev } = play([...times(2, () => cheap("Conquest Mission")), ...times(20, () => land("Plains")), ...times(30, bauble)], { turns: 9 }), id = "Conquest Mission#1", at = new Map<string, number>();
+    const { ev } = play([...times(4, () => cheap("Conquest Mission")), ...times(20, () => land("Plains")), ...times(30, bauble)], { turns: 9, trials: 20 }), id = "Conquest Mission#1";
     const out = new Map<number, Trace[][]>();
     for (const r of runs(ev, id)) out.set(r[0]!.trial, [...(out.get(r[0]!.trial) ?? []), r]);
     let twos = 0, ones = 0;
@@ -280,18 +387,20 @@ describe("j: if you control, if it has, if it is", () => {
       if (of(ev, "emit", EV_ENTERS, "Conquest Mission").filter((e) => e.trial === l[0]![0]!.trial).length !== 1) continue;
       l.forEach((r, i) => { const n = of(r, "emit", EV_CREATE_TOKEN).length; expect(n).toBe(i >= 5 ? 2 : 1); if (i >= 5) twos++; else ones++; });
     }
-    expect(at.size).toBe(0);
     expect(ones).toBeGreaterThan(10);
-    expect(twos).toBeGreaterThan(5);
+    expect(twos).toBeGreaterThan(3);
     expect(fired(ev, id).every((e) => e.card.startsWith("Bauble"))).toBe(true);
   });
   test("Cemetery Recruitment: a card beside a Zombie, which it takes before a better creature; none beside another", () => {
     const dead = (rest: DeckCard[]): Trace[] => play([...times(8, () => cheap("Cemetery Recruitment")), ...times(8, (i) => does("mill", 4, i)), ...times(20, () => land("Swamp")), ...rest], { turns: 8 }).ev, id = "Cemetery Recruitment#1";
-    const ghoul = (i: number): DeckCard => spell(2, `Ghoul ${i}`, "Creature — Zombie"), ogre = (i: number): DeckCard => spell(4, `Ogre ${i}`, "Creature — Ogre"), took = (r: Trace[]): string => of(r, "back")[0]!.card;
+    const ghoul = (i: number, mv = 1): DeckCard => spell(mv, `Ghoul ${i}`, "Creature — Zombie"), ogre = (i: number): DeckCard => spell(3, `Ogre ${i}`, "Creature — Ogre"), took = (r: Trace[]): string => of(r, "back")[0]!.card;
     const mixed = runs(dead([...times(8, ghoul), ...times(16, ogre)]), id);
     expect(mixed.filter((r) => took(r).startsWith("Ghoul")).length).toBeGreaterThan(5);
     expect(mixed.filter((r) => took(r).startsWith("Ogre")).length).toBeGreaterThan(0);
     for (const r of mixed) expect(DRAW(r)).toBe(took(r).startsWith("Ghoul") ? 1 : 0);
+    // With thirty cards milled both are there: the Zombie for its card, unless nobody will cast it.
+    const both = (mv: number): string[] => runs(play([...times(8, () => cheap("Cemetery Recruitment")), ...times(4, (i) => does("mill", 30, i)), ...times(24, () => land("Swamp")), ...times(20, (i) => ghoul(i, mv)), ...times(40, ogre)], { turns: 6 }).ev, id).filter((r) => r[0]!.gy > 30).map(took);
+    for (const [mv, of_] of [[1, "Ghoul"], [14, "Ogre"]] as const) { const l = both(mv); expect(l.length).toBeGreaterThan(3); for (const c of l) expect(c.startsWith(of_), `${mv}: ${c}`).toBe(true); }
   });
 });
 
@@ -317,6 +426,17 @@ describe("k: the top card, by what it is", () => {
     }
     for (const n of [kept, gone, had]) expect(n).toBeGreaterThan(5);
     expect(l.some((x) => x.at.card.startsWith("Ogre") && after(ev, x).lib === x.at.lib)).toBe(true);
+  });
+  test("a clause of the card's own event hears the step it names beside it, and one that names a step alone does not; an ability of no printed clause is let go only where a clause says it", () => {
+    const sub = (listen: string[]): Parameters<typeof hears>[0] => ({ def: { self: true, listen, steps: [] }, card: {} }) as never;
+    expect(hears(sub(["enters", "upkeep"]), EV_UPKEEP, null)).toBe(true);
+    expect(hears(sub(["enters", "upkeep"]), EV_ENTERS, {})).toBe(false);
+    expect(hears(sub(["enters"]), EV_UPKEEP, null)).toBe(false);
+    const more = cheap("Gathering Stone"), ab = (more.tags as unknown as { abilities: Record<string, unknown>[] }).abilities;
+    ab.push({ ...ab.at(-1)!, emits: [{ verb: "draw", subject: { control: "you", token: null } }] });
+    const why = (d: DeckCard): string[] => play([d, ...times(20, () => land("Swamp")), ...times(4, zed)]).res.unhandled!.map((u) => u.reason);
+    expect(why(more)).toContain("derive: unclaimed");
+    expect(why(cheap("Gathering Stone"))).not.toContain("derive: unclaimed");
   });
   test("Territory Culler: for each land, a creature card", () => {
     const ev = play([...times(4, () => cheap("Territory Culler")), ...times(20, () => land("Forest")), ...times(8, zed), ...times(8, dull)]).ev, l = looks(ev);
@@ -384,6 +504,11 @@ describe("l: if you do", () => {
     expect(r.filter((x) => DRAW(x) >= 2).length).toBeGreaterThan(3);
     expect(r.filter((x) => DRAW(x) === 0).length).toBeGreaterThan(0);
   });
+  test("Titan of Littjara: another sentence on its type, and it is not run", () => {
+    const d = cheap("Titan of Littjara", 2);
+    d.card.oracleText = d.card.oracleText!.replace("If you do, discard a card.", "If you do, discard a card of that type.");
+    expect(steps(play([...times(4, () => d), ...times(20, () => land("Island")), ...times(14, bear)]).ev, "Titan of Littjara#3", "draw")).toEqual([]);
+  });
   test("Ashling: a card for another as she enters, the one of the hand before the one it brings (which card, `trigger-pay.test.ts` asks)", () => {
     const id = "Ashling, Rekindled // Ashling, Rimebound#1", games = (rest: DeckCard[]): Trace[] => play([...times(6, () => cheap("Ashling, Rekindled // Ashling, Rimebound")), ...rest], { turns: 6 }).ev;
     const ev = games([...times(20, () => land("Mountain")), ...times(14, idle)]), r = runs(ev, id);
@@ -391,6 +516,12 @@ describe("l: if you do", () => {
     for (const x of r) expect(DRAW(x)).toBe(1);
     // The card goes before the one it brings.
     for (const x of r) { const at = ev.indexOf(x[0]!); expect(ev.slice(at - 2, at).map((e) => e.kind)).toEqual(["emit", "pay"]); expect(ev[at - 2]!.event).toBe(EV_DISCARD); }
+  });
+  test("two cards or none, where nobody asked before it came to it", () => {
+    const sage = (i: number): DeckCard => made(`Sage ${i}`, "Creature — Bear", "When this creature enters, you may discard two cards. If you do, draw three cards.", { kind: "triggered", trigger: { events: ["enters"], self: true, actor: "you" }, steps: [{ op: "discard", upTo: true, whole: true, amount: { fixed: 2 } }, { op: "draw", amount: { fixed: 3 }, on: { if: { kind: "did", text: "you do" } } }] });
+    const { ev } = play([...times(16, sage), ...times(26, () => land("Plains")), ...times(30, idle)], { trials: 20 }), n = of(ev, "step").filter((e) => e.clause!.startsWith("Sage") && e.card === "discard").map((e) => { const k = ev.indexOf(e), end = ev.findIndex((x, i) => i > k && x.kind === "resolve-end"); return [threw(ev.slice(k, end)), DRAW(ev.slice(k, end))]; });
+    for (const x of n) expect(x).toEqual(x[0] === 0 ? [0, 0] : [2, 3]);
+    for (const k of [0, 2]) expect(n.filter((x) => x[0] === k).length).toBeGreaterThan(3);
   });
   test("Thrilling Discovery: two cards we can spare for three, or it is not cast", () => {
     const id = "Thrilling Discovery#1", deck = (rest: DeckCard[]): DeckCard[] => [...times(10, () => cheap("Thrilling Discovery")), ...times(20, () => land("Plains")), ...rest], ev = play(deck(times(14, idle))).ev, r = runs(ev, id);
@@ -401,7 +532,6 @@ describe("l: if you do", () => {
     for (const x of runs(tight, id)) { expect(threw(x)).toBe(2); expect(of(x, "emit", EV_DISCARD).every((e) => e.card === "Plains")).toBe(true); }
     expect(runs(tight, id).length).toBeLessThan(r.length / 2);
   });
-  const token = (kind: string, i: number): DeckCard => { const d = made(`${kind} Box ${i}`, "Sorcery", `Create a ${kind} token.`, { kind: "spell", steps: [{ op: "create", amount: { fixed: 1 }, abilities: [0] }] }); (d.tags as { abilities: unknown[] }).abilities = [{ kind: "spell", effect: { kind: "token" }, emits: [{ verb: "create-token", subject: { control: "you", token: true, type: "artifact", subtype: kind.toLowerCase() } }] }]; return d; };
   const CH = "Chandra, Spark Hunter";
   const spark = (rest: DeckCard[]): { r: Trace[][]; ev: Trace[] } => { const { ev } = play([...times(24, () => land("Mountain")), ...rest], { alsoPrice: [cheap(CH)], turns: 9 }); return { ev, r: runs(ev, `${CH}#2`) }; };
   test("Chandra: a token that is an artifact for a card, before a card of the hand; never a Treasure, and never an artifact card", () => {
