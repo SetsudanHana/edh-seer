@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { countCheck, leavesFree } from "./counts.js";
-import { EV_CAST, EV_CREATE_TOKEN, EV_DRAW, EV_ENTERS, EV_LOSE_LIFE } from "./events.js";
+import { EV_CAST, EV_COUNTER_ADDED, EV_CREATE_TOKEN, EV_DRAW, EV_ENTERS, EV_LOSE_LIFE, EV_UPKEEP } from "./events.js";
 import { boardCheck, cycleCheck, extraCheck, simulateLegacy, tokenCheck, zoneCheck, type LegacyOptions } from "./legacy.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/if-you-do-cards.json", import.meta.url), "utf8")) as Record<string, DeckCard>;
@@ -13,7 +13,6 @@ const cheap = (n: string, mv = 1): DeckCard => real(n, { manaCost: `{${mv}}`, ma
 const times = (n: number, f: (i: number) => DeckCard): DeckCard[] => Array.from({ length: n }, (_, i) => f(i));
 const LETTER: Record<string, string> = { Swamp: "B", Mountain: "R", Forest: "G", Island: "U", Plains: "W" };
 const land = (name: string): DeckCard => ({ card: { name, typeLine: `Basic Land — ${name}`, oracleText: `({T}: Add {${LETTER[name]}}.)`, keywords: [], colors: [], colorIdentity: [], producedMana: [LETTER[name]], manaValue: 0, manaCost: "", layout: "normal" }, tags: null }) as unknown as DeckCard;
-const other = (i: number): DeckCard => { const d = land("Island"); d.card = { ...d.card, name: `Isle ${i}`, typeLine: "Land — Island" } as never; return d; };
 const spell = (mv: number, name = `Bear ${mv}`, typeLine = "Creature — Bear", toughness = "2"): DeckCard => ({ card: { name, typeLine, oracleText: "", keywords: [], colors: [], colorIdentity: [], manaValue: mv, manaCost: `{${mv}}`, power: "1", toughness, layout: "normal" }, tags: null }) as unknown as DeckCard;
 /** A card no game casts. */
 const idle = (): DeckCard => spell(14, "Far Rite", "Sorcery");
@@ -30,19 +29,17 @@ const of = (ev: Trace[], kind: string, event?: number, card?: string): Trace[] =
 const fired = (ev: Trace[], clause: string): Trace[] => ev.filter((e) => e.kind === "fire" && e.clause === clause);
 const steps = (ev: Trace[], clause: string, op: string): Trace[] => ev.filter((e) => e.kind === "step" && e.clause === clause && e.card === op);
 const key = (e: Trace): string => `${e.trial}:${e.turn}`;
-/** The turn a card entered, by game. */
-const came = (ev: Trace[], card: string): Map<number, number> => new Map(of(ev, "emit", EV_ENTERS, card).map((e) => [e.trial, e.turn]));
 
 const CHECKS = [countCheck, extraCheck, boardCheck, zoneCheck, tokenCheck, cycleCheck];
 beforeAll(() => { for (const c of CHECKS) c.on = true; });
 afterAll(() => { for (const c of CHECKS) c.on = false; });
 
-/** What happened from each time the clause began to do something until it was done. */
-const runs = (ev: Trace[], clause: string): Trace[][] => {
+/** What happened from each time the clause began to do something until it was done. `first`: the step it begins with, for one that may run twice in a row. */
+const runs = (ev: Trace[], clause: string, first?: string): Trace[][] => {
   const out: Trace[][] = [];
   for (let i = 0; i < ev.length; i++) {
     if (ev[i]!.kind !== "step" || ev[i]!.clause !== clause) continue;
-    let j = i; while (j < ev.length && ev[j]!.kind !== "resolve-end" && !(ev[j]!.kind === "emit" && ev[j]!.event === EV_CAST) && !(ev[j]!.kind === "step" && ev[j]!.clause !== clause) && ev[j]!.trial === ev[i]!.trial && ev[j]!.turn === ev[i]!.turn) j++;
+    let j = i; while (j < ev.length && ev[j]!.kind !== "resolve-end" && !(ev[j]!.kind === "emit" && ev[j]!.event === EV_CAST) && !(j > i && first !== undefined && ev[j]!.kind === "step" && ev[j]!.card === first) && !(ev[j]!.kind === "step" && ev[j]!.clause !== clause) && ev[j]!.trial === ev[i]!.trial && ev[j]!.turn === ev[i]!.turn) j++;
     out.push(ev.slice(i, j));
     i = j - 1;
   }
@@ -118,6 +115,9 @@ const landsAt = (ev: Trace[], e: Trace, name: string): number => of(ev, "emit", 
 /** Loses so much life at each of our upkeeps. */
 const leak = (n: number, i = 0): DeckCard => made(`Leak ${i}`, "Enchantment", `At the beginning of your upkeep, you lose ${n} life.`, { kind: "triggered", trigger: { events: ["upkeep"], actor: "you" }, steps: [{ op: "lose-life", amount: { fixed: n } }] });
 
+/** Each look at the top of the library, and what it took. */
+const looks = (ev: Trace[]): { at: Trace; took: string; paid: boolean }[] => ev.flatMap((e, i) => (e.kind !== "look" || e.event === -1 ? [] : (() => { const end = ev.slice(i).find((x) => x.kind === "look" && x.event === -1)!; return [{ at: e, took: end.card, paid: end.card !== "" }]; })()));
+
 describe("i: pay for what was gained, or for a card of those milled", () => {
   test("the {1} is free where the best play takes no more without it", () => {
     expect(leavesFree([2, 3], 4, 1)).toBe(true);
@@ -179,8 +179,6 @@ describe("i: pay for what was gained, or for a card of those milled", () => {
     expect(of(ev, "pay", 0).filter((e) => e.clause === NIV && e.card === "the library is too small").length).toBeGreaterThan(0);
     for (const x of r) expect(DRAW(x)).toBe(2);
   });
-  const RIP = "Ripples of Undeath#1";
-  const looks = (ev: Trace[]): { at: Trace; took: string; paid: boolean }[] => ev.flatMap((e, i) => (e.kind !== "look" || e.event === -1 ? [] : (() => { const end = ev.slice(i).find((x) => x.kind === "look" && x.event === -1)!; return [{ at: e, took: end.card, paid: end.card !== "" }]; })()));
   test("Ripples of Undeath: three cards milled each turn, one of them back for {1} and 3 life, while it costs no play", () => {
     const deck = [...times(3, () => cheap("Ripples of Undeath")), ...times(24, () => land("Swamp")), ...times(20, (i) => spell(3, `Ghoul ${i}`))], { ev } = play(deck, { turns: 9, trials: 16 }), l = looks(ev), mv = new Map<string, number>([["Ripples of Undeath", 1], ...Array.from({ length: 20 }, (_, i) => [`Ghoul ${i}`, 3] as const)]);
     expect(l.length).toBeGreaterThan(40);
@@ -294,5 +292,79 @@ describe("j: if you control, if it has, if it is", () => {
     expect(mixed.filter((r) => took(r).startsWith("Ghoul")).length).toBeGreaterThan(5);
     expect(mixed.filter((r) => took(r).startsWith("Ogre")).length).toBeGreaterThan(0);
     for (const r of mixed) expect(DRAW(r)).toBe(took(r).startsWith("Ghoul") ? 1 : 0);
+  });
+});
+
+describe("k: the top card, by what it is", () => {
+  const zed = (i: number, mv = 2): DeckCard => spell(mv, `Zed ${i}`, "Creature — Zombie"), ogre = (i: number): DeckCard => spell(3, `Ogre ${i}`, "Creature — Ogre"), dull = idle;
+  /** What became of the card one look saw. */
+  const after = (ev: Trace[], l: { at: Trace }): Trace => ev.slice(ev.indexOf(l.at)).find((e) => e.kind === "look" && e.event === -1)!;
+  test("Gathering Stone: as it enters and at each upkeep; a card of the type into the hand, a useful one stays, another goes", () => {
+    const ev = play([...times(3, () => cheap("Gathering Stone")), ...times(12, zed), ...times(6, ogre), ...times(16, () => land("Swamp")), ...times(14, dull)], { turns: 9, trials: 16 }).ev, id = "Gathering Stone#3", l = looks(ev), came_ = of(ev, "emit", EV_ENTERS, "Gathering Stone");
+    const at = fired(ev, id);
+    expect(at.filter((e) => e.event === EV_ENTERS).length).toBe(came_.length);
+    expect(at.filter((e) => e.event === EV_UPKEEP).length).toBeGreaterThan(20);
+    expect(l.length).toBe(at.length);
+    let kept = 0, gone = 0, had = 0;
+    for (const x of l) {
+      const e = after(ev, x), fits = x.at.card.startsWith("Zed");
+      expect(x.took).toBe(fits ? `hand: ${x.at.card}` : "");
+      if (fits) { had++; expect(e.hand).toBe(x.at.hand + 1); continue; }
+      const stays = e.lib === x.at.lib;
+      expect(e.gy).toBe(x.at.gy + (stays ? 0 : 1));
+      if (stays) kept++; else gone++;
+      if (x.at.card === "Far Rite") expect(stays).toBe(false);
+    }
+    for (const n of [kept, gone, had]) expect(n).toBeGreaterThan(5);
+    expect(l.some((x) => x.at.card.startsWith("Ogre") && after(ev, x).lib === x.at.lib)).toBe(true);
+  });
+  test("Territory Culler: for each land, a creature card", () => {
+    const ev = play([...times(4, () => cheap("Territory Culler")), ...times(20, () => land("Forest")), ...times(8, zed), ...times(8, dull)]).ev, l = looks(ev);
+    expect(l.length).toBeGreaterThan(20);
+    expect(l.length).toBe(fired(ev, "Territory Culler#3").length);
+    for (const x of l) expect(x.took !== "").toBe(/^(?:Zed|Territory)/.test(x.at.card));
+    expect(l.filter((x) => x.took !== "").length).toBeGreaterThan(5);
+  });
+  test("Nylea: as often as there is mana, and not again for a card she left on top", () => {
+    const ev = play([...times(24, () => land("Forest")), ...times(6, zed), ...times(10, (i) => spell(3, `Charm ${i}`, "Sorcery")), ...times(10, dull)], { alsoPrice: [cheap("Nylea, Keen-Eyed")], turns: 9 }).ev, l = looks(ev);
+    expect(l.length).toBeGreaterThan(20);
+    expect(l.filter((x) => x.took !== "").length).toBeGreaterThan(3);
+    for (const x of l) expect(x.took !== "").toBe(x.at.card.startsWith("Zed"));
+    const stays = l.filter((x) => x.took === "" && after(ev, x).lib === x.at.lib);
+    expect(stays.length).toBeGreaterThan(0);
+    for (const x of stays) { const k = l.indexOf(x), next = l[k + 1]; if (next !== undefined && key(next.at) === key(x.at)) expect(next.at.lib).toBeLessThan(x.at.lib); }
+  });
+  test("Druidic Satchel: a Saproling for a creature, the land onto the battlefield, 2 life for the rest", () => {
+    const ev = play([...times(4, () => cheap("Druidic Satchel")), ...times(20, () => land("Forest")), ...times(10, zed), ...times(10, dull)], { turns: 9 }).ev, r = runs(ev, "Druidic Satchel#1", "reveal"), seen = { creature: 0, land: 0, rest: 0 };
+    for (const x of r) {
+      const look = of(x, "look").find((e) => e.event === 1)!, did = of(x, "step").map((e) => e.card), c = look.card;
+      const kind = c.startsWith("Zed") ? "creature" : c === "Forest" ? "land" : "rest";
+      seen[kind]++;
+      expect(did).toEqual(kind === "creature" ? ["reveal", "create", "put"] : kind === "land" ? ["reveal", "put"] : ["reveal", "put", "gain-life"]);
+      expect(of(x, "look").find((e) => e.event === -1)!.card).toBe(kind === "land" ? "battlefield: Forest" : "");
+      // The card stays where it is.
+      if (kind !== "land") expect(of(x, "look").at(-1)!.lib).toBe(look.lib);
+      if (kind === "creature") expect(of(x, "emit", EV_CREATE_TOKEN).length).toBe(1);
+    }
+    for (const n of Object.values(seen)) expect(n).toBeGreaterThan(3);
+  });
+  test("Thrasios: a land onto the battlefield, or else the card", () => {
+    const ev = play([...times(24, () => land("Forest")), ...times(14, dull)], { alsoPrice: [cheap("Thrasios, Triton Hero")], turns: 10 }).ev, r = runs(ev, "Thrasios, Triton Hero#1", "scry");
+    let lands = 0, cards = 0;
+    for (const x of r) { const look = of(x, "look")[0]!, isLand = look.card === "Forest"; expect(DRAW(x)).toBe(isLand ? 0 : 1); if (!isLand) expect(of(x, "emit", EV_DRAW)[0]!.card).toBe(look.card); expect(of(x, "step").map((e) => e.card)).toEqual(isLand ? ["scry", "reveal", "put"] : ["scry", "reveal", "put", "draw"]); if (isLand) lands++; else cards++; }
+    expect(lands).toBeGreaterThan(8);
+    expect(cards).toBeGreaterThan(5);
+  });
+  test("B'Elanna Torres: a card for an artifact, or else two counters; Elven Farsight: a card for a creature, or none", () => {
+    const ev = play([...times(24, () => land("Forest")), ...times(10, (i) => spell(1, `Bauble ${i}`, "Artifact")), ...times(10, dull)], { alsoPrice: [cheap("B'Elanna Torres, Scrapper")], turns: 9 }).ev, r = runs(ev, "B'Elanna Torres, Scrapper#2");
+    const drew = r.filter((x) => DRAW(x) === 1), put = r.filter((x) => of(x, "emit", EV_COUNTER_ADDED).length === 1);
+    expect(drew.length).toBeGreaterThan(5);
+    expect(put.length).toBeGreaterThan(5);
+    expect(drew.length + put.length).toBe(r.length);
+    for (const x of drew) expect(of(x, "emit", EV_DRAW)[0]!.card.startsWith("Bauble")).toBe(true);
+    const fev = play([...times(10, () => cheap("Elven Farsight")), ...times(20, () => land("Forest")), ...times(12, zed), ...times(6, dull)]).ev, f = runs(fev, "Elven Farsight#1");
+    expect(f.filter((x) => DRAW(x) === 1).length).toBeGreaterThan(5);
+    expect(f.filter((x) => DRAW(x) === 0).length).toBeGreaterThan(5);
+    for (const x of f) if (DRAW(x) === 1) expect(of(x, "emit", EV_DRAW)[0]!.card.startsWith("Zed")).toBe(true);
   });
 });

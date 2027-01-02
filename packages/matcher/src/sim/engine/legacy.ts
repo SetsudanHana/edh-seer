@@ -1955,6 +1955,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (countCheck.on) checkCond(on, src, null, is);
       return is;
     };
+    /** The card a look left on top of the library, which the same look would find there again. */
+    let keptTop: DeckSlot | null = null;
     /** The card the clause that is resolving has shown from the top of the library, or brought back from the graveyard (`HeaderIf` "shown"). */
     let shownNow: DeckSlot | null = null;
     /** A spell that is resolving is still on the stack (CR 608.2n), and lies in our graveyard here. */
@@ -2795,6 +2797,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const ready = (a: Act, asideCounters = false): boolean => {
       const s = a.spec, p = a.bf, d = s.def.activation!, turn = game.turn;
       if (s.last && !handEmpty()) return false;
+      // It would show the card it left there, and not take it.
+      if (keptTop !== null && s.looks && game.library[0] === keptTop && s.def.steps.some((x) => x.look?.may === true && !x.look.takes.some((k) => k.of === undefined || k.of.some((f) => fitsAsCard(f, keptTop!))))) return false;
       if (s.full !== undefined) { const n = tellNow(s.def, 0, p.card).draws; if (n < s.full && (n === 0 || !handEmpty())) return false; }
       // The end-step spend is on another player's turn: a use there does not count against this turn's, but it is still our turn `turn` for summoning sickness (CR 302.6: since OUR most recent turn began).
       if (d.tap && (p.tapped || (s.creature && p.enteredTurn >= turn))) return false;
@@ -3306,7 +3310,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         }
         // The rest, where the words say. In a random order, or in any: the library was shuffled and which card was taken did not depend on where it lay, so the order they lie in is a random one as it is.
         // Back on top in the order they are wanted, chosen while they all still lie in the library (`handNow` counts every zone).
-        if (at.rest === "top") while (left.length > 0) { const c = left.length === 1 ? left[0]! : choices.taken(left, takeAsk())!; left.splice(left.indexOf(c), 1); top.push(c); }
+        // One we need not put into the graveyard stays where it is when we would take it (`ChoicePolicy.worth`).
+        const stays = at.may === true && left.length > 0 && choices.worth(left, takeAsk());
+        if (stays) keptTop = left[0]!;
+        if (at.rest === "top" || stays) while (left.length > 0) { const c = left.length === 1 ? left[0]! : choices.taken(left, takeAsk())!; left.splice(left.indexOf(c), 1); top.push(c); }
         lib.splice(0, left.length + top.length);
         if (at.rest === "graveyard") game.graveyard.push(...left); else if (at.rest === "exile") for (const c of left) spoil(c); else lib.push(...left);
         lib.unshift(...top);
@@ -8476,7 +8483,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (taxed.size !== 0) untax();
       if (cutMoved !== 0 || cutTax.size !== 0) uncut();
       if (yardOn) { backAt.clear(); aimed.length = 0; aimNow = null; }
-      disp.reset(); endDrawN = 0; tokenN = 0; tokenMana = 0; tokenSources = null; offered = 0; tokensRun = 0; tokensIn = -1; tokenTurn = -1; mainOver = false; blessed = false; sawTen = false; gainedNow = 0; lostNow = 0; lifeThen = START_LIFE; leftYard = false; enteredNow.length = 0; diedNow.length = 0; countedNow.length = 0;
+      disp.reset(); endDrawN = 0; tokenN = 0; tokenMana = 0; tokenSources = null; offered = 0; tokensRun = 0; tokensIn = -1; tokenTurn = -1; mainOver = false; blessed = false; sawTen = false; gainedNow = 0; lostNow = 0; lifeThen = START_LIFE; leftYard = false; keptTop = null; shownNow = null; paidNow = 0; dueMana = 0; enteredNow.length = 0; diedNow.length = 0; countedNow.length = 0;
       if (tokenCheck.on) { tokenCheck.made = 0; tokenCheck.left = 0; }
       drawCarry = (t + 0.5) / trials;
       hmPredicted = null; lateTold = -1; castSeen.clear(); lent.clear();

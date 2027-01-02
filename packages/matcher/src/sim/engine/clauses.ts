@@ -223,7 +223,7 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
   if (s.op === "add-mana") return "step: mana unread";
   for (const f of ["who", "chooser", "when", "duration"] as const) if (s[f] !== undefined && !(f === "duration" && s.op === "land-play" && s.duration === "end-of-turn")) return `step: ${f}`;
   if (s.unread !== undefined && s.unread.length > 0) return `step: unread ${s.unread[0]}`;
-  if ((s.on !== undefined && !STEP_IFS.has(s.on.if.kind)) || s.whole === true || s.or !== undefined || s.look?.may === true) return "step: a condition of its own";
+  if ((s.on !== undefined && !STEP_IFS.has(s.on.if.kind)) || s.whole === true || s.or !== undefined) return "step: a condition of its own";
   const out: ClauseStep = { op: s.op };
   if (s.on !== undefined) { const gap = s.on.if.kind === "shown" ? s.on.if.of.flatMap(filterGaps)[0] : undefined; if (gap !== undefined) return gap; out.on = s.on; }
   if (token !== undefined) out.token = token;

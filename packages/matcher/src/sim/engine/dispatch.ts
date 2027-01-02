@@ -75,7 +75,8 @@ export function hears<S>(sub: Sub<S>, kind: number, card: S | null): boolean {
   // A UNION (`self` and a filter: "this creature or another enchantment you control enters", CR 603.2) hears the card itself or another object that satisfies the filter; the subscription is ONE, so an event fires it once (CR 603.2c).
   if (heard !== undefined) return card !== null && (card === sub.card ? d.self || (d.filter?.other !== true && heard.has(card)) : heard.has(card));
   // Our events only (the seats do nothing yet): an actor other than us is refused at compile (`clauses.ts`). A clause that asks nothing of the card hears its own card alone (`self`), or every event.
-  return !d.self || card === sub.card;
+  // "When this artifact enters and at the beginning of your upkeep": a step is about no card, so a clause that listens for it beside the card's own event hears it as it is.
+  return !d.self || card === sub.card || (card === null && d.listen.length > 1);
 }
 
 export function createDispatcher<S>(env: DispatchEnv<S>): Dispatcher<S> {

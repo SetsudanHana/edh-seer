@@ -6,7 +6,7 @@
  *  THE PAYMENT (T2): a trigger that says "you may pay {1}. If you do, ..." or "you may discard a card. If you do, ..." is read by `paidUnit`; when it is paid is the turn's to answer (`payFor`, `legacy.ts`).
  *  THE STEPS, COUNTS, BATCHES, CONDITIONS AND LIMITS (T4, T5): a header derive reads whole but `Unit.trigger` cannot hold (`Unit.header`) is made the unit's trigger, and what it asks beside its event is on the unit as `asks` (`TriggerAsks`), answered as it triggers and as it resolves (`legacy.ts`). */
 import { CARD_TYPES } from "./conditions.js";
-import type { SubjectFilter } from "@edh-seer/tagger";
+import type { Ability, SubjectFilter } from "@edh-seer/tagger";
 import { HEADER_READ } from "@edh-seer/tagger/census-shared";
 import type { BoardCount, HeaderIf, Step, Unit } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
@@ -201,7 +201,10 @@ export function countedCard(dc: DeckCard): DeckCard {
     const { modes: _modes, ...one } = kept, rest = mode === undefined ? kept : one, beside = more !== undefined ? more : countsKind(u) ? u.steps.flatMap((s) => (s.op === "other" && s.verb !== undefined ? [s.verb] : [])) : [];
     return { ...rest, ...(beside.length === 0 ? {} : { beside }), ...(header === undefined ? {} : { header }), ...(cost === undefined ? {} : { cost }), ...(each === undefined ? {} : { each }), ...(mode === undefined ? {} : { mode }), ...(both === undefined ? {} : { both: true }), ...(exiled === undefined ? {} : { exiled }), ...(skips === undefined ? {} : { skips }), ...(gained === undefined ? {} : { gained }), ...(needs === undefined ? {} : { needs }), steps: withOwnPower(dc, both === undefined ? steps : steps.slice(both)), read: { complete: unread.length === 0, unread } } as Unit;
   };
-  const k = xInCost(dc), next = units.map((was): Unit => { const u = readOne(was); return k > 0 && u.read.complete && paidX(u) ? { ...u, x: k } as Unit : u; });
+  // THE RECORD KEEPS AN ABILITY OF NO PRINTED CLAUSE where the normalizer cut one clause in two ("When this artifact enters and at the beginning of your upkeep, ..."; Gathering Stone): one that says again what an ability of a clause read whole says is no other part of the card.
+  const split = new Set(units.filter((u) => ours(u) && (u.counted!.header?.events.length ?? 0) > 1).map((u) => u.clause)), said = (a: Ability): string => JSON.stringify([a.trigger?.verbs, a.effect?.kind, a.emits]), at = new Set(units.map((u) => u.clause));
+  const twice = split.size > 0 && dc.tags!.abilities.every((a) => a.clause === undefined || at.has(a.clause) || dc.tags!.abilities.some((b) => b.clause !== undefined && split.has(b.clause) && said(a) === said(b)));
+  const k = xInCost(dc), next = units.map((was): Unit => { const u = twice && was.clause === 0 ? { ...was, read: { ...was.read, unread: was.read.unread.filter((r) => r !== "derive: unclaimed") } } : readOne(was); return k > 0 && u.read.complete && paidX(u) ? { ...u, x: k } as Unit : u; });
   const out = { ...dc, tags: { ...dc.tags!, units: next } };
   countedMemo.set(dc, { tags: dc.tags, card: dc.card, out });
   return out;
