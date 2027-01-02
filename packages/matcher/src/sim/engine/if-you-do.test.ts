@@ -1,12 +1,13 @@
 /** A CONDITION INSIDE AN EFFECT, AND "YOU MAY ... IF YOU DO" (#1993): "Draw a card. If a graveyard has twenty or more cards in it, draw three cards instead", "you may pay {X}, where X is less than or equal to the amount of life you gained. If you do, draw X cards". Real rows, derived in memory from Mongo text and clauses (`__fixtures__/if-you-do-cards.json`), some for another cost. The checks of the engine are on in every game, so each condition is worked out a second time from the printed cards (`byThePrint`). */
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { manaTags, triggerLine } from "../../mana-test-support.js";
 import type { DeckCard } from "../../types.js";
 import { countCheck, leavesFree } from "./counts.js";
 import { hears } from "./dispatch.js";
 import { EV_CAST, EV_COUNTER_ADDED, EV_CREATE_TOKEN, EV_DISCARD, EV_DRAW, EV_ENTERS, EV_LEAVES, EV_LOSE_LIFE, EV_SACRIFICE, EV_UPKEEP } from "./events.js";
 import { harmless } from "./harmless.js";
-import { boardCheck, cycleCheck, extraCheck, simulateLegacy, tokenCheck, zoneCheck, type LegacyOptions } from "./legacy.js";
+import { boardCheck, cycleCheck, extraCheck, gameStreams, simulateLegacy, tokenCheck, zoneCheck, type LegacyOptions } from "./legacy.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/if-you-do-cards.json", import.meta.url), "utf8")) as Record<string, DeckCard>;
 const real = (n: string, over: Record<string, unknown> = {}): DeckCard => { const d = structuredClone(fx[n]!); d.card = { ...d.card, ...over } as never; return d; };
@@ -47,6 +48,8 @@ const runs = (ev: Trace[], clause: string, first?: string): Trace[][] => {
   }
   return out;
 };
+/** Up to the last of its steps, the life: what follows a cast at our upkeep is the draw of the turn. */
+const untilLoss = (r: Trace[]): Trace[] => r.slice(0, r.findIndex((e) => e.kind === "step" && e.card === "lose-life"));
 const DRAW = (r: Trace[]): number => of(r, "emit", EV_DRAW).length;
 
 describe("the condition of a step", () => {
@@ -119,10 +122,74 @@ describe("h: instead, unless, beside a token", () => {
     const id = "Transpose#1", deck = (n: number): DeckCard[] => [...times(10, () => cheap("Transpose")), ...times(20, () => land("Swamp")), ...times(8, (i) => does("lose-life", n, i)), ...times(6, idle)];
     const r = runs(play(deck(1)).ev, id);
     expect(r.length).toBeGreaterThan(10);
-    for (const x of r) { expect(DRAW(x)).toBe(1); expect(of(x, "discard").length).toBe(1); expect(of(x, "step").map((e) => e.card)).toEqual(["draw", "discard", "lose-life"]); }
+    for (const x of r) { expect(DRAW(untilLoss(x))).toBe(1); expect(of(x, "discard").length).toBe(1); expect(of(x, "step").map((e) => e.card)).toEqual(["draw", "discard", "lose-life"]); }
     const low = play(deck(30), { turns: 9 }).ev, lost = low.filter((e) => e.kind === "step" && e.card === "lose-life" && e.clause!.startsWith("lose-life 30"));
     expect(lost.length).toBeGreaterThan(1);
     for (const e of steps(low, id, "draw")) expect(e.life).toBeGreaterThan(10);
+  });
+  describe("rebound (CR 702.88a)", () => {
+    const id = "Transpose#1", file = (f: string, n: string, mv = 1): DeckCard => { const d = structuredClone((JSON.parse(readFileSync(new URL(`./__fixtures__/${f}-cards.json`, import.meta.url), "utf8")) as Record<string, DeckCard>)[n]!); d.card = { ...d.card, manaCost: `{${mv}}`, manaValue: mv } as never; return d; };
+    /** Every cast of it, and whether it is the free one of our upkeep: nothing is drawn for the turn yet. */
+    const casts = (ev: Trace[]): { e: Trace; free: boolean }[] => of(ev, "emit", EV_CAST, "Transpose").map((e) => { const from = ev.indexOf(of(ev, "emit", EV_UPKEEP).find((x) => key(x) === key(e))!), now = ev.slice(from, ev.indexOf(e)); return { e, free: of(now, "emit", EV_ENTERS).length === 0 && of(now, "emit", EV_DRAW).length === steps(now, id, "draw").length }; });
+    test("it is exiled as it resolves, cast again for nothing at our next upkeep, and only then can it come back from the graveyard", () => {
+      const { ev } = play([cheap("Transpose"), ...times(12, () => cheap("Archaeomancer")), ...times(20, () => land("Swamp")), ...times(6, (i) => spell(1, `Zap ${i}`, "Instant"))], { turns: 10, trials: 40 });
+      let free = 0, back = 0;
+      for (let t = 0; t < 40; t++) {
+        const l = casts(ev.filter((e) => e.trial === t));
+        l.forEach((c, i) => { expect(c.free, `${t} ${i}`).toBe(i % 2 === 1); if (i % 2 === 1) { free++; expect(c.e.turn).toBe(l[i - 1]!.e.turn + 1); } else if (i > 0) back++; });
+      }
+      expect(free).toBeGreaterThan(20);
+      expect(back).toBeGreaterThan(5);
+    });
+    test("the second cast draws, discards and costs the life again, and is a spell of the turn to what counts them", () => {
+      const swift = (name: string, mv: number): DeckCard => file("trigger-asks", name, mv), { ev } = play([...times(6, () => cheap("Transpose")), ...times(6, () => swift("Alphinaud Leveilleur", 1)), ...times(20, () => land("Swamp")), ...times(12, (i) => spell(1, `Zap ${i}`, "Sorcery"))], { turns: 8, trials: 16 }), l = casts(ev).filter((c) => c.free);
+      expect(l.length).toBeGreaterThan(15);
+      for (const { e } of l) { const r = runs(ev.slice(ev.indexOf(e)), id)[0]!; expect([DRAW(untilLoss(r)), of(r, "discard").length]).toEqual([1, 1]); expect(of(ev.slice(ev.indexOf(e)), "emit", EV_LOSE_LIFE)[0]!.life).toBe(e.life - 1); }
+      // The second spell of a turn that began with one: the first of the main phase.
+      const second = l.filter(({ e }) => l.filter((x) => key(x.e) === key(e)).length === 1).flatMap(({ e }) => { const all = of(ev, "emit", EV_CAST).filter((x) => key(x) === key(e)), pal = of(ev.slice(0, ev.indexOf(e)), "emit", EV_ENTERS, "Alphinaud Leveilleur").some((x) => x.trial === e.trial); return !pal || all.length < 2 ? [] : [fired(ev, "Alphinaud Leveilleur#3").filter((x) => key(x) === key(e)).map((x) => ev.indexOf(x) > ev.indexOf(all[1]!) && (all[2] === undefined || ev.indexOf(x) < ev.indexOf(all[2])))]; });
+      expect(second.length).toBeGreaterThan(3);
+      for (const s of second) { expect(s.length).toBeGreaterThan(0); expect(s.every(Boolean)).toBe(true); }
+    });
+    test("not with ten life left, and not out of an empty library: it stays in exile", () => {
+      const low = play([...times(8, () => cheap("Transpose")), ...times(20, () => land("Swamp")), ...times(8, (i) => leak(7, i)), ...times(6, idle)], { turns: 9, trials: 20 }).ev, l = casts(low);
+      const stuck = l.filter((c) => !c.free && c.e.turn < 9 && !l.some((x) => x.free && x.e.trial === c.e.trial && x.e.turn === c.e.turn + 1));
+      expect(stuck.length).toBeGreaterThan(2);
+      for (const c of l) if (c.free) expect(c.e.life).toBeGreaterThan(10);
+      const thin = play([...times(4, () => cheap("Transpose")), ...times(10, () => land("Swamp"))], { turns: 10, trials: 20 }).ev;
+      expect(casts(thin).filter((c) => c.free).length).toBeGreaterThan(10);
+      for (const c of casts(thin)) if (c.free) expect(c.e.lib).toBeGreaterThan(0);
+    });
+    test("a spell that waits until it draws three, cast by itself, goes to exile the same way", () => {
+      const echo = made("Echo", "Sorcery", "Draw three cards.", { kind: "spell", steps: [{ op: "draw", amount: { count: "opponents" } }], counted: { steps: [{ op: "draw", amount: { count: "opponents" } }] }, beside: ["the second cast out of exile"] }), { ev, res } = play([...times(4, () => echo), ...times(30, () => land("Swamp")), ...times(20, idle)], { turns: 8, trials: 20 }), l = of(ev, "emit", EV_CAST, "Echo"), pair = l.filter((e) => l.some((x) => x.trial === e.trial && x.turn === e.turn + 1));
+      expect(pair.length).toBeGreaterThan(8);
+      // The cards of the graveyard: none of it after the first cast.
+      for (const e of pair) if (l.filter((x) => x.trial === e.trial && x.turn <= e.turn).length === 1) expect(ev.slice(ev.indexOf(e)).find((x) => x.kind === "emit" && x.event === EV_UPKEEP)!.gy - of(ev.slice(ev.indexOf(e)), "emit", EV_DISCARD).filter((x) => key(x) === key(e)).length).toBe(e.gy);
+      expect(res.unhandled!.map((u) => u.reason)).not.toContain("unit: the second cast out of exile");
+    });
+    test("cast out of exile it has no second cast", () => {
+      const luck = play([...times(8, () => file("exile-play", "Count on Luck")), ...times(10, () => cheap("Transpose")), ...times(14, () => land("Swamp"))], { turns: 7, trials: 20 }).ev;
+      let lent = 0;
+      for (let t = 0; t < 20; t++) {
+        const ev = luck.filter((e) => e.trial === t), l = casts(ev), given = new Set(of(ev, "lend").filter((e) => e.card === "Transpose").map(key));
+        for (let n = 2; n <= 7; n++) { const before = l.filter((c) => !c.free && c.e.turn === n - 1), now = l.filter((c) => c.free && c.e.turn === n); if (before.length === 1 && given.has(`${t}:${n - 1}`) && of(ev, "spoil").filter((e) => e.turn === n - 1 && e.card === "Transpose").length === 0) { lent++; expect(now.length, `${t}:${n}`).toBe(0); } }
+      }
+      expect(lent).toBeGreaterThan(3);
+    });
+    test("the mana a first spell brings is gone with the upkeep", () => {
+      const rodeo = (i: number): DeckCard => { const d = spell(1, `Rodeo ${i}`); d.card.oracleText = "Whenever you cast your first spell each turn, add {R}{R}."; d.tags = manaTags([triggerLine("cast", "your first spell each turn", ["R"], 2, { trigger: { event: "cast", text: "your first spell each turn", subject: { control: "you", token: null, type: "spell", scope: "each" } as never } })]); return d; };
+      const seen_: string[] = [], { ev } = play([...times(8, () => cheap("Transpose")), ...times(8, rodeo), ...times(20, () => land("Mountain")), ...times(8, (i) => spell(2, `Zap ${i}`, "Sorcery"))], { turns: 6, trials: 14, memoCheck: false, castTriggerMana: true, castTriggerTrace: (e) => { seen_.push(`${e.trial}:${e.turn}`); } } as Partial<LegacyOptions>);
+      const early = new Set(casts(ev).filter((c) => c.free).map((c) => key(c.e)));
+      expect(seen_.length).toBeGreaterThan(10);
+      expect(early.size).toBeGreaterThan(10);
+      for (const k of seen_) expect(early.has(k), k).toBe(false);
+    });
+    test("of a card that waits for the third spell of a turn, it is the first", () => {
+      const third = (i: number): DeckCard => { const d = spell(1, `Ashling ${i}`, "Artifact"); d.card.oracleText = "Magecraft"; d.tags = manaTags([triggerLine("cast", "an instant or sorcery spell", ["R"], 4, { gate: { kind: "unknown", text: "it's the third time" } as never })]); return d; };
+      const at: [string, number][] = [], more = play([...times(8, () => cheap("Transpose")), ...times(6, third), ...times(20, () => land("Mountain")), ...times(16, (i) => spell(1, `Zap ${i}`, "Sorcery"))], { turns: 8, trials: 24, memoCheck: false, castTriggerMana: true, castTriggerTrace: (e) => { at.push([`${e.trial}:${e.turn}`, e.castIndex]); } } as Partial<LegacyOptions>).ev;
+      const began = new Set(casts(more).filter((c) => c.free).map((c) => key(c.e))), plain = at.filter(([k]) => began.has(k) && !of(more, "emit", EV_CAST).some((e) => key(e) === k && e.card.startsWith("Ashling")));
+      expect(plain.length).toBeGreaterThan(3);
+      for (const [k, n] of plain) expect(n, k).toBe(2);
+    });
   });
   test("Ajani's Chosen: a Cat for each enchantment, and no Aura moves", () => {
     const { ev } = play([...times(6, () => cheap("Ajani's Chosen")), ...times(10, (i) => spell(1, `Veil ${i}`, "Enchantment")), ...times(20, () => land("Plains"))]), id = "Ajani's Chosen#1";
@@ -515,6 +582,26 @@ describe("k: the top card, by what it is", () => {
     expect(f.filter((x) => DRAW(x) === 0).length).toBeGreaterThan(5);
     for (const x of f) if (DRAW(x) === 1) expect(of(x, "emit", EV_DRAW)[0]!.card.startsWith("Zed")).toBe(true);
   });
+});
+
+/** A GAME LEAVES NOTHING TO THE NEXT: two games of the same shuffle are the same game, whatever the first ended with. */
+test("the game before is forgotten: the card left on top, the card shown, what was paid, and a spell that waits for our upkeep", () => {
+  const same = (deck: DeckCard[], lead: DeckCard[], turns: number): Trace[][] => {
+    const out: Trace[][] = [];
+    for (let k = 0; k < 8; k++) {
+      const { ev } = play(deck, { turns, trials: 2, memoCheck: false, alsoPrice: lead, streamsFor: (s) => gameStreams(s, k) }), [a, b] = [0, 1].map((t) => ev.filter((e) => e.trial === t));
+      expect(b!.map((e) => ({ ...e, trial: 0 })), `${k}`).toEqual(a);
+      out.push(a!);
+    }
+    return out;
+  };
+  const islands = (n: number): DeckCard[] => times(n, () => land("Island"));
+  const bound = same([...times(12, () => cheap("Transpose")), ...times(20, () => land("Swamp"))], [], 5);
+  expect(bound.filter((g) => of(g, "emit", EV_CAST, "Transpose").some((e) => e.turn === 5)).length).toBeGreaterThan(3);
+  same([...times(8, () => cheap("Nylea, Keen-Eyed")), ...times(16, () => land("Forest")), ...times(12, (i) => spell(3, `Ox ${i}`)), ...times(6, idle)], [], 6);
+  same([...times(6, () => cheap("Well of Lost Dreams")), ...times(4, () => cheap("Niv-Mizzet, Ghost Counsel")), ...times(6, (i) => gains(2, i)), ...times(6, (i) => gains(5, i)), ...islands(20)], [], 7);
+  same([...times(6, () => cheap("Thrasios, Triton Hero")), ...times(6, () => cheap("Cemetery Recruitment")), ...times(6, () => cheap("Elven Farsight")), ...times(6, () => cheap("Gathering Stone")), ...times(10, () => spell(1)), ...islands(20)], [], 7);
+  same([...times(8, () => cheap("Ripples of Undeath")), ...times(20, () => land("Swamp")), ...times(10, (i) => spell(3, `Ox ${i}`))], [], 6);
 });
 
 describe("l: if you do", () => {

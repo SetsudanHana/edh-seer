@@ -75,6 +75,7 @@ const TESTED: Record<string, string> = {
   "701.31a": "sim/engine/harmless.test.ts — a player may planeswalk only in a Planechase game, so the vote of Path of the Animist brings us nothing and its search runs (#1993)",
   "701.56a": "sim/engine/harmless.test.ts — time travel chooses any number of our permanents, and none is what we choose (Wibbly-wobbly, Timey-wimey) (#1993)",
   "702.62a": "sim/engine/harmless.test.ts — suspend is one more way to begin a card, not taken (Heroes Remembered) (#1993)",
+  "702.88a": "sim/engine/if-you-do.test.ts — rebound: a spell cast from the hand is exiled as it resolves and cast again for nothing at our next upkeep (Transpose) (#1993)",
   "702.77a": "sim/engine/harmless.test.ts — reinforce is an ability of the card in the hand, not used (Hunting Triad) (#1993)",
   "702.124j": "sim/engine/harmless.test.ts — partner with a named card asks for nothing of ours (Sam, Loyal Attendant) (#1993)",
   "121.2c": "sim/engine/counted-amounts.test.ts — of \"each player draws\" and \"target player draws\" the simulator plays our own cards (#1993)",

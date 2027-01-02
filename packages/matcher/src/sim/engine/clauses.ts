@@ -165,6 +165,8 @@ export interface ClauseDef {
   creature?: { clause: number; without: ClauseDef };
   /** The spell exiles itself as it resolves (`CountedReading.exiled`). */
   exiled?: true;
+  /** REBOUND: cast from the hand it is exiled as it resolves, and cast again for nothing at our next upkeep (CR 702.88a). Set where the reader names that second cast (`CAST_AGAIN`). */
+  rebound?: true;
   /** It is cast only with a creature somewhere to aim at (`CountedReading.needs`; CR 601.2c). */
   needs?: "creature";
   /** What of it is not run, by the clause that prints it, and why: a row each of the not-run list. The modes of it that are never taken; or, on the clause itself, what it does beside its number (`SharedUnit.beside`). */
@@ -357,6 +359,8 @@ export function subtypesOffered(subtypes: readonly string[], text: string): bool
 }
 
 type Seg = ReturnType<typeof segment>[number];
+/** What the reader writes beside a spell with rebound it has read: `ClauseDef.rebound` plays it, so it is no row of the not-run list. */
+export const CAST_AGAIN = "the second cast out of exile";
 /** Why the ability of a word that is not chosen (`wordOf`) is no clause of the permanent: a row of the not-run list. */
 export const OTHER_WORD = "declined: the other word is chosen as it enters";
 /** Why the mode that does not draw, of a "choose one" that is both with a commander of ours (Will of the Temur), is not run: no reader holds it. */
@@ -449,7 +453,8 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     if (asks !== undefined && Object.keys(asks).length > 0) def.asks = asks;
     // Before the modes are judged: a mode of an activation is run like any other (`unrunnable`).
     if (u.kind === "activated") def.activation = activationOf(u, typeof paid === "string" ? undefined : paid);
-    if ((u as SharedUnit).beside !== undefined) def.leftOut = (u as SharedUnit).beside!.map((v) => ({ clause: seg.id, reason: `unit: ${v}` }));
+    if ((u as SharedUnit).beside?.includes(CAST_AGAIN) === true) def.rebound = true;
+    if ((u as SharedUnit).beside !== undefined) def.leftOut = (u as SharedUnit).beside!.filter((v) => v !== CAST_AGAIN).map((v) => ({ clause: seg.id, reason: `unit: ${v}` }));
     if ((u as SharedUnit).mode !== undefined && BOTH_MODES.test(seg.text)) def.leftOut = segs.filter((g) => g.kind === "mode" && g.parentId === seg.id).flatMap((g, k) => (k === (u as SharedUnit).mode ? [] : [{ clause: g.id, reason: OTHER_MODE }]));
     if (seg === word) def.leftOut = segs.filter((g) => g !== word && g.kind === "mode" && g.parentId === word.parentId).map((g) => ({ clause: g.id, reason: OTHER_WORD }));
     if (u.modes === undefined) {

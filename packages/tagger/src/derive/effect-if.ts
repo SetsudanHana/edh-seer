@@ -13,7 +13,8 @@ const num = (s: string): number => NUMBER[s.toLowerCase()]!;
 const COUNT = "(one|two|three|four|five|six|seven|eight|nine|ten|twenty)", many = (s: string): number => (s.toLowerCase() === "twenty" ? 20 : num(s));
 const NOUNS: Readonly<Record<string, string>> = { artifact: "artifact", artifacts: "artifact", enchantment: "enchantment", lands: "land" };
 const CONTROL = re(`you control (?:an (artifact|enchantment)|${COUNT} or more (artifacts|lands))`), YARD = re(`a graveyard has ${COUNT} or more cards in it`), COUNTERS = re(`this enchantment has ${COUNT} or more ([a-z]+) counters on it`);
-/** The conditions only a step has, and the ones that `parseGate` holds for a trigger. "A graveyard" is ours alone: what lies in another is not known, so that says it too seldom and never too often. */
+/** The conditions only a step has, and the ones that `parseGate` holds for a trigger. 
+ *  CEILING: "a graveyard" is ours alone: what lies in another is not known, so that says it too seldom and never too often, and a deck that mills its opponents draws one card where it would draw three. Measured 2027-01-02 over the 277 decks: Visions of Beyond in 2 of them, both mill decks. */
 function asked(text: string): HeaderIf | undefined {
   let m = CONTROL.exec(text);
   if (m !== null) return { kind: "control", need: m[2] === undefined ? 1 : many(m[2]), nouns: [NOUNS[(m[1] ?? m[3]!).toLowerCase()]!], text };
@@ -39,6 +40,7 @@ const was = (own: readonly Step[], op: Step["op"], k = 0): Step => own.filter((s
 
 const FORMS: readonly Form[] = [
   // "IF" THAT CHANGES NOTHING FOR US.
+  // Transpose has rebound: cast from the hand it is exiled as it resolves, and we may cast it again at our next upkeep for nothing (CR 702.88a). The engine plays that cast by the words beside it here (`CAST_AGAIN`, clauses.ts).
   { kind: "spell", re: re(`draw ${N} cards?, then discard ${N} cards?\\. you lose (\\d) life\\. if this spell was cast from your hand, create a \\d/\\d [a-z]+ [A-Z][a-z]+ creature token with "whenever you cast a noncreature spell, this token deals \\d damage to each opponent`), read: (m) => { const steps: Step[] = [draw(num(m[1]!)), { op: "discard", amount: fixed(num(m[2]!)) }, { op: "lose-life", amount: fixed(Number(m[3])) }]; return { steps, as: steps, plain: m[0].split(". ").slice(0, 2).join(". "), beside: ["a token that only hits opponents", "the second cast out of exile"] }; } },
   { kind: "spell", re: re(`regenerate target creature\\. draw ${N} cards?`), read: (m) => ({ steps: [draw(num(m[1]!))], as: [draw(num(m[1]!))], plain: m[0].split(". ")[1]!, needs: "creature", beside: ["regeneration, and nothing is destroyed"] }) },
   { kind: "spell", re: re(`draw ${N} cards\\. then discard ${N} cards? unless you attacked this turn`), read: (m) => { const steps: Step[] = [draw(num(m[1]!)), { op: "discard", amount: fixed(num(m[2]!)) }]; return { steps, as: steps, plain: m[0].slice(0, -" unless you attacked this turn".length).replace(". Then", ", then") }; } },

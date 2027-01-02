@@ -947,6 +947,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const costsLess = (c: DeckSlot): boolean => (forLess ??= new Set(deck.flatMap((dc, i) => (OWN_DISCOUNT.test(dc.card.oracleText ?? "") ? [slots[i]!] : [])))).has(c);
   /** The spells that exile themselves as they resolve (`SPELL_EXILED`, `ClauseDef.exiled`). */
   const exilesItself = new Set<DeckSlot>();
+  /** The spells we cast a second time at our next upkeep (`ClauseDef.rebound`). */
+  const rebounds = new Set<DeckSlot>();
   const plan = (dc: DeckCard, slot: DeckSlot, i: number, commander: boolean, printed: DeckCard): void => {
     const again = plannedHere.has(dc); plannedHere.add(dc);
     const pl = dc.tags === null ? undefined : (again ? planCard : planKept)(dc, commander, deckDefs.of.get(slot)!.replacements.find((r) => r.kind === "enters-tapped")?.cond.template, deaths);
@@ -955,6 +957,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const cost = pl?.cost ?? (dc.tags?.units === undefined ? spellCostOf(printed) : undefined);
     if (cost !== undefined) spellCosts.set(slot, { cost, dc, run: pl?.run ?? [] });
     if ([...(pl?.skipped?.values() ?? [])].includes(SPELL_EXILED) || pl?.run.some((d) => d.exiled === true) === true) exilesItself.add(slot);
+    if (pl?.run.some((d) => d.rebound === true) === true) rebounds.add(slot);
     for (const x of pl?.deathSkips ?? []) (deathWatch ??= new Map()).set(slot, (deathWatch.get(slot) ?? true) && x.own);
     const cuts = pl === undefined ? [] : pl.run.flatMap((d) => (d.cuts === undefined ? [] : [d.cuts]));
     if (cuts.length > 0) cutsOf.set(slot, cuts);
@@ -3458,12 +3461,42 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (d.counted === true) { countCheck.counted++; if (told.draws <= had && told.unsure !== true && handNow() !== told.hand) throw new Error(`legacy: ${d.id} was told to leave ${told.hand} cards in the hand at T${game.turn} and left ${handNow()}`); }
       if (toldLater(d)) lateDrew += drew;
     };
+    /** THE SPELLS WITH REBOUND: those being cast from the hand, and those that wait in exile for our next upkeep. */
+    const boundNow = new Set<DeckSlot>();
+    let bound: DeckSlot[] = [];
+    const binds = (c: DeckSlot): void => { boundNow.delete(c); game.exile.push(c); bound.push(c); };
+    /** CAST AGAIN OUT OF EXILE, for nothing, at the beginning of our upkeep (CR 702.88a): a cast like any other, so what listens to one hears it, and this time it goes to the graveyard. Done whenever the library and the life allow it (`enoughOf`); else it stays in exile.
+     *  The mana a trigger adds for it is lost with the step (CR 500.5), but the spell counts as one of the turn's. */
+    const castBound = (c: DeckSlot): void => {
+      if (!spellDefs.get(c)!.every((d) => enoughOf(d, c, 0))) return;
+      game.exile.splice(game.exile.indexOf(c), 1);
+      putOnStack(stk, OBJ_SPELL, FX_NONE, c);
+      heardCast(c);
+      if (castTrigs.length > 0) { for (const e of castTrigs) if (e.nTurn !== game.turn) { e.nTurn = game.turn; e.n = 0; } fire(castTrigs, kindsOfSlot(c), castsBefore, []); }
+      castsBefore++;
+      if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
+      resolveTop(stk, c);
+      game.graveyard.push(c);
+      runSpell(c);
+      if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
+    };
+    /** The spells cast this turn before the main phase. */
+    let castsBefore = 0;
+    /** What hears that a spell is cast. */
+    const heardCast = (c: DeckSlot): void => {
+      if (asksOn) castNow.push(c);
+      if (slow.size > 0) for (const [x, n] of castSince) castSince.set(x, n + 1);
+      emit(EV_CAST, c);
+      if (castOwn.size > 0) for (const def of castOwn.get(c) ?? []) fireHook({ def, card: c }, EV_CAST, c);
+    };
     /** A SPELL'S OWN CLAUSES run as it resolves, in printed order (CR 608.2c); what they trigger waits for the priority after (CR 603.3). */
     const runSpell = (c: DeckSlot): void => {
       const l = spellDefs.get(c);
       if (l === undefined) return;
       // "Exile Finale of Revelation": it is in the graveyard by now, where nothing may find it.
       if (exilesItself.has(c)) { const at = game.graveyard.lastIndexOf(c); if (at >= 0) game.exile.push(...game.graveyard.splice(at, 1)); }
+      // Rebound: exiled as it resolves. A spell of the plain step is still among the cards of the hand, and goes as the step ends.
+      if (boundNow.has(c)) { const at = game.graveyard.lastIndexOf(c); if (at >= 0) { game.graveyard.splice(at, 1); binds(c); } }
       for (let i = 0; i < l.length; i++) if (l[i]!.both !== true || bossOut()) runDef(l[i]!, c, l[i]!.aims === true ? aimKept(-1, c) : null);
       // The extra land is played once the spell's own clauses have run (a land it draws can be the one), by the same chooser as the opening drop (CR 305.1: a land may be played in a main phase when the stack is empty, which the resolved spell has left).
       // CEILING: in the plain step the extra land is played when the step ends, not as the spell resolves, so a later spell of the same step cannot tap it. Measured 2026-12-19 over the 277 decks (554 runs x 100 games, flag on): 0 extra land plays are asked in the plain step (all 805 are in the main phase's draw and accelerant casts: Explore 641, Urban Evolution 164).
@@ -3513,6 +3546,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     hooks.handlers[Step.Upkeep] = (): void => {
       emit(EV_UPKEEP, null);
       if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
+      castsBefore = 0;
+      if (bound.length > 0) for (const c of bound.splice(0)) castBound(c);
     };
     // DRAW STEP (CR 504.1): one card per turn, INCLUDING turn 1. On the play there is no turn-1 draw; modelling the draw is the flattering direction by one card and is stated rather than hidden.
     hooks.handlers[Step.Draw] = (): void => {
@@ -3906,13 +3941,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const onCast = (c: DeckSlot): void => {
         if (extraCheck.on) { checkExtra(c); if (plainGone !== null && plainGone.has(c)) throw new Error(`legacy: ${c.name} is cast at T${turn} after it left the hand`); }
         extraPaid = null;
-        if (asksOn) castNow.push(c);
         if (countCheck.on) { castSeen.add(c); if (readOf(c).loss !== undefined && lifeAfter([c]) < LIFE_FLOOR) throw new Error(`legacy: ${c.name} is cast at T${turn} at ${game.life} life and takes us to ${lifeAfter([c])}`); }
         if (cutCheck.on) checkCut(c);
+        if (rebounds.size > 0 && rebounds.has(c) && !lent.has(c)) boundNow.add(c);
         if (lent.size !== 0) lent.delete(c);
-        if (slow.size > 0) for (const [x, n] of castSince) castSince.set(x, n + 1);
-        emit(EV_CAST, c);
-        if (castOwn.size > 0) for (const def of castOwn.get(c) ?? []) fireHook({ def, card: c }, EV_CAST, c);
+        heardCast(c);
         if (!castOn) return;
         if (castTrigs.length > 0) {
           for (const e of castTrigs) if (e.nTurn !== turn) { e.nTurn = turn; e.n = 0; }
@@ -6210,7 +6243,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         refunds = [];
         temps = [];
         offered = 0; treasureOn = false; cracked = false; cycledN = 0;
-        casts = 0;
+        casts = castsBefore;
         fired = [];
         lastCast = null;
         // Set only for a deck with a cast trigger, and put back as the phase ends (the main handler), so a cast trigger that resolved outside a main phase would throw (`NO_CAST_MANA`).
@@ -7485,9 +7518,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // A COMMANDER CAST IS A PLAY BUT NOT A PLAIN SPELL OF THE HAND: `plainCount` (the plain-spells-per-game row, `plainCast`) counts hand cards only.
         let fromHand = 0;
         for (const i of cast) if (i < handN) fromHand++;
-        // A SPELL THAT RESOLVES LEAVES (CR 608.2n): a cast hand card that is no permanent (a ritual, an instant, a sorcery) goes to the graveyard; a permanent entered above.
+        // A SPELL THAT RESOLVES LEAVES (CR 608.2n): a cast hand card that is no permanent (a ritual, an instant, a sorcery) goes to the graveyard, or into exile with rebound (`binds`); a permanent entered above.
         // CEILING: the graveyard move is made in one batch after the step's last cast, where the rules make it the final part of each spell's own resolution (CR 608.2n); no card that takes one of the graveyard is cast in the step (`least`), so only a trigger set off in it can miss a spell of the same step there (Glissa's kind; `ExecEnv.back`).
-        if (cast.size > 0 || castRituals.size > 0) { for (let i = 0; i < handN; i++) if ((cast.has(i) || castRituals.has(i)) && !permAt(game.hand[i]!)) game.graveyard.push(game.hand[i]!); game.hand = game.hand.filter((_, i) => i >= handN || (!cast.has(i) && !castRituals.has(i))); plainCount += fromHand; }
+        if (cast.size > 0 || castRituals.size > 0) { for (let i = 0; i < handN; i++) if ((cast.has(i) || castRituals.has(i)) && !permAt(game.hand[i]!)) { if (boundNow.has(game.hand[i]!)) binds(game.hand[i]!); else game.graveyard.push(game.hand[i]!); } game.hand = game.hand.filter((_, i) => i >= handN || (!cast.has(i) && !castRituals.has(i))); plainCount += fromHand; }
         // E5b T2: the cards a clause discarded in the step leave the hand now (they went to the graveyard as they were discarded), the cards it drew stay.
         // E5b-F4: what a spell of the step put off (`plainLater`) is made now, the step's casts and discards out of the hand. Only a clause fills it, and `plainGone` is set as the plain step opens.
         if (plainGone !== null) { if (plainGone.size > 0) { game.hand = game.hand.filter((c) => !plainGoneSet.has(c)); plainGoneSet.clear(); } plainGone = null; plainProtect = null; if (plainLater.length !== 0) for (const f of plainLater.splice(0)) f(); }
@@ -8429,7 +8462,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         let gone = 0;
         for (const c of slots) if (!seen.has(c)) gone++;
         if (gone !== 0) throw new Error(`legacy: ${gone} cards of the deck are in no zone at T${game.turn} step ${game.step}`);
-        if (kind === EV_STEP_BEGIN && game.turn === 1 && game.step === Step.Untap) zoneCheck.opening++;
+        if (kind === EV_STEP_BEGIN && game.turn === 1 && game.step === Step.Untap) {
+          zoneCheck.opening++;
+          // What the clauses leave to themselves is not there as a game begins. (`dueMana` is paid in the phase it is promised in, and `paidNow` is taken back as its clause is done: no reset of theirs.)
+          if (keptTop !== null || shownNow !== null || paidNow !== 0 || dueMana !== 0 || bound.length + boundNow.size !== 0) throw new Error(`legacy: game ${t} begins with what the one before it left`);
+        }
         if (game.graveyard.length > zoneCheck.graveyard) zoneCheck.graveyard = game.graveyard.length;
       };
     }
@@ -8499,7 +8536,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (taxed.size !== 0) untax();
       if (cutMoved !== 0 || cutTax.size !== 0) uncut();
       if (yardOn) { backAt.clear(); aimed.length = 0; aimNow = null; }
-      disp.reset(); endDrawN = 0; tokenN = 0; tokenMana = 0; tokenSources = null; offered = 0; tokensRun = 0; tokensIn = -1; tokenTurn = -1; mainOver = false; blessed = false; sawTen = false; gainedNow = 0; lostNow = 0; lifeThen = START_LIFE; leftYard = false; keptTop = null; shownNow = null; paidNow = 0; dueMana = 0; enteredNow.length = 0; diedNow.length = 0; countedNow.length = 0;
+      disp.reset(); endDrawN = 0; tokenN = 0; tokenMana = 0; tokenSources = null; offered = 0; tokensRun = 0; tokensIn = -1; tokenTurn = -1; mainOver = false; blessed = false; sawTen = false; gainedNow = 0; lostNow = 0; lifeThen = START_LIFE; leftYard = false; bound = []; keptTop = null; shownNow = null; enteredNow.length = 0; diedNow.length = 0; countedNow.length = 0;
       if (tokenCheck.on) { tokenCheck.made = 0; tokenCheck.left = 0; }
       drawCarry = (t + 0.5) / trials;
       hmPredicted = null; lateTold = -1; castSeen.clear(); lent.clear();
