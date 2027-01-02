@@ -21,7 +21,7 @@ export const dispatchCounters = { created: 0, emitted: 0, fired: 0 };
 /** The cards a clause hears, by event kind, worked out before the first game (`hearing`, `more-triggers.ts`); a kind has a set exactly where the clause asks something of the card (`asksCard`). The clause's own card is judged by the clause (`self`, `other`). */
 export type Heard<S> = readonly (ReadonlySet<S> | undefined)[];
 /** A SUBSCRIPTION IS ONE ABILITY OF ONE PERMANENT: a card that enters again gets a new one, so what it keeps starts fresh (CR 400.7). `batch`, `fired`, `done` (`TriggerAsks`, `legacy.ts`): the batch it last triggered for, the turn it last triggered in, and the turn its effect was last done in; absent until then. */
-export interface Sub<S> { def: ClauseDef; card: S; heard?: Heard<S> | undefined; batch?: number; fired?: number; done?: number; /** The card of the event, for a condition about it (`HeaderIf` "unique"). */ about?: S }
+export interface Sub<S> { def: ClauseDef; card: S; heard?: Heard<S> | undefined; batch?: number; fired?: number; done?: number; /** The card of the event, for a condition about it (`HeaderIf` "unique"). */ about?: S; /** The life of the event, for a clause paid by it (`ClauseDef.pay`). */ gained?: number }
 export interface Dispatcher<S> {
   subscribe(def: ClauseDef, card: S): void;
   /** An event of `kind` about `card` (null: no object, a step). Every matching subscription is passed to `fire`, in subscription order. */
@@ -75,7 +75,8 @@ export function hears<S>(sub: Sub<S>, kind: number, card: S | null): boolean {
   // A UNION (`self` and a filter: "this creature or another enchantment you control enters", CR 603.2) hears the card itself or another object that satisfies the filter; the subscription is ONE, so an event fires it once (CR 603.2c).
   if (heard !== undefined) return card !== null && (card === sub.card ? d.self || (d.filter?.other !== true && heard.has(card)) : heard.has(card));
   // Our events only (the seats do nothing yet): an actor other than us is refused at compile (`clauses.ts`). A clause that asks nothing of the card hears its own card alone (`self`), or every event.
-  return !d.self || card === sub.card;
+  // "When this artifact enters and at the beginning of your upkeep": a step is about no card, so a clause that listens for it beside the card's own event hears it as it is.
+  return !d.self || card === sub.card || (card === null && d.listen.length > 1);
 }
 
 export function createDispatcher<S>(env: DispatchEnv<S>): Dispatcher<S> {

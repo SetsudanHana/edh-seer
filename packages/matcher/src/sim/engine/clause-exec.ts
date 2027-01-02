@@ -31,6 +31,7 @@ import { asItIsCast, throwsHand } from "./wheels.js";
 import type { ClauseDef, ClauseStep } from "./clauses.js";
 import type { TokenKind } from "./token-kinds.js";
 import type { SubjectFilter } from "@edh-seer/tagger";
+import type { HeaderIf } from "@edh-seer/tagger/schema";
 
 const BASIC_LAND_TYPES: ReadonlySet<string> = new Set(["plains", "island", "swamp", "mountain", "forest"]);
 const asList = (x: string | string[] | undefined): string[] => (x === undefined ? [] : Array.isArray(x) ? x : [x]).map((t) => t.toLowerCase());
@@ -149,6 +150,8 @@ export function unrunnable(def: ClauseDef): string | undefined {
     if (s.look !== undefined) {
       if (searched) return "step: put from library after a search";
       // As for a search: only a land goes onto the battlefield without being cast.
+      // Paid for as it resolves: only as our first main phase begins does the run say what the mana is for (`takePaid`, legacy.ts).
+      if (s.look.takes.some((t) => t.pay !== undefined) && def.listen.join() !== "first-main") return "look: a payment at another time";
       if (s.look.takes.some((t) => t.to === "battlefield" && (t.of === undefined || !t.of.every(landOnly)))) return "look: battlefield, not land-only";
       continue;
     }
@@ -229,8 +232,10 @@ export interface ExecEnv<S> {
   /** The spell that is resolving goes into our library; the shuffle is asked for beside it. */
   shuffleIn?(card: S): void;
   discardHand(): void;
-  /** GIVE CARDS OF THE HAND FOR NEW ONES: up to `most`, those worth less than the cards they bring (`each` for each), discarded or put on the bottom of the library. Asked only by a clause that gives (`givesCards`). */
-  give?(most: number, each: number, to: "graveyard" | "library"): void;
+  /** GIVE CARDS OF THE HAND FOR NEW ONES: up to `most`, those worth less than the cards they bring (`each` for each; `whole`: all `most` or none), discarded or put on the bottom of the library. Asked only by a clause that gives (`givesCards`). */
+  give?(most: number, each: number, to: "graveyard" | "library", whole?: boolean): void;
+  /** Sacrifice a permanent of this kind in place of a card of the hand, where there is one to spare: was one? Asked only by a clause that may (`ClauseStep.or`). */
+  giveUp?(of: SubjectFilter): boolean;
   /** Discard `n` cards, or one that satisfies one of `of` in their place. Asked only by a clause that may (`ClauseStep.instead`). */
   discardUnless?(n: number, of: readonly SubjectFilter[]): void;
   /** Up to `n` of our lands that were tapped for mana this turn are untapped. Asked only by a spell that untaps. */
@@ -238,6 +243,8 @@ export interface ExecEnv<S> {
   /** The colours of mana the spell that is resolving was paid with, and the creature cards of our graveyard. */
   spent?(): number;
   yard?(): number;
+  /** What the clause that is resolving was paid with (`ClauseDef.pay`, "gained"). */
+  paid?(): number;
   /** DISCARD AT RANDOM (CR 701.9b): the game's RNG picks the card, not the discarder: one of the cards of the hand the plain step does not need, drawn from the game stream; emits `discard`. Nothing when the hand has no card to give. */
   discardRandom(): void;
   /** Choose the card a search finds, or undefined (CR 701.23b: it may find nothing). Moves nothing. */
@@ -260,6 +267,10 @@ export interface ExecEnv<S> {
   putOnLibrary(n: number, top: boolean): void;
   /** What is emitted from `true` to `false` happens at the same time (several cards one put moves, or one discard takes): one batch (CR 603.2c). Absent = nobody asks. */
   together?(on: boolean): void;
+  /** The top card of the library is shown, and may be asked about ("if it's an artifact card"). */
+  reveal?(): void;
+  /** Is the condition of a step true now? Asked only by a clause with such a step (`ClauseStep.on`). */
+  holds?(on: HeaderIf, src: S | null): boolean;
   /** A step's own event (shuffle, scry, surveil). */
   emit(kind: number): void;
   /** The choice of a run of `may` steps, made at resolution (CR 603.5; CR 608.2d): true = do it. Absent = yes (the policy for a benefit run). */
@@ -281,9 +292,9 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
   let found: readonly S[] = NONE as readonly S[];
   /** The index of the search whose two puts are a split put, or -1. */
   let splitAt = -1;
-  let skipping = false;
+  let skipping = false, answered: Map<string, boolean> | undefined;
   /** What the counted numbers are asked of (CR 608.2h: each once, as its step is applied, by `ask`), and what the steps so far did to the hand. Only a counted clause looks. */
-  const f: Facts | undefined = def.counted === true ? { hand: 0, oppHand: env.oppHand(), discarded: 0, drawn: 0, ...(env.board === undefined ? {} : { board: env.board }), ...(env.x === undefined ? {} : { x: env.x() }), ...(env.spent === undefined ? {} : { spent: env.spent() }), ...(env.yard === undefined ? {} : { yard: env.yard }) } : undefined;
+  const f: Facts | undefined = def.counted === true ? { hand: 0, oppHand: env.oppHand(), discarded: 0, drawn: 0, ...(env.board === undefined ? {} : { board: env.board }), ...(env.x === undefined ? {} : { x: env.x() }), ...(env.spent === undefined ? {} : { spent: env.spent() }), ...(env.yard === undefined ? {} : { yard: env.yard }), ...(env.paid === undefined ? {} : { paid: env.paid() }) } : undefined;
   for (let i = 0; i < def.steps.length; i++) {
     const s = def.steps[i]!;
     if (s.may === true && (i === 0 || def.steps[i - 1]!.may !== true)) {
@@ -293,10 +304,18 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
       skipping = env.may !== undefined && !env.may(def, def.steps.slice(i, end));
     } else if (s.may !== true) skipping = false;
     if (skipping) continue;
+    // "Draw a card. If ..., draw three cards instead": one question, answered once, for both steps (CR 608.2h).
+    if (s.on !== undefined) {
+      const on = s.on.if;
+      // What the clause did is its own to say: a card given, or a card drawn (CR 118.12).
+      let is = on.kind === "did" ? f!.discarded + f!.drawn > 0 : answered?.get(on.text);
+      if (is === undefined) (answered ??= new Map()).set(on.text, (is = env.holds!(on, src)));
+      if (is === (s.on.not === true)) continue;
+    }
     env.step(def, s);
     switch (s.op) {
       case "draw": for (let k = ask(s, f, env); k > 0; k--) env.draw(); if (f !== undefined) f.drawn += env.hand() - f.hand; break;
-      case "discard": env.together?.(true); if (throwsHand(s)) { ask(s, f, env); env.discardHand(); } else if (givesCards(s)) env.give!(ask(s, f, env), eachGives(def.steps), "graveyard"); else if (s.instead !== undefined) env.discardUnless!(ask(s, f, env), s.instead); else for (let k = ask(s, f, env); k > 0; k--) { if (s.random === true) env.discardRandom(); else env.discard(); } env.together?.(false); if (f !== undefined) f.discarded += f.hand - env.hand(); break;
+      case "discard": env.together?.(true); if (throwsHand(s)) { ask(s, f, env); env.discardHand(); } else if (givesCards(s)) { const n = ask(s, f, env); if (s.or !== undefined && env.giveUp!(s.or)) f!.discarded++; else env.give!(n, eachGives(def.steps), "graveyard", s.whole); } else if (s.instead !== undefined) env.discardUnless!(ask(s, f, env), s.instead); else for (let k = ask(s, f, env); k > 0; k--) { if (s.random === true) env.discardRandom(); else env.discard(); } env.together?.(false); if (f !== undefined) f.discarded += f.hand - env.hand(); break;
       case "search": {
         splitAt = isSplitPut(s, def.steps.slice(i + 1).filter((x) => x.op === "put" || x.op === "return")) ? i : -1;
         const n = s.amount === undefined ? 1 : ask(s, f, env);
@@ -340,7 +359,7 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
       case "shuffle": if (s.to === "library" && src !== null) env.shuffleIn?.(src); if (s.may !== true || def.steps.some((x) => x.op === "search")) env.shuffle?.(); env.emit(EV_SHUFFLE); break;
       case "scry": env.emit(EV_SCRY); break;
       case "surveil": env.emit(EV_SURVEIL); break;
-      default: break; // reveal: no event (CEILING in clauses.ts)
+      case "reveal": env.reveal?.(); break; // no event (CEILING in clauses.ts)
     }
   }
 }

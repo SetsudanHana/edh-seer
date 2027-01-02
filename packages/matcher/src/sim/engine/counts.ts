@@ -2,7 +2,7 @@
  *  ONE EVALUATOR (`numberOf`) answers for every reader: the clause as its step runs, once (CR 608.2h: the answer is determined only once, when the effect is applied), and everybody who asks in advance what a clause will draw (`tell`).
  *  Pure and browser-safe. */
 import type { SubjectFilter } from "@edh-seer/tagger";
-import type { BoardCount, CountName, LibraryLook } from "@edh-seer/tagger/schema";
+import type { BoardCount, CountName, HeaderIf, LibraryLook } from "@edh-seer/tagger/schema";
 import type { ClauseAmount, ClauseStep } from "./clauses.js";
 
 /** HOW TRUE EACH COUNT IS. `exact`: the number of the game the simulator plays. `floor`: the real game's is that or more. `assumed`: it rests on the opponents' hands, which the simulator does not play, and the clause says so (`ClauseDef.assumes`). No other name is ever counted: the phrase stays unread. */
@@ -13,6 +13,8 @@ export const COUNTS: Readonly<Record<CountName, "exact" | "floor" | "assumed">> 
   hand: "exact", "to-seven": "exact", discarded: "exact", drawn: "exact",
   // Ours, or an opponent's assumed hand (`opponentHandSize`, the owner's table for Jeska's Will) where that is more.
   "most-discarded": "assumed", "opponent-hand": "assumed", "hand-behind": "assumed",
+  // The life or the mana paid for the ability as it resolved (`ClauseDef.pay`).
+  paid: "exact",
   // The colours the payment was made with (`converged`, `legacy.ts`), and the creature cards that are in our graveyard as the clause runs.
   "colors-spent": "exact", "graveyard-creatures": "exact",
   // CEILING: a power is the printed one: no counter, anthem, Aura or Equipment raises it, a star counts as 0, and a creature that may leave or shrink by words the engine does not play counts for less or not at all (`worthOf`, `more-triggers.ts`; `boardNow`, `legacy.ts`). So a card is drawn too few, never too many. Measured 2026-12-25 over the corpus: 8 clauses count a power, 34 slots of the 277 decks.
@@ -51,9 +53,9 @@ export function pileOf(split: NonNullable<LibraryLook["split"]>, n: number, full
   return n < 2 ? [] : n === 2 ? [1] : n === 3 ? [0] : [0, ...Array.from({ length: Math.floor(n / 2) - 1 }, (_, i) => n - Math.floor(n / 2) + 1 + i)];
 }
 /** WHAT A COUNT IS ASKED OF: our hand and an opponent's as they are now, and what the steps of the clause before this one discarded and drew. */
-export interface Facts { hand: number; oppHand: number; discarded: number; drawn: number; /** A number of our board, now; absent where nobody has one. */ board?: (n: BoardNumber) => number; /** The X the spell was cast for (CR 107.3a), 0 where it was not cast (CR 107.3m). */ x?: number; /** The colours of mana the spell was paid with. */ spent?: number; /** The creature cards of our graveyard. */ yard?: () => number; /** How many cards of the hand are given for new ones, of `most` we may ("discard any number of cards"), each of which brings `each`. */ gives?: (most: number, each: number) => number }
+export interface Facts { hand: number; oppHand: number; discarded: number; drawn: number; /** A number of our board, now; absent where nobody has one. */ board?: (n: BoardNumber) => number; /** The X the spell was cast for (CR 107.3a), 0 where it was not cast (CR 107.3m). */ x?: number; /** The colours of mana the spell was paid with. */ spent?: number; /** What was paid for the ability as it resolves (`ClauseDef.pay`). */ paid?: number; /** Is a condition of a step true now (`ClauseStep.on`)? Undefined: nobody knows before the step is reached. */ holds?: (on: HeaderIf) => boolean | undefined; /** The creature cards of our graveyard. */ yard?: () => number; /** How many cards of the hand are given for new ones, of `most` we may ("discard any number of cards"), each of which brings `each`. */ gives?: (most: number, each: number, whole?: boolean) => number; /** How many permanents of this kind are given up in place of a card of the hand (`ClauseStep.or`): one or none. */ givesUp?: (of: SubjectFilter) => number }
 /** A hand in the middle of a game, for what is asked of a card before there is one: does it draw more than it discards? */
-export const TYPICAL: Readonly<Facts> = { hand: 4, oppHand: 4, discarded: 0, drawn: 0, board: () => LEAST, x: LEAST, spent: LEAST, yard: () => LEAST, gives: (most) => Math.min(most, 2) };
+export const TYPICAL: Readonly<Facts> = { hand: 4, oppHand: 4, discarded: 0, drawn: 0, board: () => LEAST, x: LEAST, spent: LEAST, paid: 1, yard: () => LEAST, gives: (most) => Math.min(most, 2), holds: (on) => (on.kind === "shown" ? undefined : on.kind === "control" && on.need <= 1) };
 /** The opponents of a game of four. */
 export const OPPONENTS = 3;
 
@@ -64,7 +66,7 @@ export function numberOf(a: ClauseAmount | undefined, f: Readonly<Facts>): numbe
   if (a !== undefined && "fixed" in a) return a.fixed;
   if (a !== undefined && "x" in a && f.x !== undefined) return f.x;
   if (a === undefined || !("count" in a) || (typeof a.count !== "string" && f.board === undefined)) throw new Error(`counts: ${JSON.stringify(a)} is no number a step can move`);
-  const n = a.count === "opponents" ? OPPONENTS : a.count === "hand" ? f.hand : a.count === "to-seven" ? 7 - f.hand : a.count === "discarded" ? f.discarded : a.count === "drawn" ? f.drawn : a.count === "opponent-hand" ? f.oppHand : a.count === "hand-behind" ? f.oppHand - f.hand : a.count === "colors-spent" ? f.spent ?? 0 : a.count === "graveyard-creatures" ? f.yard?.() ?? 0 : a.count === "opponent-top" ? OPPONENT_TOP : a.count === "most-discarded" ? Math.max(f.discarded, f.oppHand) : f.board!(a.count);
+  const n = a.count === "opponents" ? OPPONENTS : a.count === "paid" ? f.paid ?? 0 : a.count === "hand" ? f.hand : a.count === "to-seven" ? 7 - f.hand : a.count === "discarded" ? f.discarded : a.count === "drawn" ? f.drawn : a.count === "opponent-hand" ? f.oppHand : a.count === "hand-behind" ? f.oppHand - f.hand : a.count === "colors-spent" ? f.spent ?? 0 : a.count === "graveyard-creatures" ? f.yard?.() ?? 0 : a.count === "opponent-top" ? OPPONENT_TOP : a.count === "most-discarded" ? Math.max(f.discarded, f.oppHand) : f.board!(a.count);
   return Math.max(0, n * (a.times ?? 1) + (a.plus ?? 0));
 }
 
@@ -72,6 +74,14 @@ export function numberOf(a: ClauseAmount | undefined, f: Readonly<Facts>): numbe
 export const ofBoard = (n: CountName | TypeCount): n is BoardNumber => typeof n !== "string" || !["opponents", "hand", "to-seven", "discarded", "drawn", "most-discarded", "opponent-hand", "hand-behind", "colors-spent", "graveyard-creatures", "opponent-top"].includes(n);
 /** What each card given brings, by the draw after it. */
 export const eachGives = (steps: readonly ClauseStep[]): number => { const a = steps.find((s) => s.op === "draw")?.amount; return a !== undefined && "count" in a ? a.times ?? 1 : 1; };
+/** IS `n` OF `mana` TO SPARE: do the cards and abilities of these costs, each once, take no more of it than they would of the rest? (A subset sum: the most of each that can be spent at once.) */
+export function leavesFree(costs: readonly number[], mana: number, n: number): boolean {
+  if (mana < n) return false;
+  const can = new Array<boolean>(mana + 1).fill(false);
+  can[0] = true;
+  for (const c of costs) for (let k = mana; k >= c; k--) if (can[k - c] === true) can[k] = true;
+  return can.lastIndexOf(true) <= mana - n;
+}
 /** Cards of the hand given for new ones, as many as we like up to a number. */
 export const givesCards = (s: ClauseStep): boolean => s.upTo === true && (s.op === "discard" || (s.op === "put" && s.from === "hand" && s.to === "library"));
 /** ... and a land with such a spell on its front is cast for one card given and the one more it brings: as a land it gives no card at all. */
@@ -80,13 +90,14 @@ const LEAST_LAND = 2;
 export const leastOf = (d: { steps: readonly ClauseStep[] }, colours = LEAST, land = false): number => { const g = d.steps.find(givesCards); return Math.min(land && g !== undefined ? LEAST_LAND : LEAST, d.steps.some((s) => s.amount !== undefined && "count" in s.amount && s.amount.count === "colors-spent") ? colours : g?.amount !== undefined && "fixed" in g.amount ? g.amount.fixed * eachGives(d.steps) : LEAST); };
 
 /** What a clause's steps draw, discard and lose, all of them taken, the hand they leave, and the cards a counted search finds at most. */
-export interface Told { draws: number; discards: number; loses: number; hand: number; finds: number; /** The cards of the library it puts into the hand, or a land of it onto the battlefield, with no draw and no search (`ClauseStep.look`), those it exiles that we may play (`ClauseStep.exile`), and those of the graveyard (`ClauseStep.back`): the most, and one for "all". */ takes: number }
+export interface Told { draws: number; discards: number; loses: number; hand: number; finds: number; /** The cards of the library it puts into the hand, or a land of it onto the battlefield, with no draw and no search (`ClauseStep.look`), those it exiles that we may play (`ClauseStep.exile`), and those of the graveyard (`ClauseStep.back`): the most, and one for "all". */ takes: number; /** A step hangs on a card nobody has seen yet, and is told as if it ran: the numbers are the most. */ unsure?: true }
 /** TOLD IN ADVANCE: the steps' numbers as they would be asked one after another. The library is not looked at: a clause that would draw more than it holds is told whole. */
 export function tell(steps: readonly ClauseStep[], at: Readonly<Facts> = TYPICAL): Told {
   const f = { ...at }, t: Told = { draws: 0, discards: 0, loses: 0, hand: 0, finds: 0, takes: 0 };
   for (const s of steps) {
+    if (s.on !== undefined) { const is = s.on.if.kind === "did" ? f.discarded + f.drawn > 0 : at.holds?.(s.on.if); if (is === (s.on.not === true)) continue; if (is === undefined) t.unsure = true; }
     if (s.op === "draw") { const n = numberOf(s.amount, f); t.draws += n; f.drawn += n; f.hand += n; }
-    else if (givesCards(s)) { const n = f.gives === undefined ? 0 : f.gives(numberOf(s.amount, f), eachGives(steps)); t.discards += n; f.discarded += n; f.hand -= n; }
+    else if (givesCards(s)) { const n = f.gives === undefined ? 0 : (s.or !== undefined && (f.givesUp?.(s.or) ?? 0) > 0) ? 0 : f.gives(numberOf(s.amount, f), eachGives(steps), s.whole); if (s.or !== undefined && n === 0) f.discarded += f.givesUp?.(s.or) ?? 0; t.discards += n; f.discarded += n; f.hand -= n; }
     // Fewer are discarded where the hand holds fewer (CR 609.3).
     else if (s.op === "discard") { const n = numberOf(s.amount, f), out = Math.min(n, f.hand); t.discards += n; f.discarded += out; f.hand -= out; }
     else if (s.op === "exile" && s.exile !== undefined) t.takes += s.exile.choose ?? numberOf(s.amount, f);

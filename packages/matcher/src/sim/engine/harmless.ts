@@ -51,6 +51,7 @@ const FORMS: readonly (readonly [RegExp, string, true?])[] = ([
   [`exile (?:up to ${MORE}|any number of) target creatures? you control, then return (?:that card|those cards) to the battlefield under (?:its owner|their owners?)'s? control`, "it may choose nothing", true],
   ["put (?:up to \\w+|any number of) target creature cards? from your graveyard on top of your library", "it may choose nothing", true],
   [`put ${N} [^ ]+ counters? on up to one (?:other )?target [a-z ]+?(?: and ${N} [^ ]+ counters? on up to one target [a-z]+)?`, "it may choose nothing"],
+  ["choose up to one target vehicle you control\\. until end of turn, it becomes an artifact creature and gains haste", "it may choose nothing"],
   ["attach up to one target equipment you control to target [a-z]+ you control", "it may choose nothing"],
   ["~ fights up to one target creature you don't control", "it may choose nothing"],
   ["exile up to one target permanent that's one or more colors", "it may choose nothing"],
@@ -59,6 +60,7 @@ const FORMS: readonly (readonly [RegExp, string, true?])[] = ([
   ["return up to one target [a-z ]+ card from your graveyard to the battlefield attached to that token", "it may choose nothing"],
   // Gains.
   [`create ${N} (?:tapped )?${KINDS} tokens?`, "it only makes tokens for us"],
+  [`create ${N} \\d/\\d red and white spirit creature tokens?`, "it only makes tokens for us"],
   [`create ${N} \\d/1 colorless eldrazi (?:spawn|scion) creature tokens? with "sacrifice this token: add \\{c\\}\\."`, "it only makes tokens for us"],
   // What replaces something else than a spell of ours (the Crystals).
   ["if (?:a|an) (?:nontoken )?creature an opponent controls would die, instead exile it and you gain \\d+ life", "it only hits opponents"],
@@ -68,6 +70,7 @@ const FORMS: readonly (readonly [RegExp, string, true?])[] = ([
   ["the first [^.]*?spell you cast each turn (?:that mana from a treasure was spent to cast )?has (?:cascade|casualty \\d+)", "it only helps us"],
   ["each planeswalker you control enters with an additional loyalty counter on it", "it only helps us"],
   ["put that many \\+1/\\+1 counters on target [a-z ]+", "it only helps us"],
+  ["if there are two or more instant and/or sorcery cards in your graveyard, also regenerate each other creature you control", "nothing of ours is destroyed", true],
   ["untap ~ during each other player's untap step", "it only helps us"],
   ["reveal cards from the top of your library until you reveal a creature card\\. put that card onto the battlefield and the rest on the bottom of your library in a random order", "it only helps us"],
   ["each player gains control of all creatures they own", "we own all we control"],
@@ -90,9 +93,13 @@ const GRANTS = /^(?:(?:enchanted|equipped) (?:land|creature|permanent) has|(?:ea
 const CHOOSES_TYPE = /^as ~ enters, choose a creature type\.$/, ADDS_TYPE = /^[^.]* you control are the chosen type in addition to their other (?:creature )?types\.(?: the same is true for [^.]*\.)?$/;
 /** Every "of the chosen type" in a clause that runs is a creature type: of any other choice the clause is refused. */
 const OF_CHOSEN = " of the chosen type";
+/** ... and so is the one a permanent of the chosen type shares with what it counts (`deck-type.ts`). */
+const SHARES = " that shares a creature type with it";
 const HOME = /^return (?:~|it) to its owner's hand(?: at the beginning of the next end step)?\.$/, TURNS = /^(?:if [^.,]*, )?transform ~\.$/;
 const OWN_COUNTERS = /^put an? ([a-z]+) counter on ~\.$|^~ enters with a number of ([a-z]+) counters on it equal to [^.]*\.$/;
 
+/** What a clause that runs says of a token it does not make (derive `effect-if.ts`; `ClauseDef.leftOut`). */
+const NOT_MADE = "unit: a token that only hits opponents";
 /** What our half of a clause may do and be left out. */
 const GIVES: ReadonlySet<string> = new Set(["draw", "create", "gain-life", "search", "put", "shuffle"]);
 
@@ -108,6 +115,8 @@ export function harmless(ask: HarmlessAsk, seg: Clause, u: Unit | undefined): st
   // THE QUOTED ABILITY of a grant ("Enchanted land has '{T}: Add one mana of any color.'"): what is ours has one ability more, which nobody has to activate.
   if (seg.kind === "granted") {
     const by = segs.find((g) => g.id === seg.parentId);
+    // The ability of a token the clause leaves out (Transpose).
+    if (run.some((d) => d.clause === seg.parentId && d.leftOut?.some((x) => x.reason === NOT_MADE) === true)) return said("it is the ability of a token that is not made");
     // What an ability brings that is never used ("−8: You get an emblem with that ability") is never there.
     if (by?.abilityType === "activated" && by.cost !== undefined && ask.out(by.id)) return said("it comes with an ability that is not used");
     return seg.abilityType === "activated" && seg.cost !== undefined && by !== undefined && GRANTS.test(effectWords(card.name, by.text, by.abilityType === "triggered")) ? said("an ability we do not use") : undefined;
@@ -138,6 +147,8 @@ export function harmless(ask: HarmlessAsk, seg: Clause, u: Unit | undefined): st
   const others = segs.filter((g) => g.id !== seg.id);
   if (GRANTS.test(effect)) return segs.some((g) => g.parentId === seg.id) && segs.every((g) => g.parentId !== seg.id || (g.abilityType === "activated" && g.cost !== undefined)) ? said("an ability we do not use") : undefined;
   // The type chosen: nothing of the card that runs asks for it (what it does for the other cards is `deck-type.ts`'s: one that is of the type itself is read so, one that gives it to others is a CEILING there), or what runs asks for the one the deck chooses (`deck-type.ts`), which needs no clause of its own.
+  const typed = (g: Clause): boolean => run.some((d) => d.clause === g.id) && g.text.includes(SHARES);
+  if (CHOOSES_TYPE.test(whole) && others.some(typed)) return others.every((g) => !run.some((d) => d.clause === g.id) || !/\btypes?\b/i.test(g.text.replaceAll(SHARES, ""))) ? said("the type is the deck's most common creature type") : undefined;
   if (CHOOSES_TYPE.test(whole) && others.some((g) => run.some((d) => d.clause === g.id) && g.text.includes(OF_CHOSEN)) && others.every((g) => !run.some((d) => d.clause === g.id) || !/\btypes?\b/i.test(g.text.replaceAll(OF_CHOSEN, "")))) return said("the type is the deck's most common creature type");
   if (CHOOSES_TYPE.test(whole) || ADDS_TYPE.test(effect)) return others.every((g) => !run.some((d) => d.clause === g.id) || !/\btypes?\b/i.test(g.text)) ? said("a type more, which nothing else on the card asks for") : undefined;
   // CEILING: a permanent that has done all it does as it entered may go home or turn over; the engine leaves it where it is, so whatever counts our permanents still has it. `leavesByItself` (own-text.ts) takes the one that returns out of the conditions.

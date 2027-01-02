@@ -62,6 +62,7 @@ const EACH = /^At the beginning of each (upkeep|end step), if /i, UNION = /^When
 const RIDERS: readonly (readonly [RegExp, string])[] = [
   [/^(?:That token gains|Those tokens gain) haste until end of turn(?: and attacks? this combat if able)?$/, "haste, and nobody attacks"], [/^They gain haste$/, "haste, and nobody attacks"], [/^That token attacks this combat if able$/, "haste, and nobody attacks"],
   [/^Then if you control eight or more artifacts, each opponent loses life equal to that card's power$/, "life each opponent loses"],
+  [/^If that enchantment is an Aura, you may attach it to the token$/, "an Aura put on the token, and nobody attacks"],
   [/^Then if you control six or more Humans, draw a card$/, "a card more with six Humans"],
 ];
 const DONT = /, if you don['’]t control an? /i, UNIQUE = /, if it doesn['’]t have the same name as /i;

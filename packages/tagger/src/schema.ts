@@ -2146,9 +2146,9 @@ export const OPS = [
 ] as const;
 export type Op = (typeof OPS)[number];
 /** A NUMBER THE GAME IS ASKED FOR, by name: a closed list, each a printed phrase a reader of derive holds (`our-share.ts`). `opponents`: "the number of opponents you have". `hand`: the cards in our hand, all of them for a discard ("discard your hand"). `discarded`, `drawn`: the cards we discarded, or drew, "this way", by the steps before. `most-discarded`: "the greatest number of cards a player discarded this way".
- *  `hand-behind`: the cards an opponent's hand has more than ours; `colors-spent`: the colours of mana spent to cast the spell; `graveyard-creatures`: the creature cards of our graveyard (`derive/counted-draws.ts`).
+ *  `hand-behind`: the cards an opponent's hand has more than ours; `colors-spent`: the colours of mana spent to cast the spell; `graveyard-creatures`: the creature cards of our graveyard (`derive/counted-draws.ts`); `paid`: what was paid for the ability as it resolved (`CountedReading.gained`).
  *  The rest are read off our board (`BoardCount`). How true each is, is said where it is counted (matcher `sim/engine/counts.ts`). */
-export type CountName = "opponents" | "hand" | "discarded" | "drawn" | "most-discarded" | "opponent-hand" | "hand-behind" | "colors-spent" | "graveyard-creatures" | "opponent-top" | "to-seven" | BoardCount;
+export type CountName = "opponents" | "paid" | "hand" | "discarded" | "drawn" | "most-discarded" | "opponent-hand" | "hand-behind" | "colors-spent" | "graveyard-creatures" | "opponent-top" | "to-seven" | BoardCount;
 /** A NUMBER READ OFF WHAT WE CONTROL: the greatest power among our creatures (all of them, or the non-Human ones), the power of one target creature of ours, the power of the creature whose ability it is, the greatest mana value among our permanents (all, the artifacts, the historic ones), the Islands we control, and the mana value of a commander of ours on the battlefield or in the command zone. */
 export type BoardCount = "greatest-power" | "greatest-power-nonhuman" | "target-power" | "own-power" | "greatest-mana-value" | "greatest-mana-value-artifact" | "greatest-mana-value-historic" | "islands" | "commander-mana-value";
 /** The amount a step moves, counts or sets (spec 2.9). `count` is read over the seats; from O2 only seats still in the game count an `opponents`. A `count` that is a filter is how many permanents we control satisfy it (`derive/type-count.ts`; written only in a `CountedReading`); `times`: that many for each of them ("4 life for each ..."). */
@@ -2160,10 +2160,10 @@ export type Cond =
   | { kind: "otherwise"; of: number }
   | { kind: "when-you-do"; step: number };
 /** WHICH OF THE CARDS LOOKED AT GO WHERE (#1993): at most `n` of those that satisfy one of the filters `of` (absent: any card), to the hand, or onto the battlefield (a land, `tapped` or not) or the top of the library. "You may" and "up to" are the same most. `orElse`: only where the take before it took nothing ("Otherwise, put it into your hand"). */
-export interface LibraryTake { of?: SubjectFilter[]; n: number | "all"; to?: "battlefield" | "library" | "exile"; tapped?: true; orElse?: true }
+export interface LibraryTake { of?: SubjectFilter[]; n: number | "all"; to?: "battlefield" | "library" | "exile"; tapped?: true; orElse?: true; /** Asked for once the cards are seen ("you may pay {1} and 3 life. If you do, ..."; CR 118.12). */ pay?: { mana: string; life: number } }
 /** THE TOP OF OUR LIBRARY, LOOKED AT (CR 701.20e), revealed (CR 701.20a) or milled (CR 701.17a): `n` cards, or all down to the first that satisfies one of `until`; the takes in order; and where the rest go. A card taken is put into the hand, which is no draw (CR 121.5). Written by `derive/library-take.ts`.
  *  `split`: the cards are parted into two piles and one of them is the take, with no other beside it (CR 700.3; `derive/library-piles.ts`): an opponent parts them and we choose ("theirs"), we part them and an opponent chooses ("ours"), or they lie as they come, half in each, and an opponent chooses ("blind"). */
-export interface LibraryLook { n?: number; until?: SubjectFilter[]; how: "look" | "reveal" | "mill" | "exile"; split?: "theirs" | "ours" | "blind"; takes: LibraryTake[]; rest: "graveyard" | "bottom" | "top" | "exile" }
+export interface LibraryLook { n?: number; until?: SubjectFilter[]; how: "look" | "reveal" | "mill" | "exile"; split?: "theirs" | "ours" | "blind"; takes: LibraryTake[]; rest: "graveyard" | "bottom" | "top" | "exile"; /** The one card may stay on top instead ("you may put it into your graveyard"). */ may?: true }
 /** WHICH CARDS OF OUR GRAVEYARD COME BACK (#1993), to the hand or to the top of the library: at most `n` of those that satisfy one of the filters `of` (absent: any card); `least`: so many targets there must be ("return two target creature cards"; CR 601.2c); `other`: not the card whose ability it is. That they are targets, and that there may be none, is `Step.target` and `Step.upTo`. Written by `derive/graveyard-take.ts`. */
 export interface GraveyardTake { of?: SubjectFilter[]; n: number | "all"; least?: number; other?: true }
 /** THE CARDS OF OUR LIBRARY WE EXILE AND MAY PLAY (#1993): `how`: "play" allows a land too, "cast" none (CR 701.18b); `until`: when the permission ends ("this turn", the end of our next turn, our next end step, or never while the card stays in exile); `choose`: of the cards exiled, the one chosen alone. Written by `derive/exile-play.ts`. */
@@ -2190,6 +2190,12 @@ export interface Step {
   exile?: ExilePlay;
   /** What may be discarded in place of the cards of a discard, one card that satisfies one of these ("discard two cards unless you discard an artifact card"; #1993). Written only in a `CountedReading`. */
   instead?: SubjectFilter[];
+  /** A discard we may make or not (`upTo`) is of all its cards or of none ("you may discard two cards. If you do, ..."; #1993). Written only in a `CountedReading`. */
+  whole?: true;
+  /** ... and a permanent of ours that satisfies this may be sacrificed in place of the card ("sacrifice an artifact or discard a card"). Written only in a `CountedReading`. */
+  or?: SubjectFilter;
+  /** THE STEP IS DONE ONLY WHERE THIS HOLDS as it is reached (CR 608.2c, 608.2h), or with `not` only where it does not: "instead" and "otherwise" are two steps with one condition, one of them with `not` (#1993). Written only in a `CountedReading`. */
+  on?: { if: HeaderIf; not?: true };
   /** The colours of mana an `add-mana` makes. Written only in a `CountedReading`. */
   colors?: string[];
   /** A discard whose card is picked at random (E5b-F6, CR 701.9b: "discard a card at random"): the game's RNG chooses, never the discarder. Written only on a `discard` step whose sentence says "at random". */
@@ -2232,7 +2238,8 @@ export interface UnitRead {
 }
 /** The condition right after a trigger's event (CR 603.4: checked as the ability triggers and again as it resolves): `control`: we control `need` permanents of one of the kinds (`nouns`: card types and subtypes, lower case), each of power `minPower` or more; `commander`: we control a commander of ours; `untapped`: the permanent itself is untapped (Howling Mine); `cast`: we have cast `need` spells of the kind this turn.
  *  Since "conditions on a trigger or an ability" (`derive/condition.ts`), and there for "Activate only if ..." too (`UnitLimits.on`): a `control` of a toughness, of a `counter` the permanent has, of `other` ones than the card itself, of a `keyword`, or of `none` at all; `same-name`, `names`: `need` lands with one name, or with that many different ones; `hand`: `need` cards or more in our hand, or `most` at most; `life`: that much `over` the life we started with; `gained`: `need` life or more gained this turn; `blessing`: the city's blessing (CR 702.131);
- *  `yard`: `need` cards in our graveyard, of one of the `types`, or that many card types among them (`kinds`); `happened`: this turn, one of the `nouns` entered or died under our control, we created a token, a card left our graveyard, or we put a counter on one of the `nouns`; `unique`: the creature that entered shares its name with no other creature of ours and no creature card of our graveyard (Guardian Project). */
+ *  `yard`: `need` cards in our graveyard, of one of the `types`, or that many card types among them (`kinds`); `happened`: this turn, one of the `nouns` entered or died under our control, we created a token, a card left our graveyard, or we put a counter on one of the `nouns`; `unique`: the creature that entered shares its name with no other creature of ours and no creature card of our graveyard (Guardian Project).
+ *  ONLY OF A STEP (`Step.on`, `derive/effect-if.ts`), never of a trigger or an ability: `counters`: the permanent itself has `need` counters of a kind; `shown`: the card the steps before it revealed, or returned to the hand, is one of `of`; `did`: the steps before it gave up or drew a card ("if you do"). */
 export type HeaderIf =
   | { kind: "control"; need: number; nouns: string[]; minPower?: number; minToughness?: number; none?: true; other?: true; counter?: string; keyword?: string; text: string }
   | { kind: "commander"; text: string }
@@ -2246,7 +2253,10 @@ export type HeaderIf =
   | { kind: "blessing"; text: string }
   | { kind: "yard"; need: number; types?: string[]; kinds?: true; text: string }
   | { kind: "happened"; what: "entered" | "died" | "token" | "left-graveyard" | "counter"; nouns?: string[]; other?: true; text: string }
-  | { kind: "unique"; text: string };
+  | { kind: "unique"; text: string }
+  | { kind: "counters"; need: number; counter: string; text: string }
+  | { kind: "shown"; of: SubjectFilter[]; text: string }
+  | { kind: "did"; text: string };
 /** #1993: a trigger of ours read whole where `Unit.trigger` cannot hold it (`derive/trigger-form.ts`). `events` are trigger verbs, or a step of our turn that is no verb: `first-main`, `second-main` (both for "each of your main phases"), `draw-step`, `begin-combat`. `self`: the card's own event; else `subject`, absent when the event names no object.
  *  `nth`: the Nth such spell or card of a turn. `batch`: "one or more", one trigger for what happens at the same time (CR 603.2c). `counter`: the kind of counter put on the card. The limits stay where they were (`trigger.oncePerTurn`, `trigger.firstEachTurn`, `limits.doOnce`). */
 export interface TriggerHeader { events: string[]; self?: true; subject?: SubjectFilter; nth?: number; batch?: true; counter?: string; if?: HeaderIf }
@@ -2264,6 +2274,10 @@ export interface CountedReading {
   skips?: "draw-step";
   /** Its cost is {1} less for each of these we control (CR 601.2f, 118.7a). */
   less?: SubjectFilter;
+  /** The ability asks for a payment as it resolves that the life of its event measures (CR 118.12): {X} with X at most that ("mana"), or that much life; what was paid is the count `paid`. */
+  gained?: "mana" | "life";
+  /** The spell has a target creature, anyone's, for a part that is left out (CR 601.2c): with none on any battlefield it cannot be cast. */
+  needs?: "creature";
   steps: Step[]; header?: TriggerHeader; cost?: Payment; each?: true; mode?: number }
 /** ONE PRINTED RULES CLAUSE AS ONE RESOLUTION (spec 2.9): the segmenter's clause, its steps in record order. `CardTags.abilities` stay the edge records; this is the record the engine compiles from.
  *  CEILING: written so far: `clause`, `face`, `kind`, `steps` (op, may, fixed / X / opponents amounts, a stored unless-pays, `from` / `to` for a put from or into the hand), `cost`, `mana` (activated only: a triggered mana ability, CR 605.1b, is not marked), `modes`, `functionsIn` (stack only: a self-cast trigger and an own-cost modifier; other zones wait for CF3), `trigger`, `Step.object: "self"`, `read`; the residue check is the next CF1 task. */

@@ -56,6 +56,9 @@ export interface ClauseStep {
   state?: { tapped?: true };
   target?: true;
   upTo?: true;
+  /** Of a step that gives cards of the hand: all it asks or none (`Step.whole`), and what may be sacrificed in place of the card (`Step.or`). */
+  whole?: true;
+  or?: SubjectFilter;
   /** What the cards a search finds have in common (`Step.share`). */
   share?: "land-type";
   /** What each card a search finds has to be, one card for each (`Step.each`). */
@@ -65,7 +68,7 @@ export interface ClauseStep {
   /** THE TOP CARDS OF THE LIBRARY, EXILED, AND WE MAY PLAY THEM (`Step.exile`); beside `look`, the one of its takes that goes there. */
   exile?: ExilePlay;
   /** THE CARDS OF OUR GRAVEYARD that come back to the hand, or to the top of the library (`Step.back`). `target`: chosen as the spell is cast, or the ability goes on the stack (`ClauseDef.aims`). */
-  back?: GraveyardTake & { /** They share a creature type we choose as we take them (Grave Sifter, Aphetto Dredging): the one that gives most (`bestOfKind`, legacy.ts). */ ofKind?: true };
+  back?: GraveyardTake & { /** They share a creature type we choose as we take them (Grave Sifter, Aphetto Dredging): the one that gives most (`bestOfKind`, legacy.ts). */ ofKind?: true; /** One of these brings a card more ("if it's a Zombie card, draw a card"), so it is taken first where it is worth taking. */ first?: SubjectFilter[] };
   may?: true;
   /** One card that satisfies one of these may be discarded in place of the cards of the discard (`Step.instead`). */
   instead?: SubjectFilter[];
@@ -81,6 +84,8 @@ export interface ClauseStep {
   counter?: string;
   /** The kind of token a `create` makes: only of a card read for tokens (`withTokens`). */
   token?: TokenKind;
+  /** Run only where this is true, or with `not` only where it is false, as the step is reached (`Step.on`; `StepIf`). */
+  on?: NonNullable<Step["on"]>;
 }
 /** WHAT AN ACTIVATED CLAUSE NEEDS OF THE PILOT AND THE LEDGER (the "activations run" unit, #1993): made only for a unit whose whole cost and every limit the engine can pay and honour (`activationReasons`, unit-gaps.ts), so a def that carries one is an activation that may run. */
 export interface ActivationFacts {
@@ -132,7 +137,7 @@ export interface ClauseDef {
   /** Some step is optional ("you may"). */
   may: boolean;
   /** A TRIGGERED clause that asks for a payment as it resolves (`more-triggers.ts`: "you may pay {1}. If you do, ...", "you may discard a card. If you do, ..."): `steps` are what the payment buys, and none of them runs without it. One of the two. */
-  pay?: { mana: string } | { discard: 1 } | { sacrifice: SubjectFilter };
+  pay?: { mana: string } | { discard: 1 } | { sacrifice: SubjectFilter } | { /** As much as the life that was gained, or any part of it as mana ("you may pay {X}, where X is less than or equal to the amount of life you gained"): the steps count what was paid. */ gained: "mana" | "life" };
   /** What the trigger asks beside its event and its filter (`more-triggers.ts`): a count, a batch, a condition, a limit. Absent when nothing. */
   asks?: TriggerAsks;
   /** #1993: some step moves a counted number (`counts.ts`). */
@@ -160,6 +165,10 @@ export interface ClauseDef {
   creature?: { clause: number; without: ClauseDef };
   /** The spell exiles itself as it resolves (`CountedReading.exiled`). */
   exiled?: true;
+  /** REBOUND: cast from the hand it is exiled as it resolves, and cast again for nothing at our next upkeep (CR 702.88a). Set where the reader names that second cast (`CAST_AGAIN`). */
+  rebound?: true;
+  /** It is cast only with a creature somewhere to aim at (`CountedReading.needs`; CR 601.2c). */
+  needs?: "creature";
   /** What of it is not run, by the clause that prints it, and why: a row each of the not-run list. The modes of it that are never taken; or, on the clause itself, what it does beside its number (`SharedUnit.beside`). */
   leftOut?: { clause: number; reason: string }[];
 }
@@ -209,6 +218,8 @@ const tokenOf = (s: Step): TokenKind | undefined => (s as TokenStep).token;
 /** The first of `verbs`, the ones of `list`, that is no op a clause carries. A `create` is one where every one of the list has its kind. */
 const outsideOf = (list: readonly Step[], verbs: readonly string[]): string | undefined => verbs.find((v) => !(CLAUSE_OPS as ReadonlySet<string>).has(v) && !(v === "create" && list.every((s) => s.op !== "create" || tokenOf(s) !== undefined)) && v !== "exile-play");
 
+/** The conditions a step may hang on that the run answers as it reaches it (`ExecEnv.holds`). */
+const STEP_IFS: ReadonlySet<string> = new Set(["control", "yard", "blessing", "counters", "shown", "did"]);
 /** One step as a ClauseStep, or the reason it is not carried. */
 function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | string {
   const token = tokenOf(s);
@@ -217,7 +228,9 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
   if (s.op === "add-mana") return "step: mana unread";
   for (const f of ["who", "chooser", "when", "duration"] as const) if (s[f] !== undefined && !(f === "duration" && s.op === "land-play" && s.duration === "end-of-turn")) return `step: ${f}`;
   if (s.unread !== undefined && s.unread.length > 0) return `step: unread ${s.unread[0]}`;
+  if (s.on !== undefined && !STEP_IFS.has(s.on.if.kind)) return "step: a condition of its own";
   const out: ClauseStep = { op: s.op };
+  if (s.on !== undefined) { const gap = s.on.if.kind === "shown" ? s.on.if.of.flatMap(filterGaps)[0] : undefined; if (gap !== undefined) return gap; out.on = s.on; }
   if (token !== undefined) out.token = token;
   const amt = amountOf(s.amount);
   if (typeof amt === "string") return amt;
@@ -226,6 +239,8 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
   if (s.state !== undefined) out.state = s.state;
   if (s.target === true) out.target = true;
   if (s.upTo === true) out.upTo = true;
+  if (s.whole === true) out.whole = true;
+  if (s.or !== undefined) { const gap = filterGaps(s.or)[0]; if (gap !== undefined) return gap; out.or = s.or; }
   if (s.share !== undefined) out.share = s.share;
   if (s.each !== undefined) { const gap = s.each.flatMap(filterGaps)[0]; if (gap !== undefined) return gap; out.each = s.each; }
   if (s.look !== undefined) {
@@ -344,6 +359,8 @@ export function subtypesOffered(subtypes: readonly string[], text: string): bool
 }
 
 type Seg = ReturnType<typeof segment>[number];
+/** What the reader writes beside a spell with rebound it has read: `ClauseDef.rebound` plays it, so it is no row of the not-run list. */
+export const CAST_AGAIN = "the second cast out of exile";
 /** Why the ability of a word that is not chosen (`wordOf`) is no clause of the permanent: a row of the not-run list. */
 export const OTHER_WORD = "declined: the other word is chosen as it enters";
 /** Why the mode that does not draw, of a "choose one" that is both with a commander of ours (Will of the Temur), is not run: no reader holds it. */
@@ -431,11 +448,13 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     if (u.cost !== undefined) def.cost = u.cost;
     // Only `trustedCard` and `countedCard` write a cost on a trigger: no stored triggered unit has one.
     if (u.kind === "triggered" && u.cost !== undefined) def.pay = u.cost.mana !== undefined ? { mana: u.cost.mana } : u.cost.sacrifice !== undefined ? { sacrifice: u.cost.sacrifice[0]!.subject as SubjectFilter } : { discard: 1 };
+    if ((u as SharedUnit).gained !== undefined) def.pay = { gained: (u as SharedUnit).gained! };
     const asks = asksOf(u);
     if (asks !== undefined && Object.keys(asks).length > 0) def.asks = asks;
     // Before the modes are judged: a mode of an activation is run like any other (`unrunnable`).
     if (u.kind === "activated") def.activation = activationOf(u, typeof paid === "string" ? undefined : paid);
-    if ((u as SharedUnit).beside !== undefined) def.leftOut = (u as SharedUnit).beside!.map((v) => ({ clause: seg.id, reason: `unit: ${v}` }));
+    if ((u as SharedUnit).beside?.includes(CAST_AGAIN) === true) def.rebound = true;
+    if ((u as SharedUnit).beside !== undefined) def.leftOut = (u as SharedUnit).beside!.filter((v) => v !== CAST_AGAIN).map((v) => ({ clause: seg.id, reason: `unit: ${v}` }));
     if ((u as SharedUnit).mode !== undefined && BOTH_MODES.test(seg.text)) def.leftOut = segs.filter((g) => g.kind === "mode" && g.parentId === seg.id).flatMap((g, k) => (k === (u as SharedUnit).mode ? [] : [{ clause: g.id, reason: OTHER_MODE }]));
     if (seg === word) def.leftOut = segs.filter((g) => g !== word && g.kind === "mode" && g.parentId === word.parentId).map((g) => ({ clause: g.id, reason: OTHER_WORD }));
     if (u.modes === undefined) {
@@ -488,7 +507,11 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     if ((u as SharedUnit).exiled === true) def.exiled = true;
     if ((u as SharedUnit).x !== undefined) { def.x = (u as SharedUnit).x!; def.counted = true; }
     if (u.steps.some((x) => x.amount !== undefined && "count" in x.amount && x.amount.count === "opponent-top")) def.assumes = ASSUMES_TOP;
+    if ((u as SharedUnit).needs !== undefined) def.needs = (u as SharedUnit).needs!;
+    const brings = def.steps.find((x) => x.op === "draw" && x.on?.if.kind === "shown" && x.on.not !== true)?.on!.if;
     for (const x of def.steps) {
+      if (x.back !== undefined && brings?.kind === "shown") x.back = { ...x.back, first: brings.of };
+      if (x.on !== undefined) { def.counted = true; if (x.op === "draw") { def.moves = true; if (x.on.if.kind === "did" && def.steps.some(givesCards)) def.least = true; } }
       if (x.back !== undefined && x.target === true) def.aims = true;
       if (x.look?.split !== undefined) def.assumes = ASSUMES_PILES;
       if (x.amount === undefined || !("count" in x.amount)) continue;
