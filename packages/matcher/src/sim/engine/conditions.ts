@@ -23,7 +23,9 @@ type Printed = DeckCard["card"];
 /** What `byThePrint` is told of the game: printed cards and plain numbers. */
 export interface Seen {
   /** Each permanent of ours, a token once for each, with its counters; `own`: the one whose ability asks. */
-  out: readonly { card: Printed; counters: Readonly<Record<string, number>> | undefined; own: boolean; fresh: boolean }[];
+  out: readonly { card: Printed; counters: Readonly<Record<string, number>> | undefined; own: boolean; fresh: boolean; token: boolean }[];
+  /** The names of our commanders, and whether we ever had ten permanents with one that prints ascend among them, looked at as each event is sent out (`countCheck`). */
+  commanders: ReadonlySet<string>; ten: boolean;
   yard: readonly Printed[]; hand: number; life: number;
   /** The life we had as the turn began, and all we have lost since. */
   from: number; lost: number;
@@ -37,16 +39,23 @@ const wordsOf = (c: Printed, out = false): string[] => {
   // A modal card with a land on its back is played as that land (CR 712.9), and is its front face in every other zone.
   return (out && c.layout === "modal_dfc" && back !== undefined && /\bLand\b/.test(back) ? back : front).toLowerCase().split(/[\s—]+/);
 };
-/** THE CONDITION FROM THE PRINT: the number of things it counts, by the type lines and the zones alone, and whether the engine's answer must be the same one (`exact`), or may only be the more careful: false here means false there (`most`), or true here true there (`least`). Undefined: nothing in the zones says it. */
+/** Ten permanents, one of them with ascend printed (CR 702.131b), for `Seen.ten`. */
+export const tenWithAscend = (out: readonly Printed[]): boolean => out.length >= 10 && out.some((c) => (c.keywords ?? []).includes("Ascend"));
+/** THE CONDITION FROM THE PRINT: the number of things it counts, by the type lines and the zones alone, and whether the engine's answer must be the same one (`exact`), or may only be the more careful: false here means false there (`most`), or true here true there (`least`). Undefined: nothing in the zones says it.
+ *  WHAT IT CHECKS. Both ways: names, one name, the hand, our life, life gained, the graveyard, the city's blessing, a creature's name. One way: what we control, its power and toughness with the +1/+1 and -1/-1 counters, and our commander (an answer "true" must be true here; for "none" too); a creature that entered and a token that was made this turn (only while it is still out, and then "false" is wrong). NOT CHECKED AT ALL: the spells cast, "is untapped", and a creature that died, a counter put or a card that left the graveyard this turn; the tests ask those of the trace. */
 export function byThePrint(on: HeaderIf, w: Seen): { holds: boolean; how: "exact" | "most" | "least" } | undefined {
   const is = (c: Printed, nouns: readonly string[], out = false): boolean => { const l = wordsOf(c, out), all = (c.keywords ?? []).some((k) => k.toLowerCase() === "changeling"); return nouns.some((n) => l.includes(n) || n === "permanent" || (all && CREATURES.has(n))); };
   const lands = (): string[] => w.out.filter((p) => is(p.card, ["land"], true)).map((p) => p.card.name);
   switch (on.kind) {
     case "control": {
-      const n = w.out.filter((p) => is(p.card, on.nouns, true) && !(on.other === true && p.own) && (on.counter === undefined || (p.counters?.[on.counter] ?? 0) > 0) && (on.keyword === undefined || (p.card.keywords ?? []).some((k) => k.toLowerCase() === on.keyword))).length;
+      const net = (cs: Readonly<Record<string, number>> | undefined): number => (cs?.["+1/+1"] ?? 0) - (cs?.["-1/-1"] ?? 0);
+      const n = w.out.filter((p) => is(p.card, on.nouns, true) && !(on.other === true && p.own) && (on.counter === undefined || (on.counter === "+1/+1" ? net(p.counters) : p.counters?.[on.counter] ?? 0) > 0) && (on.keyword === undefined || (p.card.keywords ?? []).some((k) => k.toLowerCase() === on.keyword))
+        && (on.minPower === undefined || Number(p.card.power) + net(p.counters) >= on.minPower) && (on.minToughness === undefined || Number(p.card.toughness) + net(p.counters) >= on.minToughness)).length;
       // A changeling card, or one that is a creature only at times, is asked with care: for "none" it is there, for "one or more" it may not be.
-      return on.none === true ? { holds: n === 0, how: "most" } : on.minPower !== undefined || on.minToughness !== undefined ? undefined : { holds: n >= on.need, how: "most" };
+      return { holds: on.none === true ? n === 0 : n >= on.need, how: "most" };
     }
+    // One that may leave by its own text is not counted on there.
+    case "commander": return { holds: w.out.some((p) => w.commanders.has(p.card.name)), how: "most" };
     case "same-name": { const l = lands(); return { holds: l.some((x) => l.filter((y) => y === x).length >= on.need), how: "exact" }; }
     case "names": return { holds: new Set(lands()).size >= on.need, how: "exact" };
     case "hand": return { holds: (on.need === undefined || w.hand >= on.need) && (on.most === undefined || w.hand <= on.most), how: "exact" };
@@ -57,8 +66,10 @@ export function byThePrint(on: HeaderIf, w: Seen): { holds: boolean; how: "exact
       const types = new Set(w.yard.flatMap((c) => wordsOf(c).filter((x) => CARD_TYPES.has(x))));
       return { holds: types.size >= on.need, how: "exact" };
     }
-    case "blessing": return w.out.length >= BLESSED_AT && w.out.some((p) => (p.card.keywords ?? []).includes("Ascend")) ? { holds: true, how: "least" } : undefined;
-    case "happened": return on.what === "entered" && w.out.some((p) => p.fresh && !/\bcreature unless|n.t a creature\b/i.test(p.card.oracleText ?? "") && is(p.card, on.nouns ?? [], true) && !(on.other === true && p.own)) ? { holds: true, how: "least" } : undefined;
+    case "blessing": return { holds: w.ten, how: "exact" };
+    case "happened":
+      if (on.what === "token") return w.out.some((p) => p.fresh && p.token) ? { holds: true, how: "least" } : undefined;
+      return on.what === "entered" && w.out.some((p) => p.fresh && !/\bcreature unless|n.t a creature\b/i.test(p.card.oracleText ?? "") && is(p.card, on.nouns ?? [], true) && !(on.other === true && p.own)) ? { holds: true, how: "least" } : undefined;
     case "unique": return { holds: w.about === undefined || (w.out.filter((p) => p.card.name === w.about && is(p.card, ["creature"], true)).length <= 1 && !w.yard.some((c) => c.name === w.about && is(c, ["creature"]))), how: "exact" };
     default: return undefined;
   }
