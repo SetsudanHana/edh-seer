@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { manaTags } from "../../mana-test-support.js";
 import { planCard } from "./clause-plan.js";
+import { countCheck } from "./counts.js";
 import { EV_CAST, EV_ENTERS, EV_LEAVES, EV_SHUFFLE } from "./events.js";
 import { NOTHING_DIES } from "./half-card.js";
 import { boardCheck, extraCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
@@ -14,7 +15,7 @@ vi.setConfig({ testTimeout: 30_000 });
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/land-search-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
 const real = (n: string, over: Record<string, unknown> = {}): DeckCard => { const d = structuredClone(fx[n]) as DeckCard; d.card = { ...d.card, ...over } as never; return d; };
 const times = (n: number, f: () => DeckCard): DeckCard[] => Array.from({ length: n }, f);
-const COLOR: Record<string, string> = { Forest: "G", Island: "U", Swamp: "B" };
+const COLOR: Record<string, string> = { Forest: "G", Island: "U", Swamp: "B", Plains: "W" };
 const basic = (n: string) => (): DeckCard => ({ card: { name: n, typeLine: n === "Wastes" ? "Basic Land" : `Basic Land — ${n}`, oracleText: `({T}: Add {${COLOR[n] ?? "C"}}.)`, keywords: [], colors: [], colorIdentity: [], producedMana: [COLOR[n] ?? "C"], manaValue: 0, manaCost: "", layout: "normal" }, tags: null }) as unknown as DeckCard;
 const blank = (mv: number): DeckCard => ({ card: { name: `Vanilla ${mv}`, typeLine: "Creature — Bear", oracleText: "", keywords: [], colors: [], colorIdentity: [], manaValue: mv, manaCost: `{${mv}}`, power: "1", toughness: "1", layout: "normal" }, tags: null }) as unknown as DeckCard;
 
@@ -41,10 +42,10 @@ const moves = (ev: Trace[], card: string): { trial: number; moved: string[] }[] 
 };
 const pays = (ev: Trace[]): Trace[] => ev.filter((e) => e.kind === "pay");
 /** `seat`: with the clauses read for our seat, as a run reads them; without it, as derive stored them. */
-const plan = (n: string, seat = true) => planCard((seat ? readCard : trustedCard)(real(n)), false, n === "Myriad Landscape" ? "tapped" : undefined, NOTHING_DIES);
+const plan = (n: string, seat = true) => planCard((seat ? readCard : trustedCard)(real(n)), false, ["Myriad Landscape", "Krosan Verge"].includes(n) ? "tapped" : undefined, NOTHING_DIES);
 
-beforeAll(() => { extraCheck.on = true; boardCheck.on = true; zoneCheck.on = true; });
-afterAll(() => { extraCheck.on = false; boardCheck.on = false; zoneCheck.on = false; });
+beforeAll(() => { extraCheck.on = true; boardCheck.on = true; zoneCheck.on = true; countCheck.on = true; });
+afterAll(() => { extraCheck.on = false; boardCheck.on = false; zoneCheck.on = false; countCheck.on = false; });
 
 describe("which clauses run", () => {
   test.each<[string, number, Record<string, unknown>]>([["Myriad Landscape", 3, { share: "land-type" }], ["Springbloom Druid", 1, {}], ["Circuitous Route", 1, {}], ["Map the Frontier", 1, {}]])("%s #%i", (name, clause, more) => {
@@ -54,6 +55,12 @@ describe("which clauses run", () => {
     expect(d.steps[1]).toMatchObject({ op: "put", to: "battlefield", state: { tapped: true } });
     expect(plan(name, false).run.some((x) => x.clause === clause)).toBe(false);
     expect(plan(name, false).reasons.get(clause)).toBeDefined();
+  });
+  test("Krosan Verge: two lands, and what each has to be", () => {
+    const d = plan("Krosan Verge").run.find((x) => x.kind === "activated")!, of = (subtype: unknown) => ({ control: "you", token: null, type: "land", subtype });
+    expect(d.steps[0]).toEqual({ op: "search", to: "battlefield", upTo: true, amount: { fixed: 2 }, object: of(["forest", "plains"]), each: [of("forest"), of("plains")] });
+    expect(d.activation).toMatchObject({ landsPut: 2, sacrificeSelf: true, mana: "{2}" });
+    expect(plan("Krosan Verge", false).run.some((x) => x.kind === "activated")).toBe(false);
   });
   test("a land or a Lander is another cost, and stays refused", () => expect(plan("Larval Scoutlander").run).toEqual([]));
 });
@@ -77,6 +84,45 @@ describe("Myriad Landscape", () => {
     const m = moves(play([...times(10, myriad), ...times(16, () => real("War Room")), ...times(3, basic("Forest")), ...times(6, () => blank(9))], { trials: 150 }), "Myriad Landscape");
     expect(m.length).toBeGreaterThan(30);
     expect(new Set(m.flatMap((x) => x.moved.slice(1)))).toEqual(new Set(["Forest"]));
+  });
+});
+
+describe("Krosan Verge", () => {
+  const verge = (): DeckCard => real("Krosan Verge"), filler = times(6, () => blank(9));
+  const found = (deck: DeckCard[], trials = 60): string[] => moves(play(deck, { trials }), "Krosan Verge").map((x) => { expect(x.moved[0]).toBe("-Krosan Verge"); return x.moved.slice(1).sort().join(); });
+  test("a Forest and a Plains for itself, never two of one kind", () => {
+    const m = found([...times(10, verge), ...filler, ...times(10, basic("Forest")), ...times(10, basic("Plains"))]);
+    expect(m.length).toBeGreaterThan(10);
+    expect(new Set(m)).toEqual(new Set(["Forest,Plains"]));
+  });
+  test("with one kind left that one, and with neither it is not used", () => {
+    const m = found([...times(10, verge), ...filler, ...times(12, basic("Forest")), ...times(6, basic("Island"))]);
+    expect(m.length).toBeGreaterThan(10);
+    expect(new Set(m)).toEqual(new Set(["Forest"]));
+    expect(found([...times(10, verge), ...filler, ...times(12, basic("Island"))])).toEqual([]);
+  });
+  test("a card of both kinds is one of them, and another card the other", () => {
+    const m = found([...times(8, verge), ...filler, ...times(14, basic("Forest")), real("Temple Garden")], 150);
+    expect(new Set(m)).toEqual(new Set(["Forest", "Forest,Temple Garden"]));
+  });
+});
+
+describe("the choice of one land for each kind", () => {
+  type L = { name: string; isLand: true; cost: null; colors: number; kinds: number };
+  const l = (name: string, colors: number, kinds: number): L => ({ name, isLand: true, cost: null, colors, kinds });
+  const F = l("Forest", 16, 1), P = l("Plains", 1, 2), D = l("Dual", 17, 3), T = l("Forest Island", 18, 1);
+  const find = (library: L[], want: number[]): string[] => {
+    const lib = library.map((x) => ({ ...x })), env = { game: { library: lib, hand: [], battlefield: [] }, defs: new Map(), lands: [], landsBoard: () => ({}), nowColors: (x: { colors: number }) => x.colors, manaOf: (x: L) => ({ colors: x.colors }), needPips: () => want, runStream: false, rand: () => 0, shuffled: <T>(xs: readonly T[]) => [...xs], tiePick: <T>(xs: readonly T[]) => xs[0]!, landWeight: () => 0 } as unknown as LandPolicyEnv<L>;
+    return fetchedCards(makeLandPolicy(env), new Set(lib.map((x) => x.name)), 2, undefined, [1, 2].map((k) => new Set(lib.filter((x) => (x.kinds & k) !== 0)))).map((x) => x.name).sort();
+  };
+  test("two wherever two can be had: a lone dual is never the Forest that leaves no Plains", () => {
+    expect(find([F, F, D], [1])).toEqual(["Dual", "Forest"]);
+    expect(find([F, F, D], [16])).toEqual(["Dual", "Forest"]);
+    expect(find([D, D], [])).toEqual(["Dual", "Dual"]);
+    expect(find([F, T, P], [2])).toEqual(["Forest Island", "Plains"]);
+    expect(find([F, F], [])).toEqual(["Forest"]);
+    expect(find([D], [])).toEqual(["Dual"]);
+    expect(find([], [])).toEqual([]);
   });
 });
 

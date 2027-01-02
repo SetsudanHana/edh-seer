@@ -40,14 +40,22 @@ describe("a search for up to N basic lands", () => {
     for (const h of ["When this creature dies, ", "Whenever this creature attacks, ", "Whenever another creature you control enters, "]) expect(landSearchOf(h + low, "triggered")).toBeUndefined();
     expect(units("New Frontiers").filter((x) => x.counted !== undefined)).toEqual([]);
   });
+  test("one land of each of two kinds (Krosan Verge)", () => {
+    const of = (subtype: unknown) => ({ control: "you", token: null, type: "land", subtype }), u = units("Krosan Verge").find((x) => x.counted !== undefined)!;
+    expect(u.counted).toEqual({ steps: [{ op: "search", upTo: true, amount: { fixed: 2 }, object: of(["forest", "plains"]), each: [of("forest"), of("plains")] }, { op: "put", state: { tapped: true } }, { op: "shuffle" }] });
+    expect(u.cost).toEqual({ mana: "{2}", tap: true, sacrifice: [{ amount: "1", subject: { self: true } }] });
+    const text = "Search your library for a Forest card and a Plains card, put them onto the battlefield tapped, then shuffle.", say = (s: string) => landSearchOf(s, "activated");
+    expect(say(text)).toBeDefined();
+    for (const s of [text.replace(" and a", " or a"), text.replace(" and a", " and/or a"), text.replace("a Plains", "a Shrine"), text.replace("a Forest", "a Zombie"), text.replace("a Plains", "a Forest"), text.replace("a Plains", "a basic Plains"), text.replace("onto the battlefield tapped", "into your hand"), text.replace("a Plains card,", "a Plains card and an Island card,"), `${text} You gain 2 life.`]) expect(say(s), s).toBeUndefined();
+  });
   test("Myriad Landscape's cost is the unit's own: two mana, its tap and the land itself", () => {
     expect(units("Myriad Landscape").find((x) => x.clause === 3)!.cost).toEqual({ mana: "{2}", tap: true, sacrifice: [{ amount: "1", subject: { self: true } }] });
   });
 });
 
 describe("what is not read", () => {
-  // Different names, a cost with counters, a header no reader holds, another class to give up, a chosen name, a card for the hand, a card drawn for the land; and a search that is read already.
-  test.each(["Reach the Horizon", "Khalni Heart Expedition", "Ordeal of Nylea", "Larval Scoutlander", "Canoptek Wraith", "Peregrination", "Yuma, Proud Protector", "Blighted Woodland"])("%s", (name) => {
+  // Different names, a cost with counters, a header no reader holds, another class to give up, a chosen name, a card for the hand, a card drawn for the land, a basic and a Shrine, a Zombie and a Swamp, two kinds for the hand; and a search that is read already.
+  test.each(["Reach the Horizon", "Khalni Heart Expedition", "Ordeal of Nylea", "Larval Scoutlander", "Canoptek Wraith", "Peregrination", "Yuma, Proud Protector", "Blighted Woodland", "Aang's Journey", "Corpse Harvester", "Yasharn, Implacable Earth"])("%s", (name) => {
     expect(units(name).filter((u) => u.counted !== undefined)).toEqual([]);
   });
   // Synthetic: Khalni Heart Expedition's cost, which derive does not settle (counters AND the card itself), over an effect that is on the closed list of `our-share.ts`.

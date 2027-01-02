@@ -2180,6 +2180,8 @@ export interface Step {
   target?: true; upTo?: true;
   /** What the cards a search finds have in common (#1993): "that share a land type" (CR 205.3i). Written only in a `CountedReading`. */
   share?: "land-type";
+  /** What each card a search finds has to be, one card for each (#1993): "a Forest card and a Plains card". `object` is any of them. Written only in a `CountedReading`. */
+  each?: SubjectFilter[];
   /** A put from the library to the hand that says all the clause does with the top of the library (#1993). Written only in a `CountedReading`. */
   look?: LibraryLook;
   /** The cards of our graveyard a return to the hand, or a put on top of the library, takes (#1993). Written only in a `CountedReading`. */

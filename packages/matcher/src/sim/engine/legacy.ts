@@ -833,7 +833,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // A COMMANDER (#1985) runs its TRIGGERED clauses like a library card's: they subscribe as it enters (cast from the command zone, or from the hand for an accelerant commander) and go as it leaves (`leave`, including the return to the command zone). Its spell clauses do not apply (`planCard`).
   const spellDefs = new Map<DeckSlot, ClauseDef[]>();
   const trigDefs = new Map<DeckSlot, ClauseDef[]>();
-  const searchPools = new Map<object, { pool: Set<DeckSlot>; names: Set<string> }>();
+  const searchPools = new Map<object, { pool: Set<DeckSlot>; names: Set<string>; /** The cards of each kind, where the search finds one for each (`ClauseStep.each`). */ each?: Set<DeckSlot>[] }>();
   /** The activated clauses the pilot may use, by card. */
   const actDefs = new Map<DeckSlot, ActSpec[]>();
   /** The activated clauses of a card's plan the pilot never uses, by card name and clause, each with the not-run list's reason (`joinUnhandled`). Written only where `plan` declines one, so the list and the pilot cannot disagree. */
@@ -955,7 +955,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // CEILING: any other search may find a fetchland, which then taps for mana every turn.
         const real = landsPutBy(d.steps) > 0 && (pl!.cost !== undefined || d.activation?.extra !== undefined || dc.tags!.units!.some((u) => u.clause === d.clause && u.read.foundPut === true));
         deck.forEach((o, j) => { if (j !== i && !(real && deckDefs.of.get(slots[j]!)!.activated.length > 0 && o.tags?.units?.some((u) => u.mana === true) !== true) && fitsAsCard(st.object as SubjectFilter, slots[j]!)) pool.add(slots[j]!); });
-        searchPools.set(st, { pool, names: new Set([...pool].map((x) => x.name)) });
+        searchPools.set(st, { pool, names: new Set([...pool].map((x) => x.name)), ...(st.each === undefined ? {} : { each: st.each.map((f) => new Set([...pool].filter((x) => fitsAsCard(f, x)))) }) });
       }
     }
     // A card whose only clauses are activations has no trigger to keep: it is no engine (`enginesWithout`), and one whose activations are all declined is played as it was without them.
@@ -3029,8 +3029,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       },
       // A SEARCH FOR UP TO N LANDS (CR 701.23a, 701.23b; E5b-F2): the land policy's choice of up to N, the cards it would send to the hand first and the battlefield card last (the same call, with `n - 1` for the hand, a split fetch spell makes). Nothing leaves the library until the put.
       searchN: (step, n) => {
-        const got = fetchedCards(policy, searchPools.get(step)!.names, n, step.share === undefined ? undefined : landTypesOf);
-        if (countCheck.on) sought = got;
+        const { names, each } = searchPools.get(step)!, got = fetchedCards(policy, names, n, step.share === undefined ? undefined : landTypesOf, each);
+        if (countCheck.on) {
+          sought = got;
+          // Two kinds, tried by every pair: two different cards, one for each, wherever the library holds such two; else one of either.
+          const as = (x: DeckSlot, y: DeckSlot): boolean => x !== y && fitsAsCard(step.each![0]!, x) && fitsAsCard(step.each![1]!, y), lib = game.library;
+          if (each !== undefined && (got.length === 2 ? !as(got[0]!, got[1]!) && !as(got[1]!, got[0]!) : lib.some((x) => lib.some((y) => as(x, y))) || (got.length === 0 && lib.some((x) => searchPools.get(step)!.pool.has(x))))) throw new Error(`legacy: a search for one of each of two kinds found ${got.map((c) => c.name).join(", ") || "nothing"} at T${game.turn}`);
+        }
         return got;
       },
       put: (card, step) => {

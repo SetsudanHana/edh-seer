@@ -56,14 +56,14 @@ export interface LandPolicy<S> {
   /** The index in the hand of the land to play, or -1 for none. */
   chooseLand(/** Only of these: a land PUT onto the battlefield must be a land card (CR 712.6a), one played need not be. */ among?: (card: S) => boolean): number;
   /** The land(s) a search finds: `bf` for the battlefield, `hand` the ones a split search sends to the hand first. `typesOf`: the cards found must share a land type (Myriad Landscape), so as many as can are found and the need chooses among those. Nothing is removed from the library. */
-  chooseFetched(names: ReadonlySet<string>, nToHand: number, typesOf?: (card: S) => readonly string[], /** Chosen from these cards; the library where nothing is said. */ among?: readonly S[]): { bf: S | undefined; hand: S[] };
+  chooseFetched(names: ReadonlySet<string>, nToHand: number, typesOf?: (card: S) => readonly string[], /** Chosen from these cards; the library where nothing is said. */ among?: readonly S[], /** One card of each of these two kinds, and nothing more ("a Forest card and a Plains card"). */ kinds?: readonly ReadonlySet<S>[]): { bf: S | undefined; hand: S[] };
   /** The activation to make of a permanent just entered: a fetchland's, at once; none for anything else. */
   chooseActivation(card: S): FetchActivation | null;
 }
 
 /** THE CARDS A SEARCH FOR UP TO `n` LANDS FINDS, in the policy's order (E5b-F2; CR 701.23a): `chooseFetched(names, n - 1)` is the call a split fetch spell makes (the card for the hand first, the battlefield card last), so a split fetch and a search for up to N lands choose through the same code. A pool of one finds that one card. */
-export function fetchedCards<S>(policy: { chooseFetched(names: ReadonlySet<string>, nToHand: number, typesOf?: (card: S) => readonly string[]): { bf: S | undefined; hand: S[] } }, names: ReadonlySet<string>, n: number, typesOf?: (card: S) => readonly string[]): S[] {
-  const r = policy.chooseFetched(names, n - 1, typesOf);
+export function fetchedCards<S>(policy: { chooseFetched(names: ReadonlySet<string>, nToHand: number, typesOf?: (card: S) => readonly string[], among?: readonly S[], kinds?: readonly ReadonlySet<S>[]): { bf: S | undefined; hand: S[] } }, names: ReadonlySet<string>, n: number, typesOf?: (card: S) => readonly string[], kinds?: readonly ReadonlySet<S>[]): S[] {
+  const r = policy.chooseFetched(names, n - 1, typesOf, undefined, kinds);
   return r.bf === undefined ? r.hand : [...r.hand, r.bf];
 }
 
@@ -111,7 +111,7 @@ export function makeLandPolicy<S extends PolicySlot>(env: LandPolicyEnv<S>): Lan
 
     // THE CHOICE OF A FETCH (owner rulings 2026-12-06): the pool is the library's lands the fetch's text can find; the hand lands (a split fetch) are chosen first, then the battlefield land; a pool of one gives the battlefield land and nothing to the hand. An exact tie is broken at random from the policy stream:
     // under "perGame" the pool is shuffled (the first tied card of a uniform order is a uniform pick), under "run" it is rotated by a random offset, as it always was. Nothing is removed from the library here.
-    chooseFetched(names: ReadonlySet<string>, nToHand: number, typesOf?: (card: S) => readonly string[], among: readonly S[] = game.library): { bf: S | undefined; hand: S[] } {
+    chooseFetched(names: ReadonlySet<string>, nToHand: number, typesOf?: (card: S) => readonly string[], among: readonly S[] = game.library, kinds?: readonly ReadonlySet<S>[]): { bf: S | undefined; hand: S[] } {
       const pool0 = among.filter((x) => x.isLand && names.has(x.name));
       // Under "run" the pool is rotated by one random offset (the old scheme, byte for byte; a rotation is NOT uniform over a tied subset). Under "perGame" the pool is in a uniformly random order, so the first of any tied set is a uniform pick from it.
       const rot = env.runStream && pool0.length > 0 ? Math.floor(env.rand() * pool0.length) : 0;
@@ -131,6 +131,15 @@ export function makeLandPolicy<S extends PolicySlot>(env: LandPolicyEnv<S>): Lan
         only();
         while (toHand.length <= nToHand && cands.length > 0) { const x = choose(), had = shared; toHand.push(x); shared = typesOf(x).filter((y) => had === undefined || had.includes(y)); only(); }
         return { bf: toHand.pop(), hand: toHand };
+      }
+      // ONE OF EACH OF TWO KINDS: the first is chosen among the cards that leave one of the other kind to find, so a lone dual is not taken for what every other land could be; with no such pair the best one alone.
+      if (kinds !== undefined) {
+        const pair = (x: S, y: S): boolean => x !== y && ((kinds[0]!.has(x) && kinds[1]!.has(y)) || (kinds[1]!.has(x) && kinds[0]!.has(y)));
+        const open = cands.filter((x) => cands.some((y) => pair(x, y)));
+        if (open.length === 0) return { bf: cands.length === 0 ? undefined : choose(), hand: [] };
+        const all = cands.splice(0, cands.length, ...open), first = choose();
+        cands.splice(0, cands.length, ...all.filter((y) => pair(first, y)));
+        return { bf: choose(), hand: [first] };
       }
       // The bound is read once, before the pool shrinks, so a search for N finds N of a pool that holds them.
       const most = Math.min(nToHand, Math.max(0, cands.length - 1));

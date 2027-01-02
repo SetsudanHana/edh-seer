@@ -56,6 +56,8 @@ export interface ClauseStep {
   upTo?: true;
   /** What the cards a search finds have in common (`Step.share`). */
   share?: "land-type";
+  /** What each card a search finds has to be, one card for each (`Step.each`). */
+  each?: SubjectFilter[];
   /** THE TOP OF THE LIBRARY, looked at, revealed or milled, and which of the cards go where (`Step.look`): all of it is this one step, a put from the library to the hand. */
   look?: LibraryLook;
   /** THE TOP CARDS OF THE LIBRARY, EXILED, AND WE MAY PLAY THEM (`Step.exile`); beside `look`, the one of its takes that goes there. */
@@ -216,6 +218,7 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
   if (s.target === true) out.target = true;
   if (s.upTo === true) out.upTo = true;
   if (s.share !== undefined) out.share = s.share;
+  if (s.each !== undefined) { const gap = s.each.flatMap(filterGaps)[0]; if (gap !== undefined) return gap; out.each = s.each; }
   if (s.look !== undefined) {
     const gap = [...(s.look.until ?? []), ...s.look.takes.flatMap((t) => t.of ?? [])].flatMap(filterGaps)[0];
     if (gap !== undefined) return gap;
@@ -464,7 +467,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
       def.modes = { choose: 1, modes, chosen };
     }
     // CEILING: asked of an activated search only: a spell's or a trigger's search with such a list still finds a card with either subtype. The list itself is derive's to fix. Measured 2026-12-21 over the 32,606 tagged cards: 1 activated clause that would run is refused by it (Radioactive Spider), and the five Panoramas, the only others that list several, are not.
-    if (def.activation !== undefined) { const f = def.steps.find((x) => x.op === "search")?.object; if (f !== undefined && f !== "self" && Array.isArray(f.subtype) && f.subtype.length > 1 && !subtypesOffered(f.subtype, text)) { skip("filter: subtypes named together"); continue; } }
+    if (def.activation !== undefined) { const find = def.steps.find((x) => x.op === "search"), f = find?.each === undefined ? find?.object : undefined; if (f !== undefined && f !== "self" && Array.isArray(f.subtype) && f.subtype.length > 1 && !subtypesOffered(f.subtype, text)) { skip("filter: subtypes named together"); continue; } }
     // A LOOT THAT COSTS CARDS (Bazaar of Baghdad: draw two, discard three) is no draw, and the pilot has no measure of when it is worth it.
     // CEILING: refused, so the card is not used at all, where a player with cards to spare would. Measured 2026-12-22 over the 32,606 tagged cards: 3 abilities, two of them on cards that would run (Bazaar of Baghdad, Magus of the Bazaar), in none of the 277 decks.
     if (def.activation !== undefined) { const n = def.steps.every((x) => (x.op !== "draw" && x.op !== "discard") || countable(x.amount)) ? tell(def.steps) : undefined; if (n !== undefined && n.discards > n.draws && !def.steps.some(throwsHand)) { skip("step: discards more than it draws"); continue; } }
