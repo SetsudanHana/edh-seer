@@ -75,7 +75,7 @@ describe("a counted number of cards", () => {
     expect(u.counted).toEqual({ steps, each: true });
     expect(u.read.unread).toEqual(expect.arrayContaining(["who: another player performs", "later: counted amount"]));
   });
-  test.each([["Refurbished Familiar", 3], ["Voice of Many", 1], ["Celes, Rune Knight", 1], ["Forgotten Creation", 2], ["Golden Ratio", 1], ["Thought Sponge", 3], ["Curie, Emergent Intelligence", 1]])("%s #%i counts what is on no list, and says what it said", (name, clause) => {
+  test.each([["Refurbished Familiar", 3], ["Voice of Many", 1], ["Forgotten Creation", 2], ["Golden Ratio", 1], ["Thought Sponge", 3], ["Curie, Emergent Intelligence", 1]])("%s #%i counts what is on no list, and says what it said", (name, clause) => {
     const u = units(name).find((x) => x.clause === clause)!;
     expect(u.counted).toBeUndefined();
     expect(u.read.unread).toContain("later: counted amount");
@@ -132,7 +132,6 @@ describe("a number read off our board", () => {
     expect(u.counted).toEqual(want);
     expect(u.read.unread).toContain("later: counted amount");
   });
-  test("a choice of modes the header does not say plainly is not read (Will of the Temur)", () => expect(units("Will of the Temur").filter((u) => u.counted !== undefined)).toEqual([]));
   const read = (text: string, kind: "spell" | "triggered" = "spell"): unknown => ourShareOf(text, kind, ["Some Card"])?.steps;
   test.each([
     "Draw cards equal to the greatest power among creatures you control plus one.", "Draw cards equal to the greatest power among Elves you control.", "Draw cards equal to the greatest power among creatures.", "Draw cards equal to the greatest toughness among creatures you control.",
@@ -181,7 +180,7 @@ describe("what stays unread, in the words it had", () => {
     // Aimed at an opponent: no card, or fewer than it takes.
     "Mind Rot", "Wistful Thinking",
     // Words this reader has no step for.
-    "Caress of Phyrexia", "Atrocious Experiment", "Compulsive Research", "Academy Loremaster",
+    "Caress of Phyrexia", "Atrocious Experiment", "Academy Loremaster",
     // The header (exploit) is read by no reader; the cost (counters named in full) is, and is the engine's to refuse.
     "Fell Stinger",
   ])("%s", (name) => {

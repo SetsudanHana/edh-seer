@@ -68,7 +68,7 @@ describe("a card with a cost beside its mana", () => {
   test("that comes late is cast while its cost can be paid (Village Rites: sacrifice a creature)", () => {
     let cast = 0;
     const lands = new Map<string, number>(), sagesOut = new Map<string, number>();
-    for (const { at, ev } of turnsOf([...sages(26), ...forests(22), ...times(6, () => other("extra-cost-cards", "Village Rites", { manaCost: "{1}" }))], { turns: 6, trials: 600 })) {
+    for (const { at, ev } of turnsOf([...sages(22), ...forests(20), ...times(12, () => other("extra-cost-cards", "Village Rites", { manaCost: "{1}" }))], { turns: 6, trials: 600 })) {
       const trial = at.split("|")[0]!, out = (lands.get(trial) ?? 0) + count(ev, EV_LAND_PLAY), rites = (e: Trace): boolean => e.event === EV_CAST && e.card === "Village Rites";
       const there = (sagesOut.get(trial) ?? 0) + ev.reduce((n, e) => n + (e.event === EV_CAST ? (rites(e) ? -1 : 1) : 0), 0);
       lands.set(trial, out); sagesOut.set(trial, there);

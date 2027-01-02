@@ -222,6 +222,7 @@ const TESTED: Record<string, string> = {
   "105.2c": "sim/engine/trigger-filter.test.ts — a colorless object has no color: 'a colorless spell' hears Walking Ballista and a devoid card, no coloured one",
   "205.1a": "sim/engine/trigger-filter.test.ts — a removed card type takes its subtypes with it: a God below its devotion is no God on the battlefield",
   "712.6c": "sim/engine/more-triggers.test.ts — a permanent with its front face up has only that face's characteristics, so the back's trigger draws nothing (Invasion of Theros // Ephara, Ever-Sheltering)",
+  "712.8c": "sim/engine/library-take.test.ts — cast, a card with a land on its back is its front alone: Silundi Vision goes to the graveyard and is no permanent",
   "712.9": "sim/engine/more-triggers.test.ts — a modal double-faced card played as a land has that face up, so no creature enters (Kazandu Mammoth // Kazandu Valley)",
   "603.2c": "edge-magnitude.test.ts — a batched ('one or more') consumer hears the whole batch once, so the magnitude caps at one; sim/engine/clause-union-trigger.test.ts — an ability triggers once each time its trigger event occurs: the card itself entering, an enchantment itself, fires the union trigger once, not once for the self part and once for the class part (Eidolon of Blossoms; E5b-F7)",
   "603.12": "reflexive-sacrifice.test.ts — a reflexive sacrifice trigger hears only its own card's sacrifice, never another card's outlet (#1565)",

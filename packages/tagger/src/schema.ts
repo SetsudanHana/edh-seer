@@ -2146,8 +2146,9 @@ export const OPS = [
 ] as const;
 export type Op = (typeof OPS)[number];
 /** A NUMBER THE GAME IS ASKED FOR, by name: a closed list, each a printed phrase a reader of derive holds (`our-share.ts`). `opponents`: "the number of opponents you have". `hand`: the cards in our hand, all of them for a discard ("discard your hand"). `discarded`, `drawn`: the cards we discarded, or drew, "this way", by the steps before. `most-discarded`: "the greatest number of cards a player discarded this way".
+ *  `hand-behind`: the cards an opponent's hand has more than ours; `colors-spent`: the colours of mana spent to cast the spell; `graveyard-creatures`: the creature cards of our graveyard (`derive/counted-draws.ts`).
  *  The rest are read off our board (`BoardCount`). How true each is, is said where it is counted (matcher `sim/engine/counts.ts`). */
-export type CountName = "opponents" | "hand" | "discarded" | "drawn" | "most-discarded" | "opponent-hand" | BoardCount;
+export type CountName = "opponents" | "hand" | "discarded" | "drawn" | "most-discarded" | "opponent-hand" | "hand-behind" | "colors-spent" | "graveyard-creatures" | BoardCount;
 /** A NUMBER READ OFF WHAT WE CONTROL: the greatest power among our creatures (all of them, or the non-Human ones), the power of one target creature of ours, the power of the creature whose ability it is, the greatest mana value among our permanents (all, the artifacts, the historic ones), the Islands we control, and the mana value of a commander of ours on the battlefield or in the command zone. */
 export type BoardCount = "greatest-power" | "greatest-power-nonhuman" | "target-power" | "own-power" | "greatest-mana-value" | "greatest-mana-value-artifact" | "greatest-mana-value-historic" | "islands" | "commander-mana-value";
 /** The amount a step moves, counts or sets (spec 2.9). `count` is read over the seats; from O2 only seats still in the game count an `opponents`. A `count` that is a filter is how many permanents we control satisfy it (`derive/type-count.ts`; written only in a `CountedReading`); `times`: that many for each of them ("4 life for each ..."). */
@@ -2184,6 +2185,8 @@ export interface Step {
   back?: GraveyardTake;
   /** An exile of the top cards of our library which we may then play; beside `look`, the take that goes to exile (#1993). Written only in a `CountedReading`. */
   exile?: ExilePlay;
+  /** What may be discarded in place of the cards of a discard, one card that satisfies one of these ("discard two cards unless you discard an artifact card"; #1993). Written only in a `CountedReading`. */
+  instead?: SubjectFilter[];
   /** The colours of mana an `add-mana` makes. Written only in a `CountedReading`. */
   colors?: string[];
   /** A discard whose card is picked at random (E5b-F6, CR 701.9b: "discard a card at random"): the game's RNG chooses, never the discarder. Written only on a `discard` step whose sentence says "at random". */
@@ -2235,6 +2238,8 @@ export interface TriggerHeader { events: string[]; self?: true; subject?: Subjec
 export interface CountedReading {
   /** "Choose one. If you control a commander as you cast this spell, you may choose both instead" (Jeska's Will): the first so many steps are one mode, the rest the other; the unit is the header's, and the modes keep their own units. */
   both?: number;
+  /** What the clause does beside its steps that nobody plays, in words (the other mode of a "choose both"; more for an X of ten). */
+  beside?: string[];
   steps: Step[]; header?: TriggerHeader; cost?: Payment; each?: true; mode?: number }
 /** ONE PRINTED RULES CLAUSE AS ONE RESOLUTION (spec 2.9): the segmenter's clause, its steps in record order. `CardTags.abilities` stay the edge records; this is the record the engine compiles from.
  *  CEILING: written so far: `clause`, `face`, `kind`, `steps` (op, may, fixed / X / opponents amounts, a stored unless-pays, `from` / `to` for a put from or into the hand), `cost`, `mana` (activated only: a triggered mana ability, CR 605.1b, is not marked), `modes`, `functionsIn` (stack only: a self-cast trigger and an own-cost modifier; other zones wait for CF3), `trigger`, `Step.object: "self"`, `read`; the residue check is the next CF1 task. */

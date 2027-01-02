@@ -5,8 +5,8 @@ import { segment } from "@edh-seer/tagger/segment";
 import type { DeckCard } from "../../types.js";
 import type { ClauseDef } from "./clauses.js";
 
-/** The step throws our whole hand away. */
-export const throwsHand = (s: ClauseDef["steps"][number]): boolean => s.op === "discard" && s.amount !== undefined && "count" in s.amount && s.amount.count === "hand";
+/** The step throws our whole hand away ("any number of cards" is the player's choice, `ClauseStep.upTo`). */
+export const throwsHand = (s: ClauseDef["steps"][number]): boolean => s.op === "discard" && s.upTo !== true && s.amount !== undefined && "count" in s.amount && s.amount.count === "hand";
 /** The clause is what casting the card does: a spell's own, or that of a permanent as it enters. */
 export const asItIsCast = (d: ClauseDef): boolean => d.kind === "spell" || (d.kind === "triggered" && d.self && d.filter === undefined && d.pay === undefined && d.asks === undefined && d.listen.length === 1 && d.listen[0] === "enters");
 

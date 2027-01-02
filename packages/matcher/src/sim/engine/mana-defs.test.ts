@@ -12,23 +12,23 @@ const fixture = goldfishCards as unknown as DeckCard[];
 const real = (n: string): DeckCard => { const c = fixture.find((x) => x.card.name === n); if (!c) throw new Error(`fixture has no ${n}`); return structuredClone(c); };
 const json = (r: unknown): string => JSON.stringify(r, (_k, v) => (v instanceof Map ? [...v] : v instanceof Set ? [...v] : v));
 const COMMANDERS = ["Llanowar Elves", "Sol Ring", "Mox Jasper", "Muerra, Trash Tactician", "Lotus Cobra", "Omnath, Locus of the Void", "Forsaken Monument", "Leyline of Abundance", "Crypt Ghast", "Chromatic Lantern", "Wood Elves", "Thran Dynamo", "Chandra, Torch of Defiance", "Nissa, Who Shakes the World", "Hulking Raptor"];
-// RE-PINNED twice (#1993). With the activated abilities: the old fetch-at-cast branch went, and this arm (hindsight taps) uses no activated ability, so the library's Sakura-Tribe Elder fetches nothing. With the extra costs: Culling the Weak is a ritual with an additional cost, which is not cast. All 15 moved each time; with that one card out of the fixture all 15 are the same before and after. Four of them a third time, with the look at what the turn left (`lateCard`): in each of the four 2 of 150 games cast a card of the hand that the mana left paid for (Incubation Druid on turn 2). All 15 again with the harmless parts (`harmless.ts`): three cards of the fixture now run a clause (Abundant Growth draws, Forsaken Monument gains life, Leyline of Abundance puts counters); with those three out of it the 13 other decks are the same before and after. Eleven of them at derive 650: Silundi Vision, a card of the fixture, gained a reading (it looks at six cards and takes an instant or sorcery) and is played for it; with that reading out of the fixture all 15 are the same before and after. Regenerate with PRINT_DIGEST=1.
+// RE-PINNED twice (#1993). With the activated abilities: the old fetch-at-cast branch went, and this arm (hindsight taps) uses no activated ability, so the library's Sakura-Tribe Elder fetches nothing. With the extra costs: Culling the Weak is a ritual with an additional cost, which is not cast. All 15 moved each time; with that one card out of the fixture all 15 are the same before and after. Four of them a third time, with the look at what the turn left (`lateCard`): in each of the four 2 of 150 games cast a card of the hand that the mana left paid for (Incubation Druid on turn 2). All 15 again with the harmless parts (`harmless.ts`): three cards of the fixture now run a clause (Abundant Growth draws, Forsaken Monument gains life, Leyline of Abundance puts counters); with those three out of it the 13 other decks are the same before and after. Eleven of them at derive 650: Silundi Vision, a card of the fixture, gained a reading (it looks at six cards and takes an instant or sorcery) and is played for it; with that reading out of the fixture all 15 are the same before and after. Nine of them with the cut to seven that keeps a payoff soon cast (`cutIndex`): the commit that brought it changed nothing else of the engine, and where every cut is the mulligan's again all 15 are the same before and after. Sol Ring's alone with the land drop that keeps a spell with a land on its back (`plainFirst`) while another land is as good: Silundi Vision is one, and without that step all 15 are the same. All 15 with the cost of that spell (`onlyLand`): Silundi Vision is paid for in blue, and no longer with any three mana; with that one card out of the fixture all 15 are the same before and after. Regenerate with PRINT_DIGEST=1.
 const GOLDEN: Record<string, string> = {
-  "Llanowar Elves": "5d0d91fe1a2a8c3c102c4aa96d135fba1e760c782ab404fb534d6eddb020be76",
-  "Sol Ring": "fc2ee06c5d16836388febb42c4a0a8b98094e6e4281b61b9dc3995089be4dd3e",
-  "Mox Jasper": "0a433bc110f2bf0d873af956cfedf4b8e150b84243c8142c9a896cf4d8447966",
-  "Muerra, Trash Tactician": "1fa29379c3863af95b9f542ee09d2863a75fc47ca45e82f0e0ae0ea18b6c3174",
-  "Lotus Cobra": "ac45022f5942159206daf249c021c275501e3f98feae73fa59c70e4ad1869c90",
-  "Omnath, Locus of the Void": "70170a1f3d5804a93e9fdebecfad839a1885f4dfddd17de3c9da0c3ae86f7f9e",
-  "Forsaken Monument": "9f7f677b6297707e3f558c591d823a45570200a36cff2bea859777e268b5e9a9",
-  "Leyline of Abundance": "9789341c61840adf49a3ed6b626be7ada47c697cd6f8def7556ad9407362a359",
-  "Crypt Ghast": "64a8c1eb41134f0fefa25cb6be1593e04de0d038406dd76449a4e14c074bed89",
-  "Chromatic Lantern": "f3dffd18923e510f5e0c4a1f3e70f8c7900fba74026d5e59d47f58b63b200336",
-  "Wood Elves": "6bb212d0b8b2acfd6494e423aacd5ab574e66096fcb5e9b8a67e180feae8bbaa",
-  "Thran Dynamo": "90c32d6db024a4a870c9559c23946d40cd06b300b82fdef187b3d0b8ffe882ba",
-  "Chandra, Torch of Defiance": "65648bc621121170845aa1019a974e88c808a25f6c85f239aee7947d50be816a",
-  "Nissa, Who Shakes the World": "e053c248aa42250896c9ee3724517026545f71d0298be539275d9c77941d0f51",
-  "Hulking Raptor": "73d18194f456eab347dbbe12abe7654b51f2541d658f821182f3ec541acdaf92",
+  "Llanowar Elves": "51362958519fe69f13a544ef81bdcb3a5ae17342385172db3bc0d9d22857de09",
+  "Sol Ring": "f9e87c3dec5a1ecea8bab49b634b68769ac283510f61c485f61a4927a8f82842",
+  "Mox Jasper": "d63b54c132ffca3ba5de9bc9c23e9f5893b65bae02705379dfac29c208b58cfc",
+  "Muerra, Trash Tactician": "38caffe1487b91f3eb373a842dcb8033f0da50678af7e646a84a231d09c9e1c2",
+  "Lotus Cobra": "b6b4a18c6b6007ded940b2c541e09401f5bfe972495844cd793ff0359948721e",
+  "Omnath, Locus of the Void": "69286ce5c60a9ad98b82f1f121dc876b4d1e98117a23b70cc8134c31b3425a40",
+  "Forsaken Monument": "0819ad3bd6be1502a25cdc83f676772c2536d19dbc405f828d036b12ac48c1e6",
+  "Leyline of Abundance": "fc4745760368cfabc8c0b485b96f162bbf1e1c11079ced35aa099aaca222d1fe",
+  "Crypt Ghast": "9007074e05eac6969cf0124e0ccc7d37c366c3abccefb7dff4bf10b469ccb3bd",
+  "Chromatic Lantern": "448bd8cf3a100405c5e454b0e9a36d53e273681c06e050751ec4add2c3661ecd",
+  "Wood Elves": "638c6621fbf57505020a36847e63b85ce4c11f75f0fd16a343d57b649391502b",
+  "Thran Dynamo": "eae2d15b652b5d419a4db8e75a9afa523afe80e7c34fa1254104f37440a1d28b",
+  "Chandra, Torch of Defiance": "2bf20f5fec30a3cb646cd65535cb81b04f01bf21522291a22933823a907f5003",
+  "Nissa, Who Shakes the World": "66fb5762985c009fa56602d160dc7602d848907e0abcdd8e7415ceecd0228105",
+  "Hulking Raptor": "cc4625892db8d486f9278c895d6162fb7c3f730f0fbf374d5009bc4526901552",
 };
 const run = (cmd: string): string => {
   const d = fixture.filter((x) => x.card.name !== cmd);

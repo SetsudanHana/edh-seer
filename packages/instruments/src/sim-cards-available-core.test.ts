@@ -310,6 +310,8 @@ describe("the card as the engine reads it", () => {
     "counter-cost-cards.json Freyalise, Llanowar's Fury",
     // They take a card of our graveyard of a kind there is none of here, or as they die, or beside creatures there are none of, or for a land the pilot does not give up.
     "graveyard-take-cards.json Buried Ruin", "graveyard-take-cards.json Crystal Chimes", "graveyard-take-cards.json Dundoolin Weaver", "graveyard-take-cards.json Hanna, Ship's Navigator", "graveyard-take-cards.json Life from the Loam", "graveyard-take-cards.json Myr Retriever", "graveyard-take-cards.json Phyrexian Reclamation", "graveyard-take-cards.json Ravos, Soultender", "graveyard-take-cards.json Wrenn and Six",
+    // They count the creature cards of our graveyard, where none goes here, and the one draws as it dies.
+    "counted-draw-cards.json Corpse Augur", "counted-draw-cards.json Grim Flowering",
   ];
   test("the tool sees the movers that never draw in the fence", () => {
     const of = new Map<string, DeckCard>(rows);

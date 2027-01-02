@@ -6,7 +6,7 @@ import { unrunnable } from "./clause-exec.js";
 import { planCard } from "./clause-plan.js";
 import type { ClauseDef } from "./clauses.js";
 import { countCheck, tell } from "./counts.js";
-import { EV_CAST, EV_DRAW, EV_ENTERS, EV_SACRIFICE } from "./events.js";
+import { EV_CAST, EV_DRAW, EV_ENTERS, EV_LAND_PLAY, EV_SACRIFICE } from "./events.js";
 import { NOTHING_DIES } from "./half-card.js";
 import { boardCheck, extraCheck, gameStreams, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { readCard } from "./more-triggers.js";
@@ -219,6 +219,11 @@ describe("what a card is in the library", () => {
     expect(l.some((x) => x.taken.includes("hand: Creature 9"))).toBe(false);
     expect(see([...times(12, () => real("Flamekin Harbinger", { manaCost: "{G}" })), ...times(16, basic("Forest")), ...times(6, () => real("Graveshifter")), ...times(6, blank(4))], { trials: 20 })).toEqual(new Set(["Graveshifter", "Flamekin Harbinger"]));
   });
+  test("cast, it is its front alone (CR 712.8c): an instant goes to the graveyard and is no permanent", () => {
+    const ev = play([...times(10, () => real(SPLIT, { manaCost: "{U}" })), ...times(20, basic("Island"))], { turns: 4 }), of = (event: number): number => ev.filter((e) => e.kind === "emit" && e.event === event && e.card === SPLIT).length;
+    expect(of(EV_CAST)).toBeGreaterThan(5);
+    expect(of(EV_ENTERS)).toBe(of(EV_LAND_PLAY));
+  });
   test("a card with a land on its back is no land card there (CR 712.6a), and is played from the hand as one", () => {
     const l = looks(play([...times(12, () => real("Satyr Wayfinder", { manaCost: "{G}" })), ...times(12, basic("Forest")), ...times(16, SPLITS)]));
     expect(l.filter((x) => x.seen.includes(SPLIT) && !x.seen.includes("Forest")).length).toBeGreaterThan(5);
@@ -277,9 +282,9 @@ describe("the order of the library", () => {
 });
 
 describe("the card taken (`ChoicePolicy.taken`)", () => {
-  interface S { name: string; isLand: boolean; manaValue: number; cost: null }
+  interface S { name: string; isLand: boolean; manaValue: number; cost: { total: number; pips: number[] } | null }
   const s = (name: string, manaValue: number, isLand = false): S => ({ name, isLand, manaValue, cost: null });
-  const LAND = s("land", 0, true), LAND2 = s("land two", 0, true), ENGINE = s("engine", 3), DEAR = s("dear", 4), CHEAP = s("cheap", 1), ROCK = s("rock", 2), HELD = s("held", 1), FAR = s("far", 7), FARTHER = s("farther", 9), WAITS = s("waits", 1), BOSS = s("boss", 6);
+  const LAND = s("land", 0, true), LAND2 = s("land two", 0, true), ENGINE = s("engine", 3), DEAR = s("dear", 4), CHEAP = s("cheap", 1), ROCK = s("rock", 2), HELD = s("held", 1), FAR = s("far", 7), FARTHER = s("farther", 9), WAITS = s("waits", 1), BOSS = s("boss", 6), FRONT: S = { ...s("spell with a land on its back", 3, true), cost: { total: 3, pips: [] } };
   const FX = new Map<S, SlotFx<S>>([[ROCK, { ...PLAIN_FX, accel: { kind: "rock" } as never }], [HELD, { ...PLAIN_FX, held: "answer" }], [WAITS, { ...PLAIN_FX, extra: null }]]);
   const policy = makeChoicePolicy<S>({ game: { hand: [], library: [] }, defs: new Map(), fxOf: (c: S) => FX.get(c) ?? PLAIN_FX, commanders: [BOSS], any: { accel: true, fixer: false, drawOrTutor: true }, runStream: false, rand: () => 0.5, shuffled: (x: S[]) => [...x], tiePick: (x: S[]) => x[0]! } as never);
   const ask = (over: Partial<TakeAsk<S>> = {}): TakeAsk<S> => ({ short: false, landOf: (l) => l[0], soon: (c) => c.manaValue <= 4, payoff: (c) => c === ENGINE, mana: 7, useful: (l) => l, missing: () => [], gives: (c) => c === ENGINE || c === ROCK, ...over });
@@ -290,12 +295,14 @@ describe("the card taken (`ChoicePolicy.taken`)", () => {
     ["a land where a drop would be missed", [FAR, LAND], { short: true }, true],
     ["a land that is of no use", [FAR, LAND], { short: true, useful: () => [] }, false],
     ["a land with no drop missed", [LAND], {}, false],
+    ["a land that is a spell we could cast", [FRONT], {}, true],
     ["a land of a colour nothing makes", [LAND, LAND2], { missing: (l) => l.filter((x) => x === LAND2) }, true],
   ])("is one of them worth taking (`ChoicePolicy.worth`): %s", (_, from, over, is) => { expect(policy.worth(from, ask(over))).toBe(is); });
   test.each<[string, S[], Partial<TakeAsk<S>>, S]>([
     ["a land where a drop would be missed", [DEAR, ENGINE, LAND], { short: true }, LAND],
     ["the card where no land is of use any more", [DEAR, LAND], { short: true, useful: () => [] }, DEAR],
     ["of the lands the one that is", [DEAR, LAND, LAND2], { short: true, useful: (l) => l.filter((x) => x === LAND2) }, LAND2],
+    ["a land that is a spell on its front, before a cheaper one", [CHEAP, FRONT], {}, FRONT],
     ["a land all the same with no card beside it", [LAND], { short: true, useful: () => [] }, LAND],
     ["a land of a colour nothing makes, though no drop is missed", [DEAR, LAND, LAND2], { missing: (l) => l.filter((x) => x === LAND2) }, LAND2],
     ["but not before a card to cast that gives cards", [DEAR, ENGINE, LAND], { missing: (l) => l }, ENGINE],

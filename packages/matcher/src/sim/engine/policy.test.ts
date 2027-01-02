@@ -4,7 +4,7 @@ import type { DeckCard } from "../../types.js";
 import { countsAsLand } from "../../typeline.js";
 import { answerNames } from "../held-answers.js";
 import { compileDefs, type CardDef } from "./compile.js";
-import { castAtInstantSpeed, makeChoicePolicy, makeLandPolicy, markDeck, PLAIN_FX, slotFxOf, type CardMarks, type ChoicePolicy, type SlotFx } from "./policy.js";
+import { castAtInstantSpeed, makeChoicePolicy, makeLandPolicy, markDeck, PLAIN_FX, slotFxOf, tradeTies, type CardMarks, type ChoicePolicy, type SlotFx } from "./policy.js";
 
 /** THE POLICY'S PREDICATES AND CHOICES, on real cards (E4f). The fixture is STORED rows, whole, read from the corpus (Mongo `cards` + `cardTagsDerived`, through `buildDeckCards`): Sol Ring "{T}: Add {C}{C}.", Llanowar Elves "{T}: Add {G}.", Swords to Plowshares (Instant, an answer: targeted removal),
  *  Heroic Intervention (Instant, protection), Glistener Elf (Creature, 1/1, keyword Infect), Serra Angel (Creature, 4/4), Wurmcoil Engine (Artifact Creature, 6/6), Wall of Roots (Creature, 0/5), Tarmogoyf (Creature, power a star, toughness 1 plus a star), Demonic Tutor (Sorcery, "Search your library for a card, put that card into your hand, then shuffle."), Lightning Bolt (Instant, burn: no answer kind),
@@ -104,6 +104,9 @@ describe("what may be cast at an opponent's end step (`castAtInstantSpeed`)", ()
     expect(castAtInstantSpeed(row("Creature — Badger Druid // Instant — Adventure", "adventure"))).toBe(false);
     expect(castAtInstantSpeed(row("Creature — Dragon // Sorcery — Omen", "adventure", [0]))).toBe(false);
     expect(castAtInstantSpeed(row("Legendary Creature — Angel // Legendary Creature — Angel", "transform", [0]))).toBe(true);
+    // The land on its back is played, not cast.
+    expect(castAtInstantSpeed(row("Instant // Land", "modal_dfc"))).toBe(true);
+    expect(castAtInstantSpeed(row("Sorcery // Land", "modal_dfc"))).toBe(false);
   });
 });
 
@@ -164,6 +167,20 @@ describe("the land drop asks nothing of a hand with nothing to choose between", 
     const two = setup(["Forest", "Sol Ring", "Island"]);
     expect(two.p.chooseLand()).toBe(0);
     expect([two.drawn(), two.weighed()]).toEqual([3, 1]);
+  });
+});
+
+describe("a land with a spell we cast on its front (`onlyLand`)", () => {
+  const land = { name: "land", isLand: true, manaValue: 0, cost: null }, front = { name: "front", isLand: true, manaValue: 3, cost: { total: 3, pips: [] } }, spell = { name: "spell", isLand: false, manaValue: 1, cost: { total: 1, pips: [] } };
+  test.each([["another land goes first", [front, land, spell], 2, [1]], ["then it goes as the spell it is", [front, spell], 2, [0]], ["the last land of the hand is none", [front, spell], 1, [1]], ["nor alone", [front], 1, []]])("of cards to spare %s", (_, spare, lands, want) => { expect(tradeTies(spare, lands)).toEqual(want); });
+  const choose = (hand: readonly (typeof land | typeof front)[], draw: readonly unknown[] = []): ChoicePolicy<typeof land | typeof front> => makeChoicePolicy({ game: { hand, library: [] } as never, defs: new Map(), fxOf: (c) => (draw.includes(c) ? { ...PLAIN_FX, draw: {} as never } : PLAIN_FX), commanders: [], any: { accel: false, fixer: false, drawOrTutor: true }, runStream: false, rand: () => 0, shuffled: (x) => x.slice(), tiePick: (x) => x[0]! });
+  test("a hand of five lands or more loses another land first", () => {
+    const hand = [front, ...Array.from({ length: 6 }, () => ({ ...land })), { ...spell }];
+    expect(choose(hand).discardIndex(hand)).toBe(1);
+  });
+  test("it is cast for its draw, and a land that draws as it enters is not", () => {
+    expect(choose([land, front], [land, front]).chooseDrawOrTutor(() => true)).toBe(1);
+    expect(choose([land], [land]).chooseDrawOrTutor(() => true)).toBe(-1);
   });
 });
 
