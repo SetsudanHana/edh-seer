@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { countCheck } from "./counts.js";
-import { EV_CAST, EV_COUNTER_ADDED, EV_CREATE_TOKEN, EV_DIES, EV_DRAW, EV_ENTERS, EV_GAIN_LIFE, EV_SACRIFICE, EV_UPKEEP } from "./events.js";
+import { EV_CAST, EV_COUNTER_ADDED, EV_CREATE_TOKEN, EV_DIES, EV_DRAW, EV_ENTERS, EV_GAIN_LIFE, EV_LEAVES, EV_SACRIFICE, EV_UPKEEP } from "./events.js";
 import { byThePrint, type Seen } from "./conditions.js";
 import { askedOf } from "./more-triggers.js";
 import { LATE_TOKEN, boardCheck, cycleCheck, extraCheck, simulateLegacy, tokenCheck, zoneCheck, type LegacyOptions } from "./legacy.js";
@@ -295,15 +295,44 @@ describe("a token that is made again for nothing is given up first", () => {
     for (const x of two) expect(x.card).toBe(SOLDIER);
   });
   test("after the payoffs: a Soldier whose death draws goes before the Zombie", () => {
-    const wake = (): DeckCard => { const d = made("Wake", "Enchantment", "Whenever a Human you control dies, draw a card.", { kind: "triggered", trigger: { events: ["dies"], actor: "you" }, steps: [{ op: "draw", amount: { fixed: 1 }, abilities: [0] }] }); d.tags!.abilities = [{ kind: "triggered", effect: { kind: "draw-card" }, trigger: { verbs: ["dies"], subject: { control: "you", token: null, subtype: "human" } }, emits: [], clause: 1 }] as never; return d; };
-    const seen = new Set(taken([...times(3, () => cheap(jadar)), ...times(8, wake)]).map((x) => x.card));
-    expect(seen.has(SOLDIER)).toBe(true);
+    const wake = (text: string, step: object) => (): DeckCard => { const d = made("Wake", "Enchantment", `Whenever a Human you control dies, ${text}.`, { kind: "triggered", trigger: { events: ["dies"], actor: "you" }, steps: [step] }); d.tags!.abilities = [{ kind: "triggered", effect: { kind: "other" }, trigger: { verbs: ["dies"], subject: { control: "you", token: null, subtype: "human" } }, emits: [], clause: 1 }] as never; return d; };
+    // The cards it gives, and then the lesser payoffs.
+    for (const [text, step] of [["draw a card", { op: "draw", amount: { fixed: 1 }, abilities: [0] }], ["you gain 1 life", { op: "gain-life", amount: { fixed: 1 } }]] as const) expect(taken([...times(3, () => cheap(jadar)), ...times(8, wake(text, step))]).some((x) => x.card === SOLDIER), text).toBe(true);
   });
   test("as a cost too, where `inOrder` says the order again", () => {
     const rite = JSON.parse(readFileSync(new URL("./__fixtures__/extra-cost-cards.json", import.meta.url), "utf8"))["Village Rites"] as DeckCard;
     const at = taken([...times(3, () => cheap(jadar)), ...times(8, () => structuredClone(rite))], 0);
     expect(at.length).toBeGreaterThan(5);
     for (const x of at) expect(x).toEqual({ card: ZOMBIE, zombies: 1 });
+  });
+  /** What Village Rites took with a token of ours and an older Soldier out, by game; each with how many permanents of these names were out. */
+  const given = (deck: DeckCard[], token: string, names: string[], mv = 1): { card: string; out: number[] }[] => {
+    const rite = JSON.parse(readFileSync(new URL("./__fixtures__/extra-cost-cards.json", import.meta.url), "utf8"))["Village Rites"] as DeckCard, at: { card: string; out: number[] }[] = [], out = new Map<string, number>(), n = (c: string): number => out.get(c) ?? 0;
+    let t = -1, older = false;
+    for (const e of play([...deck, ...times(3, () => cheap("White Glove Gourmand")), ...times(8, () => ({ ...structuredClone(rite), card: { ...rite.card, manaCost: `{${mv}}`, manaValue: mv } })), ...times(18, () => land("Swamp"))], { trials: 24, turns: 9 }).ev) {
+      if (e.trial !== t) { t = e.trial; out.clear(); }
+      if (e.kind !== "emit") continue;
+      if (e.event === EV_SACRIFICE && e.card.endsWith("Token") && n(token) === 1 && n(SOLDIER) > 0 && older) at.push({ card: e.card, out: names.map(n) });
+      if (e.event === EV_CREATE_TOKEN && e.card === token) older = n(SOLDIER) > 0;
+      if (e.event === EV_ENTERS) out.set(e.card, n(e.card) + 1);
+      if (e.event === EV_LEAVES) out.set(e.card, n(e.card) - 1);
+      if (n(SOLDIER) === 0) older = false;
+    }
+    return at;
+  };
+  test("as a cost: with Jadar gone his Zombie is not made again, and the Soldier goes", () => {
+    const exile = (): DeckCard => made("Knell", "Enchantment", "At the beginning of your upkeep, sacrifice a legendary creature.", { kind: "triggered", trigger: { events: ["upkeep"], actor: "you" }, steps: [{ op: "sacrifice", object: { control: "you", token: null, type: "creature", legendary: true } }] });
+    const at = given([...times(4, () => cheap(jadar)), ...times(3, exile)], ZOMBIE, [jadar]), gone = at.filter((x) => x.out[0] === 0);
+    expect(gone.length).toBeGreaterThan(2);
+    for (const x of gone) expect(x.card).toBe(SOLDIER);
+  });
+  test("as a cost: Ophiomancer's Snake beside a Snake card is not the last one, and the older Soldier goes", () => {
+    const at = given([...times(3, () => cheap("Ophiomancer", 2)), ...times(5, () => spell(3, "Adder", "Creature — Snake"))], "Snake Token", ["Ophiomancer", "Adder"], 3).filter((x) => x.out[0]! > 0);
+    const two = at.filter((x) => x.out[1]! > 0), last = at.filter((x) => x.out[1] === 0);
+    expect(two.length).toBeGreaterThan(2);
+    for (const x of two) expect(x.card).toBe(SOLDIER);
+    for (const x of last) expect(x.card).toBe("Snake Token");
+    expect(last.length).toBeGreaterThan(0);
   });
 });
 
