@@ -72,7 +72,7 @@ describe("a creature token is made as its clause says it", () => {
     expect(kind("Whirler Rogue")).toEqual(["thopter"]);
   });
   test.each<[string, (s: Record<string, unknown>) => void]>([
-    ["a keyword the engine does not know", (s) => { s.keyword = ["flying", "decayed"]; }], ["a token of an opponent", (s) => { s.control = "opp"; }], ["no power said", (s) => { s.stats = [{ metric: "toughness", op: "eq", value: 1 }]; }],
+    ["a keyword the engine does not know", (s) => { s.keyword = ["flying", "horsemanship"]; }], ["a token of an opponent", (s) => { s.control = "opp"; }], ["no power said", (s) => { s.stats = [{ metric: "toughness", op: "eq", value: 1 }]; }],
     ["two different tokens for one step", (s) => { if ((s.subtype as string) === "thopter" && twice.has(s)) s.colors = ["U"]; }],
     ["a legendary one", (s) => { s.supertypes = ["legendary"]; }], ["one of two types", (s) => { delete s.allTypes; s.type = ["artifact", "creature"]; }],
   ])("not where its record says %s", (_what, change) => {

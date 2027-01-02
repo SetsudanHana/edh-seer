@@ -63,8 +63,8 @@ const PLAIN_KEYS: ReadonlySet<string> = new Set(["control", "token", "subtype", 
 const CREATURE_KEYS: ReadonlySet<string> = new Set(["control", "token", "scope", "type", "allTypes", "subtype", "colors", "stats", "keyword"]);
 /** The types a creature token may have beside its own, in the order a type line has them. A LAND CREATURE is refused: it would tap for mana (Awaken the Woods). */
 const CREATURE_TYPES = ["enchantment", "artifact", "creature"];
-/** The keywords that do nothing here, or only are asked for: the engine never attacks, blocks, targets or is dealt damage. Any other refuses the token. */
-const KEYWORDS: ReadonlySet<string> = new Set(["flying", "first strike", "double strike", "vigilance", "lifelink", "haste", "trample", "defender", "changeling", "reach", "menace", "deathtouch", "prowess", "infect", "hexproof", "indestructible", "ward"]);
+/** The keywords that do nothing here, or only are asked for: the engine never attacks, blocks, targets or is dealt damage (a decayed creature dies of its own attack alone, CR 702.147a). Any other refuses the token. */
+const KEYWORDS: ReadonlySet<string> = new Set(["flying", "first strike", "double strike", "vigilance", "lifelink", "haste", "trample", "defender", "changeling", "reach", "menace", "deathtouch", "prowess", "infect", "hexproof", "indestructible", "ward", "decayed"]);
 const listOf = (x: unknown): readonly string[] => (typeof x === "string" ? [x] : Array.isArray(x) ? (x as string[]) : []);
 /** The creature token a stored subject describes whole, or undefined. FAIL CLOSED: no colour said is not colourless (the record of "a 2/2 Elemental creature token that's all colors" has none; colourless is "C"), two types with no word that it has both is a choice, and a key that is not read refuses it. */
 function creatureOf(f: SubjectFilter): TokenKind | undefined {

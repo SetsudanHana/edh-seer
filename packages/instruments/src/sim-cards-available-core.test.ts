@@ -321,6 +321,8 @@ describe("the card as the engine reads it", () => {
     "graveyard-take-cards.json Buried Ruin", "graveyard-take-cards.json Crystal Chimes", "graveyard-take-cards.json Dundoolin Weaver", "graveyard-take-cards.json Hanna, Ship's Navigator", "graveyard-take-cards.json Life from the Loam", "graveyard-take-cards.json Myr Retriever", "graveyard-take-cards.json Phyrexian Reclamation", "graveyard-take-cards.json Ravos, Soultender", "graveyard-take-cards.json Wrenn and Six",
     // They count the creature cards of our graveyard, where none goes here, and the one draws as it dies.
     "counted-draw-cards.json Corpse Augur", "counted-draw-cards.json Grim Flowering",
+    // Their conditions are never true here: a token made this turn, a counter put on a creature, a card that left the graveyard, four creature cards in it, another creature with a +1/+1 counter, a creature card to return beside four artifacts.
+    "condition-cards.json Bennie Bracks, Zoologist", "condition-cards.json Lord Jyscal Guado", "condition-cards.json Primary Research", "condition-cards.json Oversold Cemetery", "condition-cards.json Zegana, Utopian Speaker", "condition-cards.json Golbez, Crystal Collector",
   ];
   test("the tool sees the movers that never draw in the fence", () => {
     const of = new Map<string, DeckCard>(rows);
