@@ -19,6 +19,8 @@ export const COUNTS: Readonly<Record<CountName, "exact" | "floor" | "assumed">> 
   "greatest-power": "floor", "greatest-power-nonhuman": "floor", "target-power": "floor", "own-power": "floor",
   // A mana value is the printed one everywhere (CR 202.3); a permanent that may leave by its own words is left out here too.
   "greatest-mana-value": "floor", "greatest-mana-value-artifact": "floor", "greatest-mana-value-historic": "floor",
+  // A number the clause is compiled with (`OPPONENT_TOP`).
+  "opponent-top": "assumed",
   islands: "exact", "commander-mana-value": "exact",
 };
 /** HOW MANY PERMANENTS OF A KIND WE CONTROL (#1993; derive `type-count.ts`): the filter itself is the count, one for each permanent of ours that satisfies it (`worthOf`). Many of these numbers are mostly tokens.
@@ -33,6 +35,11 @@ export type BoardNumber = BoardCount | TypeCount;
 export const LEAST = 3;
 /** What a clause that counts an assumed number says of it. */
 export const ASSUMES_HANDS = "assumes the opponents' hands: 7 cards on turns 1 and 2, then 9 less the turn, never under 3";
+/** THE MANA VALUE OF THE CARD ON TOP OF AN OPPONENT'S LIBRARY (Keen Duelist): more than that of an average card, lands counted, so what it costs us is never too little over a game.
+ *  CEILING: the same number each time, where the real one is anything from a land's 0 to the dearest card of the deck. Measured 2027-01-02 over the 277 decks: a card of them is worth 2.22 on average; 1 card, 7 slots. */
+export const OPPONENT_TOP = 3;
+/** What a clause that reads it says. */
+export const ASSUMES_TOP = `assumes the mana value of the card on top of an opponent's library: ${OPPONENT_TOP}`;
 /** What a clause whose cards are parted into two piles says of it. */
 export const ASSUMES_PILES = "assumes how the piles are made: an opponent lays our best card with our worst, and of two piles of ours gives us the lesser";
 /** WHICH CARDS OF `n` THE PILE WE GET HOLDS, by their place with the best for us first (CR 700.3; CR 700.3d: a pile may be empty). They part, we choose: the best lies with the worst, and we take the others, which are as many or one more; of two or one, the best. We part, they choose: we get the lesser pile, of five or four the best and the worst, of three the best alone, of two the lesser, of one none. Face down, the first half of the `full` lies as it comes and who chooses knows too little to matter; of fewer cards they give the smaller pile.
@@ -56,12 +63,12 @@ export function numberOf(a: ClauseAmount | undefined, f: Readonly<Facts>): numbe
   if (a !== undefined && "fixed" in a) return a.fixed;
   if (a !== undefined && "x" in a && f.x !== undefined) return f.x;
   if (a === undefined || !("count" in a) || (typeof a.count !== "string" && f.board === undefined)) throw new Error(`counts: ${JSON.stringify(a)} is no number a step can move`);
-  const n = a.count === "opponents" ? OPPONENTS : a.count === "hand" ? f.hand : a.count === "discarded" ? f.discarded : a.count === "drawn" ? f.drawn : a.count === "opponent-hand" ? f.oppHand : a.count === "hand-behind" ? f.oppHand - f.hand : a.count === "colors-spent" ? f.spent ?? 0 : a.count === "graveyard-creatures" ? f.yard?.() ?? 0 : a.count === "most-discarded" ? Math.max(f.discarded, f.oppHand) : f.board!(a.count);
+  const n = a.count === "opponents" ? OPPONENTS : a.count === "hand" ? f.hand : a.count === "discarded" ? f.discarded : a.count === "drawn" ? f.drawn : a.count === "opponent-hand" ? f.oppHand : a.count === "hand-behind" ? f.oppHand - f.hand : a.count === "colors-spent" ? f.spent ?? 0 : a.count === "graveyard-creatures" ? f.yard?.() ?? 0 : a.count === "opponent-top" ? OPPONENT_TOP : a.count === "most-discarded" ? Math.max(f.discarded, f.oppHand) : f.board!(a.count);
   return Math.max(0, n * (a.times ?? 1) + (a.plus ?? 0));
 }
 
 /** Is the count one of our board (and not of the hand, the seats or the steps before)? */
-export const ofBoard = (n: CountName | TypeCount): n is BoardNumber => typeof n !== "string" || !["opponents", "hand", "discarded", "drawn", "most-discarded", "opponent-hand", "hand-behind", "colors-spent", "graveyard-creatures"].includes(n);
+export const ofBoard = (n: CountName | TypeCount): n is BoardNumber => typeof n !== "string" || !["opponents", "hand", "discarded", "drawn", "most-discarded", "opponent-hand", "hand-behind", "colors-spent", "graveyard-creatures", "opponent-top"].includes(n);
 /** What each card given brings, by the draw after it. */
 export const eachGives = (steps: readonly ClauseStep[]): number => { const a = steps.find((s) => s.op === "draw")?.amount; return a !== undefined && "count" in a ? a.times ?? 1 : 1; };
 /** Cards of the hand given for new ones, as many as we like up to a number. */

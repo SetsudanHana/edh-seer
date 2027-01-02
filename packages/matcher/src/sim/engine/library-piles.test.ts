@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { planCard } from "./clause-plan.js";
-import { ASSUMES_PILES, countCheck, pileOf, tell } from "./counts.js";
+import { ASSUMES_PILES, ASSUMES_TOP, countCheck, pileOf, tell } from "./counts.js";
 import { EV_DRAW } from "./events.js";
 import { NOTHING_DIES } from "./half-card.js";
 import { boardCheck, extraCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
@@ -74,5 +74,21 @@ describe("two piles", () => {
     for (const x of l.filter((y) => y.seen.length === 6)) expect(x).toMatchObject({ taken: x.seen.slice(0, 3).map((c) => `hand: ${c}`), hand: 3, gy: 3, lib: -6, drew: 0 });
     const end = ev.findIndex((e) => e.kind === "look" && e.event < 0), was = ev[end]!;
     expect(ev.slice(end).find((e) => e.trial === was.trial && e.life !== was.life)?.life).toBe(was.life - 3);
+  });
+});
+
+describe("Keen Duelist", () => {
+  test("her upkeep trigger runs, and says what it assumes; Duskmantle Seer stays refused", () => {
+    const d = plan("Keen Duelist").run[0]!;
+    expect(d).toMatchObject({ clause: 1, listen: ["upkeep"], assumes: ASSUMES_TOP });
+    expect(tell(d.steps)).toMatchObject({ draws: 0, takes: 1, loses: 3 });
+    expect(plan("Duskmantle Seer").run).toEqual([]);
+  });
+  test("our top card into the hand with no draw (CR 121.5), and 3 life", () => {
+    const ev = play([...times(10, () => real("Keen Duelist", { manaCost: "{U}", manaValue: 1 })), ...times(20, island), ...times(10, body(9))], { trials: 30, turns: 4 }), l = looks(ev);
+    expect(l.length).toBeGreaterThan(30);
+    for (const x of l) expect(x).toMatchObject({ taken: [`hand: ${x.seen[0]}`], hand: 1, lib: -1, gy: 0, drew: 0 });
+    const at = ev.findIndex((e) => e.kind === "look"), fire = ev.slice(0, at).reverse().find((e) => e.kind === "fire")!;
+    expect(fire.life - ev[at]!.life).toBe(3);
   });
 });

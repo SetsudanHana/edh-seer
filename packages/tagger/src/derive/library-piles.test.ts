@@ -26,10 +26,16 @@ describe("two piles of our library", () => {
   });
 });
 
+test("Keen Duelist: our top card into the hand, which is no draw (CR 121.5), and a loss by the opponent's card", () => {
+  expect(units("Keen Duelist").find((x) => x.clause === 1)!.counted).toEqual({ steps: [{ op: "lose-life", amount: { count: "opponent-top" } }, { op: "put", from: "library", to: "hand", look: { n: 1, how: "reveal", takes: [{ n: 1 }], rest: "top" } }] });
+});
+
 describe("what is not read", () => {
-  // A card cast out of a pile; creatures; permanents; cards of graveyards; a pile put back face down; a pile exiled; something more after it.
-  test.each(["Abstract Performance", "Make an Example", "Whims of the Fates", "Boneyard Parley", "Jeskai Infiltrator", "Phyrexian Portal", "Intrude on the Mind"])("%s", (name) => { expect(units(name).filter((u) => u.counted !== undefined)).toEqual([]); });
+  // A card cast out of a pile; creatures; permanents; cards of graveyards; a pile put back face down; a pile exiled; something more after it. Each player by the value of their own card; a card that is named first; two target players.
+  test.each(["Abstract Performance", "Make an Example", "Whims of the Fates", "Boneyard Parley", "Jeskai Infiltrator", "Phyrexian Portal", "Intrude on the Mind", "Duskmantle Seer", "Conundrum Sphinx", "Parker Luck"])("%s", (name) => { expect(units(name).filter((u) => u.counted !== undefined)).toEqual([]); });
   const FOF = F["Fact or Fiction"]!.source.oracleText, HOSTILE = F["Hostile Negotiations"]!.source.oracleText, AUGURY = F["Steam Augury"]!.source.oracleText;
+  const DUEL = F["Keen Duelist"]!.source.oracleText;
+  test.each([DUEL.replace("the other player", "you"), DUEL.replace("into your hand", "into your graveyard"), DUEL.replace("You each lose life", "You lose life"), DUEL.replace("target opponent", "target player"), `${DUEL} Discard a card.`])("%s", (text) => { expect(libraryPilesOf(DUEL, "triggered")).toBeDefined(); expect(libraryPilesOf(text, "triggered")).toBeUndefined(); });
   test.each([
     FOF.replace("your library", "target player's library"), FOF.replace("two piles", "three piles"), FOF.replace("into your graveyard", "into exile"), FOF.replace("into your graveyard.", "into your library."), FOF.replace("into your hand", "onto the battlefield"),
     FOF.replace("An opponent", "Each opponent"), FOF.replace("five", "X"), AUGURY.replace("that pile into your hand", "a card from the chosen pile into your hand"),

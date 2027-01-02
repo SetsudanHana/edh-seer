@@ -25,7 +25,7 @@ import { E5B_TRIGGER_VERBS, asksOf, counterCostOf, type CounterCost, type Shared
 import { MODE_OPS, chooseMode, landsPutBy, unrunnable } from "./clause-exec.js";
 import { boardGateOf, type BoardGate } from "../../gate.js";
 import { filterGaps, isOfChosenType } from "./object.js";
-import { ASSUMES_HANDS, ASSUMES_PILES, COUNTS, countable, givesCards, kindOnly, ofBoard, tell } from "./counts.js";
+import { ASSUMES_HANDS, ASSUMES_PILES, ASSUMES_TOP, COUNTS, countable, givesCards, kindOnly, OPPONENT_TOP, ofBoard, tell } from "./counts.js";
 import { throwsHand } from "./wheels.js";
 import { isArtifactKind, type TokenKind } from "./token-kinds.js";
 import type { TokenStep } from "./tokens.js";
@@ -176,6 +176,7 @@ function amountOf(a: Amount | undefined): ClauseAmount | string | undefined {
   if ("fixed" in a) return { fixed: a.fixed };
   if ("x" in a) return { x: true };
   if ("count" in a) {
+    if (a.count === "opponent-top") return { fixed: OPPONENT_TOP };
     if (typeof a.count !== "string") { const g = filterGaps(kindOnly(a.count)); if (g.length > 0) return g[0]!; }
     return { count: a.count, ...(a.plus === undefined ? {} : { plus: a.plus }), ...(a.times === undefined ? {} : { times: a.times }) };
   }
@@ -477,6 +478,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     if ((u as SharedUnit).both === true) def.both = true;
     if ((u as SharedUnit).exiled === true) def.exiled = true;
     if ((u as SharedUnit).x !== undefined) { def.x = (u as SharedUnit).x!; def.counted = true; }
+    if (u.steps.some((x) => x.amount !== undefined && "count" in x.amount && x.amount.count === "opponent-top")) def.assumes = ASSUMES_TOP;
     for (const x of def.steps) {
       if (x.back !== undefined && x.target === true) def.aims = true;
       if (x.look?.split !== undefined) def.assumes = ASSUMES_PILES;
