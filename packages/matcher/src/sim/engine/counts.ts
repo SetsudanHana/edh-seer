@@ -2,7 +2,7 @@
  *  ONE EVALUATOR (`numberOf`) answers for every reader: the clause as its step runs, once (CR 608.2h: the answer is determined only once, when the effect is applied), and everybody who asks in advance what a clause will draw (`tell`).
  *  Pure and browser-safe. */
 import type { SubjectFilter } from "@edh-seer/tagger";
-import type { BoardCount, CountName, LibraryLook } from "@edh-seer/tagger/schema";
+import type { BoardCount, CountName, HeaderIf, LibraryLook } from "@edh-seer/tagger/schema";
 import type { ClauseAmount, ClauseStep } from "./clauses.js";
 
 /** HOW TRUE EACH COUNT IS. `exact`: the number of the game the simulator plays. `floor`: the real game's is that or more. `assumed`: it rests on the opponents' hands, which the simulator does not play, and the clause says so (`ClauseDef.assumes`). No other name is ever counted: the phrase stays unread. */
@@ -53,9 +53,9 @@ export function pileOf(split: NonNullable<LibraryLook["split"]>, n: number, full
   return n < 2 ? [] : n === 2 ? [1] : n === 3 ? [0] : [0, ...Array.from({ length: Math.floor(n / 2) - 1 }, (_, i) => n - Math.floor(n / 2) + 1 + i)];
 }
 /** WHAT A COUNT IS ASKED OF: our hand and an opponent's as they are now, and what the steps of the clause before this one discarded and drew. */
-export interface Facts { hand: number; oppHand: number; discarded: number; drawn: number; /** A number of our board, now; absent where nobody has one. */ board?: (n: BoardNumber) => number; /** The X the spell was cast for (CR 107.3a), 0 where it was not cast (CR 107.3m). */ x?: number; /** The colours of mana the spell was paid with. */ spent?: number; /** What was paid for the ability as it resolves (`ClauseDef.pay`). */ paid?: number; /** The creature cards of our graveyard. */ yard?: () => number; /** How many cards of the hand are given for new ones, of `most` we may ("discard any number of cards"), each of which brings `each`. */ gives?: (most: number, each: number) => number }
+export interface Facts { hand: number; oppHand: number; discarded: number; drawn: number; /** A number of our board, now; absent where nobody has one. */ board?: (n: BoardNumber) => number; /** The X the spell was cast for (CR 107.3a), 0 where it was not cast (CR 107.3m). */ x?: number; /** The colours of mana the spell was paid with. */ spent?: number; /** What was paid for the ability as it resolves (`ClauseDef.pay`). */ paid?: number; /** Is a condition of a step true now (`ClauseStep.on`)? Undefined: nobody knows before the step is reached. */ holds?: (on: HeaderIf) => boolean | undefined; /** The creature cards of our graveyard. */ yard?: () => number; /** How many cards of the hand are given for new ones, of `most` we may ("discard any number of cards"), each of which brings `each`. */ gives?: (most: number, each: number) => number }
 /** A hand in the middle of a game, for what is asked of a card before there is one: does it draw more than it discards? */
-export const TYPICAL: Readonly<Facts> = { hand: 4, oppHand: 4, discarded: 0, drawn: 0, board: () => LEAST, x: LEAST, spent: LEAST, yard: () => LEAST, gives: (most) => Math.min(most, 2) };
+export const TYPICAL: Readonly<Facts> = { hand: 4, oppHand: 4, discarded: 0, drawn: 0, board: () => LEAST, x: LEAST, spent: LEAST, yard: () => LEAST, gives: (most) => Math.min(most, 2), holds: (on) => on.kind === "control" && on.need <= 1 };
 /** The opponents of a game of four. */
 export const OPPONENTS = 3;
 
@@ -87,6 +87,7 @@ export interface Told { draws: number; discards: number; loses: number; hand: nu
 export function tell(steps: readonly ClauseStep[], at: Readonly<Facts> = TYPICAL): Told {
   const f = { ...at }, t: Told = { draws: 0, discards: 0, loses: 0, hand: 0, finds: 0, takes: 0 };
   for (const s of steps) {
+    if (s.on !== undefined && at.holds?.(s.on.if) === (s.on.not === true)) continue;
     if (s.op === "draw") { const n = numberOf(s.amount, f); t.draws += n; f.drawn += n; f.hand += n; }
     else if (givesCards(s)) { const n = f.gives === undefined ? 0 : f.gives(numberOf(s.amount, f), eachGives(steps)); t.discards += n; f.discarded += n; f.hand -= n; }
     // Fewer are discarded where the hand holds fewer (CR 609.3).

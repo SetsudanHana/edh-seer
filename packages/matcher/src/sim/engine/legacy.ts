@@ -7,7 +7,7 @@
  *  and a main-phase step is not extended across phases. It affects the hold-up-2 arm of the 6 decks that name a keeper (exact-name search of the 277 decklists: calibration amarant-one-punch-is-all-i-need and otterly-awesome-spellslinger (Ashling, Flame Dancer), magda-mother-of-dragons (Leyline Tyrant); precons TemurRoar_TDC and ReignOfDragons_FDC (Leyline Tyrant), MultiverseReforged_FRC (Omnath, Locus of the Void))
  *  on turns where a multi-unit source is partly spent, AND the held-mana-up cell in BOTH arms: its phase-1 payCheck cannot split a kept source the turn partly spent. A keeper cast in the same plain-spell set as the spell it would help is not counted either (`perms` is read when the check is asked). TWO "becomes X" keepers together: the colours are OR-ed (the most permissive policy; the rules let the affected player choose ONE of several replacement effects, and no deck holds two). Not fixed here; no decision recorded. */
 import type { CardTags, ManaLine } from "@edh-seer/tagger";
-import type { ExilePlay } from "@edh-seer/tagger/schema";
+import type { ExilePlay, HeaderIf } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
 import { castableManaCost, instantManaCost } from "../../split-cost.js";
 import { COLORS } from "../../mana-audit.js";
@@ -53,7 +53,7 @@ import { deathsOf, type Deaths } from "./half-card.js";
 import { cyclerOf, type Cycler } from "./cycling.js";
 import { MANA_KINDS, TOKEN_ABILITY, TOKEN_IDLE, TOKEN_KEPT, TOKEN_TEXT, diesAsMade, isArtifactKind, kindsMade, payableExactly, tokenCardOf, tokenFacts, type ExactSource, type TokenKind, type TokenRow } from "./tokens.js";
 import { ownText, type Lowered } from "./own-text.js";
-import { askedOf, cardFacts, countsBy, creatureTypesIn, creatureTypesOf, creatureWhile, growsItself, hearing, printedMost, raisesOthers, standing, worthOf, xInCost, type Asked } from "./more-triggers.js";
+import { askedOf, condOf, cardFacts, countsBy, creatureTypesIn, creatureTypesOf, creatureWhile, growsItself, hearing, printedMost, raisesOthers, standing, worthOf, xInCost, type Asked } from "./more-triggers.js";
 import { cutCheck, describes, lessBy, type CostCut } from "./cost-reducer.js";
 import { readDeck } from "./deck-type.js";
 import { hears, createDispatcher, factsOfCard, type Dispatcher, type Sub } from "./dispatch.js";
@@ -1162,6 +1162,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const triggers = [...new Set([...trigDefs.values()].flat())];
   /** The clauses with a condition of their own: a trigger's "if ..." and an ability's "activate only if ..." (`conditions.ts`). */
   const conditioned = [...triggers.filter((d) => d.asks?.if !== undefined), ...[...actDefs.values()].flatMap((l) => l.map((x) => x.def)).filter((d) => d.activation?.on !== undefined)];
+  /** The conditions of single steps (`ClauseStep.on`). */
+  const stepIfs = new Set<HeaderIf>([...spellDefs.values(), ...trigDefs.values(), ...[...actDefs.values()].map((l) => l.map((x) => x.def))].flatMap((l) => l.flatMap((d) => d.steps.flatMap((x) => (x.on === undefined ? [] : [x.on.if])))));
   const bigOnly = new Map<ClauseDef, Lowered>(triggers.flatMap((d) => { const least = (m: string): number => Math.max(-Infinity, ...(d.filter?.stats ?? []).filter((p) => p.metric === m && p.op !== "lte" && p.op !== "lt").map((p) => (p.value ?? Infinity) + (p.op === "gt" ? 1 : 0))), x = { power: least("power"), toughness: least("toughness") }; return x.power > -Infinity || x.toughness > -Infinity ? [[d, x] as const] : []; }));
   const leavers = new Set<DeckSlot>(), lowerers = new Map<DeckSlot, Lowered>();
   /** THE NUMBERS OF OUR BOARD some clause of the deck counts (`BoardNumber`), and what each card is worth to each; empty for every other deck. */
@@ -1170,7 +1172,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const kindred = new Map<DeckSlot, readonly string[] | "all">();
   for (const ds of [...spellDefs.values(), ...trigDefs.values(), ...[...actDefs.values()].map((l) => l.map((s) => s.def))]) for (const d of ds) if (d.counted === true) for (const x of d.steps) if (x.amount !== undefined && "count" in x.amount && ofBoard(x.amount.count)) boardCounts.set(x.amount.count, new Map());
   for (const { hand } of cyclers.values()) if (hand?.less !== undefined) boardCounts.set(hand.less, new Map());
-  if (bigOnly.size > 0 || boardCounts.size > 0 || conditioned.some((d) => asksBoard((d.asks?.if ?? d.activation?.on)!))) for (const [cards, of] of [[readIn, slots], [pricedIn ?? [], extras]] as const) cards.forEach((dc, i) => {
+  if (bigOnly.size > 0 || boardCounts.size > 0 || conditioned.some((d) => asksBoard((d.asks?.if ?? d.activation?.on)!)) || [...stepIfs].some(asksBoard)) for (const [cards, of] of [[readIn, slots], [pricedIn ?? [], extras]] as const) cards.forEach((dc, i) => {
     const slot = of[i]!, { leaves, low } = ownText(dc, ranOf.get(slot) ?? new Set<number>());
     if (leaves) leavers.add(slot);
     if (low.power < Infinity || low.toughness < Infinity) lowerers.set(slot, low);
@@ -1237,7 +1239,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const lends = lendOn && ds.some((d) => d.kind === "spell" && lendsOf(d) !== undefined);
     const taking = ds.find((d) => d.steps.some((x) => x.back !== undefined) && (d.kind === "spell" || (!slot.isLand && d.self && d.listen.includes("enters"))));
     if (taking !== undefined) yardCast.set(slot, { ...yardOf(taking)!, spell: taking.kind === "spell", also: ds.some((d) => d.kind === "spell" && d.steps.some((x) => x.op === "draw" || x.op === "create")) });
-    const least = taking !== undefined || lends || ds.some((d) => d.least === true && d.kind === "spell");
+    const least = taking !== undefined || lends || ds.some((d) => d.needs !== undefined) || ds.some((d) => d.least === true && d.kind === "spell");
     if (!draws && !finds && !least) continue;
     const r = slotFx.get(slot)!;
     if (least && r.held === undefined) { anyLeast = true; slotFx.set(slot, { ...r, draw: r.accel === null ? MARK_DRAW : r.draw, plain: false, least: true }); continue; }
@@ -1335,10 +1337,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   if (tokenSlots.size > 0) for (const kind of kindsMade(runDefs())) if (isArtifactKind(kind) && !MANA_KINDS.has(kind) && !cracks.has(kind)) unhandledFields?.unhandled.push({ card: tokenSlots.get(kind)!.name, clause: 1, sentence: TOKEN_TEXT[kind], sentenceCount: 1, reason: kind === "food" ? TOKEN_KEPT : TOKEN_IDLE, class: "benefit" });
   /** WHAT THE TRIGGERS ASK BESIDE THEIR EVENT (`ClauseDef.asks`): per clause, the cards its count and its condition need. A deck with none asks `asksOn` and keeps no count. */
   const asked = new Map<ClauseDef, Asked<DeckSlot>>();
-  for (const d of new Set([...triggers.filter((x) => x.asks !== undefined), ...conditioned])) asked.set(d, askedOf(d, [...readIn.map((dc, i) => [slots[i]!, dc] as const), ...(pricedIn ?? []).map((dc, i) => [extras[i]!, dc] as const), ...tokenPairs], leavers));
+  const allOurs = (): (readonly [DeckSlot, DeckCard])[] => [...readIn.map((dc, i) => [slots[i]!, dc] as const), ...(pricedIn ?? []).map((dc, i) => [extras[i]!, dc] as const), ...tokenPairs];
+  for (const d of new Set([...triggers.filter((x) => x.asks !== undefined), ...conditioned])) asked.set(d, askedOf(d, allOurs(), leavers));
+  /** ... and what the condition of a step does. */
+  const stepAsked = new Map<HeaderIf, Asked<DeckSlot>>([...stepIfs].map((on) => [on, condOf(on, allOurs(), leavers)] as const));
   const asksOn = asked.size > 0;
   /** What the game writes down for a condition (`NOTES`), as bits; 0 in a deck that asks for nothing of it. And the cards that give us the city's blessing. */
-  const noted = conditioned.reduce((m, d) => m | notesOf((d.asks?.if ?? d.activation?.on)!), 0);
+  const noted = [...conditioned.map((d) => (d.asks?.if ?? d.activation?.on)!), ...stepIfs].reduce((m, on) => m | notesOf(on), 0);
   const blessers = new Set<DeckSlot>((noted & NOTES.blessing) === 0 ? [] : [...readIn.flatMap((dc, i) => (ascends(dc) ? [slots[i]!] : [])), ...(pricedIn ?? []).flatMap((dc, i) => (ascends(dc) ? [extras[i]!] : []))]);
   /** The clauses of a card that trigger as it is cast itself (Kozilek, the Great Distortion): it is no permanent yet, so nothing of it is subscribed. */
   const castOwn = new Map<DeckSlot, ClauseDef[]>([...trigDefs].flatMap(([s, ds]) => { const own = ds.filter((d) => d.self && d.filter === undefined && d.listen.includes("cast")); return own.length === 0 ? [] : [[s, own] as const]; }));
@@ -1933,25 +1938,33 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
      *  CEILING: a power is the printed one with the +1/+1 and -1/-1 counters our own clauses put; an anthem, an Equipment or a pump raises none, so "power 4 or greater" is said too seldom (a missing card). Beside a permanent of ours that makes our creatures smaller (`lowerers`) it is false, whichever creature that one reaches, and one that may leave by its own text (`leavers`) never counts; a creature such an effect would kill still does where no power is asked ("if you control a creature"). A token counts by its kind, each of its row. Measured 2026-12-24 over the 277 decks: 4 clauses in 20 slots ask a power, 62 decks hold a clause of this kind; over those 62 (200 games, both arms) the condition was asked 2,044 times at an upkeep or end step and was false 1,065 times, 148 of them with a permanent out that raises others. */
     const condHolds = (d: ClauseDef, card: DeckSlot, about: DeckSlot | null = null): boolean => {
       const is = holdsNow(d, card, about);
-      if (countCheck.on) checkCond(d, card, about, is);
+      if (countCheck.on) checkCond((d.asks?.if ?? d.activation?.on)!, card, about, is);
       return is;
     };
+    /** IS THE CONDITION OF A STEP TRUE NOW (`ClauseStep.on`), for the card `src`? One question for what a clause will draw (`factsNow`) and for the step as it is reached (`runClause`). */
+    const stepHolds = (on: HeaderIf, src: DeckSlot | null): boolean => {
+      const is = ifHolds(on, stepAsked.get(on)!, src, null);
+      if (countCheck.on) checkCond(on, src, null, is);
+      return is;
+    };
+    /** A spell that is resolving is still on the stack (CR 608.2n), and lies in our graveyard here. */
+    const onStack = (src: DeckSlot | null): DeckSlot | null => (src !== null && permAt(src) === null ? src : null);
     /** `countCheck`: the same condition from the printed cards and the zones alone (`byThePrint`). */
     const ofOurs = (card: DeckSlot | null = null): Seen["out"] => [...game.battlefield.flatMap((p) => (p.card === null ? [] : [{ card: printedOf.get(p.card)!, counters: p.counters, own: p.card === card, fresh: p.enteredTurn === game.turn && !stubOn, token: false }])), ...game.tokens.flatMap((r) => Array.from({ length: r.n }, () => ({ card: printedOf.get(tokenSlots.get(r.kind)!)!, counters: r.counters, own: false, fresh: r.enteredTurn === game.turn && !stubOn, token: true })))];
     const ourBosses = countCheck.on ? new Set(commanders.map((c) => c.name)) : new Set<string>();
     let sawTen = false;
-    const checkCond = (d: ClauseDef, card: DeckSlot, about: DeckSlot | null, is: boolean): void => {
-      const on = (d.asks?.if ?? d.activation?.on)!, print = (c: DeckSlot): DeckCard["card"] => printedOf.get(c)!;
+    const checkCond = (on: HeaderIf, card: DeckSlot | null, about: DeckSlot | null, is: boolean): void => {
+      const print = (c: DeckSlot): DeckCard["card"] => printedOf.get(c)!;
       const said = byThePrint(on, {
         out: ofOurs(card), commanders: ourBosses, ten: sawTen,
-        yard: game.graveyard.map(print), hand: on.kind === "hand" ? handNow() : 0, life: game.life, from: lifeThen, lost: lostNow, about: about?.name,
+        yard: game.graveyard.filter((c) => c !== onStack(card)).map(print), hand: on.kind === "hand" ? handNow() : 0, life: game.life, from: lifeThen, lost: lostNow, about: about?.name,
       });
       if (said === undefined) return;
       countCheck.conditions++;
-      if (said.how === "exact" ? said.holds !== is : said.how === "most" ? is && !said.holds : said.holds && !is) throw new Error(`legacy: ${d.id} asks ${JSON.stringify(on)} at T${game.turn}: ${is} by the engine and ${said.holds} by the printed cards`);
+      if (said.how === "exact" ? said.holds !== is : said.how === "most" ? is && !said.holds : said.holds && !is) throw new Error(`legacy: ${card?.name} asks ${JSON.stringify(on)} at T${game.turn}: ${is} by the engine and ${said.holds} by the printed cards`);
     };
-    const holdsNow = (d: ClauseDef, card: DeckSlot, about: DeckSlot | null): boolean => {
-      const on = (d.asks?.if ?? d.activation?.on)!;
+    const holdsNow = (d: ClauseDef, card: DeckSlot, about: DeckSlot | null): boolean => ifHolds((d.asks?.if ?? d.activation?.on)!, asked.get(d), card, about);
+    const ifHolds = (on: HeaderIf, of: Asked<DeckSlot> | undefined, card: DeckSlot | null, about: DeckSlot | null): boolean => {
       if (on.kind === "counters" || on.kind === "shown" || on.kind === "did") return false; // a step's alone
       if (on.kind === "untapped") return game.battlefield.some((p) => p.card === card && !p.tapped);
       if (on.kind === "commander") return game.battlefield.some((p) => p.card !== null && isExtra(p.card) && !leavers.has(p.card));
@@ -1961,11 +1974,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (on.kind === "blessing") return blessed;
       if (on.kind === "happened" && on.what === "token") return tokenTurn === (stubOn ? game.turn + 0.5 : game.turn);
       if (on.kind === "happened" && on.what === "left-graveyard") return leftYard;
-      const { cond, types } = asked.get(d)!;
+      const { cond, types } = of!;
       let n = 0;
       if (on.kind === "yard") {
-        if (on.kinds === true) { const seen = new Set<string>(); for (const c of game.graveyard) for (const x of types!.get(c) ?? []) seen.add(x); return seen.size >= on.need; }
-        for (const c of game.graveyard) if (cond === undefined || cond.has(c)) n++;
+        const self = onStack(card);
+        if (on.kinds === true) { const seen = new Set<string>(); for (const c of game.graveyard) if (c !== self) for (const x of types!.get(c) ?? []) seen.add(x); return seen.size >= on.need; }
+        for (const c of game.graveyard) if (c !== self && (cond === undefined || cond.has(c))) n++;
         return n >= on.need;
       }
       const which = cond!;
@@ -2077,7 +2091,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** The rough mana count (`observe`) of a spell cast: its mana value, and the mana paid for its X. */
     const spent = (c: DeckSlot, x = 1): number => cutOn && c.cost !== null ? (xCount.has(c) ? xCost(c, x) : c.cost).total : c.manaValue + (xCount.size === 0 ? 0 : (xCount.get(c) ?? 0) * x);
     /** What a count is asked of now, with `hand` cards in ours. */
-    const factsNow = (hand: number, oppHand = opponentHandSize(game.turn)): Facts => ({ hand, oppHand, discarded: 0, drawn: 0, board: boardNow, x: xNow, spent: spentNow, yard: yardCreatures, gives: (most, each) => cardsGiven(most, each).length });
+    const factsNow = (hand: number, oppHand = opponentHandSize(game.turn)): Facts => ({ hand, oppHand, discarded: 0, drawn: 0, board: boardNow, x: xNow, spent: spentNow, yard: yardCreatures, gives: (most, each) => cardsGiven(most, each).length, holds: (on) => stepHolds(on, asker) });
     /** The colours of mana the spell that is resolving was paid with, or that one not cast yet could be (`mostColours`). */
     let spentNow = 0;
     /** ... and how much mana that was: no more colours than that can be in it, for a cost made less. */
@@ -2133,7 +2147,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const landsLeft = (d: ClauseDef): number => { const s = d.steps.find((x) => x.op === "search"); if (s === undefined) return 0; const names = searchPools.get(s)!.names; let n = 0; for (const c of game.library) if (c.isLand && names.has(c.name)) n++; return n; };
     /** DOES IT DRAW, OR FIND, ENOUGH NOW (`LEAST`)? What a search asks for is found only while the library holds it. And no more than the library holds, for life we can spare (`LIFE_FLOOR`). */
     const enoughOf = (d: ClauseDef, by: DeckSlot | null = null, least = leastOf(d)): boolean => { const t = tellNow(d, 0, by); return t.draws + (t.finds === 0 ? 0 : Math.min(t.finds, landsLeft(d))) >= least && t.draws <= game.library.length && (t.loses === 0 || game.life - t.loses >= LIFE_FLOOR); };
-    enough = (c) => (!byColours.has(c) || (spentNow = mostColours(c)?.n ?? 0) > 0) && (spellDefs.get(c) ?? []).every((d) => d.least !== true || enoughOf(d, d.steps.some(givesCards) ? c : null, leastOf(d, Math.min(coloursOfDeck, c.cost?.total ?? 0), c.isLand))) && (!lendOn || lendsNow(c)) && (!yardOn || backWorthCast(c));
+    enough = (c) => (spellDefs.get(c) ?? []).every((d) => d.needs === undefined || creatureThere()) && (!byColours.has(c) || (spentNow = mostColours(c)?.n ?? 0) > 0) && (spellDefs.get(c) ?? []).every((d) => d.least !== true || enoughOf(d, d.steps.some(givesCards) ? c : null, leastOf(d, Math.min(coloursOfDeck, c.cost?.total ?? 0), c.isLand))) && (!lendOn || lendsNow(c)) && (!yardOn || backWorthCast(c));
+    /** IS THERE A CREATURE TO AIM AT (CR 601.2c): one of ours, or an opponent's. CEILING: the three seats do nothing here, and are taken to have one from our fourth turn on, and none before. Measured 2027-01-02 over the 277 decks: 1 card, 4 slots. */
+    const creatureThere = (): boolean => game.turn >= 4 || game.battlefield.some((p) => p.card !== null && fitsNow(CREATURE, p.card, null)) || game.tokens.some((r) => fits(CREATURE, tokenSlots.get(r.kind)!));
     /** THE MOST COLOURS OF MANA THE SPELL CAN BE PAID WITH NOW, and the cost that says so: the main phase's to say. */
     let mostColours: (c: DeckSlot) => { n: number; cost: Cost } | undefined = () => undefined;
     /** Do we control a commander? */
@@ -3280,6 +3296,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       },
       together,
       emit: (kind): void => { emit(kind, null); },
+      holds: stepHolds,
       sacrifice: (step, n, src): void => {
         if (step.object === "self") {
           const me = src === null ? undefined : game.battlefield.find((q) => q.card === src);

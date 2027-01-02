@@ -81,6 +81,8 @@ export interface ClauseStep {
   counter?: string;
   /** The kind of token a `create` makes: only of a card read for tokens (`withTokens`). */
   token?: TokenKind;
+  /** Run only where this is true, or with `not` only where it is false, as the step is reached (`Step.on`; `StepIf`). */
+  on?: NonNullable<Step["on"]>;
 }
 /** WHAT AN ACTIVATED CLAUSE NEEDS OF THE PILOT AND THE LEDGER (the "activations run" unit, #1993): made only for a unit whose whole cost and every limit the engine can pay and honour (`activationReasons`, unit-gaps.ts), so a def that carries one is an activation that may run. */
 export interface ActivationFacts {
@@ -160,6 +162,8 @@ export interface ClauseDef {
   creature?: { clause: number; without: ClauseDef };
   /** The spell exiles itself as it resolves (`CountedReading.exiled`). */
   exiled?: true;
+  /** It is cast only with a creature somewhere to aim at (`CountedReading.needs`; CR 601.2c). */
+  needs?: "creature";
   /** What of it is not run, by the clause that prints it, and why: a row each of the not-run list. The modes of it that are never taken; or, on the clause itself, what it does beside its number (`SharedUnit.beside`). */
   leftOut?: { clause: number; reason: string }[];
 }
@@ -209,6 +213,8 @@ const tokenOf = (s: Step): TokenKind | undefined => (s as TokenStep).token;
 /** The first of `verbs`, the ones of `list`, that is no op a clause carries. A `create` is one where every one of the list has its kind. */
 const outsideOf = (list: readonly Step[], verbs: readonly string[]): string | undefined => verbs.find((v) => !(CLAUSE_OPS as ReadonlySet<string>).has(v) && !(v === "create" && list.every((s) => s.op !== "create" || tokenOf(s) !== undefined)) && v !== "exile-play");
 
+/** The conditions a step may hang on that the run answers as it reaches it (`ExecEnv.holds`). */
+const STEP_IFS: ReadonlySet<string> = new Set(["control", "yard", "blessing"]);
 /** One step as a ClauseStep, or the reason it is not carried. */
 function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | string {
   const token = tokenOf(s);
@@ -217,8 +223,9 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
   if (s.op === "add-mana") return "step: mana unread";
   for (const f of ["who", "chooser", "when", "duration"] as const) if (s[f] !== undefined && !(f === "duration" && s.op === "land-play" && s.duration === "end-of-turn")) return `step: ${f}`;
   if (s.unread !== undefined && s.unread.length > 0) return `step: unread ${s.unread[0]}`;
-  if (s.on !== undefined || s.whole === true || s.or !== undefined || s.look?.may === true || s.look?.takes.some((t) => t.pay !== undefined) || (s.amount !== undefined && "count" in s.amount && s.amount.count === "paid")) return "step: a condition of its own";
+  if ((s.on !== undefined && !STEP_IFS.has(s.on.if.kind)) || s.whole === true || s.or !== undefined || s.look?.may === true || s.look?.takes.some((t) => t.pay !== undefined) || (s.amount !== undefined && "count" in s.amount && s.amount.count === "paid")) return "step: a condition of its own";
   const out: ClauseStep = { op: s.op };
+  if (s.on !== undefined) out.on = s.on;
   if (token !== undefined) out.token = token;
   const amt = amountOf(s.amount);
   if (typeof amt === "string") return amt;
@@ -489,7 +496,9 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     if ((u as SharedUnit).exiled === true) def.exiled = true;
     if ((u as SharedUnit).x !== undefined) { def.x = (u as SharedUnit).x!; def.counted = true; }
     if (u.steps.some((x) => x.amount !== undefined && "count" in x.amount && x.amount.count === "opponent-top")) def.assumes = ASSUMES_TOP;
+    if ((u as SharedUnit).needs !== undefined) def.needs = (u as SharedUnit).needs!;
     for (const x of def.steps) {
+      if (x.on !== undefined) { def.counted = true; if (x.op === "draw") def.moves = true; }
       if (x.back !== undefined && x.target === true) def.aims = true;
       if (x.look?.split !== undefined) def.assumes = ASSUMES_PILES;
       if (x.amount === undefined || !("count" in x.amount)) continue;

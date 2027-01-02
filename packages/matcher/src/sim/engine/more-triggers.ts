@@ -197,9 +197,9 @@ export function countedCard(dc: DeckCard): DeckCard {
   const free = !units.some((u) => u.read.unread.includes(ALTERNATIVE)) ? undefined : new Set(segment(dc.card.oracleText ?? "", [...(dc.card.keywords ?? [])], dc.card.typeLine ?? "").filter((g) => FREE_SPELL.test(g.text.trim())).map((g) => g.id));
   const readOne = (u: Unit): Unit => {
     if (!ours(u)) return free?.has(u.clause) !== true ? u : { ...u, read: { ...u.read, unread: u.read.unread.filter((r) => r !== ALTERNATIVE) } };
-    const { counted, header: _was, ...kept } = u, { steps, header, cost, each, mode, both, beside: more, exiled, skips } = counted!, unread = u.read.unread.filter((r) => r === HEADER_READ);
+    const { counted, header: _was, ...kept } = u, { steps, header, cost, each, mode, both, beside: more, exiled, skips, gained, needs } = counted!, unread = u.read.unread.filter((r) => r === HEADER_READ);
     const { modes: _modes, ...one } = kept, rest = mode === undefined ? kept : one, beside = more !== undefined ? more : countsKind(u) ? u.steps.flatMap((s) => (s.op === "other" && s.verb !== undefined ? [s.verb] : [])) : [];
-    return { ...rest, ...(beside.length === 0 ? {} : { beside }), ...(header === undefined ? {} : { header }), ...(cost === undefined ? {} : { cost }), ...(each === undefined ? {} : { each }), ...(mode === undefined ? {} : { mode }), ...(both === undefined ? {} : { both: true }), ...(exiled === undefined ? {} : { exiled }), ...(skips === undefined ? {} : { skips }), steps: withOwnPower(dc, both === undefined ? steps : steps.slice(both)), read: { complete: unread.length === 0, unread } } as Unit;
+    return { ...rest, ...(beside.length === 0 ? {} : { beside }), ...(header === undefined ? {} : { header }), ...(cost === undefined ? {} : { cost }), ...(each === undefined ? {} : { each }), ...(mode === undefined ? {} : { mode }), ...(both === undefined ? {} : { both: true }), ...(exiled === undefined ? {} : { exiled }), ...(skips === undefined ? {} : { skips }), ...(gained === undefined ? {} : { gained }), ...(needs === undefined ? {} : { needs }), steps: withOwnPower(dc, both === undefined ? steps : steps.slice(both)), read: { complete: unread.length === 0, unread } } as Unit;
   };
   const k = xInCost(dc), next = units.map((was): Unit => { const u = readOne(was); return k > 0 && u.read.complete && paidX(u) ? { ...u, x: k } as Unit : u; });
   const out = { ...dc, tags: { ...dc.tags!, units: next } };
@@ -315,13 +315,18 @@ const asSpell = perCard((dc) => spellFacts(dc)), asCard = perCard((dc) => [cardF
  *  `types`: the card types each card has in a graveyard, where those are counted; the creature cards, for a name. */
 export interface Asked<S> { unsure?: ReadonlySet<S>; cond?: ReadonlyMap<S, number>; types?: ReadonlyMap<S, readonly string[]> }
 export function askedOf<S>(d: ClauseDef, cards: readonly (readonly [S, DeckCard])[], leavers: ReadonlySet<S>): Asked<S> {
-  const out: Asked<S> = {}, on = d.asks?.if ?? d.activation?.on;
-  const each = (is: (dc: DeckCard) => boolean): ReadonlyMap<S, number> => new Map(cards.filter(([, dc]) => is(dc)).map(([s]) => [s, Infinity]));
-  const noun = (f: ObjectFacts, nouns: readonly string[]): boolean => nouns.some((n) => n === "permanent" || f.types.includes(n) || f.subtypes.includes(n));
+  const out = condOf(d.asks?.if ?? d.activation?.on, cards, leavers);
   if (d.asks?.nth !== undefined && d.filter !== undefined && d.listen[0] === "cast") {
     const f = d.filter;
     out.unsure = new Set(cards.filter(([, dc]) => { const is = asSpell(dc).map((x) => objectSatisfies(f, x)); return is.includes(true) && is.includes(false); }).map(([s]) => s));
   }
+  return out;
+}
+/** ... the same of a condition alone: a clause's own, or one of its steps (`ClauseStep.on`). */
+export function condOf<S>(on: HeaderIf | undefined, cards: readonly (readonly [S, DeckCard])[], leavers: ReadonlySet<S>): Asked<S> {
+  const out: Asked<S> = {};
+  const each = (is: (dc: DeckCard) => boolean): ReadonlyMap<S, number> => new Map(cards.filter(([, dc]) => is(dc)).map(([s]) => [s, Infinity]));
+  const noun = (f: ObjectFacts, nouns: readonly string[]): boolean => nouns.some((n) => n === "permanent" || f.types.includes(n) || f.subtypes.includes(n));
   if (on?.kind === "cast") out.cond = new Map(cards.filter(([, dc]) => asSpell(dc).every((f) => objectSatisfies(on.subject, f))).map(([s]) => [s, Infinity]));
   if (on?.kind === "control") {
     const size = (f: ObjectFacts): number | undefined => (on.minPower !== undefined ? f.power : on.minToughness !== undefined ? f.toughness : Infinity), is = (f: ObjectFacts): boolean => noun(f, on.nouns) && size(f) !== undefined;

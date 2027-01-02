@@ -31,6 +31,7 @@ import { asItIsCast, throwsHand } from "./wheels.js";
 import type { ClauseDef, ClauseStep } from "./clauses.js";
 import type { TokenKind } from "./token-kinds.js";
 import type { SubjectFilter } from "@edh-seer/tagger";
+import type { HeaderIf } from "@edh-seer/tagger/schema";
 
 const BASIC_LAND_TYPES: ReadonlySet<string> = new Set(["plains", "island", "swamp", "mountain", "forest"]);
 const asList = (x: string | string[] | undefined): string[] => (x === undefined ? [] : Array.isArray(x) ? x : [x]).map((t) => t.toLowerCase());
@@ -260,6 +261,8 @@ export interface ExecEnv<S> {
   putOnLibrary(n: number, top: boolean): void;
   /** What is emitted from `true` to `false` happens at the same time (several cards one put moves, or one discard takes): one batch (CR 603.2c). Absent = nobody asks. */
   together?(on: boolean): void;
+  /** Is the condition of a step true now? Asked only by a clause with such a step (`ClauseStep.on`). */
+  holds?(on: HeaderIf, src: S | null): boolean;
   /** A step's own event (shuffle, scry, surveil). */
   emit(kind: number): void;
   /** The choice of a run of `may` steps, made at resolution (CR 603.5; CR 608.2d): true = do it. Absent = yes (the policy for a benefit run). */
@@ -281,7 +284,7 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
   let found: readonly S[] = NONE as readonly S[];
   /** The index of the search whose two puts are a split put, or -1. */
   let splitAt = -1;
-  let skipping = false;
+  let skipping = false, answered: Map<string, boolean> | undefined;
   /** What the counted numbers are asked of (CR 608.2h: each once, as its step is applied, by `ask`), and what the steps so far did to the hand. Only a counted clause looks. */
   const f: Facts | undefined = def.counted === true ? { hand: 0, oppHand: env.oppHand(), discarded: 0, drawn: 0, ...(env.board === undefined ? {} : { board: env.board }), ...(env.x === undefined ? {} : { x: env.x() }), ...(env.spent === undefined ? {} : { spent: env.spent() }), ...(env.yard === undefined ? {} : { yard: env.yard }) } : undefined;
   for (let i = 0; i < def.steps.length; i++) {
@@ -293,6 +296,13 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
       skipping = env.may !== undefined && !env.may(def, def.steps.slice(i, end));
     } else if (s.may !== true) skipping = false;
     if (skipping) continue;
+    // "Draw a card. If ..., draw three cards instead": one question, answered once, for both steps (CR 608.2h).
+    if (s.on !== undefined) {
+      const on = s.on.if;
+      let is = answered?.get(on.text);
+      if (is === undefined) (answered ??= new Map()).set(on.text, (is = env.holds!(on, src)));
+      if (is === (s.on.not === true)) continue;
+    }
     env.step(def, s);
     switch (s.op) {
       case "draw": for (let k = ask(s, f, env); k > 0; k--) env.draw(); if (f !== undefined) f.drawn += env.hand() - f.hand; break;

@@ -68,6 +68,7 @@ const FORMS: readonly (readonly [RegExp, string, true?])[] = ([
   ["the first [^.]*?spell you cast each turn (?:that mana from a treasure was spent to cast )?has (?:cascade|casualty \\d+)", "it only helps us"],
   ["each planeswalker you control enters with an additional loyalty counter on it", "it only helps us"],
   ["put that many \\+1/\\+1 counters on target [a-z ]+", "it only helps us"],
+  ["if there are two or more instant and/or sorcery cards in your graveyard, also regenerate each other creature you control", "nothing of ours is destroyed", true],
   ["untap ~ during each other player's untap step", "it only helps us"],
   ["reveal cards from the top of your library until you reveal a creature card\\. put that card onto the battlefield and the rest on the bottom of your library in a random order", "it only helps us"],
   ["each player gains control of all creatures they own", "we own all we control"],
@@ -93,6 +94,8 @@ const OF_CHOSEN = " of the chosen type";
 const HOME = /^return (?:~|it) to its owner's hand(?: at the beginning of the next end step)?\.$/, TURNS = /^(?:if [^.,]*, )?transform ~\.$/;
 const OWN_COUNTERS = /^put an? ([a-z]+) counter on ~\.$|^~ enters with a number of ([a-z]+) counters on it equal to [^.]*\.$/;
 
+/** What a clause that runs says of a token it does not make (derive `effect-if.ts`; `ClauseDef.leftOut`). */
+const NOT_MADE = "unit: a token that only hits opponents";
 /** What our half of a clause may do and be left out. */
 const GIVES: ReadonlySet<string> = new Set(["draw", "create", "gain-life", "search", "put", "shuffle"]);
 
@@ -108,6 +111,8 @@ export function harmless(ask: HarmlessAsk, seg: Clause, u: Unit | undefined): st
   // THE QUOTED ABILITY of a grant ("Enchanted land has '{T}: Add one mana of any color.'"): what is ours has one ability more, which nobody has to activate.
   if (seg.kind === "granted") {
     const by = segs.find((g) => g.id === seg.parentId);
+    // The ability of a token the clause leaves out (Transpose).
+    if (run.some((d) => d.clause === seg.parentId && d.leftOut?.some((x) => x.reason === NOT_MADE) === true)) return said("it is the ability of a token that is not made");
     // What an ability brings that is never used ("−8: You get an emblem with that ability") is never there.
     if (by?.abilityType === "activated" && by.cost !== undefined && ask.out(by.id)) return said("it comes with an ability that is not used");
     return seg.abilityType === "activated" && seg.cost !== undefined && by !== undefined && GRANTS.test(effectWords(card.name, by.text, by.abilityType === "triggered")) ? said("an ability we do not use") : undefined;
