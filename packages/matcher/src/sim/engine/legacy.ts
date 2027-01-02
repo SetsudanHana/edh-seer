@@ -1903,6 +1903,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const on = d.asks!.if!;
       if (on.kind === "untapped") return game.battlefield.some((p) => p.card === card && !p.tapped);
       if (on.kind === "commander") return game.battlefield.some((p) => p.card !== null && isExtra(p.card) && !leavers.has(p.card));
+      if (on.kind !== "control" && on.kind !== "cast") throw new Error(`legacy: ${d.id} asks ${on.kind}, which nothing answers`);
       if (on.kind === "control" && on.minPower !== undefined && lowered(on.minPower, -Infinity)) return false;
       const which = asked.get(d)!.cond!;
       let n = 0;

@@ -21,11 +21,12 @@ import { anchorOf, exilePlayOf, exilingMode, willOf } from "./exile-play.js";
 import { libraryPilesOf } from "./library-piles.js";
 import { libraryTakeOf } from "./library-take.js";
 import { choosesCreatureType } from "./chosen-kind.js";
+import { conditionedOf, SKIPS_DRAW, type Conditioned } from "./condition.js";
 import { fromHandOf } from "./from-hand.js";
 import { graveyardTakeOf } from "./graveyard-take.js";
 import { commanderMode, countedDrawOf } from "./counted-draws.js";
 import { drawingMode, ourShareOf } from "./our-share.js";
-import { triggerFormOf } from "./trigger-form.js";
+import { ifOf, triggerFormOf } from "./trigger-form.js";
 import { headerPrinted, headerReadWhole } from "./trigger-header.js";
 import { WHO_UNREAD, residueOf, type PartFacts, type ResidueFacts, type StepFact } from "./residue.js";
 
@@ -719,7 +720,7 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
     const clauses = d.clause === 0 ? [] : [d.clause, ...(m ? m.kids.map((k) => k.clause) : [])];
     // CF3a: the limits the printed riders state (`limits.ts`), and the restriction sentences they consumed cut from the text the residue check reads.
     const unitKind = kindOf(d);
-    const lim = readLimits(clauses.map((c) => clauseTexts?.[c] ?? ""), unitKind, triggerBase !== undefined);
+    const lim = readLimits(clauses.map((c) => clauseTexts?.[c] ?? ""), unitKind, triggerBase !== undefined, mana || input.triggerVerbOf === undefined ? undefined : (words) => ifOf(words, input.triggerVerbOf!));
     const loyalty = unitKind === "activated" && cost?.loyalty !== undefined;
     const limits = loyalty || lim.limits ? { ...lim.limits, ...(loyalty ? { loyalty: true as const } : {}) } : undefined;
     const firstEach = triggerBase !== undefined && clauses.some((c) => firstEachTurnOf(clauseTexts?.[c] ?? ""));
@@ -778,13 +779,13 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
     // Of a "choose one", the mode that draws by a number of our board, where one alone does.
     // An ability used from the hand (`from-hand.ts`): the effect is judged without the cost and the ability word, which say where it is used from.
     const hand = readable && clauses.length === 1 && unitKind === "activated" && unread.includes("zone: functions") && !(face ?? 0) ? fromHandOf(parts[0]!.text, cost, steps) : undefined;
-    const shared: (CountedReading & { plain: string; as?: Step[] }) | undefined = hand !== undefined ? hand : readable && m !== undefined ? drawingMode(m.choice, parts.slice(1).map((p) => p.text), unitKind, cardNames) ?? exilingMode(m.choice, parts.slice(1).map((p) => p.text), unitKind) : readable && clauses.length === 1 && (unitKind === "spell" || unitKind === "activated" || unitKind === "triggered") ? (unread.includes(WHO_UNREAD) ? ourShareOf(parts[0]!.text, unitKind, cardNames) ?? graveyardTakeOf(parts[0]!.text, unitKind) ?? countedDrawOf(parts[0]!.text, unitKind) ?? libraryPilesOf(parts[0]!.text, unitKind) : landSearchOf(parts[0]!.text, unitKind) ?? ourShareOf(parts[0]!.text, unitKind, cardNames) ?? libraryPilesOf(parts[0]!.text, unitKind) ?? libraryTakeOf(parts[0]!.text, unitKind, typed, cardNames) ?? graveyardTakeOf(parts[0]!.text, unitKind, typed) ?? exilePlayOf(parts[0]!.text, unitKind) ?? countedDrawOf(parts[0]!.text, unitKind)) : anchor !== undefined && (unitKind === "triggered" || unitKind === "activated") ? exilePlayOf(anchor, unitKind) : undefined;
+    const shared: (CountedReading & { plain: string; as?: Step[]; own?: true } & Partial<Conditioned>) | undefined = hand !== undefined ? hand : readable && m !== undefined ? drawingMode(m.choice, parts.slice(1).map((p) => p.text), unitKind, cardNames) ?? exilingMode(m.choice, parts.slice(1).map((p) => p.text), unitKind) : readable && clauses.length === 1 && (unitKind === "spell" || unitKind === "activated" || unitKind === "triggered") ? ((unread.includes(WHO_UNREAD) ? ourShareOf(parts[0]!.text, unitKind, cardNames) ?? graveyardTakeOf(parts[0]!.text, unitKind) ?? countedDrawOf(parts[0]!.text, unitKind) ?? libraryPilesOf(parts[0]!.text, unitKind) : landSearchOf(parts[0]!.text, unitKind) ?? ourShareOf(parts[0]!.text, unitKind, cardNames) ?? libraryPilesOf(parts[0]!.text, unitKind) ?? libraryTakeOf(parts[0]!.text, unitKind, typed, cardNames) ?? graveyardTakeOf(parts[0]!.text, unitKind, typed) ?? exilePlayOf(parts[0]!.text, unitKind) ?? countedDrawOf(parts[0]!.text, unitKind)) ?? (unitKind === "triggered" && header === undefined ? conditionedOf(parts[0]!.text, steps) : undefined)) : anchor !== undefined && (unitKind === "triggered" || unitKind === "activated") ? exilePlayOf(anchor, unitKind) : undefined;
     let counted: CountedReading | undefined;
     if (shared !== undefined) {
-      const stepHeader = shared.header !== undefined, form = stepHeader || unitKind !== "triggered" || input.triggerVerbOf === undefined ? undefined : triggerFormOf(shared.plain, input.cardName ?? "", trigger, storedTriggers, input.triggerVerbOf, typed);
+      const stepHeader = shared.header !== undefined, form = stepHeader || unitKind !== "triggered" || input.triggerVerbOf === undefined ? undefined : triggerFormOf(shared.plain, input.cardName ?? "", shared.loose === true ? undefined : trigger, shared.loose === true ? [] : storedTriggers, input.triggerVerbOf, typed);
       const { cost: _paid, marker: _word, ...bare } = parts[0]!, part: PartFacts = { ...(hand === undefined ? parts[0]! : bare), text: form?.plain ?? shared.plain, records: [] }, self = form === undefined ? residue.selfTrigger === true : form.form.self === true;
       const left = residueOf({
-        ...residue, ...(anchor === undefined ? {} : { kinds: [] }), parts: [part], steps: hand?.own === true ? residue.steps.filter((x) => shared.steps.includes(x.step)) : (shared.as ?? shared.steps).map((step) => ({ step, made: [], own: false })), fromGrammar: true, derive: { unclaimed: false, refused: residue.derive.refused && !stepHeader, unknownTriggers: false },
+        ...residue, ...(anchor === undefined ? {} : { kinds: [] }), parts: [part], steps: shared.own === true ? residue.steps.flatMap((x) => { const like = shared.like?.find(([was]) => was === x.step)?.[1]; return like !== undefined ? [{ ...x, step: like }] : shared.steps.includes(x.step) ? [x] : []; }) : (shared.as ?? shared.steps).map((step) => ({ step, made: [], own: false })), fromGrammar: true, derive: { unclaimed: false, refused: residue.derive.refused && !stepHeader, unknownTriggers: false },
         ...(stepHeader || form !== undefined ? { headerRead: true, triggerEvents: 1, selfTrigger: self, selfPlaced: residue.selfPlaced === true || self, actorUnmapped: false } : {}),
       });
       // A search's step holds the class the words give it, and its put takes the cards found: both are the one sentence `land-search.ts` read, so no record is asked for them.
@@ -792,6 +793,7 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
       // A condition after the event (CR 603.4) stands in the header alone: it is kept also where the event itself is one the unit's own trigger holds.
       if (left.every((r) => r === HEADER_READ || (objects && r === NO_OBJECT))) { const h = shared.header ?? (form !== undefined && (form.form.if !== undefined || (left.includes(HEADER_READ) && residue.headerRead !== true)) ? form.form : undefined); counted = { ...(shared.from === undefined ? {} : { from: shared.from }), ...(shared.less === undefined ? {} : { less: shared.less }), steps: shared.steps, ...(h === undefined ? {} : { header: h }), ...(shared.cost === undefined ? {} : { cost: shared.cost }), ...(shared.each === undefined ? {} : { each: true as const }), ...(shared.mode === undefined ? {} : { mode: shared.mode }), ...(shared.beside === undefined ? {} : { beside: shared.beside }), ...(shared.exiled === undefined ? {} : { exiled: true as const }) }; }
     }
+    if (unitKind === "static" && clauses.length === 1 && readable && SKIPS_DRAW.test(parts[0]!.text.trim())) counted = { steps: [], skips: "draw-step" };
     // "Choose one. If you control a commander as you cast this spell, you may choose both instead": the two modes, read from the header's unit.
     if (counted === undefined && m === undefined && unitKind === "spell" && kidsOf.has(d.clause) && input.modalHeads?.has(d.clause)) {
       const will = willOf(clauseTexts?.[d.clause] ?? "", kidsOf.get(d.clause)!.map((c) => clauseTexts?.[c] ?? ""));

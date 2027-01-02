@@ -10,7 +10,7 @@ export const COUNTS: Readonly<Record<CountName, "exact" | "floor" | "assumed">> 
   // The three seats count, though they do nothing (owner ruling 2026-11-29).
   opponents: "exact",
   // The cards really in the hand: no commander that waits there, none the plain step has cast or discarded already, and never the spell itself (`handCount`, `legacy.ts`).
-  hand: "exact", discarded: "exact", drawn: "exact",
+  hand: "exact", "to-seven": "exact", discarded: "exact", drawn: "exact",
   // Ours, or an opponent's assumed hand (`opponentHandSize`, the owner's table for Jeska's Will) where that is more.
   "most-discarded": "assumed", "opponent-hand": "assumed", "hand-behind": "assumed",
   // The colours the payment was made with (`converged`, `legacy.ts`), and the creature cards that are in our graveyard as the clause runs.
@@ -64,12 +64,12 @@ export function numberOf(a: ClauseAmount | undefined, f: Readonly<Facts>): numbe
   if (a !== undefined && "fixed" in a) return a.fixed;
   if (a !== undefined && "x" in a && f.x !== undefined) return f.x;
   if (a === undefined || !("count" in a) || (typeof a.count !== "string" && f.board === undefined)) throw new Error(`counts: ${JSON.stringify(a)} is no number a step can move`);
-  const n = a.count === "opponents" ? OPPONENTS : a.count === "hand" ? f.hand : a.count === "discarded" ? f.discarded : a.count === "drawn" ? f.drawn : a.count === "opponent-hand" ? f.oppHand : a.count === "hand-behind" ? f.oppHand - f.hand : a.count === "colors-spent" ? f.spent ?? 0 : a.count === "graveyard-creatures" ? f.yard?.() ?? 0 : a.count === "opponent-top" ? OPPONENT_TOP : a.count === "most-discarded" ? Math.max(f.discarded, f.oppHand) : f.board!(a.count);
+  const n = a.count === "opponents" ? OPPONENTS : a.count === "hand" ? f.hand : a.count === "to-seven" ? 7 - f.hand : a.count === "discarded" ? f.discarded : a.count === "drawn" ? f.drawn : a.count === "opponent-hand" ? f.oppHand : a.count === "hand-behind" ? f.oppHand - f.hand : a.count === "colors-spent" ? f.spent ?? 0 : a.count === "graveyard-creatures" ? f.yard?.() ?? 0 : a.count === "opponent-top" ? OPPONENT_TOP : a.count === "most-discarded" ? Math.max(f.discarded, f.oppHand) : f.board!(a.count);
   return Math.max(0, n * (a.times ?? 1) + (a.plus ?? 0));
 }
 
 /** Is the count one of our board (and not of the hand, the seats or the steps before)? */
-export const ofBoard = (n: CountName | TypeCount): n is BoardNumber => typeof n !== "string" || !["opponents", "hand", "discarded", "drawn", "most-discarded", "opponent-hand", "hand-behind", "colors-spent", "graveyard-creatures", "opponent-top"].includes(n);
+export const ofBoard = (n: CountName | TypeCount): n is BoardNumber => typeof n !== "string" || !["opponents", "hand", "to-seven", "discarded", "drawn", "most-discarded", "opponent-hand", "hand-behind", "colors-spent", "graveyard-creatures", "opponent-top"].includes(n);
 /** What each card given brings, by the draw after it. */
 export const eachGives = (steps: readonly ClauseStep[]): number => { const a = steps.find((s) => s.op === "draw")?.amount; return a !== undefined && "count" in a ? a.times ?? 1 : 1; };
 /** Cards of the hand given for new ones, as many as we like up to a number. */

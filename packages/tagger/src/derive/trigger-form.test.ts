@@ -107,7 +107,9 @@ describe("the form, one word at a time", () => {
     expect(at("you control three or more artifacts")).toEqual({ kind: "control", need: 3, nouns: ["artifact"], text: "you control three or more artifacts" });
     expect(at("you control a commander")).toEqual({ kind: "commander", text: "you control a commander" });
     expect(at("you've cast two or more instant and/or sorcery spells this turn")).toMatchObject({ kind: "cast", need: 2, subject: { type: ["instant", "sorcery"] } });
-    for (const c of ["you control an outlaw", "you control three or more modified creatures", "you control no creatures", "an opponent controls a creature", "you control a tapped creature", "you control the artifact with the greatest mana value", "a creature died this turn", "you gained life this turn", "you have no cards in hand", "it's your turn", "an opponent cast a spell this turn", "you've cast a spell from exile this turn", "you control a creature with power 4 or less"]) expect(at(c), c).toBeUndefined();
+    // The closed list of `condition.ts`, which has its own test.
+    expect(at("you control no creatures")).toMatchObject({ kind: "control", none: true });
+    for (const c of ["you control an outlaw", "you control three or more modified creatures", "you control no tapped creatures", "an opponent controls a creature", "you control a tapped creature", "you control the artifact with the greatest mana value", "a creature died this turn", "you lost life this turn", "an opponent has no cards in hand", "it's your turn", "an opponent cast a spell this turn", "you've cast a spell from exile this turn", "you control a creature with power 4 or less"]) expect(at(c), c).toBeUndefined();
   });
   test("an \"if\" in the effect is none of the header's, and a clause of two conditions is not read", () => {
     expect(form("At the beginning of your upkeep, draw a card if you control a creature.")?.if).toBeUndefined();

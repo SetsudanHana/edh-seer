@@ -87,7 +87,7 @@ describe("which clauses run", () => {
     expect(plan(upkeep).reasons.get(1)).toBe("wheel: a trigger that throws the hand away");
   });
   test("each count says how true it is", () => expect(COUNTS).toEqual({
-    opponents: "exact", hand: "exact", discarded: "exact", drawn: "exact", "most-discarded": "assumed", "opponent-hand": "assumed", "hand-behind": "assumed", "colors-spent": "exact", "graveyard-creatures": "exact", "opponent-top": "assumed", islands: "exact", "commander-mana-value": "exact",
+    opponents: "exact", hand: "exact", "to-seven": "exact", discarded: "exact", drawn: "exact", "most-discarded": "assumed", "opponent-hand": "assumed", "hand-behind": "assumed", "colors-spent": "exact", "graveyard-creatures": "exact", "opponent-top": "assumed", islands: "exact", "commander-mana-value": "exact",
     // The real board's is that or more: no counter, anthem or star is counted.
     "greatest-power": "floor", "greatest-power-nonhuman": "floor", "target-power": "floor", "own-power": "floor", "greatest-mana-value": "floor", "greatest-mana-value-artifact": "floor", "greatest-mana-value-historic": "floor",
   }));

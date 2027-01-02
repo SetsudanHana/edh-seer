@@ -83,6 +83,8 @@ function paidUnit(u: Unit, text: string): Unit | undefined {
 
 /** The events that may be counted over a turn: ours, about no object the count would have to know but a spell. Life lost is not one: a fetch land or a painland costs life the engine does not take, so its first loss of a turn may be a later one. */
 const COUNTED_EVENTS: ReadonlySet<string> = new Set(["cast", "draw", "gain-life"]);
+/** The conditions the run can answer (`condHolds`, legacy.ts). */
+const knows = (on: HeaderIf): boolean => on.kind === "untapped" || on.kind === "commander" || on.kind === "cast" || (on.kind === "control" && on.none !== true && on.other !== true && on.minToughness === undefined && on.counter === undefined && on.keyword === undefined);
 /** THE UNIT AS THE HEADER DERIVE READ WHOLE (`Unit.header`, T4 and T5), or as it stands when only a limit or the step of combat kept it out: its trigger, the subject its abilities are to hold (`undefined`: the stored one), and what it asks beside them. Undefined: nothing of the kind, or something the engine cannot answer.
  *  "For the first time each turn" is the first such event of the turn, so it is `nth: 1`; it is run only for an event that can be counted, never for one about a permanent ("dies for the first time each turn"). */
 function askingUnit(u: Unit): { unit: AskingUnit & SharedUnit; subject?: SubjectFilter } | undefined {
@@ -97,6 +99,7 @@ function askingUnit(u: Unit): { unit: AskingUnit & SharedUnit; subject?: Subject
   if (h?.counter !== undefined) asks.counter = h.counter;
   // Our untap step has untapped it before our upkeep and our draw step, and nothing taps it in between; later in the turn the engine does not know (a mana source is not marked tapped by a payment).
   if (h?.if?.kind === "untapped" && !events.every((e) => e === "upkeep" || e === "draw-step")) return undefined;
+  if (h?.if !== undefined && !knows(h.if)) return undefined;
   if (h?.if !== undefined) {
     const on: HeaderIf = h.if.kind === "cast" ? { ...h.if, subject: askable(["cast"], h.if.subject) } : h.if;
     if (on.kind === "cast" && filterGaps(on.subject).length > 0) return undefined;
@@ -188,7 +191,7 @@ export function countedCard(dc: DeckCard): DeckCard {
   const units = dc.tags?.units as readonly Unit[] | undefined;
   // A face that is not the card's own to cast is left as it was: a prepare spell is only ever a copy's (CR 723.3), a back face is what the permanent turns into. The halves of a split card are cast. Nor does a creature do anything as it enters whose card is played as the land on its back (Pinnacle Monk; CR 712.9); an instant or a sorcery of such a card can be cast (Silundi Vision).
   // An ability used from the hand is none of the permanent's: it stays unread here, and `cyclerOf` has it.
-  const ours = (u: Unit): boolean => u.counted !== undefined && u.counted.from === undefined && (dc.card.layout === "split" || ((u.face ?? 0) === 0 && (u.kind === "spell" || faceInPlay(dc.card) === 0)));
+  const ours = (u: Unit): boolean => u.counted !== undefined && u.counted.from === undefined && u.counted.skips === undefined && !u.counted.steps.some((s) => s.amount !== undefined && "count" in s.amount && s.amount.count === "to-seven") && (dc.card.layout === "split" || ((u.face ?? 0) === 0 && (u.kind === "spell" || faceInPlay(dc.card) === 0)));
   if (units === undefined || !units.some((u) => ours(u) || paidX(u))) return dc;
   const kept = countedMemo.get(dc);
   if (kept !== undefined && kept.tags === dc.tags && kept.card === dc.card) return kept.out;

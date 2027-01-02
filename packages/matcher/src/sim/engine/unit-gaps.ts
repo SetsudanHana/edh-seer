@@ -166,6 +166,7 @@ export function activationReasons(u: Unit, paid?: ExtraCost | string): string[] 
   const { timing, if: gate } = u.limits ?? {};
   if (timing !== undefined && timing !== "sorcery" && timing !== "your-turn") out.push(`limits: timing ${timing} (engine)`);
   if (u.limits?.tokenMade === true && (u as SharedUnit).tokens !== true) out.push("limits: a token made this turn (engine)");
+  if (u.limits?.on !== undefined) out.push(`limits: if ${u.limits.on.kind} (engine)`);
   if (gate !== undefined && boardGateOf(gate) === null) out.push(`limits: if ${gate.kind} (engine)`);
   return out;
 }
@@ -177,7 +178,7 @@ const ONCE_PER_TURN = "limits: once-per-turn (engine)";
 export function limitReasons(u: Unit): string[] {
   const out: string[] = [];
   if (asksOf(u) === undefined && (u.trigger?.oncePerTurn === true || u.trigger?.firstEachTurn === true || u.limits?.doOnce === true)) out.push(ONCE_PER_TURN);
-  if (u.limits !== undefined && (u.limits.timing !== undefined || u.limits.perTurn !== undefined || u.limits.if !== undefined || u.limits.tokenMade !== undefined)) out.push("limits: activation (engine)");
+  if (u.limits !== undefined && (u.limits.timing !== undefined || u.limits.perTurn !== undefined || u.limits.if !== undefined || u.limits.tokenMade !== undefined || u.limits.on !== undefined)) out.push("limits: activation (engine)");
   return out;
 }
 
