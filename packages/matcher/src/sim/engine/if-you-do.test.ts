@@ -348,12 +348,25 @@ describe("j: if you control, if it has, if it is", () => {
     const used = [...r.map((x) => key(x[0]!)), ...made_.map(key)];
     expect(new Set(used).size).toBe(used.length);
   });
-  test("an ability that draws by a number, and no condition, keeps its place behind the one that makes something", () => {
-    const d = cheap(TEZ), u = d.tags!.units!.find((x) => x.clause === 2)! as { counted: { steps: unknown[] } };
-    u.counted.steps = [{ op: "draw", amount: { count: { control: "you", token: null, type: "artifact" } } }];
-    const { ev } = play([...times(24, () => land("Island")), ...times(10, idle)], { alsoPrice: [d], turns: 9 });
-    expect(steps(ev, `${TEZ}#1`, "create").length).toBeGreaterThan(40);
-    expect(steps(ev, `${TEZ}#2`, "draw")).toEqual([]);
+  /** Tezzeret with other steps, and another loyalty for each of his first two abilities: how often each is used. */
+  const other = (first: unknown[], second: unknown[], loyalty: [string, string] = ["+1", "0"], lead: DeckCard[] = []): { one: Trace[]; two: Trace[]; ev: Trace[] } => {
+    const d = cheap(TEZ), units = [first, second].map((l, k) => { const u = d.tags!.units!.find((x) => x.clause === k + 1)! as unknown as { cost: unknown; steps: unknown; counted?: unknown }; return { ...u, cost: { loyalty: loyalty[k] }, steps: l, counted: { steps: l } }; });
+    d.tags = { ...d.tags!, units } as never;
+    const { ev } = play([...times(24, () => land("Island")), ...times(10, idle), ...lead], { alsoPrice: [d], turns: 9 }), use = (k: number): Trace[] => of(ev, "step").filter((e) => e.clause === `${TEZ}#${k}`);
+    return { one: use(1), two: use(2), ev };
+  };
+  const cards = (n: unknown): unknown => ({ op: "draw", amount: typeof n === "number" ? { fixed: n } : n }), thopters = (n: number): unknown => ({ op: "create", amount: { fixed: n }, abilities: [0] });
+  test("two cards for no loyalty go before a token or a card that adds some, by a condition or a number", () => {
+    const many = other([thopters(1)], [cards({ count: { control: "you", token: null, type: "artifact" } })]);
+    expect(many.one.length).toBeGreaterThan(10);
+    expect(many.two.length).toBeGreaterThan(20);
+    for (const e of many.one) expect(outOf(many.ev, e, (c) => c.includes("Thopter"))).toBeLessThan(2);
+    for (const e of many.two) expect(outOf(many.ev, e, (c) => c.includes("Thopter"))).toBeGreaterThanOrEqual(2);
+    for (const [first, loyalty] of [[thopters(1), "+1"], [cards(1), "+1"], [cards(1), "0"]] as const) { const l = other([first], [cards(2)], [loyalty, "0"]); expect(l.two.length).toBeGreaterThan(40); expect(l.one).toEqual([]); }
+  });
+  test("one card does not, nor two of which one is thrown away, nor two that cost loyalty, nor against two that add some", () => {
+    const toss = { op: "discard", amount: { fixed: 1 } };
+    for (const l of [other([thopters(1)], [cards(1)]), other([thopters(2)], [cards(2)]), other([cards(2)], [cards(2)]), other([thopters(1)], [cards(2), toss]), other([thopters(1)], [cards(2)], ["+1", "-1"])]) { expect(l.one.length).toBeGreaterThan(40); expect(l.two).toEqual([]); }
   });
   test("Jace, the Perfected Mind: one card, three with twenty cards in the graveyard", () => {
     const { ev } = play([...times(24, () => land("Island")), ...times(16, (i) => does("mill", 7, i)), ...times(40, idle)], { alsoPrice: [cheap("Jace, the Perfected Mind")], turns: 10, trials: 20 }), r = runs(ev, "Jace, the Perfected Mind#3");
@@ -374,13 +387,14 @@ describe("j: if you control, if it has, if it is", () => {
     expect(r.filter((x) => DRAW(x) === 2).length).toBeGreaterThan(5);
     const has = (e: Trace, w: string): number => Math.min(1, outOf(both, e, (c) => c.startsWith(w)));
     for (const x of r) expect(DRAW(x)).toBe(has(x[0]!, "Bauble") + has(x[0]!, "Veil"));
-    // The hands always hold a card no game casts.
-    for (const x of r) expect(DRAW(x)).toBe(2);
+    expect(r.some((x) => DRAW(x) === 1)).toBe(true);
     const one = (rest: DeckCard[]): Trace[][] => runs(play([...times(4, () => real(REL)), ...times(20, () => land("Plains")), ...times(10, bauble), ...rest], { turns: 9 }).ev, `${REL}#2`);
-    expect(one(times(14, idle)).length).toBeLessThan(3);
-    const dead = one([]);
-    expect(dead.length).toBeGreaterThan(5);
-    for (const x of dead) expect(DRAW(x)).toBe(1);
+    // Nothing in the hand can be cast, this turn or next: no card, or none we have the mana for.
+    for (const dead of [one([]), one(times(14, idle))]) { expect(dead.length).toBeGreaterThan(5); for (const x of dead) expect(DRAW(x)).toBe(1); }
+    // With a card there that could be, the land stays (the hand was written down before the turn's casts, and has what was drawn since).
+    const hands = new Map<string, readonly string[]>(), live = play([...times(4, () => real(REL)), ...times(30, () => land("Plains")), ...times(6, bauble), ...times(20, (i) => spell(5, `Ox ${i}`))], { turns: 12, trials: 20, observe: (v) => { hands.set(`${v.trial}:${v.turn}`, v.hand.map((c) => c.name)); } }).ev, used = runs(live, `${REL}#2`), fresh = (r: Trace[]): string[] => live.filter((e, i) => e.kind === "emit" && key(e) === key(r[0]!) && (e.event === EV_DRAW ? i > live.indexOf(r[0]!) : e.event === EV_CAST && i < live.indexOf(r[0]!))).map((e) => e.card);
+    for (const x of used) if (landsAt(live, x[0]!, "Plains") >= 5) expect(hands.get(key(x[0]!))!.filter((c) => c.startsWith("Ox") && !fresh(x).includes(c))).toEqual([]);
+    expect([...hands].filter(([k, h]) => h.filter((c) => c.startsWith("Ox")).length > 1 && of(live, "emit", EV_ENTERS, "Plains").filter((e) => e.trial === Number(k.split(":")[0]) && e.turn <= Number(k.split(":")[1])).length >= 7).length).toBeGreaterThan(10);
     expect(runs(play([...times(4, () => real(REL)), ...times(20, () => land("Plains"))], { turns: 9 }).ev, `${REL}#2`)).toEqual([]);
   });
   test("a land given up for one card, by a condition or by none, is still not given up", () => {

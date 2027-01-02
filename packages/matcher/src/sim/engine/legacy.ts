@@ -58,7 +58,7 @@ import { cutCheck, describes, lessBy, type CostCut } from "./cost-reducer.js";
 import { readDeck } from "./deck-type.js";
 import { hears, createDispatcher, factsOfCard, type Dispatcher, type Sub } from "./dispatch.js";
 import { SPELL_EXILED } from "./harmless.js";
-import { LEAST, countCheck, givesCards, leastOf, leavesFree, ofBoard, pileOf, tell, type BoardNumber, type Facts, type Told, type TypeCount } from "./counts.js";
+import { LEAST, countCheck, givesCards, leastOf, leavesFree, numberOf, ofBoard, pileOf, tell, type BoardNumber, type Facts, type Told, type TypeCount } from "./counts.js";
 import { asItIsCast, profitsFromDraws, type Punisher } from "./wheels.js";
 import { landOnly, PROLIFERATE_KINDS, landsPutBy, runClause, type ExecEnv } from "./clause-exec.js";
 import { type ActionEventKind, EVENT_OF_VERB, EV_BEGIN_COMBAT, EV_CAST, EV_CREATE_TOKEN, EV_COUNTER_ADDED, EV_DIES, EV_DISCARD, EV_DRAW, EV_DRAW_STEP, EV_END_STEP, EV_FIRST_MAIN, EV_SECOND_MAIN, TURN_STEPS, EV_ENTERS, EV_GAIN_LIFE, EV_LEAVES, EV_LOSE_LIFE, EV_SACRIFICE, EV_SCRY, EV_SHUFFLE, EV_SURVEIL, EV_UPKEEP } from "./events.js";
@@ -394,7 +394,7 @@ interface ActSpec {
   rank: number;
   /** A mana rock given up for a card, or a card discarded and the permanent given up for no more than was discarded: used only with an empty hand (`handEmpty`). */
   last: boolean;
-  /** A land given up for as many cards as its conditions say, and this is all of them. */
+  /** A land given up for as many cards as its conditions say, and this is all of them: for fewer only where nothing in the hand can be cast (owner ruling 2027-01-02). */
   full?: number;
   /** It discards to draw ({T}, Discard a card: Draw a card), so it is used only with a card to spare, and that card is the one given up (`tradeFor`). What waits for an empty hand (`last`) is no such trade. One that takes only a land (Trade Routes, Soul of Windgrace) is one like any other: the last land of the hand is kept. */
   trades: boolean;
@@ -477,6 +477,7 @@ const STUB_RAMP: readonly ActClass[] = ["ramp"], STUB_REST: readonly ActClass[] 
 /** THE ORDER OF THE LOYALTY ABILITIES OF ONE PERMANENT (owner ruling 2026-12-31): a land, a card or a token every turn it can be paid, of two such the one that adds loyalty; what gives none of the three (life, a scry) only when none of those can be paid, and then only where it costs no loyalty. Nothing is saved for a dearer one.
  *  One whose effect is not played but costs nothing (`loyaltyAlone`) stands with the lesser ones: used for its loyalty when no land, card or token can be had, the most loyalty first.
  *  THE LAST LOYALTY (owner ruling 2026-12-31) is spent on a land, a card or a token only where no lesser ability can add some (`addsLoyalty`): Elspeth Tirel makes Soldiers, adds two, makes Soldiers, and stays.
+ *  TWO CARDS FIRST (owner ruling 2027-01-02, "Draw two when we can"): one that gives two cards or more now and costs no loyalty goes before one that adds loyalty for a single card or token (`loyalRank`; Tezzeret, Artifice Master with three artifacts); else the one that adds loyalty.
  *  CEILING: opponents never attack a planeswalker, which flatters every one that adds. */
 const loyalOrder = (cls: ActClass, makes: boolean, change: number): number => (cls === "minor" && !makes ? 1000 : 0) - change * 10 + (cls === "ramp" ? 0 : cls === "draw" ? 1 : cls === "tutor" ? 2 : 3);
 /** Why the pilot never uses an activation the engine can run: the reasons of the not-run list. */
@@ -997,7 +998,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // A card thrown away before the draw is the same trade ("+1: Discard a card, then draw a card"), and the effect asks for no spare one.
       const thrown = a.counters !== undefined && d.wheel !== true && !d.steps.some(givesCards) && draws > 0 && d.steps.findIndex((x) => x.op === "discard") >= 0 && d.steps.findIndex((x) => x.op === "discard") < d.steps.findIndex((x) => x.op === "draw");
       const last = rock || thrown || (!source && a.sacrificeSelf && a.extra?.discard !== undefined && gives <= a.extra.discard.n);
-      // A LAND THAT DRAWS BY WHAT WE CONTROL (Roadside Reliquary: a card for an artifact, one for an enchantment) goes for both of its cards, or for one out of a dead hand (`ActSpec.full`; the exception to the ruling above).
+      // A LAND THAT DRAWS BY WHAT WE CONTROL (Roadside Reliquary: a card for an artifact, one for an enchantment) goes for both of its cards, or for one where nothing in the hand can be cast (`ActSpec.full`). The exception to the ruling above (owner ruling 2027-01-02, "For two cards"); every other land is kept.
       const full = source && a.sacrificeSelf && countsAsLand(dc.card) && d.steps.length > 1 && d.steps.every((x) => x.op === "draw" && x.on?.if.kind === "control") ? d.steps.length : undefined;
       if (source && a.sacrificeSelf && a.landsPut < 1 && !last && full === undefined) { decline(dc, d, DECLINED_SOURCE); continue; }
       // AN INVESTING SOURCE'S PUT IS THE INVESTMENT STEP'S (`ManaOutput.estimated.invest`), never an activation as well. It is played there, so it is not declined.
@@ -2780,8 +2781,16 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const livesWith = (c: DeckSlot, plus: number, minus: number): boolean => { const f = slotFacts.get(c)!; return !f.types.includes("creature") || (f.toughness !== undefined && f.toughness + plus - minus > 0); };
     /** Can a lesser loyalty ability of `p` add loyalty now? `ready` is asked without its counters, whose question asks this one. */
     const addsLoyalty = (p: Bf): boolean => acts.some((b) => { const k = b.spec.counters; return b.bf === p && k?.loyalty === true && k.change > 0 && b.spec.cls === "minor" && !k.makes && b.spec.aims <= lands.length && (k.loses === 0 || game.life - k.loses >= LIFE_FLOOR) && ready(b, true); });
-    /** The place of a loyalty ability among those of its permanent (`loyalOrder`), one that draws two cards or more now by a condition (Tezzeret, Artifice Master with three artifacts) before them all: the payoff first. */
-    const loyalRank = (a: Act): number => { const k = a.spec.counters!; return a.spec.counted && a.spec.def.steps.some((x) => x.op === "draw" && x.on !== undefined) && tellNow(a.spec.def, 0, a.bf.card).draws > 1 ? -Infinity : k.order; };
+    /** The cards it gives now, those it throws away taken off, and the tokens it makes. */
+    const yieldOf = (a: Act): { cards: number; tokens: number } => { const d = a.spec.def, t = tellNow(d, 0, a.bf.card), f = factsNow(handNow()); return { cards: t.draws + t.takes + t.finds - t.discards, tokens: d.steps.reduce((n, x) => n + (x.op === "create" ? (x.amount === undefined ? 1 : numberOf(x.amount, f)) : 0), 0) }; };
+    /** The place of a loyalty ability among those of its permanent (`loyalOrder`), one that gives two cards or more now and costs no loyalty just before the first of them that gives a single card or token (owner ruling 2027-01-02). One that costs some stands behind it anyway. */
+    const loyalRank = (a: Act): number => {
+      const k = a.spec.counters!;
+      if (k.change < 0 || a.spec.cls !== "draw" || yieldOf(a).cards < 2) return k.order;
+      return acts.reduce((n, b) => { const o = b.spec.counters; if (b.bf !== a.bf || b === a || o?.loyalty !== true || (b.spec.cls === "minor" && !o.makes)) return n; const y = yieldOf(b); return y.cards + y.tokens > 1 ? n : Math.min(n, o.order - 0.5); }, k.order);
+    };
+    /** Is there nothing in the hand that could be cast this turn or next? A held answer that could be is a card like any other. */
+    const deadHand = (): boolean => { if (handEmpty()) return true; const hand = game.hand.filter((c) => !isExtra(c)), { soon } = soonOf(hand); return !hand.some((c) => !c.isLand && soon(c)); };
     /** CAN THE COUNTERS IT COSTS BE PAID, as they are on the permanent now (CR 118.3, 606.6), and should they be? One loyalty ability a turn of each permanent (CR 606.3), the first of `loyalOrder` that can be used. */
     const counterReady = (a: Act, k: NonNullable<ActSpec["counters"]>): boolean => {
       const p = a.bf, cs = p.counters;
@@ -2802,7 +2811,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (s.last && !handEmpty()) return false;
       // It would show the card it left there and did not take.
       if (keptTop !== null && s.looks && game.library[0] === keptTop && s.def.steps.some((x) => x.look?.may === true)) return false;
-      if (s.full !== undefined) { const n = tellNow(s.def, 0, p.card).draws; if (n < s.full && !handEmpty()) return false; }
+      if (s.full !== undefined) { const n = tellNow(s.def, 0, p.card).draws; if (n < s.full && !deadHand()) return false; }
       // The end-step spend is on another player's turn: a use there does not count against this turn's, but it is still our turn `turn` for summoning sickness (CR 302.6: since OUR most recent turn began).
       if (d.tap && (p.tapped || (s.creature && p.enteredTurn >= turn))) return false;
       if (d.perTurn !== undefined && a.usedTurn === (stubOn ? turn + 0.5 : turn) && a.used >= d.perTurn) return false;
