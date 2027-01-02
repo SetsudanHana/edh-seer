@@ -25,7 +25,7 @@ import { E5B_TRIGGER_VERBS, asksOf, counterCostOf, type CounterCost, type Shared
 import { MODE_OPS, chooseMode, landsPutBy, unrunnable } from "./clause-exec.js";
 import { boardGateOf, type BoardGate } from "../../gate.js";
 import { filterGaps, isOfChosenType } from "./object.js";
-import { ASSUMES_HANDS, COUNTS, countable, givesCards, kindOnly, ofBoard, tell } from "./counts.js";
+import { ASSUMES_HANDS, ASSUMES_PILES, COUNTS, countable, givesCards, kindOnly, ofBoard, tell } from "./counts.js";
 import { throwsHand } from "./wheels.js";
 import { isArtifactKind, type TokenKind } from "./token-kinds.js";
 import type { TokenStep } from "./tokens.js";
@@ -473,6 +473,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     if ((u as SharedUnit).x !== undefined) { def.x = (u as SharedUnit).x!; def.counted = true; }
     for (const x of def.steps) {
       if (x.back !== undefined && x.target === true) def.aims = true;
+      if (x.look?.split !== undefined) def.assumes = ASSUMES_PILES;
       if (x.amount === undefined || !("count" in x.amount)) continue;
       def.counted = true;
       if (x.op === "draw" && x.amount.count !== "opponents") def.moves = true;

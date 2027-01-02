@@ -75,6 +75,8 @@ const TESTED: Record<string, string> = {
   "702.77a": "sim/engine/harmless.test.ts — reinforce is an ability of the card in the hand, not used (Hunting Triad) (#1993)",
   "702.124j": "sim/engine/harmless.test.ts — partner with a named card asks for nothing of ours (Sam, Loyal Attendant) (#1993)",
   "121.2c": "sim/engine/counted-amounts.test.ts — of \"each player draws\" and \"target player draws\" the simulator plays our own cards (#1993)",
+  "700.3": "sim/engine/library-piles.test.ts — two piles of the top cards: one goes into the hand whole and the other where the words say (Fact or Fiction; #1993)",
+  "700.3d": "sim/engine/library-piles.test.ts — a pile may be empty: of one card we part ourselves the opponent gives us none (Steam Augury; #1993)",
   "121.5": "sim/engine/library-take.test.ts — a card put from the library into the hand is not drawn: a look emits no `draw` (#1993)",
   "121.2": "sim/engine/clause-run.test.ts — SYN-DRAWBACK: 'draw two cards' is two draws, each its own `draw` event (draw, draw, discard)",
   "514.3a": "sim/engine/clause-run.test.ts — SYN-DRAWBACK: a trigger a cleanup discard sets off gets priority and the cleanup repeats (the one-turn caveat in that fixture)",

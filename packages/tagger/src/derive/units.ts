@@ -18,6 +18,7 @@ import { cyclingOf } from "./cycling.js";
 import { firstEachTurnOf, readLimits } from "./limits.js";
 import { landSearchOf } from "./land-search.js";
 import { anchorOf, exilePlayOf, exilingMode, willOf } from "./exile-play.js";
+import { libraryPilesOf } from "./library-piles.js";
 import { libraryTakeOf } from "./library-take.js";
 import { choosesCreatureType } from "./chosen-kind.js";
 import { graveyardTakeOf } from "./graveyard-take.js";
@@ -774,7 +775,7 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
     const anchor = kinds.length === 1 && kinds[0] === "kind: nonmodal-mode" && parent !== undefined ? anchorOf(clauseTexts?.[parent] ?? "", parts[0]!.text) : undefined;
     // A card of our library or of our graveyard put into the hand (`library-take.ts`, `graveyard-take.ts`) is read last: a clause one of the others reads keeps its reading.
     // Of a "choose one", the mode that draws by a number of our board, where one alone does.
-    const shared: (CountedReading & { plain: string; as?: Step[] }) | undefined = readable && m !== undefined ? drawingMode(m.choice, parts.slice(1).map((p) => p.text), unitKind, cardNames) ?? exilingMode(m.choice, parts.slice(1).map((p) => p.text), unitKind) : readable && clauses.length === 1 && (unitKind === "spell" || unitKind === "activated" || unitKind === "triggered") ? (unread.includes(WHO_UNREAD) ? ourShareOf(parts[0]!.text, unitKind, cardNames) ?? graveyardTakeOf(parts[0]!.text, unitKind) ?? countedDrawOf(parts[0]!.text, unitKind) : landSearchOf(parts[0]!.text, unitKind) ?? ourShareOf(parts[0]!.text, unitKind, cardNames) ?? libraryTakeOf(parts[0]!.text, unitKind, typed) ?? graveyardTakeOf(parts[0]!.text, unitKind, typed) ?? exilePlayOf(parts[0]!.text, unitKind) ?? countedDrawOf(parts[0]!.text, unitKind)) : anchor !== undefined && (unitKind === "triggered" || unitKind === "activated") ? exilePlayOf(anchor, unitKind) : undefined;
+    const shared: (CountedReading & { plain: string; as?: Step[] }) | undefined = readable && m !== undefined ? drawingMode(m.choice, parts.slice(1).map((p) => p.text), unitKind, cardNames) ?? exilingMode(m.choice, parts.slice(1).map((p) => p.text), unitKind) : readable && clauses.length === 1 && (unitKind === "spell" || unitKind === "activated" || unitKind === "triggered") ? (unread.includes(WHO_UNREAD) ? ourShareOf(parts[0]!.text, unitKind, cardNames) ?? graveyardTakeOf(parts[0]!.text, unitKind) ?? countedDrawOf(parts[0]!.text, unitKind) ?? libraryPilesOf(parts[0]!.text, unitKind) : landSearchOf(parts[0]!.text, unitKind) ?? ourShareOf(parts[0]!.text, unitKind, cardNames) ?? libraryPilesOf(parts[0]!.text, unitKind) ?? libraryTakeOf(parts[0]!.text, unitKind, typed) ?? graveyardTakeOf(parts[0]!.text, unitKind, typed) ?? exilePlayOf(parts[0]!.text, unitKind) ?? countedDrawOf(parts[0]!.text, unitKind)) : anchor !== undefined && (unitKind === "triggered" || unitKind === "activated") ? exilePlayOf(anchor, unitKind) : undefined;
     let counted: CountedReading | undefined;
     if (shared !== undefined) {
       const stepHeader = shared.header !== undefined, form = stepHeader || unitKind !== "triggered" || input.triggerVerbOf === undefined ? undefined : triggerFormOf(shared.plain, input.cardName ?? "", trigger, storedTriggers, input.triggerVerbOf, typed);

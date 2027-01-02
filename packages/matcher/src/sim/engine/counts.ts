@@ -2,7 +2,7 @@
  *  ONE EVALUATOR (`numberOf`) answers for every reader: the clause as its step runs, once (CR 608.2h: the answer is determined only once, when the effect is applied), and everybody who asks in advance what a clause will draw (`tell`).
  *  Pure and browser-safe. */
 import type { SubjectFilter } from "@edh-seer/tagger";
-import type { BoardCount, CountName } from "@edh-seer/tagger/schema";
+import type { BoardCount, CountName, LibraryLook } from "@edh-seer/tagger/schema";
 import type { ClauseAmount, ClauseStep } from "./clauses.js";
 
 /** HOW TRUE EACH COUNT IS. `exact`: the number of the game the simulator plays. `floor`: the real game's is that or more. `assumed`: it rests on the opponents' hands, which the simulator does not play, and the clause says so (`ClauseDef.assumes`). No other name is ever counted: the phrase stays unread. */
@@ -33,6 +33,15 @@ export type BoardNumber = BoardCount | TypeCount;
 export const LEAST = 3;
 /** What a clause that counts an assumed number says of it. */
 export const ASSUMES_HANDS = "assumes the opponents' hands: 7 cards on turns 1 and 2, then 9 less the turn, never under 3";
+/** What a clause whose cards are parted into two piles says of it. */
+export const ASSUMES_PILES = "assumes how the piles are made: an opponent lays our best card with our worst, and of two piles of ours gives us the lesser";
+/** WHICH CARDS OF `n` THE PILE WE GET HOLDS, by their place with the best for us first (CR 700.3; CR 700.3d: a pile may be empty). They part, we choose: the best lies with the worst, and we take the others, which are as many or one more; of two or one, the best. We part, they choose: we get the lesser pile, of five or four the best and the worst, of three the best alone, of two the lesser, of one none. Face down, the first half of the `full` lies as it comes and who chooses knows too little to matter; of fewer cards they give the smaller pile.
+ *  CEILING: the same split every time, where an opponent sometimes lays one card against four, and a player who needs one land now would part for it. Measured 2027-01-01 over the 277 decks: 5 cards, 22 slots. */
+export function pileOf(split: NonNullable<LibraryLook["split"]>, n: number, full = n): number[] {
+  if (split === "blind") return Array.from({ length: n >= full ? full / 2 : Math.max(0, n - full / 2) }, (_, i) => i);
+  if (split === "theirs") return n < 3 ? [0].slice(0, n) : Array.from({ length: Math.ceil(n / 2) }, (_, i) => i + 1);
+  return n < 2 ? [] : n === 2 ? [1] : n === 3 ? [0] : [0, ...Array.from({ length: Math.floor(n / 2) - 1 }, (_, i) => n - Math.floor(n / 2) + 1 + i)];
+}
 /** WHAT A COUNT IS ASKED OF: our hand and an opponent's as they are now, and what the steps of the clause before this one discarded and drew. */
 export interface Facts { hand: number; oppHand: number; discarded: number; drawn: number; /** A number of our board, now; absent where nobody has one. */ board?: (n: BoardNumber) => number; /** The X the spell was cast for (CR 107.3a), 0 where it was not cast (CR 107.3m). */ x?: number; /** The colours of mana the spell was paid with. */ spent?: number; /** The creature cards of our graveyard. */ yard?: () => number; /** How many cards of the hand are given for new ones, of `most` we may ("discard any number of cards"), each of which brings `each`. */ gives?: (most: number, each: number) => number }
 /** A hand in the middle of a game, for what is asked of a card before there is one: does it draw more than it discards? */
@@ -73,6 +82,7 @@ export function tell(steps: readonly ClauseStep[], at: Readonly<Facts> = TYPICAL
     // Fewer are discarded where the hand holds fewer (CR 609.3).
     else if (s.op === "discard") { const n = numberOf(s.amount, f), out = Math.min(n, f.hand); t.discards += n; f.discarded += out; f.hand -= out; }
     else if (s.op === "exile" && s.exile !== undefined) t.takes += s.exile.choose ?? numberOf(s.amount, f);
+    else if (s.look?.split !== undefined) t.takes += pileOf(s.look.split, s.look.n!).length;
     else if (s.look !== undefined) t.takes += s.look.takes.reduce((n, x) => n + (x.orElse === true || x.to === "library" ? 0 : x.n === "all" ? 1 : x.n), 0);
     else if (s.back !== undefined) t.takes += s.to === "library" ? 0 : s.back.n === "all" ? 1 : s.back.n;
     else if (s.op === "lose-life") t.loses += numberOf(s.amount, f);

@@ -31,7 +31,7 @@ const stepsIn = (u: Unit): Step[] => [...u.steps, ...(u.modes?.modes.flat() ?? [
 
 /** A CARD OF OUR LIBRARY OR OUR GRAVEYARD INTO THE HAND WITH NO DRAW (`toHand`): a look, a reveal or a mill that takes one, a search for one to the hand or to the top, a card of the graveyard returned to the one or put on the other (`Step.back`). A half-read form names no zone, and its reviewed row says which it is. */
 const takesToHand = (s: Step, steps: readonly Step[]): boolean => {
-  if (s.look !== undefined) return s.look.takes.some((t) => t.to === undefined);
+  if (s.look !== undefined) return s.look.split !== undefined || s.look.takes.some((t) => t.to === undefined);
   if (s.back !== undefined) return true;
   if (s.op === "put") return s.to === "hand" && (s.from === undefined || s.from === "library");
   return s.op === "search" && steps.some((x) => x.op === "put" && x.to === "library" && x.position === "top");

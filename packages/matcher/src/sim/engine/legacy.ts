@@ -57,7 +57,7 @@ import { cutCheck, describes, lessBy, type CostCut } from "./cost-reducer.js";
 import { readDeck } from "./deck-type.js";
 import { hears, createDispatcher, factsOfCard, type Dispatcher, type Sub } from "./dispatch.js";
 import { SPELL_EXILED } from "./harmless.js";
-import { LEAST, countCheck, givesCards, leastOf, ofBoard, tell, type BoardNumber, type Facts, type Told, type TypeCount } from "./counts.js";
+import { LEAST, countCheck, givesCards, leastOf, ofBoard, pileOf, tell, type BoardNumber, type Facts, type Told, type TypeCount } from "./counts.js";
 import { asItIsCast, profitsFromDraws, type Punisher } from "./wheels.js";
 import { landOnly, PROLIFERATE_KINDS, landsPutBy, runClause, type ExecEnv } from "./clause-exec.js";
 import { type ActionEventKind, EVENT_OF_VERB, EV_BEGIN_COMBAT, EV_CAST, EV_CREATE_TOKEN, EV_COUNTER_ADDED, EV_DIES, EV_DISCARD, EV_DRAW, EV_DRAW_STEP, EV_END_STEP, EV_FIRST_MAIN, EV_SECOND_MAIN, TURN_STEPS, EV_ENTERS, EV_GAIN_LIFE, EV_LEAVES, EV_LOSE_LIFE, EV_SACRIFICE, EV_SCRY, EV_SHUFFLE, EV_SURVEIL, EV_UPKEEP } from "./events.js";
@@ -3072,6 +3072,18 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: lib.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "look", event: left.length, card: left.map((c) => c.name).join(" | "), hand: game.hand.length });
         const taken: string[] = [];
         let got = 0;
+        // TWO PILES: the cards ranked as they would be taken one after another, and those of our pile into the hand.
+        if (at.split !== undefined) {
+          const rest = left.slice(), best: DeckSlot[] = at.split === "blind" ? rest.splice(0) : [], had = countCheck.on ? handNow() : 0;
+          while (rest.length > 0) { const c = rest.length === 1 ? rest[0]! : choices.taken(rest, takeAsk())!; rest.splice(rest.indexOf(c), 1); best.push(c); }
+          const ours = pileOf(at.split, best.length, at.n).map((i) => best[i]!);
+          for (const c of ours) {
+            if (clauseTraceOn) taken.push(`hand: ${c.name}`);
+            left.splice(left.indexOf(c), 1); lib.splice(lib.indexOf(c), 1);
+            sight?.({ trial: t, turn: game.turn, how: "found-hand", card: c.name }); take(c);
+          }
+          if (countCheck.on && (new Set(ours).size !== ours.length || handNow() !== had + ours.length || (best.length === at.n && ours.length !== tell([{ op: "put", look: at }]).takes))) throw new Error(`legacy: of ${best.length} cards in two piles ${ours.length} went into the hand at T${game.turn}`);
+        }
         for (const x of at.takes) {
           if (x.orElse === true && got > 0) continue;
           const may = x.of === undefined ? left.slice() : left.filter((c) => fits(x.of!, c)), n = x.n === "all" ? may.length : Math.min(x.n, may.length);

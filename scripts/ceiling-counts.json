@@ -75,7 +75,7 @@
   "packages/matcher/src/sim/engine/commit.ts": 1,
   "packages/matcher/src/sim/engine/compile.ts": 2,
   "packages/matcher/src/sim/engine/cost-reducer.ts": 1,
-  "packages/matcher/src/sim/engine/counts.ts": 2,
+  "packages/matcher/src/sim/engine/counts.ts": 3,
   "packages/matcher/src/sim/engine/cycling.ts": 1,
   "packages/matcher/src/sim/engine/deck-type.ts": 2,
   "packages/matcher/src/sim/engine/dispatch.ts": 2,

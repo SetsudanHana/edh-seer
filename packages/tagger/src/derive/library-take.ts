@@ -82,7 +82,7 @@ export const N = "(an?|one|two|three|four|five|six|seven|eight|nine|ten)", IT = 
 const AMONG = "(?:from among (?:them|those cards|the milled cards|the revealed cards|(?:the )?cards (?:milled|revealed) this way)|(?:milled|revealed) this way)";
 const TYPED = "(?: of (?:the chosen|that) type| of the creature type of your choice)?";
 export const WITH = `${TYPED}(?: with (?:mana value|power|toughness) \\d+(?: or less| or greater)?)?`;
-const PLACE = "(on the bottom of your library(?: in any order| in a random order)?|into your graveyard|on top of your library in any order)";
+export const PLACE = "(on the bottom of your library(?: in any order| in a random order)?|into your graveyard|on top of your library in any order)";
 const REST = `(?:,? and (?:put )?(?:the (?:rest|others?)(?: of the revealed cards)?|all other cards revealed this way) ${PLACE})?`;
 export const re = (s: string): RegExp => new RegExp(`^${s}$`, "i");
 const LOOK = re(`(look at|reveal) the top (?:${N} cards|(card)) of your library(?:(?:,| and) (?:then )?(put .+))?`), MILL = re(`mill ${N} cards?(?:, then (.+))?`), UNTIL = re("reveal cards from the top of your library until you reveal an? (.+? cards?)(?:, then (put .+))?");
@@ -94,7 +94,7 @@ const REMAINS = re(`(?:then )?put the (?:rest|others?) ${PLACE}`);
 /** Of the one card on top. */
 const IF_IT = re(`if (?:it's|that card is) an? (.+? card${TYPED}), (?:you may )?(?:(reveal it and put|put) (?:it|that card) into your hand|put it onto the battlefield( tapped)?)`);
 const OTHERWISE = re("(?:otherwise|if you don't put (?:it|the card|that card) onto the battlefield), put (?:it|that card) (into your hand|into your graveyard|on the bottom of your library)");
-const place = (s: string | undefined): LibraryLook["rest"] | undefined => (s === undefined ? undefined : /graveyard/i.test(s) ? "graveyard" : /top/i.test(s) ? "top" : "bottom");
+export const placeOf = (s: string | undefined): LibraryLook["rest"] | undefined => (s === undefined ? undefined : /graveyard/i.test(s) ? "graveyard" : /top/i.test(s) ? "top" : "bottom");
 const most = (s: string): number | "all" => (/^(?:all|any number of)$/i.test(s) ? "all" : NUMBER[s.toLowerCase().replace("up to ", "")]!);
 const BASIC_TYPES: ReadonlySet<string> = new Set(["plains", "island", "swamp", "mountain", "forest"]);
 const land = (f: readonly SubjectFilter[]): boolean => f.length > 0 && f.every((x) => x.type === "land" || (typeof x.subtype === "string" && BASIC_TYPES.has(x.subtype)));
@@ -122,23 +122,23 @@ function lookAt(said: readonly string[], at: number, chosen: boolean): { look: L
       if (f === undefined || (x[3] !== undefined && also === undefined)) return undefined;
       take({ ...of(f), n: 1, to: "battlefield", ...(x[2] === undefined ? {} : { tapped: true as const }) });
       if (also !== undefined) take({ ...of(also), n: 1 });
-      else { const y = ELSE_HAND.exec(queue[k + 1] ?? ""); if (y === null) return undefined; take({ n: 1, orElse: true }); rest ??= place(y[1]); k++; }
+      else { const y = ELSE_HAND.exec(queue[k + 1] ?? ""); if (y === null) return undefined; take({ n: 1, orElse: true }); rest ??= placeOf(y[1]); k++; }
     } else if (takes.length === 0 && !one && u === null && (x = TAKE.exec(s)) !== null) {
       const f = cardClass(x[3] ?? x[6]!, chosen);
       if (f === undefined) return undefined;
       take({ ...of(f), n: most(x[1] ?? x[4]!) });
-      rest ??= place(x[7]);
-    } else if (takes.length === 0 && !one && u === null && (x = SOME.exec(s)) !== null) { take({ n: NUMBER[x[1]!.toLowerCase()]! }); rest ??= place(x[2]); }
+      rest ??= placeOf(x[7]);
+    } else if (takes.length === 0 && !one && u === null && (x = SOME.exec(s)) !== null) { take({ n: NUMBER[x[1]!.toLowerCase()]! }); rest ??= placeOf(x[2]); }
     else if (takes.length === 0 && n === 3 && l !== null && SPREAD.test(s)) { take({ n: 1 }); take({ n: 1, to: "library" }); rest = "bottom"; }
-    else if (takes.length === 0 && (one || u !== null) && (x = THAT.exec(s)) !== null) { take(u === null ? { n: 1 } : { ...of(until!), n: 1 }); rest ??= place(x[1]) ?? (one ? "top" : undefined); }
+    else if (takes.length === 0 && (one || u !== null) && (x = THAT.exec(s)) !== null) { take(u === null ? { n: 1 } : { ...of(until!), n: 1 }); rest ??= placeOf(x[1]) ?? (one ? "top" : undefined); }
     else if (takes.length === 0 && u !== null && ALL.test(s)) { take({ n: "all" }); rest = "graveyard"; }
     else if (takes.length === 0 && one && (x = IF_IT.exec(s)) !== null) {
       const f = cardClass(x[1]!, chosen), hand = x[2] !== undefined, y = OTHERWISE.exec(queue[k + 1] ?? "");
       if (f === undefined || f.length === 0 || (!hand && !land(f)) || (!hand && y === null)) return undefined;
       take({ ...of(f), n: 1, ...(hand ? {} : { to: "battlefield" as const, ...(x[3] === undefined ? {} : { tapped: true as const }) }) });
       rest = "top";
-      if (y !== null) { k++; if (/hand/i.test(y[1]!)) { if (hand) return undefined; take({ n: 1, orElse: true }); } else rest = place(y[1]); }
-    } else if (takes.length > 0 && rest === undefined && (x = REMAINS.exec(s)) !== null) rest = place(x[1]);
+      if (y !== null) { k++; if (/hand/i.test(y[1]!)) { if (hand) return undefined; take({ n: 1, orElse: true }); } else rest = placeOf(y[1]); }
+    } else if (takes.length > 0 && rest === undefined && (x = REMAINS.exec(s)) !== null) rest = placeOf(x[1]);
     else break;
   }
   if (takes.length === 0 || rest === undefined) return undefined;

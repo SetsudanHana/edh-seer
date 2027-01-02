@@ -35,6 +35,7 @@ describe("which card has a job, and what it waits for", () => {
     expect(look([{ n: 1, of: land }]), "a land to the hand is no ramp").toEqual(hand);
     expect(look([{ n: 1, of: land, to: "battlefield" }, { n: 1, orElse: true }]), "a land onto the battlefield is").toEqual([...hand, ramp]);
     expect(look([{ n: 1, to: "library" }]), "one kept on top").toEqual([]);
+    expect(one([{ op: "put", from: "library", to: "hand", look: { n: 5, how: "reveal", split: "theirs", takes: [], rest: "graveyard" } }]), "one of two piles").toEqual(hand);
     expect(one([{ op: "search" }, { op: "shuffle" }, { op: "put", to: "library", position: "top" }])).toEqual(hand);
     expect(one([{ op: "put", from: "graveyard", to: "hand" }]), "a half-read form that names no card").toEqual([]);
     expect(one([{ op: "return", from: "graveyard", to: "hand", target: true, back: { n: 1 } }]), "a card of the graveyard").toEqual(hand);
