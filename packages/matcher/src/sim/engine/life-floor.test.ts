@@ -3,13 +3,13 @@ import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { countCheck } from "./counts.js";
-import { EV_CAST, EV_DISCARD, EV_END_STEP } from "./events.js";
+import { EV_CAST, EV_DISCARD, EV_END_STEP, EV_LAND_PLAY } from "./events.js";
 import { heldUpCheck } from "./legacy-support.js";
 import { boardCheck, extraCheck, simulateLegacy, tokenCheck, zoneCheck, type LegacyOptions } from "./legacy.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/life-floor-cards.json", import.meta.url), "utf8")) as Record<string, DeckCard>;
 const given = JSON.parse(readFileSync(new URL("./__fixtures__/counted-draw-cards.json", import.meta.url), "utf8")) as Record<string, DeckCard>;
-const WHISPER = "Night's Whisper", ARENA = "Phyrexian Arena", DUELIST = "Keen Duelist", BLOSSOM = "Bitterblossom", BEARER = "Bitterbloom Bearer", BMC = "Black Market Connections";
+const WHISPER = "Night's Whisper", ARENA = "Phyrexian Arena", DUELIST = "Keen Duelist", BLOSSOM = "Bitterblossom", BEARER = "Bitterbloom Bearer", BMC = "Black Market Connections", PRIEST = "Priest of the Blood Rite";
 const cheap = (n: string, mana = "{B}"): DeckCard => { const d = structuredClone(fx[n]!); d.card = { ...d.card, manaCost: mana, manaValue: 1 } as never; return d; };
 const times = (n: number, f: (i: number) => DeckCard): DeckCard[] => Array.from({ length: n }, (_, i) => f(i));
 const swamp = (): DeckCard => ({ card: { name: "Swamp", typeLine: "Basic Land — Swamp", oracleText: "({T}: Add {B}.)", keywords: [], colors: [], colorIdentity: [], producedMana: ["B"], manaValue: 0, manaCost: "", layout: "normal" }, tags: null }) as unknown as DeckCard;
@@ -58,9 +58,22 @@ describe("a loss each turn, counted for three of them", () => {
   });
   test("Black Market Connections by its cheapest mode; once out it still takes that one under 10 life", () => {
     const ev = play([...times(12, () => cheap(BMC)), ...times(8, () => cheap(WHISPER)), ...times(24, swamp)], { turns: 14 }), l = casts(ev, BMC);
-    expect(Math.min(...l.map((x) => x.life - 3 * (x.out.length + 1)))).toBeGreaterThanOrEqual(10);
+    // Its dearest modes would ask six a turn.
+    expect(Math.min(...l.map((x) => x.life - 3 * (x.out.length + 1)))).toBe(10);
     expect(ev.filter((e) => e.kind === "step" && e.clause?.startsWith(BMC) === true && e.life < 10).every((e) => e.card === "create" || e.card === "lose-life")).toBe(true);
     expect(ev.some((e) => e.kind === "step" && e.clause?.startsWith(BMC) === true && e.life < 10)).toBe(true);
+  });
+  test("Vislor Turlough by the cards we hold then, itself no more one of them", () => {
+    const ev = play([...times(8, () => cheap("Vislor Turlough")), ...times(12, () => cheap(WHISPER)), ...times(24, swamp)], { trials: 40 }), first = new Map<number, number>();
+    // At our end step it draws one and then counts the hand.
+    for (const e of ev) if (e.kind === "emit" && e.event === EV_CAST && e.card === "Vislor Turlough" && !first.has(e.trial)) first.set(e.trial, e.life - 3 * (e.hand + 1));
+    expect(Math.min(...first.values())).toBeGreaterThanOrEqual(10);
+    expect(Math.min(...first.values())).toBeLessThan(13);
+  });
+  test("Eye of Vecna: what we may pay for each turn is no loss we must take, so only the 2 of its coming count", () => {
+    const l = casts(play([...times(12, () => cheap("Eye of Vecna")), ...times(14, () => cheap(WHISPER)), ...times(24, swamp)]), "Eye of Vecna");
+    expect(l.length).toBeGreaterThan(50);
+    expect(least(l)).toBe(12);
   });
   test("an instant waits at the end step too", () => {
     const quick = (): DeckCard => { const d = cheap(WHISPER); d.card = { ...d.card, typeLine: "Instant" }; return d; }, l = casts(play([...times(20, quick), ...times(6, answer), ...times(24, swamp)], { holdUp: "held", answers: new Set(["Answer"]) } as Partial<LegacyOptions>), WHISPER);
@@ -72,9 +85,58 @@ describe("a loss each turn, counted for three of them", () => {
     expect(l.length).toBeGreaterThan(20);
     expect(Math.min(...l.map((x) => x.life - 3 * (x.out.length + 1)))).toBe(10);
   });
+  test("and so does one with flash that costs nothing", () => {
+    const l = casts(play([...times(20, () => cheap(BEARER, "{0}")), ...times(8, () => cheap(ARENA)), ...times(6, answer), ...times(20, swamp)], { holdUp: "held", answers: new Set(["Answer"]) } as Partial<LegacyOptions>), BEARER, [BEARER, ARENA]);
+    expect(l.length).toBeGreaterThan(50);
+    expect(Math.min(...l.map((x) => x.life - 3 * (x.out.length + 1)))).toBe(10);
+  });
+});
+
+describe("the cards of one payment", () => {
+  // `countCheck` throws where a card is left with the mana, and the life, to cast it; and where one is cast through the floor.
+  const real = (n: string) => (): DeckCard => structuredClone(fx[n]!);
+  test("a card we cannot pay for keeps no life from one we can: Priest of the Blood Rite and Bitterblossom", () => {
+    const l = casts(play([...times(12, real(WHISPER)), ...times(4, real("Ancient Craving")), ...times(6, real(PRIEST)), ...times(6, real(BLOSSOM)), ...times(30, swamp)], { trials: 10, seed: 8 }), BLOSSOM);
+    expect(l.length).toBeGreaterThan(10);
+  });
+  test("of two the life is there for one of, one is cast and not none", () => {
+    const l = casts(play([...times(10, () => cheap(WHISPER)), ...times(18, () => cheap(BLOSSOM, "{1}{B}")), ...times(24, swamp)]), BLOSSOM);
+    expect(Math.min(...l.map((x) => x.life - 3 * (x.out.length + 1)))).toBe(10);
+  });
+  test("cards that cost nothing go one by one, each with the life that is left", () => {
+    const l = casts(play([...times(34, () => cheap(PRIEST, "{0}")), ...times(8, swamp)]), PRIEST);
+    expect(l.length).toBeGreaterThan(20);
+    expect(Math.min(...l.map((x) => x.life - 6 * (x.out.length + 1)))).toBeGreaterThanOrEqual(10);
+  });
+  test("under 10 life a card that takes none is cast as ever", () => {
+    const l = casts(play([...times(14, () => cheap(DUELIST)), ...times(14, spell(1, "Bear")), ...times(24, swamp)]), "Bear").filter((x) => x.life < 10);
+    expect(l.length).toBeGreaterThan(20);
+  });
+  test("where every spell makes mana for the next one too: creatures beside Gaea's Cradle", () => {
+    const rows = JSON.parse(readFileSync(new URL("./__fixtures__/extra-cost-cards.json", import.meta.url), "utf8")) as Record<string, DeckCard>;
+    const l = casts(play([...times(18, () => cheap(PRIEST, "{2}")), ...times(8, () => structuredClone(rows["Gaea's Cradle"]!)), ...times(16, swamp)], { scalingLiteral: true }), PRIEST);
+    expect(l.length).toBeGreaterThan(20);
+    expect(Math.min(...l.map((x) => x.life - 6 * (x.out.length + 1)))).toBeGreaterThanOrEqual(10);
+  });
 });
 
 describe("a card that waits", () => {
+  test("asks for no land: of two colours we lack, the one that casts something comes first", () => {
+    const land = (name: string, colour: string) => (): DeckCard => { const d = swamp(); d.card = { ...d.card, name, typeLine: `Basic Land — ${name}`, oracleText: `({T}: Add {${colour}}.)`, producedMana: [colour] } as never; return d; };
+    const bear = (): DeckCard => { const d = spell(1, "Green Bear")(); d.card = { ...d.card, manaCost: "{G}" }; return d; };
+    const hands = new Map<string, string[]>(), ev = play([...times(26, () => cheap(DUELIST, "{1}")), ...times(10, () => cheap(DUELIST, "{U}{U}{U}")), ...times(10, bear), ...times(16, land("Mountain", "R")), ...times(7, land("Island", "U")), ...times(7, land("Forest", "G"))], { turns: 6, trials: 80, observe: (v) => { hands.set(`${v.trial}/${v.turn}`, v.hand.map((c) => c.name)); } });
+    // The first Island or Forest of each game where the other stays in the hand, with three Duelists out by then: the life is there for no fourth.
+    const out = new Map<number, number>(), had = new Set<number>(), chosen: string[] = [];
+    for (const e of ev) {
+      if (e.kind !== "emit") continue;
+      if (e.event === EV_CAST && e.card === DUELIST) out.set(e.trial, (out.get(e.trial) ?? 0) + 1);
+      if (e.event !== EV_LAND_PLAY || e.card === "Mountain" || had.has(e.trial)) continue;
+      had.add(e.trial);
+      if ((out.get(e.trial) ?? 0) > 2 && hands.get(`${e.trial}/${e.turn}`)?.includes(e.card === "Forest" ? "Island" : "Forest") === true) chosen.push(e.card!);
+    }
+    expect(chosen.length).toBeGreaterThan(1);
+    expect(new Set(chosen)).toEqual(new Set(["Forest"]));
+  });
   test("is a commander too, and stays in the command zone", () => {
     const boss = (): DeckCard => { const d = cheap(DUELIST, "{5}{B}"); d.card = { ...d.card, name: "Boss", typeLine: "Legendary Creature — Human" }; return d; }, deck = [...times(20, () => cheap(WHISPER)), ...times(24, swamp)];
     const ev = play(deck, { alsoPrice: [boss()], turns: 14, trials: 40 }), l = casts(ev, "Boss");
@@ -119,6 +181,15 @@ describe("what we give up while it waits", () => {
     expect(uses.some((u) => u.n > 1)).toBe(true);
     for (const u of uses) if (u.n > 1) expect(u.life).toBeLessThan(12);
   });
+});
+
+test("the hand told for the opponents' turns is the one the cleanup leaves, which comes after the life our end step takes", () => {
+  // `heldUpCheck` compares the two. Vislor Turlough draws and takes life at our end step, and waits by the cards we hold.
+  const vislor = (n: number): DeckCard[] => times(n, () => cheap("Vislor Turlough")), told = { trials: 30, heldManaUp: "perGame" } as const, was = heldUpCheck.cleanups;
+  const arena = (): DeckCard => { const d = cheap(ARENA, "{B}{B}{B}"); d.card = { ...d.card, manaValue: 4 }; return d; };
+  play([...vislor(16), ...times(14, () => cheap(WHISPER)), ...times(20, swamp)], told);
+  play([...vislor(12), ...times(14, arena), ...times(16, spell(3)), ...times(22, swamp)], { ...told, seed: 4 });
+  expect(heldUpCheck.cleanups - was).toBeGreaterThan(100);
 });
 
 test("a hand of cards that wait for life is a bad one: the wheel throws it away", () => {
