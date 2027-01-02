@@ -220,3 +220,79 @@ describe("i: pay for what was gained, or for a card of those milled", () => {
     expect(dead.filter((x) => x.paid).length).toBe(0);
   });
 });
+
+/** What is out of a type as `e` happens: entered before it, of a deck in which nothing of the type leaves. */
+const outOf = (ev: Trace[], e: Trace, is: (card: string) => boolean): number => ev.slice(0, ev.indexOf(e)).filter((x) => x.kind === "emit" && x.event === EV_ENTERS && x.trial === e.trial && is(x.card)).length;
+
+describe("j: if you control, if it has, if it is", () => {
+  const TEZ = "Tezzeret, Artifice Master";
+  const bauble = (i: number): DeckCard => spell(1, `Bauble ${i}`, "Artifact");
+  test("Tezzeret: with fewer than three artifacts one card, with three two", () => {
+    // Without his first ability, which goes before while he has fewer than three.
+    const bare = (): DeckCard => { const d = cheap(TEZ); d.tags = { ...d.tags!, units: d.tags!.units!.filter((u) => u.clause !== 1) } as never; return d; };
+    const { ev } = play([...times(24, () => land("Island")), ...times(10, bauble), ...times(10, idle)], { alsoPrice: [bare()], turns: 9 }), r = runs(ev, `${TEZ}#2`);
+    for (const n of [1, 2]) expect(r.filter((x) => DRAW(x) === n).length).toBeGreaterThan(8);
+    for (const x of r) expect(DRAW(x)).toBe(outOf(ev, x[0]!, (c) => c.startsWith("Bauble")) >= 3 ? 2 : 1);
+  });
+  test("Tezzeret: Thopters until he draws two cards, and then the cards", () => {
+    const { ev } = play([...times(24, () => land("Island")), ...times(10, idle)], { alsoPrice: [cheap(TEZ)], turns: 9 }), r = runs(ev, `${TEZ}#2`), made_ = steps(ev, `${TEZ}#1`, "create");
+    expect(made_.length).toBeGreaterThan(20);
+    expect(r.length).toBeGreaterThan(15);
+    for (const x of r) expect(DRAW(x)).toBe(2);
+    for (const e of made_) expect(outOf(ev, e, (c) => c.includes("Thopter"))).toBeLessThan(3);
+    // One ability a turn (CR 606.3).
+    const used = [...r.map((x) => key(x[0]!)), ...made_.map(key)];
+    expect(new Set(used).size).toBe(used.length);
+  });
+  test("Jace, the Perfected Mind: one card, three with twenty cards in the graveyard", () => {
+    const { ev } = play([...times(24, () => land("Island")), ...times(16, (i) => does("mill", 7, i)), ...times(40, idle)], { alsoPrice: [cheap("Jace, the Perfected Mind")], turns: 10, trials: 20 }), r = runs(ev, "Jace, the Perfected Mind#3");
+    for (const n of [1, 3]) expect(r.filter((x) => DRAW(x) === n).length).toBeGreaterThan(5);
+    for (const x of r) expect(DRAW(x)).toBe(x[0]!.gy >= 20 ? 3 : 1);
+  });
+  test("Omnath: a land that is the eighth draws a card, and none before it", () => {
+    const { ev } = play([...times(4, () => cheap("Omnath, Locus of the Roil")), ...times(36, () => land("Forest"))], { turns: 11 }), id = "Omnath, Locus of the Roil#2", drew = new Set(steps(ev, id, "draw"));
+    expect(drew.size).toBeGreaterThan(10);
+    expect(fired(ev, id).length).toBeGreaterThan(40);
+    for (const e of drew) expect(landsAt(ev, e, "Forest")).toBeGreaterThanOrEqual(8);
+    expect(fired(ev, id).filter((e) => landsAt(ev, e, "Forest") >= 8).length).toBe(drew.size);
+    for (const r of runs(ev, id)) expect(DRAW(r)).toBe(1);
+  });
+  const REL = "Roadside Reliquary", veil = (i: number): DeckCard => spell(1, `Veil ${i}`, "Enchantment");
+  test("Roadside Reliquary: two cards for the land with an artifact and an enchantment out; with one of them only out of a dead hand", () => {
+    const both = play([...times(4, () => real(REL)), ...times(20, () => land("Plains")), ...times(6, bauble), ...times(6, veil), ...times(10, idle)], { turns: 9 }).ev, r = runs(both, `${REL}#2`);
+    expect(r.filter((x) => DRAW(x) === 2).length).toBeGreaterThan(5);
+    const has = (e: Trace, w: string): number => Math.min(1, outOf(both, e, (c) => c.startsWith(w)));
+    for (const x of r) expect(DRAW(x)).toBe(has(x[0]!, "Bauble") + has(x[0]!, "Veil"));
+    // The hands always hold a card no game casts.
+    for (const x of r) expect(DRAW(x)).toBe(2);
+    const one = (rest: DeckCard[]): Trace[][] => runs(play([...times(4, () => real(REL)), ...times(20, () => land("Plains")), ...times(10, bauble), ...rest], { turns: 9 }).ev, `${REL}#2`);
+    expect(one(times(14, idle)).length).toBeLessThan(3);
+    const dead = one([]);
+    expect(dead.length).toBeGreaterThan(5);
+    for (const x of dead) expect(DRAW(x)).toBe(1);
+    expect(runs(play([...times(4, () => real(REL)), ...times(20, () => land("Plains"))], { turns: 9 }).ev, `${REL}#2`)).toEqual([]);
+  });
+  test("Conquest Mission: a Borg for each artifact card, two from the sixth on, and none for a Borg", () => {
+    const { ev } = play([...times(2, () => cheap("Conquest Mission")), ...times(20, () => land("Plains")), ...times(30, bauble)], { turns: 9 }), id = "Conquest Mission#1", at = new Map<string, number>();
+    const out = new Map<number, Trace[][]>();
+    for (const r of runs(ev, id)) out.set(r[0]!.trial, [...(out.get(r[0]!.trial) ?? []), r]);
+    let twos = 0, ones = 0;
+    for (const l of out.values()) {
+      // Of a game with one of them out.
+      if (of(ev, "emit", EV_ENTERS, "Conquest Mission").filter((e) => e.trial === l[0]![0]!.trial).length !== 1) continue;
+      l.forEach((r, i) => { const n = of(r, "emit", EV_CREATE_TOKEN).length; expect(n).toBe(i >= 5 ? 2 : 1); if (i >= 5) twos++; else ones++; });
+    }
+    expect(at.size).toBe(0);
+    expect(ones).toBeGreaterThan(10);
+    expect(twos).toBeGreaterThan(5);
+    expect(fired(ev, id).every((e) => e.card.startsWith("Bauble"))).toBe(true);
+  });
+  test("Cemetery Recruitment: a card beside a Zombie, which it takes before a better creature; none beside another", () => {
+    const dead = (rest: DeckCard[]): Trace[] => play([...times(8, () => cheap("Cemetery Recruitment")), ...times(8, (i) => does("mill", 4, i)), ...times(20, () => land("Swamp")), ...rest], { turns: 8 }).ev, id = "Cemetery Recruitment#1";
+    const ghoul = (i: number): DeckCard => spell(2, `Ghoul ${i}`, "Creature — Zombie"), ogre = (i: number): DeckCard => spell(4, `Ogre ${i}`, "Creature — Ogre"), took = (r: Trace[]): string => of(r, "back")[0]!.card;
+    const mixed = runs(dead([...times(8, ghoul), ...times(16, ogre)]), id);
+    expect(mixed.filter((r) => took(r).startsWith("Ghoul")).length).toBeGreaterThan(5);
+    expect(mixed.filter((r) => took(r).startsWith("Ogre")).length).toBeGreaterThan(0);
+    for (const r of mixed) expect(DRAW(r)).toBe(took(r).startsWith("Ghoul") ? 1 : 0);
+  });
+});

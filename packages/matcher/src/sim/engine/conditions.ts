@@ -29,6 +29,8 @@ export interface Seen {
   yard: readonly Printed[]; hand: number; life: number;
   /** The life we had as the turn began, and all we have lost since. */
   from: number; lost: number;
+  /** The card the clause has shown or taken back, for what it is. */
+  shown?: Printed | undefined;
   /** The creature that entered, for a name. */
   about: string | undefined;
 }
@@ -42,7 +44,7 @@ const wordsOf = (c: Printed, out = false): string[] => {
 /** Ten permanents, one of them with ascend printed (CR 702.131b), for `Seen.ten`. */
 export const tenWithAscend = (out: readonly Printed[]): boolean => out.length >= 10 && out.some((c) => (c.keywords ?? []).includes("Ascend"));
 /** THE CONDITION FROM THE PRINT: the number of things it counts, by the type lines and the zones alone, and whether the engine's answer must be the same one (`exact`), or may only be the more careful: false here means false there (`most`), or true here true there (`least`). Undefined: nothing in the zones says it.
- *  WHAT IT CHECKS. Both ways: names, one name, the hand, our life, life gained, the graveyard, the city's blessing, a creature's name. One way: what we control, its power and toughness with the +1/+1 and -1/-1 counters, and our commander (an answer "true" must be true here; for "none" too); a creature that entered and a token that was made this turn (only while it is still out, and then "false" is wrong). NOT CHECKED AT ALL: the spells cast, "is untapped", and a creature that died, a counter put or a card that left the graveyard this turn; the tests ask those of the trace. */
+ *  WHAT IT CHECKS. Both ways: the counters on the permanent, the card shown, names, one name, the hand, our life, life gained, the graveyard, the city's blessing, a creature's name. One way: what we control, its power and toughness with the +1/+1 and -1/-1 counters, and our commander (an answer "true" must be true here; for "none" too); a creature that entered and a token that was made this turn (only while it is still out, and then "false" is wrong). NOT CHECKED AT ALL: the spells cast, "is untapped", and a creature that died, a counter put or a card that left the graveyard this turn; the tests ask those of the trace. */
 export function byThePrint(on: HeaderIf, w: Seen): { holds: boolean; how: "exact" | "most" | "least" } | undefined {
   const is = (c: Printed, nouns: readonly string[], out = false): boolean => { const l = wordsOf(c, out), all = (c.keywords ?? []).some((k) => k.toLowerCase() === "changeling"); return nouns.some((n) => l.includes(n) || n === "permanent" || (all && CREATURES.has(n))); };
   const lands = (): string[] => w.out.filter((p) => is(p.card, ["land"], true)).map((p) => p.card.name);
@@ -70,6 +72,13 @@ export function byThePrint(on: HeaderIf, w: Seen): { holds: boolean; how: "exact
     case "happened":
       if (on.what === "token") return w.out.some((p) => p.fresh && p.token) ? { holds: true, how: "least" } : undefined;
       return on.what === "entered" && w.out.some((p) => p.fresh && !/\bcreature unless|n.t a creature\b/i.test(p.card.oracleText ?? "") && is(p.card, on.nouns ?? [], true) && !(on.other === true && p.own)) ? { holds: true, how: "least" } : undefined;
+    case "counters": return { holds: w.out.some((p) => p.own && (p.counters?.[on.counter] ?? 0) >= on.need), how: "exact" };
+    case "shown": {
+      const c = w.shown, words = (x: string | string[] | undefined): string[] => (x === undefined ? [] : [x].flat());
+      // The type a card chose is the run's alone.
+      if (on.of.some((f) => f.chosenType === true)) return undefined;
+      return { holds: c !== undefined && on.of.some((f) => (f.type === undefined || is(c, words(f.type))) && words(f.allTypes).every((t) => is(c, [t])) && (f.subtype === undefined || is(c, words(f.subtype))) && !words(f.notType).some((t) => is(c, [t]))), how: "exact" };
+    }
     case "unique": return { holds: w.about === undefined || (w.out.filter((p) => p.card.name === w.about && is(p.card, ["creature"], true)).length <= 1 && !w.yard.some((c) => c.name === w.about && is(c, ["creature"]))), how: "exact" };
     default: return undefined;
   }

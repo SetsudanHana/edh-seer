@@ -265,6 +265,8 @@ export interface ExecEnv<S> {
   putOnLibrary(n: number, top: boolean): void;
   /** What is emitted from `true` to `false` happens at the same time (several cards one put moves, or one discard takes): one batch (CR 603.2c). Absent = nobody asks. */
   together?(on: boolean): void;
+  /** The top card of the library is shown, and may be asked about ("if it's an artifact card"). */
+  reveal?(): void;
   /** Is the condition of a step true now? Asked only by a clause with such a step (`ClauseStep.on`). */
   holds?(on: HeaderIf, src: S | null): boolean;
   /** A step's own event (shuffle, scry, surveil). */
@@ -354,7 +356,7 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
       case "shuffle": if (s.to === "library" && src !== null) env.shuffleIn?.(src); if (s.may !== true || def.steps.some((x) => x.op === "search")) env.shuffle?.(); env.emit(EV_SHUFFLE); break;
       case "scry": env.emit(EV_SCRY); break;
       case "surveil": env.emit(EV_SURVEIL); break;
-      default: break; // reveal: no event (CEILING in clauses.ts)
+      case "reveal": env.reveal?.(); break; // no event (CEILING in clauses.ts)
     }
   }
 }

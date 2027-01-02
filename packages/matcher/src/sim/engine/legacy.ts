@@ -394,6 +394,8 @@ interface ActSpec {
   rank: number;
   /** A mana rock given up for a card, or a card discarded and the permanent given up for no more than was discarded: used only with an empty hand (`handEmpty`). */
   last: boolean;
+  /** A land given up for as many cards as its conditions say, and this is all of them. */
+  full?: number;
   /** It discards to draw ({T}, Discard a card: Draw a card), so it is used only with a card to spare, and that card is the one given up (`tradeFor`). What waits for an empty hand (`last`) is no such trade. One that takes only a land (Trade Routes, Soul of Windgrace) is one like any other: the last land of the hand is kept. */
   trades: boolean;
   /** The life its effect takes: it is not used where that would leave less than `LIFE_FLOOR`. (What it is paid for in life is asked with its cost: `extraReady`.) */
@@ -995,7 +997,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // A card thrown away before the draw is the same trade ("+1: Discard a card, then draw a card"), and the effect asks for no spare one.
       const thrown = a.counters !== undefined && d.wheel !== true && !d.steps.some(givesCards) && draws > 0 && d.steps.findIndex((x) => x.op === "discard") >= 0 && d.steps.findIndex((x) => x.op === "discard") < d.steps.findIndex((x) => x.op === "draw");
       const last = rock || thrown || (!source && a.sacrificeSelf && a.extra?.discard !== undefined && gives <= a.extra.discard.n);
-      if (source && a.sacrificeSelf && a.landsPut < 1 && !last) { decline(dc, d, DECLINED_SOURCE); continue; }
+      // A LAND THAT DRAWS BY WHAT WE CONTROL (Roadside Reliquary: a card for an artifact, one for an enchantment) goes for both of its cards, or for one out of a dead hand (`landDraws`; decided 2027-01-02, and the exception to the ruling above).
+      const full = source && a.sacrificeSelf && countsAsLand(dc.card) && d.steps.length > 1 && d.steps.every((x) => x.op === "draw" && x.on?.if.kind === "control") ? d.steps.length : undefined;
+      if (source && a.sacrificeSelf && a.landsPut < 1 && !last && full === undefined) { decline(dc, d, DECLINED_SOURCE); continue; }
       // AN INVESTING SOURCE'S PUT IS THE INVESTMENT STEP'S (`ManaOutput.estimated.invest`), never an activation as well. It is played there, so it is not declined.
       if (cd.manaAbilities[0]!.output.estimated?.invest !== undefined && d.steps.some((x) => x.op === "add-counter")) continue;
       let cls: ActClass = a.landsPut > 0 ? "ramp" : gives > 0 ? "draw" : search !== undefined ? "tutor" : "minor";
@@ -1031,7 +1035,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const rank = (cls === "minor" ? MINOR_RANK : 0) - (a.on?.kind === "hand" && a.on.most !== undefined ? GIVES_UP_RANK / 2 : 0) + (last ? 2 * GIVES_UP_RANK : a.extra?.sacrifice !== undefined ? GIVES_UP_RANK : 0) + (cost?.total ?? 0) * 4 + (ramp ? 0 : cls === "draw" ? 1 : 2);
       // A use whose every step may find nothing to act on is asked of the board each time (`idle`).
       const board = d.steps.every((x) => x.op === "proliferate" || (x.op === "add-counter" && x.object !== "self"));
-      list.push({ def: d, board, cost, creature: permAt(slot)?.types.has("creature") === true, window, cls, waits: ramp && a.timing === undefined, saves: ramp && a.timing === undefined && !source, rank, last, trades: gives > 0 && a.extra?.discard !== undefined && !last, draws, looks: d.steps.some((x) => x.look !== undefined || x.exile !== undefined), ...(lends === undefined ? {} : { lends }), yard: yardOf(d), counted: d.counted === true, loses: tell(d.steps).loses, grows: window === 2 ? d.steps.flatMap((x) => (x.op === "draw" && x.amount !== undefined && "count" in x.amount && ofBoard(x.amount.count) ? [x.amount.count] : [])) : [], finds: search === undefined ? null : searchPools.get(search)!.pool, back, loot: draws > 0 ? discards : 0, random, aims: 0, ...(k === undefined ? {} : { counters: { kind: k.kind, change: k.change, loyalty: k.loyalty === true, order: loyalOrder(cls, makes, k.change), loses: tell(d.steps).loses, makes, worth: cls !== "minor" } }) });
+      list.push({ def: d, board, ...(full === undefined ? {} : { full }), cost, creature: permAt(slot)?.types.has("creature") === true, window, cls, waits: ramp && a.timing === undefined, saves: ramp && a.timing === undefined && !source, rank, last, trades: gives > 0 && a.extra?.discard !== undefined && !last, draws, looks: d.steps.some((x) => x.look !== undefined || x.exile !== undefined), ...(lends === undefined ? {} : { lends }), yard: yardOf(d), counted: d.counted === true, loses: tell(d.steps).loses, grows: window === 2 ? d.steps.flatMap((x) => (x.op === "draw" && x.amount !== undefined && "count" in x.amount && ofBoard(x.amount.count) ? [x.amount.count] : [])) : [], finds: search === undefined ? null : searchPools.get(search)!.pool, back, loot: draws > 0 ? discards : 0, random, aims: 0, ...(k === undefined ? {} : { counters: { kind: k.kind, change: k.change, loyalty: k.loyalty === true, order: loyalOrder(cls, makes, k.change), loses: tell(d.steps).loses, makes, worth: cls !== "minor" } }) });
     }
     // An ability that adds loyalty, used for that alone: a cost and no step.
     if (list.length > 0) for (const x of pl!.alone ?? []) {
@@ -1951,6 +1955,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (countCheck.on) checkCond(on, src, null, is);
       return is;
     };
+    /** The card the clause that is resolving has shown from the top of the library, or brought back from the graveyard (`HeaderIf` "shown"). */
+    let shownNow: DeckSlot | null = null;
     /** A spell that is resolving is still on the stack (CR 608.2n), and lies in our graveyard here. */
     const onStack = (src: DeckSlot | null): DeckSlot | null => (src !== null && permAt(src) === null ? src : null);
     /** `countCheck`: the same condition from the printed cards and the zones alone (`byThePrint`). */
@@ -1961,7 +1967,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const print = (c: DeckSlot): DeckCard["card"] => printedOf.get(c)!;
       const said = byThePrint(on, {
         out: ofOurs(card), commanders: ourBosses, ten: sawTen,
-        yard: game.graveyard.filter((c) => c !== onStack(card)).map(print), hand: on.kind === "hand" ? handNow() : 0, life: game.life, from: lifeThen, lost: lostNow, about: about?.name,
+        yard: game.graveyard.filter((c) => c !== onStack(card)).map(print), hand: on.kind === "hand" ? handNow() : 0, life: game.life, from: lifeThen, lost: lostNow, about: about?.name, shown: shownNow === null ? undefined : print(shownNow),
       });
       if (said === undefined) return;
       countCheck.conditions++;
@@ -1969,7 +1975,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     };
     const holdsNow = (d: ClauseDef, card: DeckSlot, about: DeckSlot | null): boolean => ifHolds((d.asks?.if ?? d.activation?.on)!, asked.get(d), card, about);
     const ifHolds = (on: HeaderIf, of: Asked<DeckSlot> | undefined, card: DeckSlot | null, about: DeckSlot | null): boolean => {
-      if (on.kind === "counters" || on.kind === "shown" || on.kind === "did") return false; // a step's alone
+      if (on.kind === "counters") return game.battlefield.some((p) => p.card === card && (p.counters?.[on.counter] ?? 0) >= on.need);
+      if (on.kind === "shown") { const c = shownNow; return c !== null && on.of.some((f) => fitsAsCard(f, c)); }
+      if (on.kind === "did") throw new Error("legacy: what a clause did is its own to say (`runClause`)");
       if (on.kind === "untapped") return game.battlefield.some((p) => p.card === card && !p.tapped);
       if (on.kind === "commander") return game.battlefield.some((p) => p.card !== null && isExtra(p.card) && !leavers.has(p.card));
       if (on.kind === "hand") { const n = handNow(); return (on.need === undefined || n >= on.need) && (on.most === undefined || n <= on.most); }
@@ -2095,7 +2103,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** The rough mana count (`observe`) of a spell cast: its mana value, and the mana paid for its X. */
     const spent = (c: DeckSlot, x = 1): number => cutOn && c.cost !== null ? (xCount.has(c) ? xCost(c, x) : c.cost).total : c.manaValue + (xCount.size === 0 ? 0 : (xCount.get(c) ?? 0) * x);
     /** What a count is asked of now, with `hand` cards in ours. */
-    const factsNow = (hand: number, oppHand = opponentHandSize(game.turn)): Facts => ({ hand, oppHand, discarded: 0, drawn: 0, board: boardNow, x: xNow, spent: spentNow, yard: yardCreatures, paid: paidNow, gives: (most, each) => cardsGiven(most, each).length, holds: (on) => stepHolds(on, asker) });
+    const factsNow = (hand: number, oppHand = opponentHandSize(game.turn)): Facts => ({ hand, oppHand, discarded: 0, drawn: 0, board: boardNow, x: xNow, spent: spentNow, yard: yardCreatures, paid: paidNow, gives: (most, each) => cardsGiven(most, each).length, holds: (on) => (on.kind === "shown" ? undefined : stepHolds(on, asker)) });
     /** What the trigger that is resolving was paid with (`ClauseDef.pay`, "gained"), 0 for any other, and the life the last gain or loss moved. */
     let paidNow = 0, lifeMoved = 0;
     /** The mana already promised as our first main phase begins (`takePaid`): the first payment of the turn's ledger. */
@@ -2767,6 +2775,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const livesWith = (c: DeckSlot, plus: number, minus: number): boolean => { const f = slotFacts.get(c)!; return !f.types.includes("creature") || (f.toughness !== undefined && f.toughness + plus - minus > 0); };
     /** Can a lesser loyalty ability of `p` add loyalty now? `ready` is asked without its counters, whose question asks this one. */
     const addsLoyalty = (p: Bf): boolean => acts.some((b) => { const k = b.spec.counters; return b.bf === p && k?.loyalty === true && k.change > 0 && b.spec.cls === "minor" && !k.makes && b.spec.aims <= lands.length && (k.loses === 0 || game.life - k.loses >= LIFE_FLOOR) && ready(b, true); });
+    /** The place of a loyalty ability among those of its permanent (`loyalOrder`), one that costs no loyalty and draws two cards or more now by a condition (Tezzeret, Artifice Master with three artifacts) before them all: the payoff first. */
+    const loyalRank = (a: Act): number => { const k = a.spec.counters!; return k.change >= 0 && a.spec.counted && a.spec.def.steps.some((x) => x.op === "draw" && x.on !== undefined) && tellNow(a.spec.def, 0, a.bf.card).draws > 1 ? -Infinity : k.order; };
     /** CAN THE COUNTERS IT COSTS BE PAID, as they are on the permanent now (CR 118.3, 606.6), and should they be? One loyalty ability a turn of each permanent (CR 606.3), the first of `loyalOrder` that can be used. */
     const counterReady = (a: Act, k: NonNullable<ActSpec["counters"]>): boolean => {
       const p = a.bf, cs = p.counters;
@@ -2778,13 +2788,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // What a full board makes no more of (`TOKEN_BOARD`) is worth no counter, and a trigger that puts it back would pay without end.
       if (k.makes && game.tokens.length !== 0 && game.tokens.reduce((n, r) => n + r.n, 0) >= TOKEN_BOARD) return false;
       if (a.spec.aims > lands.length || (k.loyalty && cs![k.kind]! + k.change === 0 && addsLoyalty(p))) return false;
-      if (k.loyalty) for (const b of acts) if (b.bf === p && b.spec.counters?.loyalty === true && b.spec.counters.order < k.order && ready(b)) return false;
+      if (k.loyalty) for (const b of acts) if (b.bf === p && b.spec.counters?.loyalty === true && loyalRank(b) < loyalRank(a) && ready(b)) return false;
       return true;
     };
     /** IS THIS ACTIVATION THERE TO BE USED NOW, its mana aside? What it asks of the permanent (untapped, no summoning sickness: CR 107.5, 302.6; its uses this turn; its board gate) and of the library (something to find, enough to draw: a use for nothing, or a draw from an empty library, is declined), and of the board where the effect needs something on it (`idle`). */
     const ready = (a: Act, asideCounters = false): boolean => {
       const s = a.spec, p = a.bf, d = s.def.activation!, turn = game.turn;
       if (s.last && !handEmpty()) return false;
+      if (s.full !== undefined) { const n = tellNow(s.def, 0, p.card).draws; if (n < s.full && (n === 0 || !handEmpty())) return false; }
       // The end-step spend is on another player's turn: a use there does not count against this turn's, but it is still our turn `turn` for summoning sickness (CR 302.6: since OUR most recent turn began).
       if (d.tap && (p.tapped || (s.creature && p.enteredTurn >= turn))) return false;
       if (d.perTurn !== undefined && a.usedTurn === (stubOn ? turn + 0.5 : turn) && a.used >= d.perTurn) return false;
@@ -2978,7 +2989,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** `extraCheck`: `p` has been given up for its own ability `d`. It is gone, and when it was a source of mana and brought no land the hand was empty. */
     const checkRock = (p: Bf, d: ClauseDef): void => {
       const source = p.land !== undefined || p.rock !== undefined || p.dork !== undefined;
-      if (game.battlefield.includes(p) || (source && d.activation!.landsPut < 1 && (p.land !== undefined || !handEmpty()))) throw new Error(`legacy: ${d.id} is used at T${game.turn} with ${game.hand.filter((h) => !h.isLand).map((h) => h.name).join(", ") || "no card"} in the hand, and its permanent ${game.battlefield.includes(p) ? "stays" : "is gone"}`);
+      if (game.battlefield.includes(p) || (source && d.activation!.landsPut < 1 && ((p.land !== undefined && !(d.steps.length > 1 && d.steps.every((x) => x.on !== undefined))) || (p.land === undefined && !handEmpty())))) throw new Error(`legacy: ${d.id} is used at T${game.turn} with ${game.hand.filter((h) => !h.isLand).map((h) => h.name).join(", ") || "no card"} in the hand, and its permanent ${game.battlefield.includes(p) ? "stays" : "is gone"}`);
       if (!source || d.activation!.landsPut > 0) return;
       extraCheck.rocks++;
       extraCheck.seen?.({ trial: t, turn: game.turn, card: p.card!.name, clause: d.id, discarded: [], sacrificed: [p.card!.name], life: 0, left: game.life, hand: game.hand.reduce((n, h) => n + (h.isLand || isExtra(h) ? 0 : 1), 0) });
@@ -3095,7 +3106,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       while (out.length < n) {
         const better = betterOf(step, left), may = brings(better.length > 0 ? [...better] : left);
         if (choosy && (better.length === 0 || may.some(onlyBrings) || !choices.worth(may, ask))) break;
-        const c = may.length === 1 ? may[0]! : choices.taken(may, ask)!;
+        const more = step.back!.first === undefined ? [] : may.filter((x) => step.back!.first!.some((f) => fitsAsCard(f, x))), of = more.length > 0 && choices.worth(more, ask) ? more : may;
+        const c = of.length === 1 ? of[0]! : choices.taken(of, ask)!;
         left.splice(left.indexOf(c), 1); out.push(c);
       }
       return out;
@@ -3228,6 +3240,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // The targets chosen before that are still there (CR 608.2b), or the step's own choice now. To the top of the library the first chosen goes on top.
       back: (step, src): void => {
         const cards = aimNow === null ? chosenOf(step, yardFor(step, src)) : aimNow.filter((c) => game.graveyard.includes(c)), top = step.to === "library";
+        shownNow = cards[0] ?? null;
         for (const c of cards) {
           game.graveyard.splice(game.graveyard.indexOf(c), 1);
           leftYard = true;
@@ -3309,6 +3322,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       },
       together,
       emit: (kind): void => { emit(kind, null); },
+      reveal: (): void => { shownNow = game.library[0] ?? null; },
       holds: stepHolds,
       sacrifice: (step, n, src): void => {
         if (step.object === "self") {
@@ -3418,10 +3432,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       ownDraws = outer; sought = before;
       if (d.x !== undefined) { xFound = found; xMade = made; xMoves = d.steps.some((x) => x.op === "create" && x.amount !== undefined && "x" in x.amount) ? (tokenCheck.declined > refused ? made : xNow) : Math.min(xNow, most); }
       if (d.x !== undefined) xDrew = drew - tell(d.steps, { ...factsNow(0), x: 0 }).draws;
-      if (told.draws <= had && drew !== told.draws) throw new Error(`legacy: ${d.id} was told to draw ${told.draws} at T${game.turn} and drew ${drew}`);
+      if (told.draws <= had && (told.unsure === true ? drew > told.draws : drew !== told.draws)) throw new Error(`legacy: ${d.id} was told to draw ${told.draws} at T${game.turn} and drew ${drew}`);
       if (d.least === true && d.kind === "spell" && drew + found < Math.min(leastOf(d, Math.min(coloursOfDeck, spentTotal), src?.isLand === true), most)) throw new Error(`legacy: ${d.id} is cast at T${game.turn} for ${drew + found} card(s)`);
       countCheck.clauses++;
-      if (d.counted === true) { countCheck.counted++; if (told.draws <= had && handNow() !== told.hand) throw new Error(`legacy: ${d.id} was told to leave ${told.hand} cards in the hand at T${game.turn} and left ${handNow()}`); }
+      if (d.counted === true) { countCheck.counted++; if (told.draws <= had && told.unsure !== true && handNow() !== told.hand) throw new Error(`legacy: ${d.id} was told to leave ${told.hand} cards in the hand at T${game.turn} and left ${handNow()}`); }
       if (toldLater(d)) lateDrew += drew;
     };
     /** A SPELL'S OWN CLAUSES run as it resolves, in printed order (CR 608.2c); what they trigger waits for the priority after (CR 603.3). */

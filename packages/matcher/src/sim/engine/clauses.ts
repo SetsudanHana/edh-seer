@@ -65,7 +65,7 @@ export interface ClauseStep {
   /** THE TOP CARDS OF THE LIBRARY, EXILED, AND WE MAY PLAY THEM (`Step.exile`); beside `look`, the one of its takes that goes there. */
   exile?: ExilePlay;
   /** THE CARDS OF OUR GRAVEYARD that come back to the hand, or to the top of the library (`Step.back`). `target`: chosen as the spell is cast, or the ability goes on the stack (`ClauseDef.aims`). */
-  back?: GraveyardTake & { /** They share a creature type we choose as we take them (Grave Sifter, Aphetto Dredging): the one that gives most (`bestOfKind`, legacy.ts). */ ofKind?: true };
+  back?: GraveyardTake & { /** They share a creature type we choose as we take them (Grave Sifter, Aphetto Dredging): the one that gives most (`bestOfKind`, legacy.ts). */ ofKind?: true; /** One of these brings a card more ("if it's a Zombie card, draw a card"), so it is taken first where it is worth taking. */ first?: SubjectFilter[] };
   may?: true;
   /** One card that satisfies one of these may be discarded in place of the cards of the discard (`Step.instead`). */
   instead?: SubjectFilter[];
@@ -214,7 +214,7 @@ const tokenOf = (s: Step): TokenKind | undefined => (s as TokenStep).token;
 const outsideOf = (list: readonly Step[], verbs: readonly string[]): string | undefined => verbs.find((v) => !(CLAUSE_OPS as ReadonlySet<string>).has(v) && !(v === "create" && list.every((s) => s.op !== "create" || tokenOf(s) !== undefined)) && v !== "exile-play");
 
 /** The conditions a step may hang on that the run answers as it reaches it (`ExecEnv.holds`). */
-const STEP_IFS: ReadonlySet<string> = new Set(["control", "yard", "blessing"]);
+const STEP_IFS: ReadonlySet<string> = new Set(["control", "yard", "blessing", "counters", "shown"]);
 /** One step as a ClauseStep, or the reason it is not carried. */
 function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | string {
   const token = tokenOf(s);
@@ -225,7 +225,7 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
   if (s.unread !== undefined && s.unread.length > 0) return `step: unread ${s.unread[0]}`;
   if ((s.on !== undefined && !STEP_IFS.has(s.on.if.kind)) || s.whole === true || s.or !== undefined || s.look?.may === true) return "step: a condition of its own";
   const out: ClauseStep = { op: s.op };
-  if (s.on !== undefined) out.on = s.on;
+  if (s.on !== undefined) { const gap = s.on.if.kind === "shown" ? s.on.if.of.flatMap(filterGaps)[0] : undefined; if (gap !== undefined) return gap; out.on = s.on; }
   if (token !== undefined) out.token = token;
   const amt = amountOf(s.amount);
   if (typeof amt === "string") return amt;
@@ -498,7 +498,9 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     if ((u as SharedUnit).x !== undefined) { def.x = (u as SharedUnit).x!; def.counted = true; }
     if (u.steps.some((x) => x.amount !== undefined && "count" in x.amount && x.amount.count === "opponent-top")) def.assumes = ASSUMES_TOP;
     if ((u as SharedUnit).needs !== undefined) def.needs = (u as SharedUnit).needs!;
+    const brings = def.steps.find((x) => x.op === "draw" && x.on?.if.kind === "shown" && x.on.not !== true)?.on!.if;
     for (const x of def.steps) {
+      if (x.back !== undefined && brings?.kind === "shown") x.back = { ...x.back, first: brings.of };
       if (x.on !== undefined) { def.counted = true; if (x.op === "draw") def.moves = true; }
       if (x.back !== undefined && x.target === true) def.aims = true;
       if (x.look?.split !== undefined) def.assumes = ASSUMES_PILES;
