@@ -3465,10 +3465,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const boundNow = new Set<DeckSlot>();
     let bound: DeckSlot[] = [];
     const binds = (c: DeckSlot): void => { boundNow.delete(c); game.exile.push(c); bound.push(c); };
-    /** CAST AGAIN OUT OF EXILE, for nothing, at the beginning of our upkeep (CR 702.88a): a cast like any other, so what listens to one hears it, and this time it goes to the graveyard. Done whenever the library and the life allow it (`enoughOf`); else it stays in exile.
+    /** CAST AGAIN OUT OF EXILE, for nothing, at the beginning of our upkeep (CR 702.88a): a cast like any other, so what listens to one hears it, and this time it goes to the graveyard. Done where the library and the life allow it (`enoughOf`) and it does something for us (`boundIdle`); else it stays in exile.
      *  The mana a trigger adds for it is lost with the step (CR 500.5), but the spell counts as one of the turn's. */
     const castBound = (c: DeckSlot): void => {
-      if (!spellDefs.get(c)!.every((d) => enoughOf(d, c, 0))) return;
+      if (!spellDefs.get(c)!.every((d) => enoughOf(d, c, 0)) || boundIdle(c)) return;
       game.exile.splice(game.exile.indexOf(c), 1);
       putOnStack(stk, OBJ_SPELL, FX_NONE, c);
       heardCast(c);
@@ -3479,6 +3479,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       game.graveyard.push(c);
       runSpell(c);
       if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
+    };
+    /** WITH NO CARD IN THE HAND a spell that throws away as many as it draws gives us nothing: what it draws is what goes, and it may cost life (Transpose). Then it is cast only where a permanent of ours hears the cast, or any discard, and gives a card, a land or a token for it.
+     *  CEILING: a trigger with a condition of its own ("your second spell each turn", "if you ...") is not counted on, nor one that asks what was discarded, for nobody knows the card yet; such a cast is left out, never made for nothing. */
+    const boundIdle = (c: DeckSlot): boolean => {
+      if (handNow() > 0 || !spellDefs.get(c)!.every((d) => { const t = tellNow(d, 0, c); return t.draws <= t.discards && payoffOf(d) <= tell(d.steps).draws; })) return false;
+      return !game.battlefield.some((p) => p.card !== null && (trigDefs.get(p.card) ?? []).some((d) => d.pay === undefined && d.asks === undefined && payoffOf(d) > 0 && ((d.listen.includes("cast") && hears({ def: d, card: p.card!, heard: heardBy?.get(d) } as Sub<DeckSlot>, EV_CAST, c)) || (d.listen.includes("discard") && !d.self && d.filter === undefined))));
     };
     /** The spells cast this turn before the main phase. */
     let castsBefore = 0;
@@ -6730,7 +6736,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         return canPayNow(infoOf(c.cost).pips, own.concat(Array.from({ length: more }, (_, i) => ({ key: `zone${i}`, mana: 1, colors: COLORLESS - 1 }))));
       };
       /** IS THE MANA NEEDED BY THIS TURN'S BEST PLAY, asked as our first main phase begins, before the land drop and before any plan can be made (owner's rule: spare mana only)? The mana there will be: what stands, a land of the hand that enters untapped as the board is, and with and without the Treasures; what may want it: every card of the hand and commander that can be cast, a held answer where the arm keeps one up, and each ability out, once.
-       *  CEILING: amounts alone, no colours: a spell that two colours keep in the hand still asks for its mana (the {1} is then not paid), and one whose colour the {1} itself takes is the ledger's to see. A land is one mana, and a rock cast this turn adds none. Measured 2027-01-02 over the 277 decks: 1 card, 5 slots. */
+       *  CEILING: amounts alone, no colours: a spell that two colours keep in the hand still asks for its mana (the {1} is then not paid), and one whose colour the {1} itself takes is the ledger's to see. A land is one mana, one that fetches a land that enters tapped too (Fabled Passage before the fourth land), and a rock cast this turn adds none. Measured 2027-01-02 over the 277 decks: 1 card, 5 slots. */
       const manaFree = (n: number): boolean => {
         const wasTurn = turn;
         turn = game.turn;

@@ -130,7 +130,7 @@ describe("h: instead, unless, beside a token", () => {
   describe("rebound (CR 702.88a)", () => {
     const id = "Transpose#1", file = (f: string, n: string, mv = 1): DeckCard => { const d = structuredClone((JSON.parse(readFileSync(new URL(`./__fixtures__/${f}-cards.json`, import.meta.url), "utf8")) as Record<string, DeckCard>)[n]!); d.card = { ...d.card, manaCost: `{${mv}}`, manaValue: mv } as never; return d; };
     /** Every cast of it, and whether it is the free one of our upkeep: nothing is drawn for the turn yet. */
-    const casts = (ev: Trace[]): { e: Trace; free: boolean }[] => of(ev, "emit", EV_CAST, "Transpose").map((e) => { const from = ev.indexOf(of(ev, "emit", EV_UPKEEP).find((x) => key(x) === key(e))!), now = ev.slice(from, ev.indexOf(e)); return { e, free: of(now, "emit", EV_ENTERS).length === 0 && of(now, "emit", EV_DRAW).length === steps(now, id, "draw").length }; });
+    const casts = (ev: Trace[]): { e: Trace; free: boolean }[] => of(ev, "emit", EV_CAST, "Transpose").map((e) => { const from = ev.indexOf(of(ev, "emit", EV_UPKEEP).find((x) => key(x) === key(e))!), now = ev.slice(from, ev.indexOf(e)); return { e, free: of(now, "emit", EV_ENTERS).every((x) => x.card.endsWith(" Token")) && of(now, "emit", EV_DRAW).length === steps(now, id, "draw").length }; });
     test("it is exiled as it resolves, cast again for nothing at our next upkeep, and only then can it come back from the graveyard", () => {
       const { ev } = play([cheap("Transpose"), ...times(12, () => cheap("Archaeomancer")), ...times(20, () => land("Swamp")), ...times(6, (i) => spell(1, `Zap ${i}`, "Instant"))], { turns: 10, trials: 40 });
       let free = 0, back = 0;
@@ -159,12 +159,38 @@ describe("h: instead, unless, beside a token", () => {
       expect(casts(thin).filter((c) => c.free).length).toBeGreaterThan(10);
       for (const c of casts(thin)) if (c.free) expect(c.e.lib).toBeGreaterThan(0);
     });
+    test("with no card in the hand it stays in exile, unless something of ours hears the cast or the discard", () => {
+      // Each of our upkeeps with one of them waiting from the turn before: the cards in the hand, whether an Ear is out, and whether it is cast.
+      const waits = (ear: DeckCard[]): { hand: number; ear: boolean; cast: boolean }[] => {
+        const { ev } = play([...times(16, () => cheap("Transpose")), ...times(28, () => land("Swamp")), ...ear], { turns: 8, trials: 32, memoCheck: false }), l = casts(ev);
+        return of(ev, "emit", EV_UPKEEP).filter((u) => l.filter((c) => !c.free && c.e.trial === u.trial && c.e.turn === u.turn - 1).length === 1 && u.lib > 0).map((u) => ({ hand: u.hand, ear: of(ev.slice(0, ev.indexOf(u)), "emit", EV_ENTERS).some((x) => x.trial === u.trial && x.card.startsWith("Ear")), cast: l.some((c) => c.free && key(c.e) === key(u)) }));
+      };
+      const ear = (event: string, filter?: object, pays = true, cost?: object) => (i: number): DeckCard => { const d = made(`Ear ${i}`, "Enchantment", `Whenever you ${event} a card, create a Treasure token.`, { kind: "triggered", trigger: { events: [event], actor: "you" }, steps: [pays ? { op: "create", amount: { fixed: 1 }, abilities: [0] } : { op: "gain-life", amount: { fixed: 1 } }], ...(cost === undefined ? {} : { cost }) }, 0); d.tags!.abilities = token("Treasure", 0).tags!.abilities.map((a) => ({ ...a, kind: "triggered", clause: 1, ...(filter === undefined ? {} : { trigger: { subject: filter } }) })) as never; return d; };
+      const none = waits([]), bare = none.filter((w) => w.hand === 0), held = none.filter((w) => w.hand > 0);
+      expect(bare.length).toBeGreaterThan(5);
+      expect(held.length).toBeGreaterThan(5);
+      expect(bare.filter((w) => w.cast)).toEqual([]);
+      expect(held.filter((w) => !w.cast)).toEqual([]);
+      const creature = { control: "you", token: null, type: "creature" }, instant = { control: "you", token: null, type: "instant" }, second = (i: number): DeckCard => { const d = file("trigger-asks", "Alphinaud Leveilleur", 0); d.card = { ...d.card, name: `Ear ${i}` }; return d; };
+      for (const [make, want] of [[second, false], [ear("cast", instant, true, { mana: "{1}" }), false], [ear("cast", instant), true], [ear("discard"), true], [ear("cast", creature), false], [ear("cast", instant, false), false], [ear("discard", creature), false]] as const) {
+        const l = waits(times(8, make)).filter((w) => w.hand === 0 && w.ear);
+        expect(l.length, make(0).card.oracleText!).toBeGreaterThan(1);
+        expect(l.every((w) => w.cast === want), make(0).card.oracleText!).toBe(true);
+      }
+    });
     test("a spell that waits until it draws three, cast by itself, goes to exile the same way", () => {
       const echo = made("Echo", "Sorcery", "Draw three cards.", { kind: "spell", steps: [{ op: "draw", amount: { count: "opponents" } }], counted: { steps: [{ op: "draw", amount: { count: "opponents" } }] }, beside: ["the second cast out of exile"] }), { ev, res } = play([...times(4, () => echo), ...times(30, () => land("Swamp")), ...times(20, idle)], { turns: 8, trials: 20 }), l = of(ev, "emit", EV_CAST, "Echo"), pair = l.filter((e) => l.some((x) => x.trial === e.trial && x.turn === e.turn + 1));
       expect(pair.length).toBeGreaterThan(8);
       // The cards of the graveyard: none of it after the first cast.
       for (const e of pair) if (l.filter((x) => x.trial === e.trial && x.turn <= e.turn).length === 1) expect(ev.slice(ev.indexOf(e)).find((x) => x.kind === "emit" && x.event === EV_UPKEEP)!.gy - of(ev.slice(ev.indexOf(e)), "emit", EV_DISCARD).filter((x) => key(x) === key(e)).length).toBe(e.gy);
       expect(res.unhandled!.map((u) => u.reason)).not.toContain("unit: the second cast out of exile");
+      // It gives more than it takes, and so does one that makes a token: cast with an empty hand too.
+      const box = token("Treasure", 0); Object.assign(box.tags!.units![0]!, { beside: ["the second cast out of exile"] });
+      const sip = made("Sip", "Sorcery", "Draw a card.", { kind: "spell", steps: [{ op: "draw", amount: { fixed: 1 } }], beside: ["the second cast out of exile"] });
+      for (const d of [sip, box]) {
+        const all = play([...times(10, () => d), ...times(12, () => land("Swamp")), ...times(30, () => spell(0))], { turns: 9, trials: 20, memoCheck: false }).ev, ups = of(all, "emit", EV_UPKEEP).filter((u) => u.hand === 0), next = ups.map((u) => all.slice(all.indexOf(u) + 1).find((x) => x.kind === "emit" && (x.event === EV_CAST || x.event === EV_DRAW))!);
+        expect(next.filter((x) => x.event === EV_CAST && x.card === d.card.name).length, d.card.name).toBeGreaterThan(1);
+      }
     });
     test("cast out of exile it has no second cast", () => {
       const luck = play([...times(8, () => file("exile-play", "Count on Luck")), ...times(10, () => cheap("Transpose")), ...times(14, () => land("Swamp"))], { turns: 7, trials: 20 }).ev;
@@ -185,7 +211,7 @@ describe("h: instead, unless, beside a token", () => {
     });
     test("of a card that waits for the third spell of a turn, it is the first", () => {
       const third = (i: number): DeckCard => { const d = spell(1, `Ashling ${i}`, "Artifact"); d.card.oracleText = "Magecraft"; d.tags = manaTags([triggerLine("cast", "an instant or sorcery spell", ["R"], 4, { gate: { kind: "unknown", text: "it's the third time" } as never })]); return d; };
-      const at: [string, number][] = [], more = play([...times(8, () => cheap("Transpose")), ...times(6, third), ...times(20, () => land("Mountain")), ...times(16, (i) => spell(1, `Zap ${i}`, "Sorcery"))], { turns: 8, trials: 24, memoCheck: false, castTriggerMana: true, castTriggerTrace: (e) => { at.push([`${e.trial}:${e.turn}`, e.castIndex]); } } as Partial<LegacyOptions>).ev;
+      const at: [string, number][] = [], more = play([...times(8, () => cheap("Transpose")), ...times(6, third), ...times(20, () => land("Mountain")), ...times(16, (i) => spell(1, `Zap ${i}`, "Sorcery"))], { turns: 8, trials: 40, memoCheck: false, castTriggerMana: true, castTriggerTrace: (e) => { at.push([`${e.trial}:${e.turn}`, e.castIndex]); } } as Partial<LegacyOptions>).ev;
       const began = new Set(casts(more).filter((c) => c.free).map((c) => key(c.e))), plain = at.filter(([k]) => began.has(k) && !of(more, "emit", EV_CAST).some((e) => key(e) === k && e.card.startsWith("Ashling")));
       expect(plain.length).toBeGreaterThan(3);
       for (const [k, n] of plain) expect(n, k).toBe(2);
