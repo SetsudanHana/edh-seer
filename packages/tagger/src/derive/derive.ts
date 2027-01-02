@@ -846,7 +846,8 @@ import { castClassFromPrint, castIsOnlyACondition, castsYourOwnCard } from "./ca
 // 655: #1993 -- Takes from the library that had no reader: cards laid in two piles, a land of the cards seen put onto the battlefield, one card of each of two kinds in one search, a land search with one more sentence, and the upkeep card of Keen Duelist. They land in counted alone.
 // 656: #1993 -- abilities used from the hand that are no cycling (Takenuma, Sokenzan, Greater Tanuki and others); rows gain counted only
 // 657: #1993 -- a condition on a trigger or on an ability is read from a closed list (your commander out, none of a kind, same or different names, hand, life, life gained, the city's blessing, graveyard counts, what happened this turn), and Skip your draw step; rows gain counted, limits.on or a trigger header
-export const DERIVE_VERSION = 657;
+// 658: #1993 -- a condition inside an effect is read from a closed list (if it is a Zombie card, if you control three or more artifacts, instead and otherwise), the shown top card by what it is, and you may pay or give up, if you do (an X up to the life gained, mana and life, two cards, a sacrifice); rows gain counted only
+export const DERIVE_VERSION = 658;
 
 /** "a nonland card from target opponent's graveyard or hand" (#1592): the object of a stored hand-or-graveyard pick. */
 const GRAVEYARD_OR_HAND_PICK = /\bfrom (?:target opponent|target player|that player|that opponent|an opponent)'s (?:graveyard or hand|hand or graveyard)$/i;
