@@ -844,7 +844,8 @@ import { castClassFromPrint, castIsOnlyACondition, castsYourOwnCard } from "./ca
 // 653: #1993 -- a clause that exiles the top cards of our own library and lets us play or cast them is read from its printed text into Unit.counted: how many, play or cast, and until when (this turn, our next turn, our next end step, as long as it stays exiled), with the life loss or scry before it, the one-colour mana beside it, both modes of Jeska's Will and the chosen word of Outpost Siege. Conditions, free casts, other mana and opponents' libraries are refused. 85 rows gain counted and nothing else; no pair reason moves.
 // 654: #1993 -- a draw whose number is counted or chosen is read from its printed text into Unit.counted: a draw and a discard that one card of a kind may stand for, a draw that untaps lands after it, cards of the hand given for as many new ones, a number of colours spent, of an opponent's hand or of our graveyard, and the drawing mode of 'choose one ... if you control a commander ... both'. A part not understood refuses the clause. 53 rows gain counted and nothing else; no pair reason moves.
 // 655: #1993 -- Takes from the library that had no reader: cards laid in two piles, a land of the cards seen put onto the battlefield, one card of each of two kinds in one search, a land search with one more sentence, and the upkeep card of Keen Duelist. They land in counted alone.
-export const DERIVE_VERSION = 655;
+// 656: #1993 -- abilities used from the hand that are no cycling (Takenuma, Sokenzan, Greater Tanuki and others); rows gain counted only
+export const DERIVE_VERSION = 656;
 
 /** "a nonland card from target opponent's graveyard or hand" (#1592): the object of a stored hand-or-graveyard pick. */
 const GRAVEYARD_OR_HAND_PICK = /\bfrom (?:target opponent|target player|that player|that opponent|an opponent)'s (?:graveyard or hand|hand or graveyard)$/i;
