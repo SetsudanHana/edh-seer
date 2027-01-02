@@ -207,7 +207,8 @@ export const stepsDo = (steps: readonly { op: string; to?: string; exile?: unkno
 /** THE CYCLING JOBS: the engine's own reading of the card (`cyclerOf`) says whether the pilot cycles it, to draw (`cycling`) or for a land (`typecycling`). The card's cycling clause reads when its row holds a record for it (`CardTags.faces`); one that reads and is never cycled is declined (an {X} in the cost, a trigger that hits us, a search for another kind).
  *  A held answer is cycled for a land and never to draw, as in the run. Every other job is as it was. */
 export function cyclingRun(dc: DeckCard, clauses: readonly JobClause[], was: CardRun): { clauses: readonly JobClause[]; run(job: Job): CardRun } {
-  const uses = cyclerOf(dc), read = dc.tags?.faces?.some((f) => f.keywords.some((k) => k.name === "cycling")) === true, does: Job | undefined = uses === undefined ? undefined : uses.finds ? "typecycling" : "cycling";
+  // A use from the hand that is no cycling is a clause of the card (`runOf`, working-cards.ts).
+  const found = cyclerOf(dc), uses = found?.hand === undefined ? found : undefined, read = dc.tags?.faces?.some((f) => f.keywords.some((k) => k.name === "cycling")) === true, does: Job | undefined = uses === undefined ? undefined : uses.finds ? "typecycling" : "cycling";
   return {
     clauses: clauses.map((c) => (c.job === "cycling" || c.job === "typecycling" ? { ...c, read } : c)),
     run: (job) => (job !== "cycling" && job !== "typecycling" ? was : { held: was.held && !(does === job && uses!.finds), runs: () => does === job, declined: () => read && does !== job }),

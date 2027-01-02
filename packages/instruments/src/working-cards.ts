@@ -18,8 +18,9 @@ import { buildDeckCards } from "@edh-seer/matcher/deck-cards";
 import { isFetchSource } from "@edh-seer/matcher/mana-lines";
 import { resolveDeck } from "@edh-seer/matcher/orchestrate";
 import { planCard } from "@edh-seer/matcher/sim-clause-plan";
-import { CREATURE_MODE } from "@edh-seer/matcher/sim-clauses";
+import { CREATURE_MODE, type ClauseDef } from "@edh-seer/matcher/sim-clauses";
 import { cutCheck } from "@edh-seer/matcher/sim-cost-reducer";
+import { handUseOf } from "@edh-seer/matcher/sim-cycling";
 import { deathsOf } from "@edh-seer/matcher/sim-half-card";
 import { readDeck, withDeckType } from "@edh-seer/matcher/sim-deck-type";
 import { readCard } from "@edh-seer/matcher/sim-more-triggers";
@@ -92,7 +93,9 @@ for (const d of loaded) {
   const isHeld = new Set(library.filter((_, i) => marks.library[i]!.held !== undefined).map((dc) => dc.card.name));
   const deck = emptyDeck(), done = new Set<string>();
   // Of the cards that are cast: a held one never is, and a cost the run declined is a row of it.
-  const plans = all.map((dc, i) => ({ name: dc.card.name, ...planCard(read[i]!, commander.has(dc.card.name), countsAsLand(dc.card) ? "tapped" : undefined, deaths) })).filter((p) => !isHeld.has(p.name));
+  /** What it runs, and the ability it is used for from the hand: a card of the library alone. */
+  const runOf = (i: number, name: string, dc: DeckCard): ClauseDef[] => [...planCard(read[i]!, commander.has(name), countsAsLand(dc.card) ? "tapped" : undefined, deaths).run, ...(commander.has(name) ? [] : [handUseOf(read[i]!)?.def ?? []].flat())];
+  const plans = all.map((dc, i) => ({ name: dc.card.name, ...planCard(read[i]!, commander.has(dc.card.name), countsAsLand(dc.card) ? "tapped" : undefined, deaths), run: runOf(i, dc.card.name, dc) })).filter((p) => !isHeld.has(p.name));
   // What a clause that runs leaves out of itself is a row on the clause too (`ClauseDef.leftOut`), and no word that it does not run.
   for (const p of plans) for (const d of p.run) for (const x of d.leftOut ?? []) if (x.clause === d.clause && notRun.get(`${p.name}#${d.clause}`) === x.reason) notRun.delete(`${p.name}#${d.clause}`);
   const uses = tokenUses(read, plans.map((p) => (p.cost !== undefined && notRun.has(`${p.name}#${p.cost.clause}`) ? undefined : p.cost)), plans.flatMap((p) => p.run.filter((x) => !notRun.has(`${p.name}#${x.clause}`))));
@@ -103,7 +106,7 @@ for (const d of loaded) {
     // A fetchland's activation is the land path's, so no clause of the plan holds it: it runs (owner: a fetchland is working ramp).
     const fetch = countsAsLand(dc.card) && isFetchSource(dc);
     // Read for the mode a "choose one" takes; whether the clause runs is the result's to say. (The template of a land's own enters-tapped clause only has to be one that was read.)
-    const defs = planCard(read[at]!, commander.has(name), countsAsLand(dc.card) ? "tapped" : undefined, deaths).run;
+    const defs = runOf(at, name, dc);
     const run: CardRun = {
       held: isHeld.has(name),
       declined: (c) => reason(c)?.startsWith("declined:") === true,

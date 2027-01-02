@@ -71,7 +71,7 @@ test("a colour before \"or\" shares the type after it: a blue creature card or a
 
 describe("what is not read", () => {
   // At random; an ability used from the hand; a number of counters; a lesser mana value; the cards put there this turn; X; an opponent's choice; any player's graveyard; the card itself; a type chosen; life for its value; a second sentence about it; the spell exiled; several kinds of target.
-  test.each(["Charmbreaker Devils", "Takenuma, Abandoned Mire", "Meren of Clan Nel Toth", "Scrap Trawler", "Garna, the Bloodflame", "Death Denied", "Tasigur, the Golden Fang", "Pulse of Murasa", "Squee, Goblin Nabob", "Creeping Renaissance", "Healing Technique", "Emeria Shepherd", "Treasured Find", "Reconstruct History", "Mausoleum Turnkey"])("%s", (name) => {
+  test.each(["Charmbreaker Devils", "Meren of Clan Nel Toth", "Scrap Trawler", "Garna, the Bloodflame", "Death Denied", "Tasigur, the Golden Fang", "Pulse of Murasa", "Squee, Goblin Nabob", "Creeping Renaissance", "Healing Technique", "Emeria Shepherd", "Treasured Find", "Reconstruct History", "Mausoleum Turnkey"])("%s", (name) => {
     expect(units(name).filter((u) => u.counted !== undefined)).toEqual([]);
   });
   test.each([

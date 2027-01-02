@@ -82,8 +82,10 @@ const movesHand = (d: ClauseDef): boolean => {
 export function moverClauses(dc: DeckCard, commander = false, deck: readonly DeckCard[] = []): ReadonlySet<number> {
   return dc.tags === null ? new Set() : new Set(planOf(dc, commander, deck).run.filter(movesHand).map((d) => d.clause));
 }
-/** The pilot may cycle the card (`cyclerOf`, as `legacy.ts` asks it: a card of the library, never a commander), which moves a card to the hand: the one drawn, or the land found. A held answer that draws is never cycled, and its swap changes nothing. */
-const cycles = (dc: DeckCard, commander: boolean): boolean => !commander && cyclerOf(dc) !== undefined;
+/** The pilot may cycle the card, or use it from the hand in another way that moves a card there (`cyclerOf`, as `legacy.ts` asks it: a card of the library, never a commander), which moves a card to the hand: the one drawn, or the land found. A held answer that draws is never cycled, and its swap changes nothing. */
+const cycles = (dc: DeckCard, commander: boolean): boolean => { const x = commander ? undefined : cyclerOf(dc); return x !== undefined && (x.hand === undefined || movesHand(x.def)); };
+/** Without the ability used from the hand, which the engine then does not read. */
+const lessHand = (units: readonly Unit[]): Unit[] => units.map((u) => { if (u.counted?.from !== "hand") return u; const { counted: _was, ...rest } = u; return rest; });
 /** What the faces print, less cycling. */
 const lessCycling = (dc: DeckCard): NonNullable<DeckCard["tags"]>["faces"] => dc.tags?.faces?.map((f) => ({ ...f, keywords: f.keywords.filter((k) => k.name !== "cycling") }));
 export const isMover = (dc: DeckCard, commander = false, deck: readonly DeckCard[] = []): boolean => moverClauses(dc, commander, deck).size > 0 || cycles(dc, commander);
@@ -115,7 +117,7 @@ export function vanillaOf(dc: DeckCard, commander = false, deck: readonly DeckCa
   const clauses = moverClauses(dc, commander, deck), cycled = cycles(dc, commander);
   if (dc.tags === null || (clauses.size === 0 && !cycled)) return dc;
   const faces = cycled ? { faces: lessCycling(dc) } : {};
-  if (clauses.size === 0) return { ...dc, tags: { ...dc.tags, ...faces } };
+  if (clauses.size === 0) return { ...dc, tags: { ...dc.tags, ...(cycled ? { units: lessHand(dc.tags.units as readonly Unit[]) } : {}), ...faces } };
   const read = readIn(dc, deck).tags!.units as readonly (Unit & { x?: number })[];
   // Our half of a clause in which opponents act too is read by its printed words, which a step that draws nothing would not agree with: the steps swapped are those that half has.
   const units = (oursOf(dc).tags!.units as readonly Unit[]).map((u, i): Unit => {
@@ -127,7 +129,7 @@ export function vanillaOf(dc: DeckCard, commander = false, deck: readonly DeckCa
     if (u.counted !== undefined && as.counted === undefined) return { ...u, ...paid, counted: { ...u.counted, steps: [...u.counted.steps.slice(0, u.counted.both ?? 0), ...swap(as.steps)] } };
     return { ...u, ...paid, steps: swap(u.steps), ...(u.modes !== undefined ? { modes: { ...u.modes, modes: u.modes.modes.map(swap) } } : {}) };
   });
-  return { ...dc, tags: { ...dc.tags, units, ...faces } };
+  return { ...dc, tags: { ...dc.tags, units: cycled ? lessHand(units) : units, ...faces } };
 }
 /** F1's deck: every mover, library and commanders, swapped. */
 export const vanillaDeck = (deck: DeckInputs): DeckInputs => { const all = [...deck.library, ...deck.commanders]; return { ...deck, commanders: deck.commanders.map((c) => vanillaOf(c, true, all)), library: deck.library.map((c) => vanillaOf(c, false, all)) }; };
@@ -141,8 +143,8 @@ export function swapViolations(original: DeckCard, swapped: DeckCard, gateOrigin
   const po = original.tags === null ? undefined : planOf(original, commander, gateOriginal), ps = swapped.tags === null ? undefined : planOf(swapped, commander, gateSwapped);
   if (po?.refusal !== ps?.refusal || JSON.stringify([...(po?.ran ?? [])]) !== JSON.stringify([...(ps?.ran ?? [])])) out.push(`the plan changed (refusal ${po?.refusal}, ran ${[...(po?.ran ?? [])]} -> refusal ${ps?.refusal}, ran ${[...(ps?.ran ?? [])]})`);
   if (JSON.stringify(po?.run.map(frameOf)) !== JSON.stringify(ps?.run.map(frameOf))) out.push("a clause runs at another time, asks something else or has another cost");
-  const movers = moverClauses(original, commander, gateOriginal);
-  const keep = (stored: DeckCard, deck: readonly DeckCard[]): string => { const dc = readIn(stored, deck); return JSON.stringify([(dc.tags?.units as readonly Unit[] | undefined)?.filter((u) => !movers.has(u.clause)), dc.tags?.abilities]); };
+  const movers = moverClauses(original, commander, gateOriginal), used = cycles(original, commander);
+  const keep = (stored: DeckCard, deck: readonly DeckCard[]): string => { const dc = readIn(stored, deck), units = (dc.tags?.units ?? []) as readonly Unit[]; return JSON.stringify([(used ? lessHand(units) : units).filter((u) => !movers.has(u.clause)), dc.tags?.abilities]); };
   if (keep(original, gateOriginal) !== keep(swapped, gateSwapped)) out.push("a clause that is no mover, or the abilities, changed");
   const faces = (dc: DeckCard): string => JSON.stringify(cycles(original, commander) ? lessCycling(dc) : dc.tags?.faces);
   if (faces(original) !== faces(swapped)) out.push("a keyword of a face, cycling aside, changed");
