@@ -31,7 +31,7 @@ const stepsIn = (u: Unit): Step[] => [...u.steps, ...(u.modes?.modes.flat() ?? [
 
 /** A CARD OF OUR LIBRARY OR OUR GRAVEYARD INTO THE HAND WITH NO DRAW (`toHand`): a look, a reveal or a mill that takes one, a search for one to the hand or to the top, a card of the graveyard returned to the one or put on the other (`Step.back`). A half-read form names no zone, and its reviewed row says which it is. */
 const takesToHand = (s: Step, steps: readonly Step[]): boolean => {
-  if (s.look !== undefined) return s.look.takes.some((t) => t.to === undefined);
+  if (s.look !== undefined) return s.look.split !== undefined || s.look.takes.some((t) => t.to === undefined);
   if (s.back !== undefined) return true;
   if (s.op === "put") return s.to === "hand" && (s.from === undefined || s.from === "library");
   return s.op === "search" && steps.some((x) => x.op === "put" && x.to === "library" && x.position === "top");
@@ -123,7 +123,13 @@ export function jobClauses(dc: DeckCard, rows: ListIndex): JobClause[] {
     // "Artifact landcycling {2}" is no keyword line to the segmenter.
     if (c.keyword || /^[\w ]*\wcycling \{/i.test(c.text)) { const k = /^(\w[\w ]*)?cycling\b/i.exec(c.text); if (k !== null) out.push({ job: k[1] === undefined ? "cycling" : "typecycling", clause: c.clause, cls: "a", read: false }); continue; }
     const u = units.find((x) => x.clause === c.clause);
-    if (u?.read.complete === true) { const cls = classOfForm(dc, u, texts); for (const job of formJobs(dc, u)) out.push({ job, clause: c.clause, cls, read: true }); continue; }
+    if (u?.read.complete === true) {
+      const cls = classOfForm(dc, u, texts), named = formJobs(dc, u);
+      for (const job of named) out.push({ job, clause: c.clause, cls, read: true });
+      // A half the reading leaves out (`CountedReading.beside`) is no job done: its reviewed row still says there is one.
+      if ((u as { beside?: unknown }).beside !== undefined) for (const [, clause, job, was] of listed) if (clause === c.clause && was !== "none" && !named.has(job)) out.push({ job, clause, cls: was, read: false });
+      continue;
+    }
     for (const [, clause, job, cls] of listed) if (clause === c.clause && cls !== "none") out.push({ job, clause, cls, read: false });
   }
   return out;
@@ -188,6 +194,16 @@ export function stateOf(clauses: readonly JobClause[], job: Job, run: CardRun): 
   if (by.length > 0) return { state: "working", readable, by };
   return { state: fires.some((c) => run.declined(c.clause)) ? "declined" : readable ? "refused" : "unread", readable, by };
 }
+/** The step that does the job, by the op of the run step. */
+export const DOES: Readonly<Record<string, readonly Job[]>> = { draw: ["draw"], put: ["ramp", "toHand", "toPlay"], exile: ["toPlay"], return: ["ramp", "toHand"], create: ["treasure", "tokens", "clueFood", "copies"] };
+/** DO THE STEPS THAT RUN DO THE JOB? Asked of a "choose one", which runs one mode of it, and of a clause that leaves a part of itself out. */
+export const stepsDo = (steps: readonly { op: string; to?: string; exile?: unknown; look?: { split?: unknown; takes: readonly { to?: string }[] } }[], job: Job): boolean => steps.some((x) => {
+  if (DOES[x.op]?.includes(job) !== true) return false;
+  const puts = (to: string | undefined): boolean => x.look?.takes.some((t) => t.to === to) === true;
+  if (job === "ramp") return x.look === undefined ? x.to === "battlefield" : puts("battlefield");
+  if (job === "toHand") return x.look === undefined ? x.to !== "battlefield" : x.look.split !== undefined || puts(undefined);
+  return job !== "toPlay" || x.exile !== undefined;
+});
 /** THE CYCLING JOBS: the engine's own reading of the card (`cyclerOf`) says whether the pilot cycles it, to draw (`cycling`) or for a land (`typecycling`). The card's cycling clause reads when its row holds a record for it (`CardTags.faces`); one that reads and is never cycled is declined (an {X} in the cost, a trigger that hits us, a search for another kind).
  *  A held answer is cycled for a land and never to draw, as in the run. Every other job is as it was. */
 export function cyclingRun(dc: DeckCard, clauses: readonly JobClause[], was: CardRun): { clauses: readonly JobClause[]; run(job: Job): CardRun } {

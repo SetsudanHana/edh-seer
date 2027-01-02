@@ -25,7 +25,7 @@ import { E5B_TRIGGER_VERBS, asksOf, counterCostOf, type CounterCost, type Shared
 import { MODE_OPS, chooseMode, landsPutBy, unrunnable } from "./clause-exec.js";
 import { boardGateOf, type BoardGate } from "../../gate.js";
 import { filterGaps, isOfChosenType } from "./object.js";
-import { ASSUMES_HANDS, COUNTS, countable, givesCards, kindOnly, ofBoard, tell } from "./counts.js";
+import { ASSUMES_HANDS, ASSUMES_PILES, ASSUMES_TOP, COUNTS, countable, givesCards, kindOnly, OPPONENT_TOP, ofBoard, tell } from "./counts.js";
 import { throwsHand } from "./wheels.js";
 import { isArtifactKind, type TokenKind } from "./token-kinds.js";
 import type { TokenStep } from "./tokens.js";
@@ -56,6 +56,8 @@ export interface ClauseStep {
   upTo?: true;
   /** What the cards a search finds have in common (`Step.share`). */
   share?: "land-type";
+  /** What each card a search finds has to be, one card for each (`Step.each`). */
+  each?: SubjectFilter[];
   /** THE TOP OF THE LIBRARY, looked at, revealed or milled, and which of the cards go where (`Step.look`): all of it is this one step, a put from the library to the hand. */
   look?: LibraryLook;
   /** THE TOP CARDS OF THE LIBRARY, EXILED, AND WE MAY PLAY THEM (`Step.exile`); beside `look`, the one of its takes that goes there. */
@@ -150,6 +152,8 @@ export interface ClauseDef {
   fewer?: readonly ClauseDef[];
   /** ... and of one with a mode that makes a creature: the clause that prints the mode, and the same clause without it, which is the one that is run in a deck with no use for that creature (owner ruling 2026-12-26; `tokenUses`). */
   creature?: { clause: number; without: ClauseDef };
+  /** The spell exiles itself as it resolves (`CountedReading.exiled`). */
+  exiled?: true;
   /** What of it is not run, by the clause that prints it, and why: a row each of the not-run list. The modes of it that are never taken; or, on the clause itself, what it does beside its number (`SharedUnit.beside`). */
   leftOut?: { clause: number; reason: string }[];
 }
@@ -172,6 +176,7 @@ function amountOf(a: Amount | undefined): ClauseAmount | string | undefined {
   if ("fixed" in a) return { fixed: a.fixed };
   if ("x" in a) return { x: true };
   if ("count" in a) {
+    if (a.count === "opponent-top") return { fixed: OPPONENT_TOP };
     if (typeof a.count !== "string") { const g = filterGaps(kindOnly(a.count)); if (g.length > 0) return g[0]!; }
     return { count: a.count, ...(a.plus === undefined ? {} : { plus: a.plus }), ...(a.times === undefined ? {} : { times: a.times }) };
   }
@@ -216,6 +221,7 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
   if (s.target === true) out.target = true;
   if (s.upTo === true) out.upTo = true;
   if (s.share !== undefined) out.share = s.share;
+  if (s.each !== undefined) { const gap = s.each.flatMap(filterGaps)[0]; if (gap !== undefined) return gap; out.each = s.each; }
   if (s.look !== undefined) {
     const gap = [...(s.look.until ?? []), ...s.look.takes.flatMap((t) => t.of ?? [])].flatMap(filterGaps)[0];
     if (gap !== undefined) return gap;
@@ -464,15 +470,18 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
       def.modes = { choose: 1, modes, chosen };
     }
     // CEILING: asked of an activated search only: a spell's or a trigger's search with such a list still finds a card with either subtype. The list itself is derive's to fix. Measured 2026-12-21 over the 32,606 tagged cards: 1 activated clause that would run is refused by it (Radioactive Spider), and the five Panoramas, the only others that list several, are not.
-    if (def.activation !== undefined) { const f = def.steps.find((x) => x.op === "search")?.object; if (f !== undefined && f !== "self" && Array.isArray(f.subtype) && f.subtype.length > 1 && !subtypesOffered(f.subtype, text)) { skip("filter: subtypes named together"); continue; } }
+    if (def.activation !== undefined) { const find = def.steps.find((x) => x.op === "search"), f = find?.each === undefined ? find?.object : undefined; if (f !== undefined && f !== "self" && Array.isArray(f.subtype) && f.subtype.length > 1 && !subtypesOffered(f.subtype, text)) { skip("filter: subtypes named together"); continue; } }
     // A LOOT THAT COSTS CARDS (Bazaar of Baghdad: draw two, discard three) is no draw, and the pilot has no measure of when it is worth it.
     // CEILING: refused, so the card is not used at all, where a player with cards to spare would. Measured 2026-12-22 over the 32,606 tagged cards: 3 abilities, two of them on cards that would run (Bazaar of Baghdad, Magus of the Bazaar), in none of the 277 decks.
     if (def.activation !== undefined) { const n = def.steps.every((x) => (x.op !== "draw" && x.op !== "discard") || countable(x.amount)) ? tell(def.steps) : undefined; if (n !== undefined && n.discards > n.draws && !def.steps.some(throwsHand)) { skip("step: discards more than it draws"); continue; } }
     if (def.activation !== undefined) def.activation.landsPut = landsPutBy(def.steps);
     if ((u as SharedUnit).both === true) def.both = true;
+    if ((u as SharedUnit).exiled === true) def.exiled = true;
     if ((u as SharedUnit).x !== undefined) { def.x = (u as SharedUnit).x!; def.counted = true; }
+    if (u.steps.some((x) => x.amount !== undefined && "count" in x.amount && x.amount.count === "opponent-top")) def.assumes = ASSUMES_TOP;
     for (const x of def.steps) {
       if (x.back !== undefined && x.target === true) def.aims = true;
+      if (x.look?.split !== undefined) def.assumes = ASSUMES_PILES;
       if (x.amount === undefined || !("count" in x.amount)) continue;
       def.counted = true;
       if (x.op === "draw" && x.amount.count !== "opponents") def.moves = true;
@@ -497,9 +506,9 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
   if (paid !== undefined) for (const d of defs) if (d.kind === "spell") d.cost = paid;
   // AN "INSTEAD" SIBLING REPLACES THE BASE CLAUSE ("Draw two cards. If you control a Mountain, draw three cards instead."): the sibling unit reads `link: instead` and does not compile, and the base clause alone would play the non-instead branch every time. The whole card is refused, as for a cost.
   // CEILING: refuse the whole card rather than carry the replacement (the form has no `otherwise` link on a clause yet, CF2). Measured 2026-12-17: 4 cards of the 277 decks change class (Far Wanderings kept -> lost; The Eighth Doctor, Aang's Journey, Cleric Class gained -> neither); 32 corpus cards hold a compiled def next to an instead sibling.
-  // Each activated ability is a whole of its own (CR 602.1), so what one says "instead" of is in it; and a win on an empty library replaces no clause here.
+  // Each activated ability is a whole of its own (CR 602.1), so what one says "instead" of is in it; and a win on an empty library, or a search for more, replaces no clause here.
   // A static line that makes our spells cheaper is an ability of its own, which a replacement beside it says nothing of (The Water Crystal; CR 614.1a): it stays, and the replacement is judged as any other half of the card.
-  const instead = units.some((u) => u.kind !== "activated" && u.read.unread.includes("link: instead") && !WINS_INSTEAD.test(segs.find((g) => g.id === u.clause)?.text ?? ""));
+  const instead = units.some((u) => u.kind !== "activated" && u.read.unread.includes("link: instead") && !NO_INSTEAD.test(segs.find((g) => g.id === u.clause)?.text ?? ""));
   const beside = defs.filter((d) => d.cuts === undefined);
   if (instead && beside.length > 0) {
     for (const d of beside) skipped.push({ card: name, clause: d.clause, reason: "link: instead (sibling clause)", all: ["link: instead (sibling clause)"], class: "unhandled", verbs: d.steps.map((x) => x.op) });
@@ -511,6 +520,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
 
 /** The counts of no board a spell that draws by them waits for too. */
 const WAITS: ReadonlySet<unknown> = new Set(["colors-spent", "graveyard-creatures"]);
-const WINS_INSTEAD = /^if you would draw a card while your library has no cards in it, you win the game instead\.$/i;
+/** An "instead" that takes nothing from the clause beside it: a win for a draw from an empty library, or a search for more of the same lands (Far Wanderings, Nissa's Pilgrimage), which is not made (`harmless.ts`). */
+const NO_INSTEAD = /^(?:if you would draw a card while your library has no cards in it, you win the game instead|(?:threshold — )?if there are seven or more cards in your graveyard, instead search your library for up to three basic land cards, put them onto the battlefield tapped, then shuffle|(?:spell mastery — )?if there are two or more instant and\/or sorcery cards in your graveyard, search your library for up to three basic Forest cards instead of two)\.$/i;
 /** The card's ClauseDefs, in clause order. */
 export const compileClauses = (dc: DeckCard): ClauseDef[] => compileClausesDetailed(dc).defs;

@@ -2148,7 +2148,7 @@ export type Op = (typeof OPS)[number];
 /** A NUMBER THE GAME IS ASKED FOR, by name: a closed list, each a printed phrase a reader of derive holds (`our-share.ts`). `opponents`: "the number of opponents you have". `hand`: the cards in our hand, all of them for a discard ("discard your hand"). `discarded`, `drawn`: the cards we discarded, or drew, "this way", by the steps before. `most-discarded`: "the greatest number of cards a player discarded this way".
  *  `hand-behind`: the cards an opponent's hand has more than ours; `colors-spent`: the colours of mana spent to cast the spell; `graveyard-creatures`: the creature cards of our graveyard (`derive/counted-draws.ts`).
  *  The rest are read off our board (`BoardCount`). How true each is, is said where it is counted (matcher `sim/engine/counts.ts`). */
-export type CountName = "opponents" | "hand" | "discarded" | "drawn" | "most-discarded" | "opponent-hand" | "hand-behind" | "colors-spent" | "graveyard-creatures" | BoardCount;
+export type CountName = "opponents" | "hand" | "discarded" | "drawn" | "most-discarded" | "opponent-hand" | "hand-behind" | "colors-spent" | "graveyard-creatures" | "opponent-top" | BoardCount;
 /** A NUMBER READ OFF WHAT WE CONTROL: the greatest power among our creatures (all of them, or the non-Human ones), the power of one target creature of ours, the power of the creature whose ability it is, the greatest mana value among our permanents (all, the artifacts, the historic ones), the Islands we control, and the mana value of a commander of ours on the battlefield or in the command zone. */
 export type BoardCount = "greatest-power" | "greatest-power-nonhuman" | "target-power" | "own-power" | "greatest-mana-value" | "greatest-mana-value-artifact" | "greatest-mana-value-historic" | "islands" | "commander-mana-value";
 /** The amount a step moves, counts or sets (spec 2.9). `count` is read over the seats; from O2 only seats still in the game count an `opponents`. A `count` that is a filter is how many permanents we control satisfy it (`derive/type-count.ts`; written only in a `CountedReading`); `times`: that many for each of them ("4 life for each ..."). */
@@ -2161,8 +2161,9 @@ export type Cond =
   | { kind: "when-you-do"; step: number };
 /** WHICH OF THE CARDS LOOKED AT GO WHERE (#1993): at most `n` of those that satisfy one of the filters `of` (absent: any card), to the hand, or onto the battlefield (a land, `tapped` or not) or the top of the library. "You may" and "up to" are the same most. `orElse`: only where the take before it took nothing ("Otherwise, put it into your hand"). */
 export interface LibraryTake { of?: SubjectFilter[]; n: number | "all"; to?: "battlefield" | "library" | "exile"; tapped?: true; orElse?: true }
-/** THE TOP OF OUR LIBRARY, LOOKED AT (CR 701.20e), revealed (CR 701.20a) or milled (CR 701.17a): `n` cards, or all down to the first that satisfies one of `until`; the takes in order; and where the rest go. A card taken is put into the hand, which is no draw (CR 121.5). Written by `derive/library-take.ts`. */
-export interface LibraryLook { n?: number; until?: SubjectFilter[]; how: "look" | "reveal" | "mill"; takes: LibraryTake[]; rest: "graveyard" | "bottom" | "top" }
+/** THE TOP OF OUR LIBRARY, LOOKED AT (CR 701.20e), revealed (CR 701.20a) or milled (CR 701.17a): `n` cards, or all down to the first that satisfies one of `until`; the takes in order; and where the rest go. A card taken is put into the hand, which is no draw (CR 121.5). Written by `derive/library-take.ts`.
+ *  `split`: the cards are parted into two piles and one of them is the take, with no other beside it (CR 700.3; `derive/library-piles.ts`): an opponent parts them and we choose ("theirs"), we part them and an opponent chooses ("ours"), or they lie as they come, half in each, and an opponent chooses ("blind"). */
+export interface LibraryLook { n?: number; until?: SubjectFilter[]; how: "look" | "reveal" | "mill" | "exile"; split?: "theirs" | "ours" | "blind"; takes: LibraryTake[]; rest: "graveyard" | "bottom" | "top" | "exile" }
 /** WHICH CARDS OF OUR GRAVEYARD COME BACK (#1993), to the hand or to the top of the library: at most `n` of those that satisfy one of the filters `of` (absent: any card); `least`: so many targets there must be ("return two target creature cards"; CR 601.2c); `other`: not the card whose ability it is. That they are targets, and that there may be none, is `Step.target` and `Step.upTo`. Written by `derive/graveyard-take.ts`. */
 export interface GraveyardTake { of?: SubjectFilter[]; n: number | "all"; least?: number; other?: true }
 /** THE CARDS OF OUR LIBRARY WE EXILE AND MAY PLAY (#1993): `how`: "play" allows a land too, "cast" none (CR 701.18b); `until`: when the permission ends ("this turn", the end of our next turn, our next end step, or never while the card stays in exile); `choose`: of the cards exiled, the one chosen alone. Written by `derive/exile-play.ts`. */
@@ -2179,6 +2180,8 @@ export interface Step {
   target?: true; upTo?: true;
   /** What the cards a search finds have in common (#1993): "that share a land type" (CR 205.3i). Written only in a `CountedReading`. */
   share?: "land-type";
+  /** What each card a search finds has to be, one card for each (#1993): "a Forest card and a Plains card". `object` is any of them. Written only in a `CountedReading`. */
+  each?: SubjectFilter[];
   /** A put from the library to the hand that says all the clause does with the top of the library (#1993). Written only in a `CountedReading`. */
   look?: LibraryLook;
   /** The cards of our graveyard a return to the hand, or a put on top of the library, takes (#1993). Written only in a `CountedReading`. */
@@ -2240,6 +2243,8 @@ export interface CountedReading {
   both?: number;
   /** What the clause does beside its steps that nobody plays, in words (the other mode of a "choose both"; more for an X of ten). */
   beside?: string[];
+  /** The spell exiles itself as it resolves ("Exile Genesis Ultimatum."), in the words of the same clause. */
+  exiled?: true;
   steps: Step[]; header?: TriggerHeader; cost?: Payment; each?: true; mode?: number }
 /** ONE PRINTED RULES CLAUSE AS ONE RESOLUTION (spec 2.9): the segmenter's clause, its steps in record order. `CardTags.abilities` stay the edge records; this is the record the engine compiles from.
  *  CEILING: written so far: `clause`, `face`, `kind`, `steps` (op, may, fixed / X / opponents amounts, a stored unless-pays, `from` / `to` for a put from or into the hand), `cost`, `mana` (activated only: a triggered mana ability, CR 605.1b, is not marked), `modes`, `functionsIn` (stack only: a self-cast trigger and an own-cost modifier; other zones wait for CF3), `trigger`, `Step.object: "self"`, `read`; the residue check is the next CF1 task. */

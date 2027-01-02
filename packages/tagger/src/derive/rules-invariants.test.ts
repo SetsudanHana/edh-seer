@@ -152,6 +152,7 @@ const TESTED: Record<string, string> = {
   "702.4": "effect-kind.test.ts — Double Strike is a keyword, not the verb double (Akim, the Soaring Wind) (#1141)",
   "702.153a": "emits.test.ts / derive.test.ts — casualty N sacrifices a creature with power N or greater (Anhelo's grant, Make Disappear's keyword line)",
   "702.177a": "repeats.test.ts — an Exhaust ability repeats once (Loot, the Pathfinder)",
+  "700.3": "derive/library-piles.test.ts — the top cards of our library in two piles are read as one look (Fact or Fiction; #1993)",
   "700.11": "intervening-if.test.ts — 'you descended this turn' cares about permanents hitting your graveyard",
   "701.14a": "derive.test.ts — a fight's dealer is the fighting creature, not the spell",
   "603.2e": "derive.test.ts — a token created tapped is not 'tapped' by an effect: no taps event for a permanent that arrives that way",

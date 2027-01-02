@@ -119,6 +119,13 @@ describe("the swap", () => {
     expect(v.tags!.units![0]!.steps).toEqual([{ op: "draw", amount: { fixed: 0 } }]);
     expect(isMover(v)).toBe(false);
   });
+  test("of two piles none goes into the hand", () => {
+    const d = draw(0), look = { n: 5, how: "reveal", split: "theirs", takes: [], rest: "graveyard" };
+    d.tags!.units![0] = { clause: d.tags!.units![0]!.clause, kind: "spell", steps: [{ op: "put", from: "library", to: "hand", look }], read: { complete: true, unread: [] } } as never;
+    expect(isMover(d)).toBe(true);
+    const { split: _s, ...left } = look;
+    expect(vanillaOf(d).tags!.units![0]!.steps).toEqual([{ op: "put", from: "library", to: "hand", look: left }]);
+  });
   test("a look at the library takes no card into the hand, and a land of it still goes onto the battlefield", () => {
     const d = draw(0), look = { n: 4, how: "look", takes: [{ of: [{ type: "land" }], n: 1, to: "battlefield", tapped: true }, { n: 1, orElse: true }], rest: "bottom" };
     d.tags!.units![0] = { clause: d.tags!.units![0]!.clause, kind: "spell", steps: [{ op: "put", from: "library", to: "hand", look }], read: { complete: true, unread: [] } } as never;

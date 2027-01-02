@@ -57,7 +57,7 @@ import { cutCheck, describes, lessBy, type CostCut } from "./cost-reducer.js";
 import { readDeck } from "./deck-type.js";
 import { hears, createDispatcher, factsOfCard, type Dispatcher, type Sub } from "./dispatch.js";
 import { SPELL_EXILED } from "./harmless.js";
-import { LEAST, countCheck, givesCards, leastOf, ofBoard, tell, type BoardNumber, type Facts, type Told, type TypeCount } from "./counts.js";
+import { LEAST, countCheck, givesCards, leastOf, ofBoard, pileOf, tell, type BoardNumber, type Facts, type Told, type TypeCount } from "./counts.js";
 import { asItIsCast, profitsFromDraws, type Punisher } from "./wheels.js";
 import { landOnly, PROLIFERATE_KINDS, landsPutBy, runClause, type ExecEnv } from "./clause-exec.js";
 import { type ActionEventKind, EVENT_OF_VERB, EV_BEGIN_COMBAT, EV_CAST, EV_CREATE_TOKEN, EV_COUNTER_ADDED, EV_DIES, EV_DISCARD, EV_DRAW, EV_DRAW_STEP, EV_END_STEP, EV_FIRST_MAIN, EV_SECOND_MAIN, TURN_STEPS, EV_ENTERS, EV_GAIN_LIFE, EV_LEAVES, EV_LOSE_LIFE, EV_SACRIFICE, EV_SCRY, EV_SHUFFLE, EV_SURVEIL, EV_UPKEEP } from "./events.js";
@@ -833,7 +833,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // A COMMANDER (#1985) runs its TRIGGERED clauses like a library card's: they subscribe as it enters (cast from the command zone, or from the hand for an accelerant commander) and go as it leaves (`leave`, including the return to the command zone). Its spell clauses do not apply (`planCard`).
   const spellDefs = new Map<DeckSlot, ClauseDef[]>();
   const trigDefs = new Map<DeckSlot, ClauseDef[]>();
-  const searchPools = new Map<object, { pool: Set<DeckSlot>; names: Set<string> }>();
+  const searchPools = new Map<object, { pool: Set<DeckSlot>; names: Set<string>; /** The cards of each kind, where the search finds one for each (`ClauseStep.each`). */ each?: Set<DeckSlot>[] }>();
   /** The activated clauses the pilot may use, by card. */
   const actDefs = new Map<DeckSlot, ActSpec[]>();
   /** The activated clauses of a card's plan the pilot never uses, by card name and clause, each with the not-run list's reason (`joinUnhandled`). Written only where `plan` declines one, so the list and the pilot cannot disagree. */
@@ -931,7 +931,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   /** The cards that may be cast for less than they print, by their own words: the cost says nothing of how far they are from being cast. Asked only where a card of the hand is given up by it. */
   let forLess: ReadonlySet<DeckSlot> | undefined;
   const costsLess = (c: DeckSlot): boolean => (forLess ??= new Set(deck.flatMap((dc, i) => (OWN_DISCOUNT.test(dc.card.oracleText ?? "") ? [slots[i]!] : [])))).has(c);
-  /** The spells that exile themselves as they resolve (`SPELL_EXILED`). */
+  /** The spells that exile themselves as they resolve (`SPELL_EXILED`, `ClauseDef.exiled`). */
   const exilesItself = new Set<DeckSlot>();
   const plan = (dc: DeckCard, slot: DeckSlot, i: number, commander: boolean, printed: DeckCard): void => {
     const again = plannedHere.has(dc); plannedHere.add(dc);
@@ -940,7 +940,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     if (pl !== undefined) ranOf.set(slot, pl.ran);
     const cost = pl?.cost ?? (dc.tags?.units === undefined ? spellCostOf(printed) : undefined);
     if (cost !== undefined) spellCosts.set(slot, { cost, dc, run: pl?.run ?? [] });
-    if ([...(pl?.skipped?.values() ?? [])].includes(SPELL_EXILED)) exilesItself.add(slot);
+    if ([...(pl?.skipped?.values() ?? [])].includes(SPELL_EXILED) || pl?.run.some((d) => d.exiled === true) === true) exilesItself.add(slot);
     for (const x of pl?.deathSkips ?? []) (deathWatch ??= new Map()).set(slot, (deathWatch.get(slot) ?? true) && x.own);
     const cuts = pl === undefined ? [] : pl.run.flatMap((d) => (d.cuts === undefined ? [] : [d.cuts]));
     if (cuts.length > 0) cutsOf.set(slot, cuts);
@@ -951,11 +951,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const st = d.steps.find((x) => x.op === "search");
       if (st !== undefined) {
         const pool = new Set<DeckSlot>();
-        // A LAND A SEARCH FINDS TAPS FOR MANA EVERY TURN (`landRules.make`), and a fetchland makes none: a search whose spell or ability has a cost beside mana, or whose put repeats its search's words (`UnitRead.foundPut`), finds another land. One with a mana ability of its own (Flagstones of Trokair, Shattered Landscape) is found.
+        // A LAND A SEARCH FINDS TAPS FOR MANA EVERY TURN (`landRules.make`), and a fetchland makes none: a search whose spell or ability has a cost beside mana, whose put repeats its search's words (`UnitRead.foundPut`), or that leaves a sentence out (Hour of Promise), finds another land. One with a mana ability of its own (Flagstones of Trokair, Shattered Landscape) is found.
         // CEILING: any other search may find a fetchland, which then taps for mana every turn.
-        const real = landsPutBy(d.steps) > 0 && (pl!.cost !== undefined || d.activation?.extra !== undefined || dc.tags!.units!.some((u) => u.clause === d.clause && u.read.foundPut === true));
+        const real = landsPutBy(d.steps) > 0 && (pl!.cost !== undefined || d.activation?.extra !== undefined || d.leftOut !== undefined || dc.tags!.units!.some((u) => u.clause === d.clause && u.read.foundPut === true));
         deck.forEach((o, j) => { if (j !== i && !(real && deckDefs.of.get(slots[j]!)!.activated.length > 0 && o.tags?.units?.some((u) => u.mana === true) !== true) && fitsAsCard(st.object as SubjectFilter, slots[j]!)) pool.add(slots[j]!); });
-        searchPools.set(st, { pool, names: new Set([...pool].map((x) => x.name)) });
+        searchPools.set(st, { pool, names: new Set([...pool].map((x) => x.name)), ...(st.each === undefined ? {} : { each: st.each.map((f) => new Set([...pool].filter((x) => fitsAsCard(f, x)))) }) });
       }
     }
     // A card whose only clauses are activations has no trigger to keep: it is no engine (`enginesWithout`), and one whose activations are all declined is played as it was without them.
@@ -3029,8 +3029,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       },
       // A SEARCH FOR UP TO N LANDS (CR 701.23a, 701.23b; E5b-F2): the land policy's choice of up to N, the cards it would send to the hand first and the battlefield card last (the same call, with `n - 1` for the hand, a split fetch spell makes). Nothing leaves the library until the put.
       searchN: (step, n) => {
-        const got = fetchedCards(policy, searchPools.get(step)!.names, n, step.share === undefined ? undefined : landTypesOf);
-        if (countCheck.on) sought = got;
+        const { names, each } = searchPools.get(step)!, got = fetchedCards(policy, names, n, step.share === undefined ? undefined : landTypesOf, each);
+        if (countCheck.on) {
+          sought = got;
+          // Two kinds, tried by every pair: two different cards, one for each, wherever the library holds such two; else one of either.
+          const as = (x: DeckSlot, y: DeckSlot): boolean => x !== y && fitsAsCard(step.each![0]!, x) && fitsAsCard(step.each![1]!, y), lib = game.library;
+          if (each !== undefined && (got.length === 2 ? !as(got[0]!, got[1]!) && !as(got[1]!, got[0]!) : lib.some((x) => lib.some((y) => as(x, y))) || (got.length === 0 && lib.some((x) => searchPools.get(step)!.pool.has(x))))) throw new Error(`legacy: a search for one of each of two kinds found ${got.map((c) => c.name).join(", ") || "nothing"} at T${game.turn}`);
+        }
         return got;
       },
       put: (card, step) => {
@@ -3072,9 +3077,23 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: lib.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "look", event: left.length, card: left.map((c) => c.name).join(" | "), hand: game.hand.length });
         const taken: string[] = [];
         let got = 0;
+        // TWO PILES: the cards ranked as they would be taken one after another, and those of our pile into the hand.
+        if (at.split !== undefined) {
+          const rest = left.slice(), best: DeckSlot[] = at.split === "blind" ? rest.splice(0) : [], had = countCheck.on ? handNow() : 0;
+          while (rest.length > 0) { const c = rest.length === 1 ? rest[0]! : choices.taken(rest, takeAsk())!; rest.splice(rest.indexOf(c), 1); best.push(c); }
+          const ours = pileOf(at.split, best.length, at.n).map((i) => best[i]!);
+          for (const c of ours) {
+            if (clauseTraceOn) taken.push(`hand: ${c.name}`);
+            left.splice(left.indexOf(c), 1); lib.splice(lib.indexOf(c), 1);
+            sight?.({ trial: t, turn: game.turn, how: "found-hand", card: c.name }); take(c);
+          }
+          if (countCheck.on && (new Set(ours).size !== ours.length || handNow() !== had + ours.length || (best.length === at.n && ours.length !== tell([{ op: "put", look: at }]).takes))) throw new Error(`legacy: of ${best.length} cards in two piles ${ours.length} went into the hand at T${game.turn}`);
+        }
         for (const x of at.takes) {
           if (x.orElse === true && got > 0) continue;
           const may = x.of === undefined ? left.slice() : left.filter((c) => fits(x.of!, c)), n = x.n === "all" ? may.length : Math.min(x.n, may.length);
+          // Several lands put down by one sentence come at the same time.
+          if (n > 1 && x.to === "battlefield") together(true);
           for (got = 0; got < n; got++) {
             // With no more of them than it may take there is nothing to choose.
             const c = may.length === n - got ? may[0]! : x.to === "exile" ? bestNow(may) ?? spareOf(may) : x.to === "battlefield" ? landOf(may)! : choices.taken(may, takeAsk())!;
@@ -3090,12 +3109,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
               if (fetch) fetches.push({ p, tapped }); else if (!p.tapped) addPool(1);
             }
           }
+          if (n > 1 && x.to === "battlefield") together(false);
         }
         // The rest, where the words say. In a random order, or in any: the library was shuffled and which card was taken did not depend on where it lay, so the order they lie in is a random one as it is.
         // Back on top in the order they are wanted, chosen while they all still lie in the library (`handNow` counts every zone).
         if (at.rest === "top") while (left.length > 0) { const c = left.length === 1 ? left[0]! : choices.taken(left, takeAsk())!; left.splice(left.indexOf(c), 1); top.push(c); }
         lib.splice(0, left.length + top.length);
-        if (at.rest === "graveyard") game.graveyard.push(...left); else lib.push(...left);
+        if (at.rest === "graveyard") game.graveyard.push(...left); else if (at.rest === "exile") for (const c of left) spoil(c); else lib.push(...left);
         lib.unshift(...top);
         if (top.length > 0 || (at.rest === "bottom" && left.length > 0)) stacked = true;
         if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: lib.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "look", event: -1, card: taken.join(" | "), hand: game.hand.length });

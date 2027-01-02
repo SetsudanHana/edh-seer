@@ -4,6 +4,7 @@ import goldfishCards from "../../fixtures/goldfish-cards.json" with { type: "jso
 import wasteNot from "../../fixtures/e5c-waste-not.json" with { type: "json" };
 import joinCards from "../../fixtures/e5c-join-cards.json" with { type: "json" };
 import activated2 from "../../fixtures/e5c2-activated.json" with { type: "json" };
+import entersFetch from "./__fixtures__/enters-fetch.json" with { type: "json" };
 import elvenPassage from "./__fixtures__/elven-passage.json" with { type: "json" };
 import lands2 from "../../fixtures/e5c2-lands.json" with { type: "json" };
 import type { Unit } from "@edh-seer/tagger/schema";
@@ -291,5 +292,21 @@ describe("a fetchland's own untap sentence is the land path's (#1993)", () => {
   test("a card whose def holds no untap keeps the row, whatever its text (no land path runs it)", () => {
     const d = real("Fabled Passage");
     expect(rowsOf(d, new Set(["search", "put", "shuffle"]), undefined, planCard(d, false, undefined, NOTHING_DIES)).unhandled.map((u) => u.reason)).toEqual(["cond: if"]);
+  });
+});
+
+describe("a land sacrificed as it enters, which then finds another (#1993)", () => {
+  const overlook = (text = entersFetch.card.oracleText): DeckCard => ({ ...structuredClone(entersFetch), card: { ...entersFetch.card, oracleText: text } }) as unknown as DeckCard;
+  const WHOLE = "When this land enters, sacrifice it. When you do, search your library for a basic Swamp, Mountain, or Forest card, put it onto the battlefield tapped, then shuffle and you gain 1 life.";
+  const rows = (dc: DeckCard): (string | number)[][] => simulateLegacy(deckWith(dc), { ...base, reportUnhandled: true }).unhandled!.filter((u) => u.card === dc.card.name).map((u) => [u.clause, u.reason]);
+  test("Riveteers Overlook (real row at DERIVE 654): the land path plays it, so neither clause has a row", () => {
+    expect(entersFetch.card.oracleText).toBe(WHOLE);
+    expect(entersFetch.tags.units.map((u) => u.read.unread)).toEqual([["self: unplaced"], ["link: if-did", "cond: trigger"]]);
+    expect(rows(overlook())).toEqual([]);
+  });
+  test("SYNTHETIC: with one thing more, or with no path that runs it, both rows stay", () => {
+    expect(rows(overlook(WHOLE.replace("gain 1 life.", "gain 1 life. Draw a card.")))).toHaveLength(2);
+    expect(rows(overlook(WHOLE.replace("sacrifice it.", "sacrifice it unless you pay {1}.")))).toHaveLength(2);
+    expect(rowsOf(overlook(), new Set(), undefined, planCard(overlook(), false, undefined, NOTHING_DIES)).unhandled).toHaveLength(2);
   });
 });

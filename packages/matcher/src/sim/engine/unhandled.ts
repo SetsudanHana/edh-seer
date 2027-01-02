@@ -68,6 +68,11 @@ function withoutLandUntap(u: Unit, text: string, untapsAt: number | undefined): 
   return steps.length === u.steps.length - 1 ? { ...u, steps, read: { complete: true, unread: [] } } : u;
 }
 
+/** A LAND SACRIFICED AS IT ENTERS, WHICH THEN FINDS ANOTHER (Riveteers Overlook): the whole of both clauses. The land path plays them (`activateFetch`) though the reader leaves the "when you do" unread. The 1 life is not gained, as no fetchland's life is moved. */
+const ENTERS_FETCH = [/^When this land enters, sacrifice it\.$/, /^When you do, search your library for a basic [A-Za-z, ]+ card, put it onto the battlefield tapped, then shuffle(?: and you gain 1 life)?\.$/] as const;
+/** The clauses of `segs` that are those two. */
+const entersFetch = (segs: readonly { id: number; text: string }[]): readonly number[] => { const at = segs.findIndex((g, i) => ENTERS_FETCH[0].test(g.text) && ENTERS_FETCH[1].test(segs[i + 1]?.text ?? "")); return at < 0 ? [] : [segs[at]!.id, segs[at + 1]!.id]; };
+
 /** Rules clauses: the segment kinds a unit of the card form compiles (the census's `rules`). Keyword and reminder clauses carry no verdict. */
 const RULES_KINDS: ReadonlySet<string> = new Set(["ability", "mode", "modal", "chapter", "granted", "level"]);
 export const NO_CARD_FORM = "unit: no card form";
@@ -102,6 +107,7 @@ export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate
   const keptVerbs: ReadonlySet<string> = plan.cost?.waits === undefined || countsAsLand(dc.card) ? defVerbs : NO_VERBS;
   const abilities = (tags.abilities ?? []) as readonly { clause?: number; claimsNothing?: string }[];
   // Read with another clause, and said there: no row, unless the card does not run.
+  const cracked = isLand && defVerbs.has("search") ? entersFetch(segs) : [];
   const told = plan.run.length === 0 ? () => false : elsewhere(segs, units);
   for (const seg of segs) {
     if (!RULES_KINDS.has(seg.kind) || told(seg)) continue;
@@ -116,6 +122,7 @@ export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate
     const riders = abilities.filter((a) => a.clause === seg.id && (a.claimsNothing === "mana-rider" || a.claimsNothing === "self-loss")).length;
     const cls = classOfUnit(unpaidUnit(u), sentence, seg.abilityType, riders);
     if (landTemplate !== undefined && landTemplate !== "unclassified" && e4aClause(isLand, seg.abilityType, sentence)) continue; // E4a runs it
+    if (cracked.includes(seg.id)) continue;
     const asRun = withoutLandUntap(u, sentence, untapsAt);
     const reading = asRun.read.complete ? undefined : (asRun.read.unread[0] ?? "unit: unread");
     const engine = engineReasons(asRun, sentence)[0];

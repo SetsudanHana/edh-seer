@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import type { DeckCard } from "@edh-seer/matcher/types";
-import { COUNT_KEYS, JOBS, clausesOf, compareToSnapshot, count, cyclingRun, emptyDeck, firedSummary, indexList, jobClauses, listProblems, noCounts, snapshotProblems, stateOf, sumDecks, textHash, unlisted, type CardRun, type JobClause, type ListRow, type WorkingSnapshot } from "./working-cards-core.js";
+import { COUNT_KEYS, JOBS, clausesOf, compareToSnapshot, count, cyclingRun, emptyDeck, firedSummary, indexList, jobClauses, listProblems, noCounts, snapshotProblems, stateOf, stepsDo, sumDecks, textHash, unlisted, type CardRun, type JobClause, type ListRow, type WorkingSnapshot } from "./working-cards-core.js";
 import { movedChange } from "./sim-engine-move-core.js";
 
 const snap = JSON.parse(readFileSync(new URL("../working-cards.json", import.meta.url), "utf8")) as WorkingSnapshot;
@@ -27,6 +27,15 @@ describe("which card has a job, and what it waits for", () => {
     expect(jobsOf(fetch(undefined))).toEqual([["ramp", 1, "a", true]]);
     expect(jobsOf(fetch("hand")), "a land tutor is no ramp, and puts a card into the hand").toEqual([["toHand", 1, "a", true]]);
   });
+  test("a half the reading leaves out keeps the job its row names, and no step of the other half does it", () => {
+    const land = { type: "land" }, look = { op: "put", from: "library", to: "hand", look: { n: 8, how: "exile", takes: [{ n: 1, of: [land], to: "battlefield" }], rest: "exile" } };
+    const augury = (beside: object) => card("Augury", "Exile them.", [{ clause: 1, kind: "spell", steps: [look], read, ...beside }]), rows: ListRow[] = [["Augury", 1, "ramp", "a", ""], ["Augury", 1, "toPlay", "a", ""]];
+    expect(jobsOf(augury({ beside: ["free casts"] }), rows)).toEqual([["ramp", 1, "a", true], ["toPlay", 1, "a", false]]);
+    expect(jobsOf(augury({}), rows)).toEqual([["ramp", 1, "a", true]]);
+    expect(JOBS.filter((j) => stepsDo([look], j))).toEqual(["ramp"]);
+    expect(JOBS.filter((j) => stepsDo([{ op: "search" }, { op: "put", to: "battlefield" }], j))).toEqual(["ramp"]);
+    expect(JOBS.filter((j) => stepsDo([{ op: "exile", exile: {} }], j))).toEqual(["toPlay"]);
+  });
   test("a card of the library into the hand with no draw: a look that takes one, a search to the hand or to the top", () => {
     const one = (steps: object[]) => jobsOf(card("One", "Something.", [{ clause: 1, kind: "spell", steps, read }]));
     const look = (takes: object[]) => one([{ op: "put", from: "library", to: "hand", look: { n: 4, how: "look", takes, rest: "bottom" } }]);
@@ -35,6 +44,7 @@ describe("which card has a job, and what it waits for", () => {
     expect(look([{ n: 1, of: land }]), "a land to the hand is no ramp").toEqual(hand);
     expect(look([{ n: 1, of: land, to: "battlefield" }, { n: 1, orElse: true }]), "a land onto the battlefield is").toEqual([...hand, ramp]);
     expect(look([{ n: 1, to: "library" }]), "one kept on top").toEqual([]);
+    expect(one([{ op: "put", from: "library", to: "hand", look: { n: 5, how: "reveal", split: "theirs", takes: [], rest: "graveyard" } }]), "one of two piles").toEqual(hand);
     expect(one([{ op: "search" }, { op: "shuffle" }, { op: "put", to: "library", position: "top" }])).toEqual(hand);
     expect(one([{ op: "put", from: "graveyard", to: "hand" }]), "a half-read form that names no card").toEqual([]);
     expect(one([{ op: "return", from: "graveyard", to: "hand", target: true, back: { n: 1 } }]), "a card of the graveyard").toEqual(hand);
