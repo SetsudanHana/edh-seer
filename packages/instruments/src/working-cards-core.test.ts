@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import type { DeckCard } from "@edh-seer/matcher/types";
+import { handUseOf } from "@edh-seer/matcher/sim-cycling";
 import { COUNT_KEYS, JOBS, clausesOf, compareToSnapshot, count, cyclingRun, emptyDeck, firedSummary, indexList, jobClauses, listProblems, noCounts, snapshotProblems, stateOf, stepsDo, sumDecks, textHash, unlisted, type CardRun, type JobClause, type ListRow, type WorkingSnapshot } from "./working-cards-core.js";
 import { movedChange } from "./sim-engine-move-core.js";
 
@@ -102,6 +103,11 @@ describe("the cycling jobs, as the engine cycles", () => {
     expect(stateFor(cycler("Cycling {X}{1}{U}", ["Cycling"], { name: "cycling", cost: "{X}{1}{U}" }), "cycling")).toBe("declined");
     expect(stateFor(cycler("Wizardcycling {2}", ["Wizardcycling", "Typecycling"], { name: "cycling", cost: "{2}", finds: { control: "you", token: null, subtype: "wizard" } }), "typecycling")).toBe("declined");
     expect(stateFor(cycler("Cycling {2}", ["Cycling"], undefined), "cycling")).toBe("unread, not read");
+  });
+  test("another ability used from the hand is no cycling", () => {
+    const dc = JSON.parse(readFileSync(new URL("../../matcher/src/sim/engine/__fixtures__/from-hand-cards.json", import.meta.url), "utf8"))["Mnemonic Sphere"] as DeckCard, was = { held: false, runs: () => false, declined: () => false };
+    expect(handUseOf(dc)).toBeDefined();
+    expect(cyclingRun(dc, [], was).run("cycling").runs(2, "cycling")).toBe(false);
   });
   test("a held answer is cycled only when it finds a land", () => {
     const island = { name: "cycling", cost: "{2}", finds: { control: "you", token: null, subtype: "island" } };

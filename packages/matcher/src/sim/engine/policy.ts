@@ -43,6 +43,8 @@ export interface LandPolicyEnv<S extends PolicySlot> {
   needPips: () => number[];
   /** The card is never cast (`SlotFx.extra` null), so its colours are wanted by nobody. */
   waits?(card: S): boolean;
+  /** The card is a land with a use in the hand (`handUseOf`): of lands that are worth the same on the battlefield it is played last. */
+  later?(card: S): boolean;
   /** `runStream`: the one-stream scheme (`streams: "run"`), where a tie falls to hand order and a pool is rotated by a random offset. */
   runStream: boolean;
   /** The policy stream's next number. */
@@ -98,7 +100,8 @@ export function makeLandPolicy<S extends PolicySlot>(env: LandPolicyEnv<S>): Lan
         for (const c of game.hand) if (c.cost && env.waits?.(c) !== true) for (const p of c.cost.pips) demandPips.push(p);
       }
       // THE TIE (E1b): `pickLand` keeps the first of an exact tie, so the candidates go in a random policy order; the fallbacks, every candidate equal, a random one of them.
-      const untappedOrder = env.shuffled(untappedIdx);
+      const order = env.shuffled(untappedIdx), last = env.later === undefined ? [] : order.filter((i) => env.later!(game.hand[i]!));
+      const untappedOrder = last.length === 0 ? order : [...order.filter((i) => !last.includes(i)), ...last];
       // All three are asked, in this order, whatever the first answers: each draws from the policy stream.
       return [
         untappedOrder.length > 0

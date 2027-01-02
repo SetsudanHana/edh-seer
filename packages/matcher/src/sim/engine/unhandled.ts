@@ -15,7 +15,7 @@ import { segment } from "@edh-seer/tagger/segment";
 import type { Unit } from "@edh-seer/tagger/schema";
 import { classOfUnit, e4aClause, engineReasons, pureEntersTapped, sentenceCount, stepsOf, unitVerbs, unpaidUnit, type Verdict } from "./unit-gaps.js";
 import { countsAsLand } from "../../typeline.js";
-import { elsewhere } from "./clauses.js";
+import { elsewhere, type ClauseDef } from "./clauses.js";
 import { engineUnits } from "./extra-cost.js";
 import { fetchOf, type CardDef } from "./compile.js";
 import { NO_UNIT, planCard, type ClausePlan } from "./clause-plan.js";
@@ -94,7 +94,7 @@ export function clauseTotal(dc: DeckCard): number {
  *  `commander`: does the deck have one? `untapsAt` is the compiled fetch's (`SearchPutEffect`): the sentence it came from is the land path's (`withoutLandUntap`).
  *  A mode clause with no unit of its own is its header's (`Unit.modes`). A rules clause with no unit, and a card with tags but no `units` at all, are rows (`unit: no unit`, `unit: no card form`): never a silent handled.
  *  The card-level unit (clause 0) is no printed clause: each `derive:` reason it holds (`unknownTriggers`, `unclaimed` naming no rules clause) is ONE card-level row (clause -1, empty sentence, class unknown). */
-export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate: string | undefined, plan: ClausePlan, declined?: ReadonlyMap<number, string>, untapsAt?: number, commander = true): { unhandled: UnhandledRow[]; needsOpponents: UnhandledRow[] } {
+export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate: string | undefined, plan: ClausePlan, declined?: ReadonlyMap<number, string>, untapsAt?: number, commander = true, hand?: ClauseDef): { unhandled: UnhandledRow[]; needsOpponents: UnhandledRow[] } {
   const unhandled: UnhandledRow[] = [], needsOpponents: UnhandledRow[] = [];
   const tags = dc.tags;
   if (tags === null) return { unhandled, needsOpponents };
@@ -119,6 +119,8 @@ export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate
       unhandled.push(row(plan.skipped?.get(seg.id) ?? (tags.units === undefined ? NO_CARD_FORM : NO_UNIT), "unknown"));
       continue;
     }
+    // Used from the hand (`handUseOf`): only what it leaves out of itself has a row.
+    if (hand?.clause === seg.id) { for (const x of hand.leftOut ?? []) unhandled.push(row(x.reason, classOfUnit(unpaidUnit(u), sentence, seg.abilityType, 0))); continue; }
     const riders = abilities.filter((a) => a.clause === seg.id && (a.claimsNothing === "mana-rider" || a.claimsNothing === "self-loss")).length;
     const cls = classOfUnit(unpaidUnit(u), sentence, seg.abilityType, riders);
     if (landTemplate !== undefined && landTemplate !== "unclassified" && e4aClause(isLand, seg.abilityType, sentence)) continue; // E4a runs it
@@ -169,19 +171,19 @@ const byCardThenClause = (a: UnhandledRow, b: UnhandledRow): number => (a.card <
  *  `declined`: by card name, the activated clauses of its plan the pilot never uses and why, as the pilot itself decided (`legacy.ts` `plan`; Mind Stone's draw gives up a mana source). Any other activation in the plan is handled, whether or not a game comes to use it.
  *  `deaths`: the half-card facts the engine planned with (`legacy.ts`), so the list and the game cannot disagree.
  *  The defs of copies of one name are one set of verbs (their defs are equal but for the deck's slots). */
-export function joinUnhandled(cards: readonly { dc: DeckCard; def: CardDef; /** Does the engine make mana from this card in this call (`legacy.ts` `makesMana`)? */ mana: boolean; /** A priced commander (its spell clauses do not apply). */ commander?: boolean }[], declined: ReadonlyMap<string, ReadonlyMap<number, string>> | undefined, deaths: Deaths): UnhandledFields {
-  const verbsOf = new Map<string, { dc: DeckCard; verbs: Set<string>; land?: string; untapsAt?: number; commander: boolean }>();
-  for (const { dc, def, mana, commander } of cards) {
+export function joinUnhandled(cards: readonly { dc: DeckCard; def: CardDef; /** Does the engine make mana from this card in this call (`legacy.ts` `makesMana`)? */ mana: boolean; /** A priced commander (its spell clauses do not apply). */ commander?: boolean; /** The ability the pilot uses from the hand (`handUseOf`). */ hand?: ClauseDef }[], declined: ReadonlyMap<string, ReadonlyMap<number, string>> | undefined, deaths: Deaths): UnhandledFields {
+  const verbsOf = new Map<string, { dc: DeckCard; verbs: Set<string>; land?: string; untapsAt?: number; commander: boolean; hand?: ClauseDef }>();
+  for (const { dc, def, mana, commander, hand } of cards) {
     if (dc.tags === null) continue;
     const e = verbsOf.get(dc.card.name);
     const land = def.replacements.find((r) => r.kind === "enters-tapped")?.cond.template;
     const verbs = keptVerbsOf(def, mana), untapsAt = fetchOf(def)?.effect.untapsAt;
-    if (e) { for (const x of verbs) e.verbs.add(x); e.land ??= land; e.untapsAt ??= untapsAt; e.commander &&= commander === true; }
-    else verbsOf.set(dc.card.name, { dc, verbs, land, untapsAt, commander: commander === true });
+    if (e) { for (const x of verbs) e.verbs.add(x); e.land ??= land; e.untapsAt ??= untapsAt; e.commander &&= commander === true; e.hand ??= hand; }
+    else verbsOf.set(dc.card.name, { dc, verbs, land, untapsAt, commander: commander === true, hand });
   }
   const unhandled: UnhandledRow[] = [], needsOpponents: UnhandledRow[] = [], boss = cards.some((c) => c.commander === true);
-  for (const { dc, verbs, land, untapsAt, commander } of verbsOf.values()) {
-    const r = rowsOf(dc, verbs, land, planCard(dc, commander, land, deaths), declined?.get(dc.card.name), untapsAt, boss);
+  for (const { dc, verbs, land, untapsAt, commander, hand } of verbsOf.values()) {
+    const r = rowsOf(dc, verbs, land, planCard(dc, commander, land, deaths), declined?.get(dc.card.name), untapsAt, boss, hand);
     unhandled.push(...r.unhandled); needsOpponents.push(...r.needsOpponents);
   }
   return { unhandled: unhandled.sort(byCardThenClause), needsOpponents: needsOpponents.sort(byCardThenClause) };

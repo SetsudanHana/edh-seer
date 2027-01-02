@@ -85,7 +85,7 @@ describe("a search we may make", () => {
 
 describe("what is not read", () => {
   // A card of each kind; a card that shares a type; a card out of the graveyard; a payment; life for the card's value; a permanent for the battlefield; a cost derive does not settle.
-  test.each(["Harper Recruiter", "Heirloom Blade", "Takenuma, Abandoned Mire", "Ripples of Undeath", "Dark Confidant", "Matter Reshaper", "Keskit, the Flesh Sculptor"])("%s", (name) => {
+  test.each(["Harper Recruiter", "Heirloom Blade", "Ripples of Undeath", "Dark Confidant", "Matter Reshaper", "Keskit, the Flesh Sculptor"])("%s", (name) => {
     expect(units(name).filter((u) => u.counted !== undefined)).toEqual([]);
   });
   const TOP = "Look at the top three cards of your library. ";

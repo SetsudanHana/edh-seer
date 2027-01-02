@@ -187,7 +187,8 @@ const countsKind = (u: Unit): boolean => u.counted!.steps.some((s) => s.amount !
 export function countedCard(dc: DeckCard): DeckCard {
   const units = dc.tags?.units as readonly Unit[] | undefined;
   // A face that is not the card's own to cast is left as it was: a prepare spell is only ever a copy's (CR 723.3), a back face is what the permanent turns into. The halves of a split card are cast. Nor does a creature do anything as it enters whose card is played as the land on its back (Pinnacle Monk; CR 712.9); an instant or a sorcery of such a card can be cast (Silundi Vision).
-  const ours = (u: Unit): boolean => u.counted !== undefined && (dc.card.layout === "split" || ((u.face ?? 0) === 0 && (u.kind === "spell" || faceInPlay(dc.card) === 0)));
+  // An ability used from the hand is none of the permanent's: it stays unread here, and `cyclerOf` has it.
+  const ours = (u: Unit): boolean => u.counted !== undefined && u.counted.from === undefined && (dc.card.layout === "split" || ((u.face ?? 0) === 0 && (u.kind === "spell" || faceInPlay(dc.card) === 0)));
   if (units === undefined || !units.some((u) => ours(u) || paidX(u))) return dc;
   const kept = countedMemo.get(dc);
   if (kept !== undefined && kept.tags === dc.tags && kept.card === dc.card) return kept.out;

@@ -15,7 +15,7 @@ vi.setConfig({ testTimeout: 30_000 });
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/extra-cost-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
 const activation = JSON.parse(readFileSync(new URL("./__fixtures__/activation-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
 const half = JSON.parse(readFileSync(new URL("./__fixtures__/half-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
-const visionaryRow = (JSON.parse(readFileSync(new URL("./__fixtures__/clause-run-cards.json", import.meta.url), "utf8")) as Record<string, unknown>)["Elvish Visionary"];
+const { "Elvish Visionary": visionaryRow, "Phyrexian Arena": arenaRow } = JSON.parse(readFileSync(new URL("./__fixtures__/clause-run-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
 const real = (n: string, over: Record<string, unknown> = {}): DeckCard => { const d = structuredClone(fx[n]) as DeckCard; d.card = { ...d.card, ...over } as never; return d; };
 const free = (n: string): DeckCard => real(n, { manaCost: "{0}", manaValue: 0 });
 const times = (n: number, f: (i: number) => DeckCard): DeckCard[] => Array.from({ length: n }, (_, i) => f(i));
@@ -383,7 +383,9 @@ describe("life", () => {
     expect(ev.filter((e) => e.kind === "emit" && e.event === EV_LOSE_LIFE)).toEqual([]);
   });
   test("no life is payable from any life total: War Room still draws with 8 left", () => {
-    const { pays } = payments([...times(12, () => act("War Room")), ...times(40, () => act("Night's Whisper", { manaCost: "{0}", manaValue: 0 })), ...swamps(60)], { turns: 10, trials: 60, alsoPrice: [boss()] });
+    // None of these Arenas is cast where three turns of them would take us under 10 (`life-floor.test.ts`); the turns after do.
+    const arena = (): DeckCard => { const d = structuredClone(arenaRow) as DeckCard; d.card = { ...d.card, manaCost: "{0}", manaValue: 0 } as never; return d; };
+    const { pays } = payments([...times(12, () => act("War Room")), ...times(20, arena), ...swamps(60)], { turns: 12, trials: 40, alsoPrice: [boss()] });
     const low = pays.filter((p) => p.left < 10);
     expect(low.length).toBeGreaterThan(5);
     expect(new Set(low.map((p) => p.life))).toEqual(new Set([0]));

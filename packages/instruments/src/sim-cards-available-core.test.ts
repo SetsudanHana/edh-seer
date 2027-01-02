@@ -212,10 +212,10 @@ describe("F2 on the entry", () => {
   });
 });
 
-/** THE TOOL READS A CARD AS THE ENGINE DOES (#2110). The rows are the engine's own fixtures; the cost is cut so that a small deck plays the card ({X} is kept, and the cost of a card with cycling, which is cycled while it cannot be cast), and the deck holds something of each kind a trigger may hear. The games are the entry's, so the card goes through the engine's reader and not through this file's idea of it. */
+/** THE TOOL READS A CARD AS THE ENGINE DOES (#2110). The rows are the engine's own fixtures; the cost is cut so that a small deck plays the card ({X} is kept, and the cost of a card with cycling or another use in the hand, which is so used while it cannot be cast), and the deck holds something of each kind a trigger may hear. The games are the entry's, so the card goes through the engine's reader and not through this file's idea of it. */
 describe("the card as the engine reads it", () => {
   const DIR = new URL("../../matcher/src/sim/engine/__fixtures__/", import.meta.url);
-  const quick = (dc: DeckCard, name = dc.card.name): DeckCard => { const land = /\bLand\b/.test(dc.card.typeLine ?? ""), x = (dc.card.manaCost ?? "").includes("{X}"), cycles = dc.tags?.faces?.some((f) => f.keywords.some((k) => k.name === "cycling")) === true; return { ...dc, card: { ...dc.card, name, ...(land || cycles ? {} : { manaCost: x ? "{X}" : "{1}", manaValue: x ? 0 : 1 }) } as never }; };
+  const quick = (dc: DeckCard, name = dc.card.name): DeckCard => { const land = /\bLand\b/.test(dc.card.typeLine ?? ""), x = (dc.card.manaCost ?? "").includes("{X}"), cycles = dc.tags?.faces?.some((f) => f.keywords.some((k) => k.name === "cycling")) === true || dc.tags?.units?.some((u) => u.counted?.from === "hand") === true; return { ...dc, card: { ...dc.card, name, ...(land || cycles ? {} : { manaCost: x ? "{X}" : "{1}", manaValue: x ? 0 : 1 }) } as never }; };
   const basics = ["Plains:W", "Island:U", "Swamp:B", "Mountain:R", "Forest:G"].map((b) => b.split(":") as [string, string]);
   const basic = (i: number): DeckCard => { const [n, c] = basics[i % 5]!; return { card: { name: n, typeLine: `Basic Land — ${n}`, oracleText: "", keywords: [], colors: [], manaValue: 0, producedMana: [c] } as never, tags: null }; };
   /** What a trigger may hear or a cost may take: an artifact that is cheap to give up and one with a mana value worth counting, an Aura, a Hero with power 5, an instant, and Cathedral Sanctifier ("When this creature enters, you gain 3 life."). None of them draws. */
@@ -246,6 +246,8 @@ describe("the card as the engine reads it", () => {
     ["a land that is cycled", "cycling-cards.json", "Barren Moor"],
     ["a spell that is cycled for a land", "cycling-cards.json", "Angel of the Ruins"],
     ["a spell that is cycled", "cycling-cards.json", "Reconnaissance Mission"],
+    ["a land used from the hand for a card of the graveyard", "from-hand-cards.json", "Takenuma, Abandoned Mire"],
+    ["a spell used from the hand for a card of the top two", "from-hand-cards.json", "Visionary's Dance"],
   ])("%s: %s, %s is a mover, its deck draws past 7 + T, and swapped it draws nothing", (_what, file, name) => {
     const dc = fixture(file)[name] as unknown as DeckCard, d = deckOf(dc), all = [...d.library, ...d.commanders];
     expect(above(d)).toBeGreaterThan(0);

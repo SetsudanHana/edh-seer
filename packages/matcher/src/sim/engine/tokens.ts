@@ -17,6 +17,7 @@ import type { DeckCard } from "../../types.js";
 import type { SharedUnit } from "./unit-gaps.js";
 import type { ClauseDef } from "./clauses.js";
 import { compileClauses } from "./clauses.js";
+import { handUseOf } from "./cycling.js";
 import { unrunnable } from "./clause-exec.js";
 import { TOKENS_ONLY } from "./half-card.js";
 import { cardFacts, ofItsCast, xInCost } from "./more-triggers.js";
@@ -97,7 +98,7 @@ const marked = perCard((dc): DeckCard => {
   if (units === undefined) return dc;
   let any = false;
   const mark = (s: Step): Step => { const token = kindOf(dc, s); if (token === undefined) return s; any = true; return { ...s, token } as TokenStep; };
-  const kinds = units.map((u): Unit => ((u.face ?? 0) > 0 || u.steps.some((s) => putsOnIt(dc, s)) ? u : { ...u, steps: u.steps.map(mark), ...(u.modes === undefined ? {} : { modes: { ...u.modes, modes: u.modes.modes.map((m) => m.map(mark)) } }) }));
+  const kinds = units.map((u): Unit => ((u.face ?? 0) > 0 || u.steps.some((s) => putsOnIt(dc, s)) ? u : { ...u, steps: u.steps.map(mark), ...(u.counted?.from === "hand" ? { counted: { ...u.counted, steps: u.counted.steps.map(mark) } } : {}), ...(u.modes === undefined ? {} : { modes: { ...u.modes, modes: u.modes.modes.map((m) => m.map(mark)) } }) }));
   // X TOKENS (owner ruling 2026-12-26): the X is the one the card is cast for, as of a draw of X (`paidX`).
   const xs = xInCost(dc), pays = (u: Unit): boolean => xs > 0 && ofItsCast(u) && u.steps.some((s) => (s as TokenStep).token !== undefined && s.amount !== undefined && "x" in s.amount);
   const next = kinds.map((u): Unit => (severalOf(u) ? { ...u, many: true } as SharedUnit : pays(u) ? { ...u, x: xs } as SharedUnit : u));
@@ -106,7 +107,7 @@ const marked = perCard((dc): DeckCard => {
 /** The kinds the clauses make. */
 export const kindsMade = (defs: Iterable<ClauseDef>): Set<TokenKind> => { const out = new Set<TokenKind>(); for (const d of defs) for (const s of d.steps) if (s.token !== undefined) out.add(s.token); return out; };
 /** The kinds a clause of the card could make, asked of each clause alone (its card may still be refused for another). */
-const makes = perCard((dc): ReadonlySet<TokenKind> => (marked(dc) === dc ? new Set<TokenKind>() : kindsMade(compileClauses(marked(dc)).filter((d) => unrunnable(d) === undefined))));
+const makes = perCard((dc): ReadonlySet<TokenKind> => (marked(dc) === dc ? new Set<TokenKind>() : kindsMade([...compileClauses(marked(dc)).filter((d) => unrunnable(d) === undefined), ...[handUseOf(marked(dc))?.def ?? []].flat()])));
 
 /** The card with `TOKENS_ONLY` taken off each trigger that hears a token of `kinds`. Kept per card and kinds, for a plan is kept by the card it is made of. */
 const heardMemo = new WeakMap<DeckCard, Map<string, DeckCard>>();
