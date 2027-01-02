@@ -2243,6 +2243,8 @@ export interface CountedReading {
   both?: number;
   /** What the clause does beside its steps that nobody plays, in words (the other mode of a "choose both"; more for an X of ten). */
   beside?: string[];
+  /** The spell exiles itself as it resolves ("Exile Genesis Ultimatum."), in the words of the same clause. */
+  exiled?: true;
   steps: Step[]; header?: TriggerHeader; cost?: Payment; each?: true; mode?: number }
 /** ONE PRINTED RULES CLAUSE AS ONE RESOLUTION (spec 2.9): the segmenter's clause, its steps in record order. `CardTags.abilities` stay the edge records; this is the record the engine compiles from.
  *  CEILING: written so far: `clause`, `face`, `kind`, `steps` (op, may, fixed / X / opponents amounts, a stored unless-pays, `from` / `to` for a put from or into the hand), `cost`, `mana` (activated only: a triggered mana ability, CR 605.1b, is not marked), `modes`, `functionsIn` (stack only: a self-cast trigger and an own-cost modifier; other zones wait for CF3), `trigger`, `Step.object: "self"`, `read`; the residue check is the next CF1 task. */

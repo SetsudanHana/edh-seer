@@ -33,7 +33,7 @@ import { markDeck } from "@edh-seer/matcher/sim-policy";
 import { countsAsLand } from "@edh-seer/matcher/typeline";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
-import { COUNT_KEYS, JOBS, compareToSnapshot, count, cyclingRun, emptyDeck, firedSummary, indexList, jobClauses, listProblems, snapshotProblems, stateOf, sumDecks, unlisted, type CardRun, type DeckCounts, type Fired, type Job, type JobClause, type ListRow, type WorkingSnapshot } from "./working-cards-core.js";
+import { COUNT_KEYS, JOBS, compareToSnapshot, count, cyclingRun, emptyDeck, firedSummary, indexList, jobClauses, listProblems, snapshotProblems, stateOf, stepsDo, DOES, sumDecks, unlisted, type CardRun, type DeckCounts, type Fired, type Job, type JobClause, type ListRow, type WorkingSnapshot } from "./working-cards-core.js";
 
 const SNAPSHOT = "packages/instruments/working-cards.json", LIST = "packages/instruments/working-cards-list.json", TURNS = 10;
 const { values } = parseArgs({ options: { bank: { type: "boolean", default: false }, trials: { type: "string", default: "40" }, decks: { type: "boolean", default: false }, unlisted: { type: "boolean", default: false } }, strict: true });
@@ -65,8 +65,6 @@ const index = indexList(rows);
 /** The type is chosen as in a deck of the card alone: which one it is says nothing of what a clause is for. */
 const clausesOfCard = new Map<string, JobClause[]>([...byName].map(([n, dc]) => [n, jobClauses(readCard(withDeckType([dc], [])[0]!), index)]));
 
-/** The step that does the job, by the op of the run step. */
-const DOES: Readonly<Record<string, readonly Job[]>> = { draw: ["draw"], put: ["ramp", "toHand", "toPlay"], exile: ["toPlay"], return: ["ramp", "toHand"], create: ["treasure", "tokens", "clueFood", "copies"] };
 const decks: Record<string, DeckCounts> = {};
 /** The working makers of creature tokens, by slot, and those with a use of one in their deck. */
 const makers = { slots: 0, used: 0, idle: new Map<string, number>() };
@@ -110,7 +108,7 @@ for (const d of loaded) {
       held: isHeld.has(name),
       declined: (c) => reason(c)?.startsWith("declined:") === true,
       // The steps that RUN must do the job: a "choose one" runs one mode, and it may be another one.
-      runs: (c, job) => { if (reason(c) !== undefined) return false; const def = defs.find((x) => x.clause === c); if (job === "reducer") return def?.cuts !== undefined; if (job === "tokens" && (def?.leftOut?.some((x) => x.reason === CREATURE_MODE) === true || (def?.creature !== undefined && reason(def.creature.clause) !== undefined))) return false; if (job === "clueFood" && def?.steps.some((x) => x.token !== undefined && notRun.has(`${tokenCardOf(x.token).card.name}#1`)) === true) return false; return def === undefined ? fetch && job === "ramp" : def.modes === undefined || def.steps.some((x) => DOES[x.op]?.includes(job) === true && (job !== "ramp" || x.to === "battlefield")); },
+      runs: (c, job) => { if (reason(c) !== undefined) return false; const def = defs.find((x) => x.clause === c); if (job === "reducer") return def?.cuts !== undefined; if (job === "tokens" && (def?.leftOut?.some((x) => x.reason === CREATURE_MODE) === true || (def?.creature !== undefined && reason(def.creature.clause) !== undefined))) return false; if (job === "clueFood" && def?.steps.some((x) => x.token !== undefined && notRun.has(`${tokenCardOf(x.token).card.name}#1`)) === true) return false; return def === undefined ? fetch && job === "ramp" : (def.modes === undefined && def.leftOut?.some((x) => x.clause === c) !== true) || stepsDo(def.steps, job); },
     };
     const cyc = cyclingRun(dc, clauses, run);
     for (const job of JOBS) {

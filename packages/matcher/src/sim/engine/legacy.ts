@@ -931,7 +931,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   /** The cards that may be cast for less than they print, by their own words: the cost says nothing of how far they are from being cast. Asked only where a card of the hand is given up by it. */
   let forLess: ReadonlySet<DeckSlot> | undefined;
   const costsLess = (c: DeckSlot): boolean => (forLess ??= new Set(deck.flatMap((dc, i) => (OWN_DISCOUNT.test(dc.card.oracleText ?? "") ? [slots[i]!] : [])))).has(c);
-  /** The spells that exile themselves as they resolve (`SPELL_EXILED`). */
+  /** The spells that exile themselves as they resolve (`SPELL_EXILED`, `ClauseDef.exiled`). */
   const exilesItself = new Set<DeckSlot>();
   const plan = (dc: DeckCard, slot: DeckSlot, i: number, commander: boolean, printed: DeckCard): void => {
     const again = plannedHere.has(dc); plannedHere.add(dc);
@@ -940,7 +940,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     if (pl !== undefined) ranOf.set(slot, pl.ran);
     const cost = pl?.cost ?? (dc.tags?.units === undefined ? spellCostOf(printed) : undefined);
     if (cost !== undefined) spellCosts.set(slot, { cost, dc, run: pl?.run ?? [] });
-    if ([...(pl?.skipped?.values() ?? [])].includes(SPELL_EXILED)) exilesItself.add(slot);
+    if ([...(pl?.skipped?.values() ?? [])].includes(SPELL_EXILED) || pl?.run.some((d) => d.exiled === true) === true) exilesItself.add(slot);
     for (const x of pl?.deathSkips ?? []) (deathWatch ??= new Map()).set(slot, (deathWatch.get(slot) ?? true) && x.own);
     const cuts = pl === undefined ? [] : pl.run.flatMap((d) => (d.cuts === undefined ? [] : [d.cuts]));
     if (cuts.length > 0) cutsOf.set(slot, cuts);
@@ -3092,6 +3092,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         for (const x of at.takes) {
           if (x.orElse === true && got > 0) continue;
           const may = x.of === undefined ? left.slice() : left.filter((c) => fits(x.of!, c)), n = x.n === "all" ? may.length : Math.min(x.n, may.length);
+          // Several lands put down by one sentence come at the same time.
+          if (n > 1 && x.to === "battlefield") together(true);
           for (got = 0; got < n; got++) {
             // With no more of them than it may take there is nothing to choose.
             const c = may.length === n - got ? may[0]! : x.to === "exile" ? bestNow(may) ?? spareOf(may) : x.to === "battlefield" ? landOf(may)! : choices.taken(may, takeAsk())!;
@@ -3107,12 +3109,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
               if (fetch) fetches.push({ p, tapped }); else if (!p.tapped) addPool(1);
             }
           }
+          if (n > 1 && x.to === "battlefield") together(false);
         }
         // The rest, where the words say. In a random order, or in any: the library was shuffled and which card was taken did not depend on where it lay, so the order they lie in is a random one as it is.
         // Back on top in the order they are wanted, chosen while they all still lie in the library (`handNow` counts every zone).
         if (at.rest === "top") while (left.length > 0) { const c = left.length === 1 ? left[0]! : choices.taken(left, takeAsk())!; left.splice(left.indexOf(c), 1); top.push(c); }
         lib.splice(0, left.length + top.length);
-        if (at.rest === "graveyard") game.graveyard.push(...left); else lib.push(...left);
+        if (at.rest === "graveyard") game.graveyard.push(...left); else if (at.rest === "exile") for (const c of left) spoil(c); else lib.push(...left);
         lib.unshift(...top);
         if (top.length > 0 || (at.rest === "bottom" && left.length > 0)) stacked = true;
         if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: lib.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "look", event: -1, card: taken.join(" | "), hand: game.hand.length });

@@ -38,11 +38,11 @@ beforeAll(() => { extraCheck.on = true; boardCheck.on = true; zoneCheck.on = tru
 afterAll(() => { extraCheck.on = false; boardCheck.on = false; zoneCheck.on = false; });
 
 describe("which clauses run", () => {
-  test.each<[string, number]>([["Satyr Wayfinder", 1], ["Sea Gate Oracle", 1], ["Dig Through Time", 2], ["Coiling Oracle", 1], ["Yuna's Whistle", 1], ["Treasure Hunt", 1], ["Mulch", 1], ["T'Chaka, Venerable King", 1], ["Planar Genesis", 1], ["Telling Time", 1], ["Diabolic Vision", 1], ["Professor Onyx", 2], ["Skyward Eye Prophets", 2], ["Avengers Tower", 3], ["Raven Familiar", 3], ["Pilgrim's Eye", 2], ["Flamekin Harbinger", 1], ["Spellseeker", 1]])("%s #%i", (n, clause) => {
+  test.each<[string, number]>([["Satyr Wayfinder", 1], ["Sea Gate Oracle", 1], ["Dig Through Time", 2], ["Coiling Oracle", 1], ["Yuna's Whistle", 1], ["Treasure Hunt", 1], ["Mulch", 1], ["T'Chaka, Venerable King", 1], ["Planar Genesis", 1], ["Telling Time", 1], ["Diabolic Vision", 1], ["Professor Onyx", 2], ["Skyward Eye Prophets", 2], ["Avengers Tower", 3], ["Raven Familiar", 3], ["Pilgrim's Eye", 2], ["Flamekin Harbinger", 1], ["Spellseeker", 1], ["Elvish Rejuvenator", 1], ["Cavalier of Thorns", 2], ["Aminatou's Augury", 1], ["Genesis Ultimatum", 1], ["Into the Wilds", 1], ["Hit It!", 2]])("%s #%i", (n, clause) => {
     expect(plan(n).run.some((d) => d.clause === clause) || plan(n).reasons.get(clause)?.startsWith("whole-card")).toBe(true);
   });
-  test("a skipped draw step stays refused", () => {
-    expect(plan("Taigam, Sidisi's Hand").run).toEqual([]);
+  test("a skipped draw step stays refused, and a land or a creature by the number of her counters (Nissa)", () => {
+    for (const n of ["Taigam, Sidisi's Hand", "Nissa, Steward of Elements"]) expect(plan(n).run, n).toEqual([]);
   });
   test("nothing but a land is put onto the battlefield, and a filter the engine cannot ask is refused", () => {
     const d = plan("Coiling Oracle").run[0]!, at = d.steps[0]!.look!;
@@ -111,6 +111,47 @@ describe("the top of the library", () => {
     expect(l.length).toBeGreaterThan(60);
     for (const x of l) expect(x.taken).toEqual(x.seen.includes("Forest") ? ["battlefield: Forest"] : [expect.stringMatching(/^hand: /)]);
     expect(l.some((x) => !x.seen.includes("Forest"))).toBe(true);
+  });
+  test("Elvish Rejuvenator and Cavalier of Thorns: one land of the five onto the battlefield and no card for the hand", () => {
+    for (const [n, rest, ready] of [["Elvish Rejuvenator", "lib", false], ["Cavalier of Thorns", "gy", true]] as const) {
+      const pool = new Map<string, number>(), ev = play([...times(12, () => real(n, { manaCost: "{G}{G}", manaValue: 2 })), ...times(14, basic("Forest")), ...times(16, blank(9))], { trials: 40, turns: 4, observe: (g) => { pool.set(`${g.trial} ${g.turn}`, g.pool); } }), l = looks(ev);
+      expect(l.length, n).toBeGreaterThan(20);
+      for (const x of l) {
+        const put = x.seen.includes("Forest") ? 1 : 0;
+        expect(x.taken, n).toEqual(put === 1 ? ["battlefield: Forest"] : []);
+        expect(x, n).toMatchObject({ hand: 0, lib: 0 - (rest === "lib" ? put : x.seen.length), gy: rest === "gy" ? x.seen.length - put : 0 });
+      }
+      // The Rejuvenator's comes tapped; the Cavalier's makes mana at once: two Forests paid and a third left over.
+      const first = ev.filter((e) => e.kind === "look" && e.event === -1 && e.turn === 2 && e.card !== "").map((e) => pool.get(`${e.trial} 2`));
+      expect(first.length, n).toBeGreaterThan(0);
+      expect(new Set(first), n).toEqual(new Set([ready ? 1 : 0]));
+    }
+  });
+  test("Into the Wilds: a land on top enters; any other card stays there and is the next draw", () => {
+    const ev = play([...times(8, () => real("Into the Wilds", { manaCost: "{G}" })), ...times(14, basic("Forest")), ...times(16, blank(9))], { trials: 30, turns: 5 }), l = looks(ev);
+    expect(l.length).toBeGreaterThan(40);
+    for (const x of l) { const put = x.seen[0] === "Forest"; expect(x).toMatchObject({ taken: put ? ["battlefield: Forest"] : [], lib: put ? -1 : 0, gy: 0, hand: 0 }); }
+    expect(l.some((x) => x.taken.length === 0)).toBe(true);
+  });
+  test("Aminatou's Augury: a land of the eight, and the other seven stay in exile; the free casts are a row of the not-run list", () => {
+    const deck = [...times(12, () => real("Aminatou's Augury", { manaCost: "{1}" })), ...times(16, basic("Island")), ...times(12, blank(9))], l = looks(play(deck, { trials: 30, turns: 4 }));
+    expect(l.length).toBeGreaterThan(30);
+    for (const x of l) {
+      const put = x.seen.includes("Island") ? 1 : 0;
+      expect(x).toMatchObject({ taken: put === 1 ? ["battlefield: Island"] : [], lib: 0 - x.seen.length, gy: 0, hand: 0 });
+      expect(x.during.filter((e) => e.kind === "spoil")).toHaveLength(x.seen.length - put);
+    }
+    expect(simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 1, turns: 1, seed: 5, holdUp: 0, mulligan: false, reportUnhandled: true }).unhandled!.filter((u) => u.card === "Aminatou's Augury").map((u) => [u.clause, u.reason])).toEqual([[1, "unit: free casts of the exiled cards"]]);
+  });
+  test("Genesis Ultimatum: every land of the five onto the battlefield, the others into the hand, and the spell into exile", () => {
+    const ev = play([...times(12, () => real("Genesis Ultimatum", { manaCost: "{1}" })), ...times(16, basic("Forest")), ...times(12, blank(9))], { trials: 40, turns: 4 }), l = looks(ev);
+    expect(l.length).toBeGreaterThan(30);
+    for (const x of l) { const n = x.seen.filter((c) => c === "Forest").length; expect(x).toMatchObject({ lib: 0 - x.seen.length, gy: 0, hand: x.seen.length - n }); expect(x.taken.filter((c) => c === "battlefield: Forest")).toHaveLength(n); }
+    expect(Math.max(...l.map((x) => x.taken.filter((c) => c === "battlefield: Forest").length))).toBeGreaterThan(1);
+    // The first one of a game is cast before anything was discarded: it is not in the graveyard.
+    const first = new Map<number, number>();
+    for (const e of ev) if (e.kind === "look" && !first.has(e.trial)) first.set(e.trial, e.gy);
+    expect(new Set(first.values())).toEqual(new Set([0]));
   });
   test("Telling Time and Diabolic Vision leave the next best card on top", () => {
     const l = looks(play([...times(12, () => real("Telling Time")), ...times(16, basic("Island")), ...times(12, blank(2))]));

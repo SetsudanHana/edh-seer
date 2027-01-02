@@ -40,6 +40,33 @@ describe("the top of the library", () => {
   });
 });
 
+describe("a land of them onto the battlefield", () => {
+  const field = (n: number, how: "look" | "reveal" | "exile", rest: NonNullable<Step["look"]>["rest"], tapped = false): Step => look({ n, how, takes: [{ of: LAND, n: 1, to: "battlefield", ...(tapped ? { tapped: true as const } : {}) }], rest });
+  // What we could do with the others and nobody plays is named; the spell that exiles itself says so.
+  test.each<[string, number, Record<string, unknown>]>([
+    ["Elvish Rejuvenator", 1, { steps: [field(5, "look", "bottom", true)] }],
+    ["Cavalier of Thorns", 2, { steps: [field(5, "reveal", "graveyard")] }],
+    ["Hit It!", 2, { steps: [field(5, "look", "graveyard", true)] }],
+    ["Into the Wilds", 1, { steps: [field(1, "look", "top")] }],
+    ["Aminatou's Augury", 1, { steps: [field(8, "exile", "exile")], beside: ["free casts of the exiled cards"] }],
+    ["Genesis Ultimatum", 1, { steps: [look({ n: 5, how: "look", takes: [{ of: LAND, n: "all", to: "battlefield" }, { n: "all" }], rest: "bottom" })], beside: ["other permanents put onto the battlefield"], exiled: true }],
+  ])("%s #%i", (name, clause, want) => {
+    const u = units(name).find((x) => x.clause === clause)!;
+    expect(u.counted).toEqual(want);
+    expect(u.read.complete).toBe(false);
+  });
+  // A creature too, or a card that asks the number of her counters; several lands beside creatures; three outcomes of one card; a proliferate for the lands that are missing; a number that is counted.
+  test.each(["Nissa, Steward of Elements", "Xenagos, the Reveler", "Druidic Satchel", "Expand the Sphere", "Kamahl's Druidic Vow"])("%s is not read", (name) => { expect(units(name).filter((u) => u.counted !== undefined)).toEqual([]); });
+  const TOP = "Look at the top five cards of your library. ", PUT = "You may put a land card from among them onto the battlefield tapped. Put the rest on the bottom of your library in a random order.", AUGURY = F["Aminatou's Augury"]!.source.oracleText, GENESIS = F["Genesis Ultimatum"]!.source.oracleText;
+  test.each([
+    TOP + PUT.replace("a land card", "a creature, enchantment, or land card"), TOP + PUT.replace("a land card", "a land card or a permanent card with mana value 2 or less"), TOP + PUT.replace("a land card", "any number of creature and/or land cards"),
+    TOP + PUT.replace(" tapped", " under target opponent's control"), TOP + PUT.replace(" Put the rest on the bottom of your library in a random order.", ""), `${TOP}${PUT} Each opponent does the same.`, `${TOP}${PUT} Discard a card.`,
+    "Look at the top card of your library. If it's a land card, put it onto the battlefield. Otherwise, each opponent draws a card.",
+    AUGURY.replace("eight cards of your library", "eight cards of target player's library"), AUGURY.replace("without paying its mana cost", "by paying life equal to its mana value"), `${AUGURY} Exile your hand.`, "Exile the top five cards of your library. Put one of them into your hand.",
+    GENESIS.replace("into your hand", "into your graveyard"), GENESIS.replace("Exile Genesis Ultimatum", "Exile your hand"), GENESIS.replace("permanent cards", "creature cards"),
+  ])("%s", (text) => { expect(libraryTakeOf(text, "spell", false, ["Genesis Ultimatum"])).toBeUndefined(); });
+});
+
 describe("a search we may make", () => {
   const hand = (object: SubjectFilter, more: Partial<Step> = {}): Step[] => [{ op: "search", may: true, object, to: "hand", ...more }, { op: "reveal", may: true }, { op: "put", may: true, to: "hand" }, { op: "shuffle", may: true }];
   const top = (object: SubjectFilter): Step[] => [{ op: "search", may: true, object, to: "library" }, { op: "reveal", may: true }, { op: "shuffle", may: true }, { op: "put", may: true, to: "library", position: "top" }];

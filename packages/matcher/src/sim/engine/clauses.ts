@@ -152,6 +152,8 @@ export interface ClauseDef {
   fewer?: readonly ClauseDef[];
   /** ... and of one with a mode that makes a creature: the clause that prints the mode, and the same clause without it, which is the one that is run in a deck with no use for that creature (owner ruling 2026-12-26; `tokenUses`). */
   creature?: { clause: number; without: ClauseDef };
+  /** The spell exiles itself as it resolves (`CountedReading.exiled`). */
+  exiled?: true;
   /** What of it is not run, by the clause that prints it, and why: a row each of the not-run list. The modes of it that are never taken; or, on the clause itself, what it does beside its number (`SharedUnit.beside`). */
   leftOut?: { clause: number; reason: string }[];
 }
@@ -473,6 +475,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     if (def.activation !== undefined) { const n = def.steps.every((x) => (x.op !== "draw" && x.op !== "discard") || countable(x.amount)) ? tell(def.steps) : undefined; if (n !== undefined && n.discards > n.draws && !def.steps.some(throwsHand)) { skip("step: discards more than it draws"); continue; } }
     if (def.activation !== undefined) def.activation.landsPut = landsPutBy(def.steps);
     if ((u as SharedUnit).both === true) def.both = true;
+    if ((u as SharedUnit).exiled === true) def.exiled = true;
     if ((u as SharedUnit).x !== undefined) { def.x = (u as SharedUnit).x!; def.counted = true; }
     for (const x of def.steps) {
       if (x.back !== undefined && x.target === true) def.aims = true;
