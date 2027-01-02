@@ -43,6 +43,10 @@ const FORMS: readonly (readonly [RegExp, string, true?])[] = ([
   ["each player may play an additional land on each of their turns", "an option we do not take"],
   ["players have no maximum hand size", "it only helps us"],
   ["if you would draw a card while your library has no cards in it, you win the game instead", "it only helps us"],
+  // CEILING: a search that would find more is never the one made, and a kicker is never paid: fewer lands than the card can give. Measured 2027-01-02 over the 277 decks: 3 cards, 5 slots.
+  ["if there are seven or more cards in your graveyard, instead search your library for up to three basic land cards, put them onto the battlefield tapped, then shuffle", "it would only find more", true],
+  ["if there are two or more instant and/or sorcery cards in your graveyard, search your library for up to three basic forest cards instead of two", "it would only find more", true],
+  ["if this spell was kicked, untap all forests put onto the battlefield this way\\. they become \\d/\\d green creatures with haste that are still lands", "the kicker is never paid", true],
   // None chosen (CR 115.6).
   [`exile (?:up to ${MORE}|any number of) target creatures? you control, then return (?:that card|those cards) to the battlefield under (?:its owner|their owners?)'s? control`, "it may choose nothing", true],
   ["put (?:up to \\w+|any number of) target creature cards? from your graveyard on top of your library", "it may choose nothing", true],

@@ -951,9 +951,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const st = d.steps.find((x) => x.op === "search");
       if (st !== undefined) {
         const pool = new Set<DeckSlot>();
-        // A LAND A SEARCH FINDS TAPS FOR MANA EVERY TURN (`landRules.make`), and a fetchland makes none: a search whose spell or ability has a cost beside mana, or whose put repeats its search's words (`UnitRead.foundPut`), finds another land. One with a mana ability of its own (Flagstones of Trokair, Shattered Landscape) is found.
+        // A LAND A SEARCH FINDS TAPS FOR MANA EVERY TURN (`landRules.make`), and a fetchland makes none: a search whose spell or ability has a cost beside mana, whose put repeats its search's words (`UnitRead.foundPut`), or that leaves a sentence out (Hour of Promise), finds another land. One with a mana ability of its own (Flagstones of Trokair, Shattered Landscape) is found.
         // CEILING: any other search may find a fetchland, which then taps for mana every turn.
-        const real = landsPutBy(d.steps) > 0 && (pl!.cost !== undefined || d.activation?.extra !== undefined || dc.tags!.units!.some((u) => u.clause === d.clause && u.read.foundPut === true));
+        const real = landsPutBy(d.steps) > 0 && (pl!.cost !== undefined || d.activation?.extra !== undefined || d.leftOut !== undefined || dc.tags!.units!.some((u) => u.clause === d.clause && u.read.foundPut === true));
         deck.forEach((o, j) => { if (j !== i && !(real && deckDefs.of.get(slots[j]!)!.activated.length > 0 && o.tags?.units?.some((u) => u.mana === true) !== true) && fitsAsCard(st.object as SubjectFilter, slots[j]!)) pool.add(slots[j]!); });
         searchPools.set(st, { pool, names: new Set([...pool].map((x) => x.name)), ...(st.each === undefined ? {} : { each: st.each.map((f) => new Set([...pool].filter((x) => fitsAsCard(f, x)))) }) });
       }

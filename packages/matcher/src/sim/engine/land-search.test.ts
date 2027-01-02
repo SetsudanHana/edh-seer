@@ -107,6 +107,39 @@ describe("Krosan Verge", () => {
   });
 });
 
+describe("a spell's search and one more sentence", () => {
+  const cheap = (n: string, mv = 1) => (): DeckCard => real(n, { manaCost: mv === 1 ? "{G}" : "{G}{G}", manaValue: mv });
+  test.each<[string, number, string | undefined]>([["Hour of Promise", 1, "two Zombies with three Deserts"], ["Vastwood Surge", 2, "the kicker, which is never paid"], ["Primal Growth", 2, "the kicker, which is never paid"], ["Growth Spasm", 1, "an Eldrazi Spawn"], ["Attune with Aether", 1, "energy"], ["Hunting Wilds", 2, undefined], ["Nissa's Pilgrimage", 1, undefined], ["Far Wanderings", 1, undefined]])("%s #%i runs, and says what it leaves out", (n, clause, left) => {
+    const p = plan(n), d = p.run.find((x) => x.clause === clause)!;
+    expect(p.run).toHaveLength(1);
+    expect(d.leftOut).toEqual(left === undefined ? undefined : [{ clause, reason: `unit: ${left}` }]);
+  });
+  test("an artifact another player gets, and an \"instead\" that asks for a creature beside a land given up, run nothing", () => { for (const n of ["Hithlain Rope", "Entish Restoration"]) expect(plan(n).run, n).toEqual([]); });
+  const deck = (n: string, mv = 1): DeckCard[] => [...times(12, cheap(n, mv)), ...times(30, basic("Forest")), ...times(12, () => blank(9))];
+  /** The lands each search put onto the battlefield, and the cards the hand gained by it. */
+  const got = (n: string, lands = deck(n), extra: Partial<LegacyOptions> = {}): string[] => moves(play(lands, { trials: 30, turns: 4, ...extra }), n).map((x) => x.moved.join());
+  test("two, one, and one with a second for the hand", () => {
+    for (const [n, want] of [["Hour of Promise", "Forest,Forest"], ["Hunting Wilds", "Forest,Forest"], ["Growth Spasm", "Forest"], ["Nissa's Pilgrimage", "Forest"], ["Attune with Aether", ""]] as const) { const m = got(n); expect(m.length, n).toBeGreaterThan(15); expect(new Set(m), n).toEqual(new Set([want])); }
+    const ev = play(deck("Nissa's Pilgrimage"), { trials: 30, turns: 4 }), at = ev.findIndex((e) => e.kind === "step" && e.card === "search"), end = ev.findIndex((e, i) => i > at && e.kind === "emit" && e.event === EV_SHUFFLE);
+    expect([ev[end]!.hand - ev[at]!.hand, ev[end]!.lib - ev[at]!.lib]).toEqual([1, -2]);
+  });
+  test("Far Wanderings finds one with any graveyard (a floor)", () => {
+    const m = got("Far Wanderings", [...times(30, cheap("Far Wanderings")), ...times(20, basic("Forest"))], { turns: 9, trials: 15 });
+    expect(m.length).toBeGreaterThan(50);
+    expect(new Set(m)).toEqual(new Set(["Forest"]));
+  });
+  test("Hour of Promise may find any land, but not a fetchland, which would tap for mana here", () => {
+    const m = got("Hour of Promise", [...times(12, cheap("Hour of Promise")), ...times(12, basic("Forest")), ...times(8, () => real("Evolving Wilds")), ...times(8, () => real("War Room"))]);
+    expect(m.length).toBeGreaterThan(10);
+    expect(m.join()).toContain("War Room");
+    expect(m.join()).not.toContain("Evolving Wilds");
+  });
+  test("the land of Primal Growth makes mana this turn, the one of Growth Spasm does not", () => {
+    const left = (n: string): Set<number | undefined> => { const pool = new Map<number, number>(), ev = play(deck(n, 2), { trials: 60, turns: 2, observe: (g) => { if (g.turn === 2) pool.set(g.trial, g.pool); } }); return new Set(ev.filter((e) => e.kind === "step" && e.card === "search" && e.turn === 2).map((e) => pool.get(e.trial))); };
+    expect([left("Primal Growth"), left("Growth Spasm")]).toEqual([new Set([1]), new Set([0])]);
+  });
+});
+
 describe("the choice of one land for each kind", () => {
   type L = { name: string; isLand: true; cost: null; colors: number; kinds: number };
   const l = (name: string, colors: number, kinds: number): L => ({ name, isLand: true, cost: null, colors, kinds });

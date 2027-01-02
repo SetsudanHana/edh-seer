@@ -504,9 +504,9 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
   if (paid !== undefined) for (const d of defs) if (d.kind === "spell") d.cost = paid;
   // AN "INSTEAD" SIBLING REPLACES THE BASE CLAUSE ("Draw two cards. If you control a Mountain, draw three cards instead."): the sibling unit reads `link: instead` and does not compile, and the base clause alone would play the non-instead branch every time. The whole card is refused, as for a cost.
   // CEILING: refuse the whole card rather than carry the replacement (the form has no `otherwise` link on a clause yet, CF2). Measured 2026-12-17: 4 cards of the 277 decks change class (Far Wanderings kept -> lost; The Eighth Doctor, Aang's Journey, Cleric Class gained -> neither); 32 corpus cards hold a compiled def next to an instead sibling.
-  // Each activated ability is a whole of its own (CR 602.1), so what one says "instead" of is in it; and a win on an empty library replaces no clause here.
+  // Each activated ability is a whole of its own (CR 602.1), so what one says "instead" of is in it; and a win on an empty library, or a search for more, replaces no clause here.
   // A static line that makes our spells cheaper is an ability of its own, which a replacement beside it says nothing of (The Water Crystal; CR 614.1a): it stays, and the replacement is judged as any other half of the card.
-  const instead = units.some((u) => u.kind !== "activated" && u.read.unread.includes("link: instead") && !WINS_INSTEAD.test(segs.find((g) => g.id === u.clause)?.text ?? ""));
+  const instead = units.some((u) => u.kind !== "activated" && u.read.unread.includes("link: instead") && !NO_INSTEAD.test(segs.find((g) => g.id === u.clause)?.text ?? ""));
   const beside = defs.filter((d) => d.cuts === undefined);
   if (instead && beside.length > 0) {
     for (const d of beside) skipped.push({ card: name, clause: d.clause, reason: "link: instead (sibling clause)", all: ["link: instead (sibling clause)"], class: "unhandled", verbs: d.steps.map((x) => x.op) });
@@ -518,6 +518,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
 
 /** The counts of no board a spell that draws by them waits for too. */
 const WAITS: ReadonlySet<unknown> = new Set(["colors-spent", "graveyard-creatures"]);
-const WINS_INSTEAD = /^if you would draw a card while your library has no cards in it, you win the game instead\.$/i;
+/** An "instead" that takes nothing from the clause beside it: a win for a draw from an empty library, or a search for more of the same lands (Far Wanderings, Nissa's Pilgrimage), which is not made (`harmless.ts`). */
+const NO_INSTEAD = /^(?:if you would draw a card while your library has no cards in it, you win the game instead|(?:threshold — )?if there are seven or more cards in your graveyard, instead search your library for up to three basic land cards, put them onto the battlefield tapped, then shuffle|(?:spell mastery — )?if there are two or more instant and\/or sorcery cards in your graveyard, search your library for up to three basic Forest cards instead of two)\.$/i;
 /** The card's ClauseDefs, in clause order. */
 export const compileClauses = (dc: DeckCard): ClauseDef[] => compileClausesDetailed(dc).defs;
