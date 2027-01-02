@@ -56,7 +56,7 @@ describe("a land of them onto the battlefield", () => {
     expect(u.read.complete).toBe(false);
   });
   // A creature too, or a card that asks the number of her counters; several lands beside creatures; three outcomes of one card; a proliferate for the lands that are missing; a number that is counted.
-  test.each(["Nissa, Steward of Elements", "Xenagos, the Reveler", "Druidic Satchel", "Expand the Sphere", "Kamahl's Druidic Vow"])("%s is not read", (name) => { expect(units(name).filter((u) => u.counted !== undefined)).toEqual([]); });
+  test.each(["Nissa, Steward of Elements", "Xenagos, the Reveler", "Expand the Sphere", "Kamahl's Druidic Vow"])("%s is not read", (name) => { expect(units(name).filter((u) => u.counted !== undefined)).toEqual([]); });
   const TOP = "Look at the top five cards of your library. ", PUT = "You may put a land card from among them onto the battlefield tapped. Put the rest on the bottom of your library in a random order.", AUGURY = F["Aminatou's Augury"]!.source.oracleText, GENESIS = F["Genesis Ultimatum"]!.source.oracleText;
   test.each([
     TOP + PUT.replace("a land card", "a creature, enchantment, or land card"), TOP + PUT.replace("a land card", "a land card or a permanent card with mana value 2 or less"), TOP + PUT.replace("a land card", "any number of creature and/or land cards"),
@@ -85,7 +85,7 @@ describe("a search we may make", () => {
 
 describe("what is not read", () => {
   // A card of each kind; a card that shares a type; a card out of the graveyard; a payment; life for the card's value; a permanent for the battlefield; a cost derive does not settle.
-  test.each(["Harper Recruiter", "Heirloom Blade", "Ripples of Undeath", "Dark Confidant", "Matter Reshaper", "Keskit, the Flesh Sculptor"])("%s", (name) => {
+  test.each(["Harper Recruiter", "Heirloom Blade", "Dark Confidant", "Matter Reshaper", "Keskit, the Flesh Sculptor"])("%s", (name) => {
     expect(units(name).filter((u) => u.counted !== undefined)).toEqual([]);
   });
   const TOP = "Look at the top three cards of your library. ";

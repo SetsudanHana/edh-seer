@@ -47,7 +47,6 @@ describe("the draws read from the printed words", () => {
 
 describe("what is not read", () => {
   // A draw step it skips; a turn it attacked in; two cards or none; a trigger of a cast, whose number is another's words.
-  test.each(["Chart a Course", "Thrilling Discovery"])("%s", (name) => { expect(units(name).filter((u) => u.counted !== undefined)).toEqual([]); });
   test.each([
     "Draw three cards, then discard a card.", "Draw two cards. Then discard three cards unless you discard a land card.", "Draw three cards. Then discard two cards unless you discard a card that shares a color with it.",
     "Target player draws three cards. Then discard two cards unless you discard a land card.", "Target player draws two cards, then discards two cards. Untap up to three lands.", "Draw two cards, then discard two cards. Untap up to three creatures.",

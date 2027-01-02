@@ -217,6 +217,7 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
   if (s.op === "add-mana") return "step: mana unread";
   for (const f of ["who", "chooser", "when", "duration"] as const) if (s[f] !== undefined && !(f === "duration" && s.op === "land-play" && s.duration === "end-of-turn")) return `step: ${f}`;
   if (s.unread !== undefined && s.unread.length > 0) return `step: unread ${s.unread[0]}`;
+  if (s.on !== undefined || s.whole === true || s.or !== undefined || s.look?.may === true || s.look?.takes.some((t) => t.pay !== undefined) || (s.amount !== undefined && "count" in s.amount && s.amount.count === "paid")) return "step: a condition of its own";
   const out: ClauseStep = { op: s.op };
   if (token !== undefined) out.token = token;
   const amt = amountOf(s.amount);

@@ -13,6 +13,8 @@ export const COUNTS: Readonly<Record<CountName, "exact" | "floor" | "assumed">> 
   hand: "exact", "to-seven": "exact", discarded: "exact", drawn: "exact",
   // Ours, or an opponent's assumed hand (`opponentHandSize`, the owner's table for Jeska's Will) where that is more.
   "most-discarded": "assumed", "opponent-hand": "assumed", "hand-behind": "assumed",
+  // The life or the mana paid for the ability as it resolved (`ClauseDef.pay`).
+  paid: "exact",
   // The colours the payment was made with (`converged`, `legacy.ts`), and the creature cards that are in our graveyard as the clause runs.
   "colors-spent": "exact", "graveyard-creatures": "exact",
   // CEILING: a power is the printed one: no counter, anthem, Aura or Equipment raises it, a star counts as 0, and a creature that may leave or shrink by words the engine does not play counts for less or not at all (`worthOf`, `more-triggers.ts`; `boardNow`, `legacy.ts`). So a card is drawn too few, never too many. Measured 2026-12-25 over the corpus: 8 clauses count a power, 34 slots of the 277 decks.
@@ -51,7 +53,7 @@ export function pileOf(split: NonNullable<LibraryLook["split"]>, n: number, full
   return n < 2 ? [] : n === 2 ? [1] : n === 3 ? [0] : [0, ...Array.from({ length: Math.floor(n / 2) - 1 }, (_, i) => n - Math.floor(n / 2) + 1 + i)];
 }
 /** WHAT A COUNT IS ASKED OF: our hand and an opponent's as they are now, and what the steps of the clause before this one discarded and drew. */
-export interface Facts { hand: number; oppHand: number; discarded: number; drawn: number; /** A number of our board, now; absent where nobody has one. */ board?: (n: BoardNumber) => number; /** The X the spell was cast for (CR 107.3a), 0 where it was not cast (CR 107.3m). */ x?: number; /** The colours of mana the spell was paid with. */ spent?: number; /** The creature cards of our graveyard. */ yard?: () => number; /** How many cards of the hand are given for new ones, of `most` we may ("discard any number of cards"), each of which brings `each`. */ gives?: (most: number, each: number) => number }
+export interface Facts { hand: number; oppHand: number; discarded: number; drawn: number; /** A number of our board, now; absent where nobody has one. */ board?: (n: BoardNumber) => number; /** The X the spell was cast for (CR 107.3a), 0 where it was not cast (CR 107.3m). */ x?: number; /** The colours of mana the spell was paid with. */ spent?: number; /** What was paid for the ability as it resolves (`ClauseDef.pay`). */ paid?: number; /** The creature cards of our graveyard. */ yard?: () => number; /** How many cards of the hand are given for new ones, of `most` we may ("discard any number of cards"), each of which brings `each`. */ gives?: (most: number, each: number) => number }
 /** A hand in the middle of a game, for what is asked of a card before there is one: does it draw more than it discards? */
 export const TYPICAL: Readonly<Facts> = { hand: 4, oppHand: 4, discarded: 0, drawn: 0, board: () => LEAST, x: LEAST, spent: LEAST, yard: () => LEAST, gives: (most) => Math.min(most, 2) };
 /** The opponents of a game of four. */
@@ -64,7 +66,7 @@ export function numberOf(a: ClauseAmount | undefined, f: Readonly<Facts>): numbe
   if (a !== undefined && "fixed" in a) return a.fixed;
   if (a !== undefined && "x" in a && f.x !== undefined) return f.x;
   if (a === undefined || !("count" in a) || (typeof a.count !== "string" && f.board === undefined)) throw new Error(`counts: ${JSON.stringify(a)} is no number a step can move`);
-  const n = a.count === "opponents" ? OPPONENTS : a.count === "hand" ? f.hand : a.count === "to-seven" ? 7 - f.hand : a.count === "discarded" ? f.discarded : a.count === "drawn" ? f.drawn : a.count === "opponent-hand" ? f.oppHand : a.count === "hand-behind" ? f.oppHand - f.hand : a.count === "colors-spent" ? f.spent ?? 0 : a.count === "graveyard-creatures" ? f.yard?.() ?? 0 : a.count === "opponent-top" ? OPPONENT_TOP : a.count === "most-discarded" ? Math.max(f.discarded, f.oppHand) : f.board!(a.count);
+  const n = a.count === "opponents" ? OPPONENTS : a.count === "paid" ? f.paid ?? 0 : a.count === "hand" ? f.hand : a.count === "to-seven" ? 7 - f.hand : a.count === "discarded" ? f.discarded : a.count === "drawn" ? f.drawn : a.count === "opponent-hand" ? f.oppHand : a.count === "hand-behind" ? f.oppHand - f.hand : a.count === "colors-spent" ? f.spent ?? 0 : a.count === "graveyard-creatures" ? f.yard?.() ?? 0 : a.count === "opponent-top" ? OPPONENT_TOP : a.count === "most-discarded" ? Math.max(f.discarded, f.oppHand) : f.board!(a.count);
   return Math.max(0, n * (a.times ?? 1) + (a.plus ?? 0));
 }
 

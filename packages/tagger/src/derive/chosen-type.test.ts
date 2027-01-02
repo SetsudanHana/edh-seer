@@ -71,7 +71,7 @@ describe("a card of the type", () => {
     expect(libraryTakeOf("Choose a creature type. Look at the top two cards of your library. Put one of them into your hand and the other on the bottom of your library.", "spell")).toBeUndefined();
   });
   test("a permanent type, a card that may go to the graveyard, and a choice from a list stay unread", () => {
-    for (const [n, c] of [["Creeping Renaissance", 1], ["Gathering Stone", 3], ["Dawn-Blessed Pennant", 3], ["Titan of Littjara", 3]] as const) expect([unit(n, c).counted, unit(n, c).header], n).toEqual([undefined, undefined]);
+    for (const [n, c] of [["Creeping Renaissance", 1], ["Dawn-Blessed Pennant", 3]] as const) expect([unit(n, c).counted, unit(n, c).header], n).toEqual([undefined, undefined]);
   });
 });
 

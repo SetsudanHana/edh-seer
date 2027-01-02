@@ -1952,6 +1952,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     };
     const holdsNow = (d: ClauseDef, card: DeckSlot, about: DeckSlot | null): boolean => {
       const on = (d.asks?.if ?? d.activation?.on)!;
+      if (on.kind === "counters" || on.kind === "shown" || on.kind === "did") return false; // a step's alone
       if (on.kind === "untapped") return game.battlefield.some((p) => p.card === card && !p.tapped);
       if (on.kind === "commander") return game.battlefield.some((p) => p.card !== null && isExtra(p.card) && !leavers.has(p.card));
       if (on.kind === "hand") { const n = handNow(); return (on.need === undefined || n >= on.need) && (on.most === undefined || n <= on.most); }
